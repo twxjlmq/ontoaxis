@@ -33,6 +33,7 @@ test('Keycloak 登录、最小身份、CSRF 及退出形成真实浏览器闭环
     const user = await current.json()
     expect(user.username).toBe(username)
     expect(Object.keys(user).sort()).toEqual([
+        'administrator',
         'displayName',
         'subject',
         'username',

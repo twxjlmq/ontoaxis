@@ -17,6 +17,11 @@
                 <h2>
                     你好，{{ currentUser.displayName || currentUser.username }}
                 </h2>
+                <el-tag
+                    v-if="currentUser.administrator"
+                    type="success"
+                    >系统管理员</el-tag
+                >
                 <p>你已登录。业务工作台正在建设中。</p>
                 <el-button
                     :loading="isSubmitting"
@@ -53,7 +58,7 @@
 
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue'
-import { ElAlert, ElButton } from 'element-plus'
+import { ElAlert, ElButton, ElTag } from 'element-plus'
 import type { components } from '@ontoaxis/contract/session'
 import { HttpError, navigateToLogin, submitLogout } from '@ontoaxis/kernel'
 import { fetchCurrentUser } from './api/session'

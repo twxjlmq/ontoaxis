@@ -1,0 +1,56 @@
+# 系统首次初始化与管理员绑定
+
+首次初始化使用已验证 OIDC 身份的 preferred_username 与显式配置的用户名精确匹配。
+不按第一次启动、用户数、用户名是否存在或管理员数判断，不创建本地用户目录，也不调用 Keycloak 管理 API。
+
+ont-system 的初始化状态表由迁移种入唯一待初始化记录，记录完成标记、初始化版本和完成时间。
+ont-access 仅保存 issuer/sub 的管理员授权和初始化安全审计。
+系统服务调用 access 公开服务，在同一 PostgreSQL 事务中锁定状态行、建立授权和审计、更新完成状态；失败全部回滚。
+已完成状态不会因重启、配置改名、管理员授权撤销或同名账号重建自动清空；状态记录丢失或数据库故障时拒绝初始化。
+
+原 login-local 不连接数据库，只用于已有白名单登录调试。首次初始化需显式开启并配置管理员用户名，连接业务 PostgreSQL；不使用内存兜底。
+迁移是数据库实际结构的来源，模块 jOOQ 表对象由迁移 DDL 生成到 target；真实 PG18 集成测试验证迁移、并发与跨模块事务回滚，不用 H2 代替 PostgreSQL 行为。
+
+## 首次部署配置
+
+参考 [application-initialization.properties.example](../../backend/config/application-initialization.properties.example)，首次创建 `.local/application-login.properties`；已有文件仅合并必要项，不覆盖真实 secret。
+正常数据库模式需要业务 PG 连接、OIDC client secret 和管理员用户名，不要激活排除数据库的 login-local。
+
+```properties
+ontoaxis.system.initialization.enabled=true
+ontoaxis.system.initialization.admin-username=ontoaxis
+```
+
+Spring Boot 正常启动时自动运行 Flyway 迁移，生成唯一待初始化状态行。
+该用户完成正常 Keycloak 登录后，绑定实际返回的 issuer/sub 并在页面显示“系统管理员”。
+前端不提交身份用于授权；当前用户接口的 administrator 字段只供展示，不能作为后端权限依据。
+当前只交付首次管理员绑定与准入，后续角色策略、完整管理页面仍默认关闭。
+
+启用标志默认关闭，便于保留现有免数据库登录调试；Compose 应用模板显式开启，用户名通过 ONTOAXIS_INITIAL_ADMIN_USERNAME 设置。
+初始化完成后可关闭初始化开关或更改/移除引导用户名，正常数据库模式仍根据已保存的稳定身份授权判断；不会撤销已有管理员或自动产生新管理员。
+系统后续升级只执行显式迁移，不重置已完成标记，不提供开放的“重新初始化”接口。
+数据库为空且确为全新部署时，Flyway 才创建最初状态行；已迁移库中状态行丢失视为数据异常，不自动补种。
+
+## 状态与事务
+
+| 表 | 归属 | 内容 |
+|---|---|---|
+| ont_system.initialization_state | ont-system | 固定 id=1、initialized、initialization_version、completed_at |
+| ont_access.administrator_grant | ont-access | 管理员的 issuer/sub 及授权时间 |
+| ont_access.security_audit_event | ont-access | 首次授权的身份、事件类型及发生时间 |
+
+system 仅通过 AdministratorService 调用 access，不读取 access 的表；access 不反向依赖 system。
+系统状态行 SELECT FOR UPDATE、授权插入、审计插入、完成标记更新使用同一数据源事务。
+管理员授权方法要求已有事务，避免绕过协调服务独立提交。失败重试可再次竞争待初始化状态，成功后所有后续竞争均跳过。
+普通系统参数表以后由 system 按功能建设，初始化状态不放入可任意编辑的键值参数。
+
+## 验证入口
+
+```powershell
+mvn -f backend/pom.xml clean verify
+pnpm --dir frontend generate:contract
+pnpm --dir frontend build
+```
+
+后端集成测试需要 Docker，Testcontainers 创建独立 PostgreSQL18 和临时随机凭据，不访问现有业务数据库。
+受限网络可在运行测试的终端设置 TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX 为可用的官方镜像代理前缀；不要关闭容器清理或将测试指向真实业务库。

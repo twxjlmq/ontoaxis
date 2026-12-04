@@ -10,7 +10,6 @@
 - JDK 25、Maven 3.9+；backend/pom.xml 固定 Spring Boot 4.2.0，受管依赖随 BOM。
 - Node.js 24、pnpm 11.9.0；前端直接依赖精确锁定，安装使用 pnpm-lock.yaml。
 - PostgreSQL 18、Keycloak、Trino、Neo4j 的本地部署见 [部署说明](docker-compose/README.md)。数据库扩展与应用集成仍需分别验证。
-- 本机 Maven 缓存可用 D:/maven/repository，构建无需将这个个人路径写入项目。
 
 ## 源码目录
 
@@ -25,6 +24,26 @@ ontoaxis/
 ```
 
 前后端源码、构建和部署独立；后端保持模块化单体。部署决定见 [ADR-0012](docs/adr/0012-separate-frontend-backend-deployment.md)。
+
+## 运行架构
+
+下图对应前后端独立部署结构。实线表示已有的访问或认证链路，虚线表示尚待业务实现接通的数据链路；基础服务能启动不代表这些业务能力已完成。
+
+```mermaid
+flowchart LR
+    browser["浏览器"] -->|"页面 / API / 登录回调"| nginx["前端 Nginx<br/>静态 dist + 同源反向代理"]
+    nginx -->|"API / OAuth2 / 退出"| app["后端 Spring Boot<br/>app 装配的模块化单体"]
+    browser -->|"登录页面"| keycloak["Keycloak<br/>组织身份认证"]
+    app -->|"OIDC 授权码换取令牌 / 身份校验"| keycloak
+    keycloak -->|"身份数据"| identity["PostgreSQL<br/>keycloak 库"]
+    app -.->|"业务事实 / 配置 / 快照 / 知识"| business["PostgreSQL<br/>ontoaxis 库"]
+    app -.->|"图投影与查询"| neo4j["Neo4j"]
+    app -.->|"取数与跨源查询"| trino["Trino"]
+    trino -.-> sources["外部数据源"]
+```
+
+两个 PostgreSQL 逻辑库位于同一实例，以独立账号隔离。前端不直接连接数据库或持有 Keycloak client secret；登录由后端 OAuth2 Client 完成。
+本地开发使用 Vite 代理代替 Nginx，完整部署与身份链路见[独立部署说明](docs/design/separate-deployment.md)和[登录设计](docs/design/login-implementation.md)。
 
 ## 后端模块
 
@@ -50,6 +69,107 @@ ontoaxis/
 app 是唯一启动装配模块，后端共 14 个模块，不含父聚合工程。模块依赖显式写在各 pom 中；core 无第三方依赖。
 业务模块禁止跨模块查表/引用实现，platform 不依赖业务模块，Wiki 不依赖 AIP。
 
+### 后端依赖图
+
+箭头表示 Maven 直接依赖。为避免重复连线，所有业务模块对 `ont-core`、`ont-platform`、`ont-access` 的共同依赖在此统一说明，图中业务模块之间仅画其余直接依赖；`app` 依赖并装配全部 13 个模块。
+这些是当前 POM 声明，不表示对应业务已实现，也不允许跨模块访问私有实现或数据表。
+
+```mermaid
+flowchart TB
+    app["app"] --> core["ont-core"]
+    app --> platform["ont-platform"]
+    app --> access["ont-access"]
+    app --> system
+    app --> connection
+    app --> pipeline
+    app --> dataset
+    app --> object
+    app --> logic
+    app --> automation
+    app --> wiki
+    app --> workshop
+    app --> aip
+    platform --> core
+    access --> core
+    access --> platform
+
+    system["ont-system"]
+    connection["ont-dataconnection"]
+    pipeline["ont-pipeline"] --> system
+    pipeline --> connection
+    dataset["ont-dataset"] --> connection
+    dataset --> pipeline
+    object["ont-object"] --> system
+    object --> dataset
+    logic["ont-logic"] --> object
+    automation["ont-automation"] --> system
+    automation --> object
+    automation --> logic
+    wiki["ont-wiki"] --> object
+    wiki --> logic
+    workshop["ont-workshop"] --> system
+    workshop --> connection
+    workshop --> pipeline
+    workshop --> dataset
+    workshop --> object
+    workshop --> logic
+    workshop --> automation
+    workshop --> wiki
+    aip["ont-aip"] --> object
+    aip --> logic
+    aip --> automation
+    aip --> wiki
+```
+
+## 前端模块
+
+前端采用 pnpm workspace：`apps/ontoaxis-web` 是唯一应用入口，`packages/` 包含 4 个平台包和 11 个业务包。
+业务包公开入口为各自的 `src/index.ts`，由应用组合；业务包之间不互相依赖。
+
+| 应用 / 平台包 | 职责与当前状态 |
+|---|---|
+| `apps/ontoaxis-web`（`@ontoaxis/web`） | Vue 应用与 Vite 构建入口；组合登录页，维护模块身份注册清单，后续装配业务路由与菜单 |
+| `@ontoaxis/contract` | OpenAPI / JSON Schema 生成契约；已提供当前会话类型，不手写后端 DTO 副本 |
+| `@ontoaxis/kernel` | 请求调用器、错误处理、登录/退出导航与模块注册契约 |
+| `@ontoaxis/ui` | 通用界面组件与交互约定，当前为空导出骨架 |
+| `@ontoaxis/renderer` | 配置驱动的页面/控件渲染能力，当前为空导出骨架 |
+
+| 业务包 | 职责 |
+|---|---|
+| `@ontoaxis/access` | 身份与访问管理；当前已实现登录、当前用户展示和退出页面 |
+| `@ontoaxis/system` | 菜单、字典、参数与通知 |
+| `@ontoaxis/dataconnection` | 数据连接与接入 |
+| `@ontoaxis/pipeline` | 清洗规则、转换与质量 |
+| `@ontoaxis/dataset` | 数据集定义、构建与发布 |
+| `@ontoaxis/object` | 对象类型、关联类型、动作类型及对象操作 |
+| `@ontoaxis/logic` | 业务函数与执行交互 |
+| `@ontoaxis/automation` | 自动化、审批与待办 |
+| `@ontoaxis/wiki` | 知识编辑、治理与检索 |
+| `@ontoaxis/workshop` | 业务页面与应用配置 |
+| `@ontoaxis/aip` | AI 交互与工具协作 |
+
+除 access 的登录闭环外，业务包目前为模块骨架，表中职责是后续功能归属。`modules.ts` 只登记模块身份，尚未实现完整业务路由、菜单和权限。
+
+### 前端依赖图
+
+箭头表示 workspace 内部直接依赖，省略 Vue、Element Plus 等第三方包。图中的“11 个业务包”为上表业务包的集合，每个业务包当前均声明依赖四个平台包；`web` 直接依赖全部 15 个包。
+
+```mermaid
+flowchart TB
+    web["@ontoaxis/web<br/>应用装配入口"] --> modules["11 个业务包<br/>access / system / dataconnection / pipeline / dataset<br/>object / logic / automation / wiki / workshop / aip"]
+    web --> contract["@ontoaxis/contract"]
+    web --> kernel["@ontoaxis/kernel"]
+    web --> ui["@ontoaxis/ui"]
+    web --> renderer["@ontoaxis/renderer"]
+    modules --> contract
+    modules --> kernel
+    modules --> ui
+    modules --> renderer
+    kernel --> contract
+```
+
+前后端通过 HTTP 与生成契约协作，不存在 Java 模块对前端源码包的构建依赖。前端类型来源见 `docs/contracts/session.openapi.json`，生成到 `frontend/packages/contract/src/session.generated.ts`。
+
 ## 开发与构建
 
 以下命令除明确 cd 外均从仓库根目录执行。确认 JAVA_HOME 指向 JDK25，并检查 mvn -v 输出。
@@ -72,31 +192,32 @@ mvn -f backend/pom.xml clean verify
 
 后端产物为 backend/app/target/ontoaxis-app.jar，不包含前端资源；Maven 不调用 pnpm。独立 Dockerfile、Compose 与发布步骤见[独立部署说明](docs/design/separate-deployment.md)。
 
-## 本地测试登录（无需数据库）
+## 首次管理员初始化
 
-参考文件：[backend/config/application-login.properties.example](backend/config/application-login.properties.example)。
+参考文件：[backend/config/application-initialization.properties.example](backend/config/application-initialization.properties.example)。
 从仓库根目录执行，不覆盖已有本机配置：
 
 ```powershell
 New-Item -ItemType Directory -Force .local | Out-Null
 if (-not (Test-Path .local/application-login.properties)) {
-    Copy-Item backend/config/application-login.properties.example .local/application-login.properties
+    Copy-Item backend/config/application-initialization.properties.example .local/application-login.properties
 }
 ```
 
-编辑 `.local/application-login.properties`：将 client-secret 替换为 Keycloak client 的秘密，将 allowed-subjects[0] 替换为用户 ID（不是用户名）。
+编辑 `.local/application-login.properties`：填写 OIDC client secret、业务 PostgreSQL 密码及初始管理员用户名，不需要复制用户 ID。已有本机配置请合并初始化开关、用户名和数据库连接项，不覆盖原有 secret。
 示例的 Keycloak 地址为 localhost:18080/realms/ontoaxis；应用端口8082；Keycloak须登记对应登录/退出回调。
 真实配置被忽略，模板不含真实账户密码或secret；用户密码只在 Keycloak 登录页面输入。
 
 完成后端构建后，从仓库根启动；前端另用 Vite 运行：
 
 ```powershell
-java -jar backend/app/target/ontoaxis-app.jar --spring.profiles.active=login-local
+java -jar backend/app/target/ontoaxis-app.jar
 ```
 
-另外执行 `pnpm --dir frontend dev`，访问 Vite 终端显示的地址（当前 http://localhost:5175）。IDE 后端设置仓库根目录为 Working directory、login-local 为 Active profiles。后端 8082 不再提供前端静态页面。
+另外执行 `pnpm --dir frontend dev`，访问 Vite 终端显示的地址（当前 http://localhost:5175）。IDE 后端设置仓库根目录为 Working directory，使用正常数据库模式，不激活 login-local。后端 8082 不再提供前端静态页面。
 配置项来源、Keycloak client 设置及排错见[登录实现说明](docs/design/login-implementation.md)。
-本模式只验证登录，不访问数据库；完整数据功能另按部署说明设置 ONTOAXIS_DB_URL/USER/PASSWORD，不要将本地HTTP配置用于生产。
+首次登录时以数据库状态行判断是否初始化，匹配管理员用户名后原子绑定稳定身份、写入审计并标记完成；见[系统初始化说明](docs/design/system-initialization.md)。
+仅调试已有白名单登录时可使用原 application-login.properties.example 与 login-local 免数据库模式；此模式不初始化管理员。不要将本地 HTTP 配置用于生产。
 当前后端仅开放登录、CSRF和当前用户；业务管理及外部 JWT/PAT 接口仍默认关闭。
 
 ## 前后端分开开发

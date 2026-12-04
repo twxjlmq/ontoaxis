@@ -44,6 +44,8 @@ export interface components {
             subject: string;
             username: string;
             displayName: string;
+            /** @description 本枢本地管理员授权，与 Keycloak 管理角色无关 */
+            administrator: boolean;
         };
         CsrfToken: {
             token: string;

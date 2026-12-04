@@ -1,12 +1,14 @@
 package io.ontoaxis.platform.config;
 
 import java.io.IOException;
+import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.ontoaxis.platform.AdmittedOidcUserService;
 import io.ontoaxis.platform.IdentityAdmissionFilter;
 import io.ontoaxis.platform.IdentityAdmissionService;
+import io.ontoaxis.platform.security.identity.IdentityInitializationService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +74,7 @@ public class LoginSecurityConfiguration {
 
 	/**
 	 * 使用固定可信目标建立登录成功处理器，不读取请求目标参数。
+	 * @param identityInitializationService 显式开启的可信身份初始化扩展
 	 * @param loginRedirectProperties 登录返回地址配置
 	 * @return 始终跳转到配置目标的成功处理器
 	 */
@@ -89,6 +92,7 @@ public class LoginSecurityConfiguration {
 	 * @param http 安全配置
 	 * @param clientRegistrationRepository 受信任的服务端 OIDC client
 	 * @param identityAdmissionService access 实现的准入规则
+	 * @param identityInitializationService 显式开启的可信身份初始化扩展
 	 * @param loginRedirectProperties 固定前端返回地址
 	 * @param loginAuthenticationSuccessHandler 使用固定返回地址的登录成功处理器
 	 * @param maxAuthenticationAgeSeconds OIDC 身份在本地会话中的最长使用时间
@@ -98,7 +102,9 @@ public class LoginSecurityConfiguration {
 	@Bean
 	@Order(2)
 	SecurityFilterChain browserFilterChain(HttpSecurity http, ClientRegistrationRepository clientRegistrationRepository,
-			IdentityAdmissionService identityAdmissionService, LoginRedirectProperties loginRedirectProperties,
+			IdentityAdmissionService identityAdmissionService,
+			Optional<IdentityInitializationService> identityInitializationService,
+			LoginRedirectProperties loginRedirectProperties,
 			SimpleUrlAuthenticationSuccessHandler loginAuthenticationSuccessHandler,
 			@Value("${ontoaxis.identity.max-authentication-age-seconds:1800}") long maxAuthenticationAgeSeconds)
 			throws Exception {
@@ -122,20 +128,22 @@ public class LoginSecurityConfiguration {
 				.authenticated()
 				.anyRequest()
 				.denyAll())
-			.oauth2Login(login -> login
-				.authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
-				.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
-				.userInfoEndpoint(info -> info.oidcUserService(new AdmittedOidcUserService(identityAdmissionService)))
-				.successHandler(loginAuthenticationSuccessHandler)
-				.failureHandler((request, response, exception) -> {
-					String errorCode = exception instanceof OAuth2AuthenticationException oauthException
-							? oauthException.getError().getErrorCode() : "authentication_failed";
-					logger.warn("OIDC 登录失败，分类={}，编码={}", exception.getClass().getSimpleName(), errorCode);
-					if (request.getSession(false) != null) {
-						request.getSession(false).invalidate();
-					}
-					response.sendRedirect(loginRedirectProperties.successUrl() + "?loginError=authentication_failed");
-				}))
+			.oauth2Login(
+					login -> login.authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
+						.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
+						.userInfoEndpoint(info -> info.oidcUserService(
+								new AdmittedOidcUserService(identityAdmissionService, identityInitializationService)))
+						.successHandler(loginAuthenticationSuccessHandler)
+						.failureHandler((request, response, exception) -> {
+							String errorCode = exception instanceof OAuth2AuthenticationException oauthException
+									? oauthException.getError().getErrorCode() : "authentication_failed";
+							logger.warn("OIDC 登录失败，分类={}，编码={}", exception.getClass().getSimpleName(), errorCode);
+							if (request.getSession(false) != null) {
+								request.getSession(false).invalidate();
+							}
+							response.sendRedirect(
+									loginRedirectProperties.successUrl() + "?loginError=authentication_failed");
+						}))
 			.logout(logout -> logout.logoutSuccessHandler(logoutHandler))
 			.exceptionHandling(errors -> errors
 				.authenticationEntryPoint(

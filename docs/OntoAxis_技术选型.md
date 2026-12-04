@@ -1,7 +1,7 @@
 ---
 doc: 本枢（OntoAxis）技术选型
 id: ontoaxis-tech-design
-version: 2.16
+version: 2.17
 status: 修订基线，待 M0 验证与业务决策
 date: 2026-12-04
 audience: [开发者, AI 编码代理 Codex / Claude Code]
@@ -269,7 +269,7 @@ frontend/
 - **前端 `contract` 生成物提交入库**，可评审 diff，CI 校验重新生成无差异。
 - **后端 jOOQ 表对象不进源码库**，构建期生成。
 
-理由不同：后端生成只依赖一个活的 PG，构建期现生成成本很低；前端契约依赖后端跑起来，若也现生成，前端包就无法单独构建、无法在没有后端的环境里跑测试。两套规矩指向同一件事——**任何一份定义，系统里只允许有一个来源**。
+后端由模块 Flyway DDL 构建期生成 jOOQ 表对象，迁移及实际 SQL 在 PostgreSQL18 上验证；前端由已版本化契约生成，前后端可分别构建。两者保持定义单一来源，见 [ADR-0013](adr/0013-system-bootstrap-state.md)。
 
 ### 3.7 工作区机制与构建
 
@@ -464,7 +464,7 @@ wiki_entry      词条：正文、向量、责任人、变更记录，由 ont-wi
   实际配置必须接入 Spring 事务感知连接与异常转换；用回滚测试验证事件和日志不发生部分提交。
 
   ```java
-  // ① PG：账本，表对象由 Flyway 迁移后的库结构生成
+  // ① PG：账本，表对象由同一模块 Flyway DDL 生成，并验证真实 PG 迁移
   @Bean("pgDsl") DSLContext pg(@Qualifier("pgDataSource") DataSource ds) {
       return DSL.using(ds, SQLDialect.POSTGRES);
   }
@@ -476,7 +476,7 @@ wiki_entry      词条：正文、向量、责任人、变更记录，由 ont-wi
   ```
 
   规则编译出的查询对象既可直接执行，也能取出 SQL 文本落进快照的 `rule_sql`，**让"规则版本"和"实际执行的 SQL"对得上**。
-- **代码生成**：从 Flyway 迁移之后的库结构生成表对象，构建期跑一次；CI 用 Testcontainers 起 PG → 执行迁移 → 生成 → 编译。**生成物只进构建结果，不进源码库**，避免"库改了、生成物没更新"的静默漂移。
+- **代码生成**：从模块 Flyway DDL 通过 DDLDatabase 生成表对象，构建期执行，不需要实际业务库凭据；Testcontainers PG18 验证迁移、SQL 和事务。**生成物只进构建结果，不进源码库**；超出 DDL 解释器支持范围的 PG 特性按 ADR-0013 调整生成机制，不能牺牲真实 PG 验证。
 - **代价（说清）**：没有一级缓存与脏检查，**所有更新必须显式写 SQL**；`Record` 是 Map 语义，不会替你算关系；重复的 CRUD 要自己收进 DAO 抽象。省下的是框架替你猜的那部分，多出来的是你必须自己想清楚的那部分。
 - **Neo4j 侧同理**：不用 Spring Data Neo4j 的 `@Node` 实体，用官方 Driver 手写 Cypher。**同一个理由**：类型是运行时决定的，编译期类装不下。投影用 `MERGE` 保证幂等，查询按类型动态拼 label 与关系类型。
 - **纪律**：① 生成的表对象按模块分包，ArchUnit 卡"模块 A 不得引用模块 B 的表包"，与"不跨模块读表"是同一条；② SQL 只允许出现在两处——DAO 层，和"编译出来的 SQL"（清洗下推、权限过滤），业务代码里不许拼字符串。

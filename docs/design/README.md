@@ -12,3 +12,5 @@
 认证方案变更见 [ADR-0010](../adr/0010-server-oauth2-client.md)，具体实现和版本兼容性仍需验证。
 
 前后端构建、Nginx 统一入口、Docker/Compose 与独立更新见[独立部署说明](separate-deployment.md)。
+
+首次管理员用户名引导、初始化状态表及事务边界见[系统首次初始化](system-initialization.md)。

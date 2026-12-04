@@ -1,0 +1,30 @@
+package io.ontoaxis.access.service;
+
+/**
+ * 提供本枢管理员身份授权，不管理 Keycloak 用户或身份组。
+ *
+ * <p>
+ * {@link DefaultAdministratorService} 持久化稳定身份授权；首次授权须加入系统初始化事务。
+ * </p>
+ *
+ * @author 乌草坡
+ * @since 0.1.0-SNAPSHOT
+ */
+public interface AdministratorService {
+
+	/**
+	 * 查询当前稳定身份是否具有本枢管理员授权。
+	 * @param issuer 可信身份签发者
+	 * @param subject 稳定主体标识
+	 * @return 授权存在时为 true，免数据库登录模式不授予管理员
+	 */
+	boolean isAdministrator(String issuer, String subject);
+
+	/**
+	 * 在调用方事务中创建首次管理员授权及安全审计。
+	 * @param issuer 可信身份签发者
+	 * @param subject 稳定主体标识
+	 */
+	void grantInitialAdministrator(String issuer, String subject);
+
+}

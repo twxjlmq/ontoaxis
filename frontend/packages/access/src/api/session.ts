@@ -14,12 +14,15 @@ export async function fetchCurrentUser(): Promise<
         !('username' in data) ||
         typeof data.username !== 'string' ||
         !('displayName' in data) ||
-        typeof data.displayName !== 'string'
+        typeof data.displayName !== 'string' ||
+        !('administrator' in data) ||
+        typeof data.administrator !== 'boolean'
     )
         throw new Error('Invalid session response')
     return {
         subject: data.subject,
         username: data.username,
         displayName: data.displayName,
+        administrator: data.administrator,
     }
 }

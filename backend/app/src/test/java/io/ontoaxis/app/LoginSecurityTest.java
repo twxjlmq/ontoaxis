@@ -6,6 +6,8 @@ import java.util.Set;
 
 import io.ontoaxis.access.DefaultIdentityAdmissionService;
 import io.ontoaxis.access.IdentityAdmissionProperties;
+import io.ontoaxis.access.config.AccessConfiguration;
+import io.ontoaxis.access.service.AdministratorService;
 import io.ontoaxis.access.controller.SessionController;
 import io.ontoaxis.platform.controller.CsrfController;
 import io.ontoaxis.platform.IdentityAdmissionService;
@@ -170,7 +172,8 @@ class LoginSecurityTest {
 	@Configuration(proxyBeanMethods = false)
 	@EnableWebMvc
 	@EnableWebSecurity
-	@Import({ LoginSecurityConfiguration.class, SessionController.class, CsrfController.class })
+	@Import({ AccessConfiguration.class, LoginSecurityConfiguration.class, SessionController.class,
+			CsrfController.class })
 	static class TestConfiguration {
 
 		/** 创建无网络发现的 client，避免测试依赖外部环境。 */
@@ -193,9 +196,10 @@ class LoginSecurityTest {
 
 		/** 创建不授予业务权限的初始身份准入规则。 */
 		@Bean
-		IdentityAdmissionService identityAdmissionService(ClientRegistrationRepository clientRegistrationRepository) {
+		IdentityAdmissionService identityAdmissionService(ClientRegistrationRepository clientRegistrationRepository,
+				AdministratorService administratorService) {
 			return new DefaultIdentityAdmissionService(new IdentityAdmissionProperties(Set.of("allowed")),
-					clientRegistrationRepository);
+					clientRegistrationRepository, administratorService);
 		}
 
 	}

@@ -1,0 +1,42 @@
+# 本枢首次初始化配置示例（不包含真实凭据）。
+# 从仓库根目录复制到 .local/application-login.properties 后再填写。
+# 使用正常数据库模式，不要激活 login-local。请勿将真实配置提交到仓库。
+
+# Keycloak realm 地址：不是 /admin，也不是应用回调地址。
+spring.security.oauth2.client.provider.keycloak.issuer-uri=http://localhost:18080/realms/ontoaxis
+
+# Keycloak → ontoaxis realm → Clients → ontoaxis-web。
+# Client authentication = On；Standard flow = On；PKCE = S256。
+spring.security.oauth2.client.registration.keycloak.client-id=ontoaxis-web
+# Credentials 页的 Client secret，不是 ontoaxis 用户的登录密码。
+spring.security.oauth2.client.registration.keycloak.client-secret=replace-with-client-secret
+
+# 本地应用端口，以及 Keycloak 中精确登记的 Valid redirect URI。
+server.port=8082
+spring.security.oauth2.client.registration.keycloak.redirect-uri=http://localhost:8082/login/oauth2/code/keycloak
+# Keycloak Valid post logout redirect URI 需登记 http://localhost:8082/。
+
+# 业务 PostgreSQL；不连接 Keycloak 数据库，不复制用户账号。
+spring.datasource.url=jdbc:postgresql://localhost:15432/ontoaxis
+spring.datasource.username=ontoaxis
+spring.datasource.password=replace-with-business-database-password
+
+# 只需填写已在 Keycloak 中创建的管理员用户名，不需要复制用户 ID。
+# 必须与 OIDC preferred_username 完全一致；首次初始化期间禁止注册或改名抢占。
+ontoaxis.system.initialization.enabled=true
+ontoaxis.system.initialization.admin-username=ontoaxis
+
+# 普通用户显式准入名单为可选项；首次管理员不依赖此名单。
+# ontoaxis.identity.allowed-subjects[0]=optional-ordinary-user-sub
+
+# 本地 HTTP localhost 专用；生产 HTTPS 必须使用 Secure=true。
+server.servlet.session.cookie.secure=false
+server.servlet.session.cookie.http-only=true
+server.servlet.session.cookie.same-site=lax
+server.servlet.session.timeout=30m
+# 会话自最近 OIDC 认证起最多有效1800秒，不能仅靠访问请求无限续期。
+ontoaxis.identity.max-authentication-age-seconds=1800
+
+# 前后端分开开发，填写 Vite 终端显示的准确地址（末尾保留 /）。
+# 登录回调仍由上面的后端 redirect-uri 处理；该项仅决定认证完成后的页面。
+ontoaxis.security.login.success-url=${ONTOAXIS_LOGIN_SUCCESS_URL:http://localhost:5175/}

@@ -4,7 +4,7 @@ spring:
   application:
     name: ontoaxis
   datasource:
-    url: ${ONTOAXIS_DB_URL:jdbc:postgresql://localhost:5432/ontoaxis}
+    url: ${ONTOAXIS_DB_URL:jdbc:postgresql://localhost:15432/ontoaxis}
     username: ${ONTOAXIS_DB_USER:ontoaxis}
     password: ${ONTOAXIS_DB_PASSWORD}
   security:

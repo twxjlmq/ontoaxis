@@ -17,4 +17,6 @@ frontend/playwright-report/
 
 .husky/_/
 
-./docs/article/
+/docs/article/
+
+.openidea/

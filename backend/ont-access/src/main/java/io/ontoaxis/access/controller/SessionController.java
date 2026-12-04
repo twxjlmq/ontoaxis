@@ -1,6 +1,7 @@
 package io.ontoaxis.access.controller;
 
 import io.ontoaxis.access.CurrentUserView;
+import io.ontoaxis.access.service.AdministratorService;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +19,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class SessionController {
 
+	private final AdministratorService administratorService;
+
+	/**
+	 * 创建当前会话查询入口。
+	 * @param administratorService 本枢授权查询，不使用上游角色推断管理员
+	 */
+	public SessionController(AdministratorService administratorService) {
+		this.administratorService = administratorService;
+	}
+
 	/**
 	 * 获取已通过请求准入检查的当前用户。
 	 * @param oidcUser 安全上下文内的可信 OIDC 用户
@@ -29,7 +40,8 @@ public class SessionController {
 		String displayName = oidcUser.getFullName() == null ? username : oidcUser.getFullName();
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore())
-			.body(new CurrentUserView(oidcUser.getSubject(), username, displayName));
+			.body(new CurrentUserView(oidcUser.getSubject(), username, displayName,
+					this.administratorService.isAdministrator(oidcUser.getIssuer().toString(), oidcUser.getSubject())));
 	}
 
 }

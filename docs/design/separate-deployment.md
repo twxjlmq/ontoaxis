@@ -66,7 +66,9 @@ Cookie Secure 默认 true；只有本机 HTTP 验证可显式设置 false。
 | ONTOAXIS_PUBLIC_URL | https://app.example.com，无末尾 / |
 | ONTOAXIS_OIDC_ISSUER | https://id.example.com/realms/ontoaxis，浏览器和后端容器都能解析并访问同一地址 |
 | ONTOAXIS_OIDC_CLIENT_SECRET | 仅后端持有真实 client secret，不进入前端镜像 |
-| ONTOAXIS_ALLOWED_SUBJECTS | 允许登录的稳定 sub，多个值逗号分隔，空值默认拒绝 |
+| ONTOAXIS_INITIAL_ADMIN_USERNAME | 首次管理员用户名，与可信 preferred_username 精确匹配，不需要用户 UUID |
+| ONTOAXIS_INITIALIZATION_ENABLED | Compose 示例默认 true，首次初始化需要业务 PG |
+| ONTOAXIS_ALLOWED_SUBJECTS | 可选普通用户准入名单；首次管理员不依赖该名单 |
 | Keycloak Valid redirect URIs | https://app.example.com/login/oauth2/code/keycloak，精确登记 |
 | Keycloak Valid post logout redirect URIs | https://app.example.com/，精确登记 |
 

@@ -124,3 +124,8 @@ IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当
 
 生产前后端独立部署，Nginx 统一入口下采用默认 `/`；后端 JAR 不再托管页面。详见[独立部署说明](separate-deployment.md)。
 成功和失败均返回已配置的前端；既有本机后端根路径退出回调通过 LoginLandingController 桥接回 Vite。生产退出回调使用前端公开根地址；本机配置不自动修改 Keycloak client 登记。
+
+### 首次管理员初始化
+
+已有白名单登录调试不变。新部署使用[初始化示例](../../backend/config/application-initialization.properties.example)配置业务 PostgreSQL、启用初始化并填写管理员用户名，不需要 UUID 或 Keycloak Admin API 凭据。不要激活排除数据库的 login-local。
+当前用户响应新增 administrator 布尔字段，来自本枢持久授权；前端显示系统管理员标识。初始化状态、角色授权和审计同事务提交，具体边界见[初始化设计](system-initialization.md)。

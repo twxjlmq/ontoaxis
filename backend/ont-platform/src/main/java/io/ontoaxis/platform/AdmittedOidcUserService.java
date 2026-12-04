@@ -1,11 +1,17 @@
 package io.ontoaxis.platform;
 
+import java.util.Optional;
+
+import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.platform.security.identity.IdentityInitializationService;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 /**
@@ -24,17 +30,32 @@ public class AdmittedOidcUserService extends OidcUserService {
 
 	private final IdentityAdmissionService identityAdmissionService;
 
+	private final Optional<IdentityInitializationService> identityInitializationService;
+
 	/**
 	 * 创建准入用户服务。
 	 * @param identityAdmissionService 当前身份准入规则
+	 * @param identityInitializationService 显式开启的一次性初始化扩展
 	 */
-	public AdmittedOidcUserService(IdentityAdmissionService identityAdmissionService) {
+	public AdmittedOidcUserService(IdentityAdmissionService identityAdmissionService,
+			Optional<IdentityInitializationService> identityInitializationService) {
 		this.identityAdmissionService = identityAdmissionService;
+		this.identityInitializationService = identityInitializationService;
 	}
 
 	@Override
 	public OidcUser loadUser(OidcUserRequest userRequest) throws OAuth2AuthenticationException {
 		OidcUser oidcUser = super.loadUser(userRequest);
+		try {
+			this.identityInitializationService.ifPresent(
+					service -> service.initializeIfEligible(new AuthenticatedIdentity(oidcUser.getIssuer().toString(),
+							oidcUser.getSubject(), oidcUser.getPreferredUsername())));
+		}
+		catch (RuntimeException exception) {
+			logger.error("系统初始化未完成，登录拒绝，异常类型={}", exception.getClass().getSimpleName());
+			throw new OAuth2AuthenticationException(new OAuth2Error("initialization_unavailable"), "无法完成系统初始化",
+					exception);
+		}
 		if (!this.identityAdmissionService.isAdmitted(oidcUser.getIssuer().toString(), oidcUser.getSubject())) {
 			logger.warn("OIDC 身份本地准入被拒绝，原因=IDENTITY_NOT_ADMITTED");
 			throw new OAuth2AuthenticationException("identity_not_admitted");

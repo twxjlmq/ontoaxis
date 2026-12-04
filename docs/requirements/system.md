@@ -151,3 +151,5 @@ Keycloak 支持 User Storage、Authentication、Protocol Mapper、Event Listener
 - [Organization Groups 官方说明](https://www.keycloak.org/2026/04/org-groups)：26.6.0 引入组织内部层级组；组织组与 Realm Groups 的范围及能力不同，组织组不能直接用于 Keycloak 授权策略。
 - [Keycloak 开发指南](https://www.keycloak.org/docs/latest/server_development/index.html)：SPI 扩展与用户存储等能力。
 - [Admin REST API](https://www.keycloak.org/docs-api/latest/rest-api/)：受支持的管理接入，不操作内部数据库。
+
+首次初始化状态由 ont-system 的专用表持久化，与普通可编辑系统参数分离；通过 access 公开服务原子完成管理员授权及安全审计。细节见[系统初始化](../design/system-initialization.md)。

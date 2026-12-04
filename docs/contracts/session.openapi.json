@@ -65,7 +65,8 @@
         "required": [
           "subject",
           "username",
-          "displayName"
+          "displayName",
+          "administrator"
         ],
         "properties": {
           "subject": {
@@ -76,6 +77,10 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "administrator": {
+            "type": "boolean",
+            "description": "本枢本地管理员授权，与 Keycloak 管理角色无关"
           }
         }
       },
