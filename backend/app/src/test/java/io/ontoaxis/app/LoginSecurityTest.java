@@ -75,7 +75,8 @@ class LoginSecurityTest {
 	void rejectsAnonymousCurrentUserRequest() throws Exception {
 		this.mockMvc.perform(get("/api/session/current"))
 			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+			.andExpect(jsonPath("$.message").isString());
 	}
 
 	/** 仅合法稳定身份可获取最小展示信息。 */

@@ -1,6 +1,6 @@
 import type { OntModule } from '@ontoaxis/kernel'
 
-// 仅注册已创建的模块身份；业务路由、菜单和权限尚未实现。
+// 登记模块身份；已实现的角色、菜单页面由应用组合，其他业务能力按需接入。
 export const modules: readonly OntModule[] = [
     { id: 'access' },
     { id: 'system' },

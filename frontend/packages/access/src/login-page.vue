@@ -2,6 +2,9 @@
     <main class="ont-login-page">
         <section
             class="ont-login-card"
+            :class="{
+                'ont-workspace-card': currentUser && $slots.authenticated,
+            }"
             aria-labelledby="login-title"
         >
             <p class="ont-brand">ONTOAXIS</p>
@@ -14,20 +17,27 @@
                 正在确认登录状态…
             </p>
             <template v-else-if="currentUser">
-                <h2>
-                    你好，{{ currentUser.displayName || currentUser.username }}
-                </h2>
-                <el-tag
-                    v-if="currentUser.administrator"
-                    type="success"
-                    >系统管理员</el-tag
+                <slot
+                    name="authenticated"
+                    :current-user="currentUser"
                 >
-                <p>你已登录。业务工作台正在建设中。</p>
-                <el-button
-                    :loading="isSubmitting"
-                    @click="handleLogout"
-                    >退出登录</el-button
-                >
+                    <h2>
+                        你好，{{
+                            currentUser.displayName || currentUser.username
+                        }}
+                    </h2>
+                    <el-tag
+                        v-if="currentUser.administrator"
+                        type="success"
+                        >系统管理员</el-tag
+                    >
+                    <p>你已登录。业务工作台正在建设中。</p>
+                    <el-button
+                        :loading="isSubmitting"
+                        @click="handleLogout"
+                        >退出登录</el-button
+                    >
+                </slot>
             </template>
             <template v-else>
                 <p>登录后，开启你的业务工作空间。</p>
@@ -57,7 +67,7 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { ElAlert, ElButton, ElTag } from 'element-plus'
 import type { components } from '@ontoaxis/contract/session'
 import { HttpError, navigateToLogin, submitLogout } from '@ontoaxis/kernel'
@@ -78,7 +88,8 @@ async function loadSession(): Promise<void> {
         ? '登录未完成，请重试或联系管理员确认访问权限。'
         : ''
     // 错误标识读取后清除，不将身份平台错误参数保留在页面地址中。
-    if (window.location.search) window.history.replaceState(null, '', '/')
+    if (window.location.search)
+        window.history.replaceState(null, '', window.location.pathname)
     try {
         currentUser.value = await fetchCurrentUser()
     } catch (error) {
@@ -108,7 +119,17 @@ async function handleLogout(): Promise<void> {
     }
 }
 
-onMounted(loadSession)
+function handleInvalid(event: Event) {
+    if (event instanceof CustomEvent && event.detail === 401)
+        currentUser.value = null
+}
+onMounted(() => {
+    loadSession()
+    window.addEventListener('ont-session-invalid', handleInvalid)
+})
+onUnmounted(() =>
+    window.removeEventListener('ont-session-invalid', handleInvalid)
+)
 </script>
 
 <style scoped>
@@ -116,12 +137,18 @@ onMounted(loadSession)
     min-height: 100vh;
     display: grid;
     place-items: center;
+    grid-template-columns: minmax(0, 1fr);
     padding: 24px;
     box-sizing: border-box;
     background: var(--el-bg-color-page);
     color: var(--el-text-color-primary);
 }
+.ont-login-card.ont-workspace-card {
+    width: min(100%, 1440px);
+}
 .ont-login-card {
+    min-width: 0;
+    max-width: 100%;
     width: min(100%, 440px);
     padding: 40px;
     box-sizing: border-box;
@@ -146,5 +173,16 @@ h2 {
 }
 .ont-login-error {
     margin-top: 20px;
+}
+</style>
+
+<style scoped>
+@media (max-width: 600px) {
+    .ont-login-page {
+        padding: 12px;
+    }
+    .ont-login-card {
+        padding: 20px;
+    }
 }
 </style>

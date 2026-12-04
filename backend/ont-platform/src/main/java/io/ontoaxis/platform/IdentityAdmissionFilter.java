@@ -78,8 +78,9 @@ public class IdentityAdmissionFilter extends OncePerRequestFilter {
 			request.getSession(false).invalidate();
 		}
 		response.setStatus(status);
-		response.setContentType("application/json");
-		response.getWriter().write("{\"code\":\"" + code + "\"}");
+		response.setContentType("application/json;charset=UTF-8");
+		response.setHeader("Cache-Control", "no-store");
+		response.getWriter().write("{\"code\":\"" + code + "\",\"message\":\"登录状态或应用访问权限已失效，请重新登录或联系管理员。\"}");
 	}
 
 }

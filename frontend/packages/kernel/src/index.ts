@@ -4,3 +4,13 @@ export interface OntModule {
 }
 
 export { HttpError, requestJson, navigateToLogin, submitLogout } from './http'
+
+export {
+    record,
+    string,
+    boolean,
+    integer,
+    nullableString,
+    list,
+    failureMessage,
+} from './validation'

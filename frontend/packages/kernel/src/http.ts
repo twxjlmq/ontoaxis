@@ -10,14 +10,36 @@ export class HttpError extends Error {
 }
 
 /** 同源 JSON 请求的唯一出口，不持有 OAuth 令牌。 */
-export async function requestJson(path: string): Promise<unknown> {
+export async function requestJson(
+    path: string,
+    body?: unknown
+): Promise<unknown> {
+    const csrf = body === undefined ? null : await fetchCsrfToken()
     const response = await fetch(path, {
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: { Accept: 'application/json' },
+        method: body === undefined ? 'GET' : 'POST',
+        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: {
+            Accept: 'application/json',
+            ...(csrf
+                ? {
+                      'Content-Type': 'application/json',
+                      [csrf.headerName]: csrf.token,
+                  }
+                : {}),
+        },
         redirect: 'error',
     })
-    if (!response.ok) throw new HttpError(response.status)
+    if (!response.ok) {
+        if (response.status === 401 || response.status === 403)
+            window.dispatchEvent(
+                new CustomEvent('ont-session-invalid', {
+                    detail: response.status,
+                })
+            )
+        throw new HttpError(response.status)
+    }
     return response.json()
 }
 

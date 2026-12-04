@@ -9,7 +9,7 @@
         "dev": "pnpm --filter @ontoaxis/web dev",
         "typecheck": "pnpm typecheck:app && pnpm typecheck:e2e",
         "build": "pnpm typecheck && pnpm --filter @ontoaxis/web build",
-        "generate:contract": "openapi-typescript ../docs/contracts/session.openapi.json -o packages/contract/src/session.generated.ts",
+        "generate:contract": "openapi-typescript ../docs/contracts/session.openapi.json -o packages/contract/src/session.generated.ts && openapi-typescript ../docs/contracts/management.openapi.json -o packages/contract/src/management.generated.ts",
         "test:login": "playwright test --config playwright.config.ts",
         "prepare": "node tools/install-hooks.mjs",
         "hooks:install": "node tools/install-hooks.mjs",

@@ -250,6 +250,12 @@ importers:
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      element-plus:
+        specifier: 2.14.9
+        version: 2.14.9(vue@3.5.47(typescript@5.9.3))
+      vue:
+        specifier: 3.5.47
+        version: 3.5.47(typescript@5.9.3)
 
   packages/ui: {}
 

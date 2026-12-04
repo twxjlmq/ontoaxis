@@ -4,6 +4,7 @@
     "private": true,
     "type": "module",
     "exports": {
-        "./session": "./src/session.generated.ts"
+        "./session": "./src/session.generated.ts",
+        "./management": "./src/management.generated.ts"
     }
 }

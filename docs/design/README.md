@@ -18,3 +18,5 @@
 功能权限编码、Service 注解、单资源/字段授权和数据范围查询的详细契约见[权限控制设计](authorization.md)。
 
 菜单配置、当前用户导航、路由守卫和按钮能力见[菜单、路由与按钮权限](menu-authorization.md)。
+
+角色 CRUD、成员选择、角色权限配置与菜单管理的首期落地范围，见[管理功能实现说明](access-menu-implementation.md)。

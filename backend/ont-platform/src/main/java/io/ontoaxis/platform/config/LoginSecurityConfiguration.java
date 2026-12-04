@@ -9,6 +9,7 @@ import io.ontoaxis.platform.AdmittedOidcUserService;
 import io.ontoaxis.platform.IdentityAdmissionFilter;
 import io.ontoaxis.platform.IdentityAdmissionService;
 import io.ontoaxis.platform.security.identity.IdentityInitializationService;
+import io.ontoaxis.platform.security.identity.IdentityObservationService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,7 +75,6 @@ public class LoginSecurityConfiguration {
 
 	/**
 	 * 使用固定可信目标建立登录成功处理器，不读取请求目标参数。
-	 * @param identityInitializationService 显式开启的可信身份初始化扩展
 	 * @param loginRedirectProperties 登录返回地址配置
 	 * @return 始终跳转到配置目标的成功处理器
 	 */
@@ -93,6 +93,7 @@ public class LoginSecurityConfiguration {
 	 * @param clientRegistrationRepository 受信任的服务端 OIDC client
 	 * @param identityAdmissionService access 实现的准入规则
 	 * @param identityInitializationService 显式开启的可信身份初始化扩展
+	 * @param identityObservationService 已验证身份的最小展示映射
 	 * @param loginRedirectProperties 固定前端返回地址
 	 * @param loginAuthenticationSuccessHandler 使用固定返回地址的登录成功处理器
 	 * @param maxAuthenticationAgeSeconds OIDC 身份在本地会话中的最长使用时间
@@ -104,6 +105,7 @@ public class LoginSecurityConfiguration {
 	SecurityFilterChain browserFilterChain(HttpSecurity http, ClientRegistrationRepository clientRegistrationRepository,
 			IdentityAdmissionService identityAdmissionService,
 			Optional<IdentityInitializationService> identityInitializationService,
+			Optional<IdentityObservationService> identityObservationService,
 			LoginRedirectProperties loginRedirectProperties,
 			SimpleUrlAuthenticationSuccessHandler loginAuthenticationSuccessHandler,
 			@Value("${ontoaxis.identity.max-authentication-age-seconds:1800}") long maxAuthenticationAgeSeconds)
@@ -124,26 +126,26 @@ public class LoginSecurityConfiguration {
 				.requestMatchers("/", "/api/session/csrf", "/oauth2/authorization/keycloak",
 						"/login/oauth2/code/keycloak")
 				.permitAll()
-				.requestMatchers("/api/session/current")
+				.requestMatchers("/api/session/current", "/api/access/**", "/api/system/menus", "/api/system/menus/**",
+						"/api/system/entries", "/api/system/navigation")
 				.authenticated()
 				.anyRequest()
 				.denyAll())
-			.oauth2Login(
-					login -> login.authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
-						.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
-						.userInfoEndpoint(info -> info.oidcUserService(
-								new AdmittedOidcUserService(identityAdmissionService, identityInitializationService)))
-						.successHandler(loginAuthenticationSuccessHandler)
-						.failureHandler((request, response, exception) -> {
-							String errorCode = exception instanceof OAuth2AuthenticationException oauthException
-									? oauthException.getError().getErrorCode() : "authentication_failed";
-							logger.warn("OIDC 登录失败，分类={}，编码={}", exception.getClass().getSimpleName(), errorCode);
-							if (request.getSession(false) != null) {
-								request.getSession(false).invalidate();
-							}
-							response.sendRedirect(
-									loginRedirectProperties.successUrl() + "?loginError=authentication_failed");
-						}))
+			.oauth2Login(login -> login
+				.authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
+				.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
+				.userInfoEndpoint(info -> info.oidcUserService(new AdmittedOidcUserService(identityAdmissionService,
+						identityInitializationService, identityObservationService)))
+				.successHandler(loginAuthenticationSuccessHandler)
+				.failureHandler((request, response, exception) -> {
+					String errorCode = exception instanceof OAuth2AuthenticationException oauthException
+							? oauthException.getError().getErrorCode() : "authentication_failed";
+					logger.warn("OIDC 登录失败，分类={}，编码={}", exception.getClass().getSimpleName(), errorCode);
+					if (request.getSession(false) != null) {
+						request.getSession(false).invalidate();
+					}
+					response.sendRedirect(loginRedirectProperties.successUrl() + "?loginError=authentication_failed");
+				}))
 			.logout(logout -> logout.logoutSuccessHandler(logoutHandler))
 			.exceptionHandling(errors -> errors
 				.authenticationEntryPoint(
@@ -163,8 +165,10 @@ public class LoginSecurityConfiguration {
 	 */
 	private static void writeError(HttpServletResponse response, int status, String code) throws IOException {
 		response.setStatus(status);
-		response.setContentType("application/json");
-		response.getWriter().write("{\"code\":\"" + code + "\"}");
+		response.setContentType("application/json;charset=UTF-8");
+		response.setHeader("Cache-Control", "no-store");
+		String message = status == 401 ? "请先登录或重新登录。" : "当前请求未获授权或安全校验未通过。";
+		response.getWriter().write("{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}");
 	}
 
 }

@@ -7,13 +7,14 @@
 ## 当前实现
 
 platform 提供 OAuth2 Login/PKCE、会话关联 authorized client、CSRF、失败清理、绝对认证时长和独立外部拒绝链。
-access 通过 OAuth2 ClientRegistrationRepository 提供的可信 issuer 与稳定 subject 的显式白名单进行初始准入，当前用户响应仅有 subject/username/displayName。
-首次不会根据用户名或上游角色授予业务权限；其他管理接口和外部 JWT/PAT 目前继续关闭。
+access 通过 OAuth2 ClientRegistrationRepository 的可信 issuer 与稳定 subject 校验身份，当前用户响应包含 subject、username、displayName 和本地 administrator 展示标志。
+正常数据库模式以有效业务角色准入，角色停用或成员撤销影响后续请求。首次管理员由显式配置的可信用户名初始化一次，之后授权仅绑定 issuer + sub，详见[首次初始化](system-initialization.md)。
 
-本次使用配置白名单作为最小准入，不保存密码、不复制上游用户目录，不提供数据库身份映射/角色管理或动态启停界面。
-本地空名单默认拒绝；修改名单需要受控配置重启。上游禁用/角色变化不是天然即时同步，生产必须另行落实身份新鲜度和撤权契约。
+登录验证完成后登记最小身份显示映射，用于管理员选择授权；未分配有效角色仍拒绝准入。角色/菜单管理及登录工作台已实现，使用流程见[管理功能实现说明](access-menu-implementation.md)。外部 JWT/PAT 尚未开放，不因浏览器会话兜底放行。
+
+下述免数据库登录配置仅供登录链路调试，使用显式白名单，不具备管理持久化能力。完整管理功能应参考 [PostgreSQL 与首次初始化配置](../../backend/config/application-initialization.properties.example)。
 初始会话空闲超时30分钟、距 ID Token 签发的本地认证最长1800秒，后者可用 ontoaxis.identity.max-authentication-age-seconds 配置。
-过期返回401并清理本地会话；准入拒绝返回403并清理会话。业务授权和后台服务身份不在本次实现范围。
+过期返回401并清理本地会话；准入拒绝返回403并清理会话。Keycloak 侧停用与上游权限变化仍按身份新鲜度契约生效，不承诺天然即时同步。
 
 ## 本地运行
 

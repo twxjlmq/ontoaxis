@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.platform.security.identity.IdentityInitializationService;
+import io.ontoaxis.platform.security.identity.IdentityObservationService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +33,8 @@ public class AdmittedOidcUserService extends OidcUserService {
 
 	private final Optional<IdentityInitializationService> identityInitializationService;
 
+	private final Optional<IdentityObservationService> identityObservationService;
+
 	/**
 	 * 创建准入用户服务。
 	 * @param identityAdmissionService 当前身份准入规则
@@ -39,13 +42,36 @@ public class AdmittedOidcUserService extends OidcUserService {
 	 */
 	public AdmittedOidcUserService(IdentityAdmissionService identityAdmissionService,
 			Optional<IdentityInitializationService> identityInitializationService) {
+		this(identityAdmissionService, identityInitializationService, Optional.empty());
+	}
+
+	/**
+	 * 创建含最小身份登记的登录服务。
+	 * @param identityAdmissionService 本地准入判定
+	 * @param identityInitializationService 一次性管理员初始化
+	 * @param identityObservationService 可选的可信身份展示映射
+	 */
+	public AdmittedOidcUserService(IdentityAdmissionService identityAdmissionService,
+			Optional<IdentityInitializationService> identityInitializationService,
+			Optional<IdentityObservationService> identityObservationService) {
 		this.identityAdmissionService = identityAdmissionService;
 		this.identityInitializationService = identityInitializationService;
+		this.identityObservationService = identityObservationService;
 	}
 
 	@Override
 	public OidcUser loadUser(OidcUserRequest userRequest) throws OAuth2AuthenticationException {
 		OidcUser oidcUser = super.loadUser(userRequest);
+		try {
+			this.identityObservationService
+				.ifPresent(service -> service.observe(new AuthenticatedIdentity(oidcUser.getIssuer().toString(),
+						oidcUser.getSubject(), oidcUser.getPreferredUsername())));
+		}
+		catch (RuntimeException exception) {
+			logger.error("可信身份登记失败，登录拒绝，异常类型={}", exception.getClass().getSimpleName());
+			throw new OAuth2AuthenticationException(new OAuth2Error("identity_observation_unavailable"), "无法完成登录身份登记",
+					exception);
+		}
 		try {
 			this.identityInitializationService.ifPresent(
 					service -> service.initializeIfEligible(new AuthenticatedIdentity(oidcUser.getIssuer().toString(),

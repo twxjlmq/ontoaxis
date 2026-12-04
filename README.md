@@ -2,7 +2,7 @@
 
 连接数据、知识与行动。以本体对象、关联和动作为核心，将数据接入、清洗、数据集、函数、自动化、知识与 AI 组合为可执行业务系统。
 
-当前交付是工程骨架：模块、依赖、启动入口、前端占位页与构建链路。已实现首个 Keycloak 登录/当前用户/退出闭环及会话生成契约；其他业务功能和数据库迁移仍未实现。
+当前已实现 Keycloak 登录/退出、首次管理员初始化、角色管理、角色权限与成员配置、菜单管理及登录后的工作台。数据接入、本体、函数、自动化、Wiki 与 AIP 等业务模块仍为骨架。管理功能的使用流程与边界见[管理功能实现说明](docs/design/access-menu-implementation.md)。
 前端 Vue 与后端 Spring Boot 独立构建、独立部署；Nginx 提供静态页面并代理后端接口，浏览器保持同源访问。
 
 ## 环境
@@ -36,7 +36,7 @@ flowchart LR
     browser -->|"登录页面"| keycloak["Keycloak<br/>组织身份认证"]
     app -->|"OIDC 授权码换取令牌 / 身份校验"| keycloak
     keycloak -->|"身份数据"| identity["PostgreSQL<br/>keycloak 库"]
-    app -.->|"业务事实 / 配置 / 快照 / 知识"| business["PostgreSQL<br/>ontoaxis 库"]
+    app -->|"初始化 / 角色授权 / 菜单配置"| business["PostgreSQL<br/>ontoaxis 库"]
     app -.->|"图投影与查询"| neo4j["Neo4j"]
     app -.->|"取数与跨源查询"| trino["Trino"]
     trino -.-> sources["外部数据源"]
@@ -128,7 +128,7 @@ flowchart TB
 
 | 应用 / 平台包 | 职责与当前状态 |
 |---|---|
-| `apps/ontoaxis-web`（`@ontoaxis/web`） | Vue 应用与 Vite 构建入口；组合登录页，维护模块身份注册清单，后续装配业务路由与菜单 |
+| `apps/ontoaxis-web`（`@ontoaxis/web`） | Vue 应用与 Vite 构建入口；组合登录、工作台、角色/菜单路由及模块注册 |
 | `@ontoaxis/contract` | OpenAPI / JSON Schema 生成契约；已提供当前会话类型，不手写后端 DTO 副本 |
 | `@ontoaxis/kernel` | 请求调用器、错误处理、登录/退出导航与模块注册契约 |
 | `@ontoaxis/ui` | 通用界面组件与交互约定，当前为空导出骨架 |
@@ -136,7 +136,7 @@ flowchart TB
 
 | 业务包 | 职责 |
 |---|---|
-| `@ontoaxis/access` | 身份与访问管理；当前已实现登录、当前用户展示和退出页面 |
+| `@ontoaxis/access` | 身份与访问管理；登录、当前用户、退出、角色、权限及成员页面 |
 | `@ontoaxis/system` | 菜单、字典、参数与通知 |
 | `@ontoaxis/dataconnection` | 数据连接与接入 |
 | `@ontoaxis/pipeline` | 清洗规则、转换与质量 |
@@ -148,7 +148,7 @@ flowchart TB
 | `@ontoaxis/workshop` | 业务页面与应用配置 |
 | `@ontoaxis/aip` | AI 交互与工具协作 |
 
-除 access 的登录闭环外，业务包目前为模块骨架，表中职责是后续功能归属。`modules.ts` 只登记模块身份，尚未实现完整业务路由、菜单和权限。
+access 已提供登录、角色/成员/功能授权页面，system 已提供菜单管理；app 组合工作台与受控路由。其他业务包仍为模块骨架，表中职责表示后续功能归属；实例、字段和数据范围授权仍按设计逐模块实现。
 
 ### 前端依赖图
 
@@ -168,7 +168,7 @@ flowchart TB
     kernel --> contract
 ```
 
-前后端通过 HTTP 与生成契约协作，不存在 Java 模块对前端源码包的构建依赖。前端类型来源见 `docs/contracts/session.openapi.json`，生成到 `frontend/packages/contract/src/session.generated.ts`。
+前后端通过 HTTP 与生成契约协作，不存在 Java 模块对前端源码包的构建依赖。前端类型来源为 `docs/contracts/session.openapi.json` 与 `management.openapi.json`，统一通过 `pnpm --dir frontend generate:contract` 生成到 contract 包。
 
 ## 开发与构建
 
@@ -218,7 +218,7 @@ java -jar backend/app/target/ontoaxis-app.jar
 配置项来源、Keycloak client 设置及排错见[登录实现说明](docs/design/login-implementation.md)。
 首次登录时以数据库状态行判断是否初始化，匹配管理员用户名后原子绑定稳定身份、写入审计并标记完成；见[系统初始化说明](docs/design/system-initialization.md)。
 仅调试已有白名单登录时可使用原 application-login.properties.example 与 login-local 免数据库模式；此模式不初始化管理员。不要将本地 HTTP 配置用于生产。
-当前后端仅开放登录、CSRF和当前用户；业务管理及外部 JWT/PAT 接口仍默认关闭。
+正常数据库模式已开放受权限保护的角色、授权、成员与菜单管理；外部 JWT/PAT 及未实现业务接口继续默认拒绝。
 
 ## 前后端分开开发
 

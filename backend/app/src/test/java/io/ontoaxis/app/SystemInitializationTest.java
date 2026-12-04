@@ -288,13 +288,15 @@ class SystemInitializationTest {
 		withContext("ontoaxis", context -> {
 			var dslContext = context.getBean(DSLContext.class);
 			var tables = dslContext.fetch(
-					"select c.oid, obj_description(c.oid, 'pg_class') as description from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and (c.relname like 'access_%' or c.relname='system_initialization_state')");
-			assertThat(tables).hasSize(6);
+					"select c.oid, c.relname as name, obj_description(c.oid, 'pg_class') as description from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and (c.relname like 'access_%' or c.relname like 'system_%')");
+			assertThat(tables).extracting(table -> table.get("name", String.class))
+				.contains("access_role", "access_permission", "access_subject_role", "access_role_permission",
+						"access_security_audit_event", "system_initialization_state");
 			for (var table : tables) {
 				assertThat(table.get("description", String.class)).isNotBlank();
 			}
 			Integer missing = dslContext.fetchOne(
-					"select count(*) from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and (c.relname like 'access_%' or c.relname='system_initialization_state') and a.attnum>0 and not a.attisdropped and nullif(col_description(c.oid,a.attnum),'') is null")
+					"select count(*) from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and (c.relname like 'access_%' or c.relname like 'system_%') and a.attnum>0 and not a.attisdropped and nullif(col_description(c.oid,a.attnum),'') is null")
 				.get(0, Integer.class);
 			assertThat(missing).isZero();
 		});

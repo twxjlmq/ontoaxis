@@ -1,7 +1,7 @@
 # 权限控制详细设计：功能权限与数据权限
 
 - 日期：2026-12-05
-- 状态：已确认的设计基线；本文件中的注解、资源授权器及数据范围机制尚未实现。
+- 状态：角色 CRUD、角色权限与成员配置、管理用例的显式 Service 鉴权已实现；本文件中的注解、资源授权器及数据范围机制尚未实现。
 - 覆盖：ACL-02、ACL-03、ACL-04、ACL-07、ACL-12；相关验收见 E2E-09/15/17/18/19/21/25/30。
 - 关联：[访问管理需求](../requirements/access.md)、[身份集成](foundation-identity.md)、[首次初始化](system-initialization.md)、[授权边界 ADR](../adr/0001-authorization-boundary.md)。
 
