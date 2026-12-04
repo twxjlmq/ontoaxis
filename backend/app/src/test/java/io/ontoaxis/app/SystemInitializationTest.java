@@ -12,6 +12,9 @@ import io.ontoaxis.access.DefaultIdentityAdmissionService;
 import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.config.AccessConfiguration;
 import io.ontoaxis.access.service.AdministratorService;
+import io.ontoaxis.access.service.RoleService;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.platform.security.identity.IdentityInitializationService;
 import io.ontoaxis.system.config.SystemInitializationConfiguration;
@@ -71,7 +74,7 @@ class SystemInitializationTest {
 	void resetTestSchemas() {
 		Flyway.configure()
 			.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-			.schemas("ont_access", "ont_system", "public")
+			.schemas("public")
 			.cleanDisabled(false)
 			.load()
 			.clean();
@@ -89,9 +92,9 @@ class SystemInitializationTest {
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first-sub", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
 			assertThat(administrators.isAdministrator(ISSUER, "first-sub")).isTrue();
-			assertThat(count(context, "ont_access.security_audit_event")).isEqualTo(1);
+			assertThat(count(context, "public.access_security_audit_event")).isEqualTo(1);
 			var admission = new DefaultIdentityAdmissionService(new IdentityAdmissionProperties(Set.of()),
-					context.getBean(ClientRegistrationRepository.class), administrators);
+					context.getBean(ClientRegistrationRepository.class), context.getBean(RoleService.class));
 			assertThat(admission.isAdmitted(ISSUER, "first-sub")).isTrue();
 			assertThat(admission.isAdmitted(ISSUER, "other")).isFalse();
 		});
@@ -107,7 +110,7 @@ class SystemInitializationTest {
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "second-sub", "replacement"));
 			assertThat(context.getBean(AdministratorService.class).isAdministrator(ISSUER, "first-sub")).isTrue();
 			assertThat(context.getBean(AdministratorService.class).isAdministrator(ISSUER, "second-sub")).isFalse();
-			assertThat(count(context, "ont_access.administrator_grant")).isEqualTo(1);
+			assertThat(count(context, "public.access_subject_role")).isEqualTo(1);
 		});
 	}
 
@@ -117,12 +120,12 @@ class SystemInitializationTest {
 		withContext("ontoaxis", context -> {
 			var initializer = context.getBean(IdentityInitializationService.class);
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "original", "ontoaxis"));
-			context.getBean(DSLContext.class).execute("delete from ont_access.administrator_grant");
+			context.getBean(DSLContext.class).execute("delete from public.access_subject_role");
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "original", "ontoaxis"));
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "recreated", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
-			assertThat(count(context, "ont_access.administrator_grant")).isZero();
-			assertThat(count(context, "ont_access.security_audit_event")).isEqualTo(1);
+			assertThat(count(context, "public.access_subject_role")).isZero();
+			assertThat(count(context, "public.access_security_audit_event")).isEqualTo(1);
 		});
 	}
 
@@ -133,17 +136,17 @@ class SystemInitializationTest {
 			var dslContext = context.getBean(DSLContext.class);
 			var initializer = context.getBean(IdentityInitializationService.class);
 			dslContext.execute(
-					"alter table ont_access.security_audit_event add constraint reject_initial_audit check (event_type <> 'INITIAL_ADMINISTRATOR_GRANTED')");
+					"alter table public.access_security_audit_event add constraint reject_initial_audit check (event_type <> 'ROLE_ASSIGNED')");
 			assertThatThrownBy(
 					() -> initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis")))
 				.isInstanceOf(RuntimeException.class);
 			assertThat(initialized(context)).isFalse();
-			assertThat(count(context, "ont_access.administrator_grant")).isZero();
-			assertThat(count(context, "ont_access.security_audit_event")).isZero();
-			dslContext.execute("alter table ont_access.security_audit_event drop constraint reject_initial_audit");
+			assertThat(count(context, "public.access_subject_role")).isZero();
+			assertThat(count(context, "public.access_security_audit_event")).isZero();
+			dslContext.execute("alter table public.access_security_audit_event drop constraint reject_initial_audit");
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
-			assertThat(count(context, "ont_access.administrator_grant")).isEqualTo(1);
+			assertThat(count(context, "public.access_subject_role")).isEqualTo(1);
 		});
 	}
 
@@ -151,12 +154,12 @@ class SystemInitializationTest {
 	@Test
 	void refusesMissingInitializationMarker() {
 		withContext("ontoaxis", context -> {
-			context.getBean(DSLContext.class).execute("delete from ont_system.initialization_state");
+			context.getBean(DSLContext.class).execute("delete from public.system_initialization_state");
 			assertThatThrownBy(() -> context.getBean(IdentityInitializationService.class)
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis")))
 				.isInstanceOf(IllegalStateException.class);
-			assertThat(count(context, "ont_system.initialization_state")).isZero();
-			assertThat(count(context, "ont_access.administrator_grant")).isZero();
+			assertThat(count(context, "public.system_initialization_state")).isZero();
+			assertThat(count(context, "public.access_subject_role")).isZero();
 		});
 	}
 
@@ -185,8 +188,8 @@ class SystemInitializationTest {
 				CompletableFuture.allOf(tasks).join();
 			}
 			assertThat(initialized(context)).isTrue();
-			assertThat(count(context, "ont_access.administrator_grant")).isEqualTo(1);
-			assertThat(count(context, "ont_access.security_audit_event")).isEqualTo(1);
+			assertThat(count(context, "public.access_subject_role")).isEqualTo(1);
+			assertThat(count(context, "public.access_security_audit_event")).isEqualTo(1);
 		});
 	}
 
@@ -207,12 +210,93 @@ class SystemInitializationTest {
 	void refusesDatabaseStateReadFailure() {
 		withContext("ontoaxis", context -> {
 			context.getBean(DSLContext.class)
-				.execute("alter table ont_system.initialization_state rename to unavailable_state");
+				.execute("alter table public.system_initialization_state rename to unavailable_state");
 			assertThatThrownBy(() -> context.getBean(IdentityInitializationService.class)
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis")))
 				.isInstanceOf(RuntimeException.class);
-			assertThat(count(context, "ont_access.administrator_grant")).isZero();
-			assertThat(count(context, "ont_system.unavailable_state")).isEqualTo(1);
+			assertThat(count(context, "public.access_subject_role")).isZero();
+			assertThat(count(context, "public.unavailable_state")).isEqualTo(1);
+		});
+	}
+
+	/** 全新建库只使用 public，模块归属通过表名前缀区分。 */
+	@Test
+	void usesPublicSchemaWithoutModuleSchemas() {
+		withContext("ontoaxis", context -> {
+			Integer schemas = context.getBean(DSLContext.class)
+				.fetchOne(
+						"select count(*) from information_schema.schemata where schema_name in ('ont_access', 'ont_system')")
+				.get(0, Integer.class);
+			assertThat(schemas).isZero();
+			assertThat(count(context, "public.system_initialization_state")).isEqualTo(1);
+		});
+	}
+
+	/** 普通角色与管理员共用角色关系，功能权限由明确关联决定。 */
+	@Test
+	void ordinaryRoleUsesSharedAssignmentsAndPermissions() {
+		withContext("ontoaxis", context -> {
+			var dslContext = context.getBean(DSLContext.class);
+			var roles = context.getBean(RoleService.class);
+			dslContext.execute("insert into public.access_role(code,name) values ('data_reader','数据读取者')");
+			dslContext.execute("insert into public.access_permission(code,name) values ('dataset:read','读取数据集')");
+			dslContext.execute("insert into public.access_role_permission values ('data_reader','dataset:read')");
+			var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+			transaction.executeWithoutResult(status -> roles.assignRole(ISSUER, "reader", "data_reader"));
+			transaction.executeWithoutResult(status -> roles.assignRole(ISSUER, "reader", "data_reader"));
+			assertThat(roles.hasRole(ISSUER, "reader", "data_reader")).isTrue();
+			assertThat(roles.hasPermission(ISSUER, "reader", "dataset:read")).isTrue();
+			assertThat(roles.hasPermission(ISSUER, "reader", "system:authorization:manage")).isFalse();
+			assertThat(context.getBean(AdministratorService.class).isAdministrator(ISSUER, "reader")).isFalse();
+			var admission = new DefaultIdentityAdmissionService(new IdentityAdmissionProperties(Set.of()),
+					context.getBean(ClientRegistrationRepository.class), roles);
+			assertThat(admission.isAdmitted(ISSUER, "reader")).isTrue();
+			assertThat(count(context, "public.access_subject_role")).isEqualTo(1);
+			assertThat(count(context, "public.access_security_audit_event")).isEqualTo(1);
+			dslContext.execute("update public.access_permission set enabled=false where code='dataset:read'");
+			assertThat(roles.hasPermission(ISSUER, "reader", "dataset:read")).isFalse();
+			dslContext.execute("update public.access_permission set enabled=true where code='dataset:read'");
+			dslContext.execute("update public.access_role set enabled=false where code='data_reader'");
+			assertThat(roles.hasRole(ISSUER, "reader", "data_reader")).isFalse();
+			assertThat(roles.hasPermission(ISSUER, "reader", "dataset:read")).isFalse();
+			assertThat(admission.isAdmitted(ISSUER, "reader")).isFalse();
+			assertThatThrownBy(
+					() -> transaction.executeWithoutResult(status -> roles.assignRole(ISSUER, "other", "data_reader")))
+				.isInstanceOf(IllegalArgumentException.class);
+		});
+	}
+
+	/** 系统管理员只获得明确配置的权限，不隐式绕过任意权限检查。 */
+	@Test
+	void administratorUsesBuiltinRoleAndExplicitPermissions() {
+		withContext("ontoaxis", context -> {
+			context.getBean(IdentityInitializationService.class)
+				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
+			var roles = context.getBean(RoleService.class);
+			assertThat(roles.hasRole(ISSUER, "admin", "system_admin")).isTrue();
+			assertThat(roles.hasPermission(ISSUER, "admin", "system:authorization:manage")).isTrue();
+			assertThat(roles.hasPermission(ISSUER, "admin", "undeclared:permission")).isFalse();
+			assertThat(roles.hasRole("https://other.invalid", "admin", "system_admin")).isFalse();
+			assertThatThrownBy(() -> roles.assignRole(ISSUER, "other", "system_admin"))
+				.isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+		});
+	}
+
+	/** 建表描述须实际写入 PostgreSQL 元数据，不能只存在 SQL 文件中。 */
+	@Test
+	void persistsBusinessTableAndColumnDescriptions() {
+		withContext("ontoaxis", context -> {
+			var dslContext = context.getBean(DSLContext.class);
+			var tables = dslContext.fetch(
+					"select c.oid, obj_description(c.oid, 'pg_class') as description from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and (c.relname like 'access_%' or c.relname='system_initialization_state')");
+			assertThat(tables).hasSize(6);
+			for (var table : tables) {
+				assertThat(table.get("description", String.class)).isNotBlank();
+			}
+			Integer missing = dslContext.fetchOne(
+					"select count(*) from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and (c.relname like 'access_%' or c.relname='system_initialization_state') and a.attnum>0 and not a.attisdropped and nullif(col_description(c.oid,a.attnum),'') is null")
+				.get(0, Integer.class);
+			assertThat(missing).isZero();
 		});
 	}
 
@@ -255,7 +339,7 @@ class SystemInitializationTest {
 	 */
 	private boolean initialized(AssertableApplicationContext context) {
 		return context.getBean(DSLContext.class)
-			.fetchOne("select initialized from ont_system.initialization_state where id=1")
+			.fetchOne("select initialized from public.system_initialization_state where id=1")
 			.get(0, Boolean.class);
 	}
 

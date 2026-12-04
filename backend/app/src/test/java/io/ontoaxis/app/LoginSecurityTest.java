@@ -7,7 +7,7 @@ import java.util.Set;
 import io.ontoaxis.access.DefaultIdentityAdmissionService;
 import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.config.AccessConfiguration;
-import io.ontoaxis.access.service.AdministratorService;
+import io.ontoaxis.access.service.RoleService;
 import io.ontoaxis.access.controller.SessionController;
 import io.ontoaxis.platform.controller.CsrfController;
 import io.ontoaxis.platform.IdentityAdmissionService;
@@ -197,9 +197,9 @@ class LoginSecurityTest {
 		/** 创建不授予业务权限的初始身份准入规则。 */
 		@Bean
 		IdentityAdmissionService identityAdmissionService(ClientRegistrationRepository clientRegistrationRepository,
-				AdministratorService administratorService) {
+				RoleService roleService) {
 			return new DefaultIdentityAdmissionService(new IdentityAdmissionProperties(Set.of("allowed")),
-					clientRegistrationRepository, administratorService);
+					clientRegistrationRepository, roleService);
 		}
 
 	}

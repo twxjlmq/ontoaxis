@@ -81,10 +81,12 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 ## SQL、迁移与对象变更
 
 - B-05：业务持久层统一 jOOQ，生成表对象按模块分包；SQL 限 DAO 和受控规则编译器。
+- 业务表统一位于 ontoaxis 数据库的 public Schema，使用模块表名前缀（如 access_、system_）区分归属；不为每个模块单独创建 Schema，也不据此引入多租户设计。
 - 参数值绑定，动态字段/排序/类型由元数据白名单解析；不得将字符串拼接的用户输入当作标识符执行。
 - dataset 协调构建和原子发布，按[数据构建契约](../requirements/data-build.md)提供受限接收端/临时产物句柄；不能暴露半批、跨模块直接写正式表或让前序模块反向引用 dataset。
 - 动作按已批准命令侧模型提交变更、事件与成功审计；幂等键、预期版本、约束和锁配合防并发覆盖。
 - Neo4j 业务数据仅由投影器维护；MERGE 不能代替事件去重、版本防回退及关系稳定身份。
+- 建表脚本必须使用 PostgreSQL COMMENT ON TABLE / COMMENT ON COLUMN 为每张业务表及字段提供中文描述，说明业务含义、稳定编码及必要的空值/时间语义；行内注释不能替代数据库元数据描述。
 - 迁移脚本发布后不改写，修复新增迁移；升级验证索引、数据兼容、锁影响与恢复。
 
 纯静态工具采用职责名加 Utils，按 Spring 风格提供私有构造器并以 abstract 阻止实例化；
@@ -124,3 +126,5 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 技术日志不能替代安全审计、动作审计及不可变运行事实；日志与审计的具体数据拥有者按运行契约划分。
 
 [spring]: https://raw.githubusercontent.com/spring-projects/spring-framework/main/CONTRIBUTING.md
+
+角色授权统一使用角色、身份角色关联、权限及角色权限关联；内置管理员使用预置角色记录，不为每种角色建立专用授权表或 Repository。功能角色不隐式绕过对象、字段、动作或数据范围校验。

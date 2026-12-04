@@ -4,7 +4,9 @@ import java.util.Optional;
 
 import io.ontoaxis.access.DefaultIdentityAdmissionService;
 import io.ontoaxis.access.IdentityAdmissionProperties;
-import io.ontoaxis.access.repository.JooqAdministratorRepository;
+import io.ontoaxis.access.repository.JooqRoleRepository;
+import io.ontoaxis.access.service.RoleService;
+import io.ontoaxis.access.service.DefaultRoleService;
 import io.ontoaxis.access.service.AdministratorService;
 import io.ontoaxis.access.service.DefaultAdministratorService;
 import org.jooq.DSLContext;
@@ -31,11 +33,21 @@ public class AccessConfiguration {
 	/**
 	 * 装配本枢授权持久层，免数据库模式只能返回无管理员授权。
 	 * @param dslContext 标准业务数据源提供的上下文，login-local 模式可缺省
-	 * @return 本枢管理员授权服务
+	 * @return 通用角色与权限服务
 	 */
 	@Bean
-	AdministratorService administratorService(Optional<DSLContext> dslContext) {
-		return new DefaultAdministratorService(new JooqAdministratorRepository(dslContext));
+	RoleService roleService(Optional<DSLContext> dslContext) {
+		return new DefaultRoleService(new JooqRoleRepository(dslContext));
+	}
+
+	/**
+	 * 装配管理员语义入口，底层复用通用角色关系。
+	 * @param roleService 通用角色服务
+	 * @return 管理员角色查询及首次关联入口
+	 */
+	@Bean
+	AdministratorService administratorService(RoleService roleService) {
+		return new DefaultAdministratorService(roleService);
 	}
 
 }

@@ -14,3 +14,7 @@
 前后端构建、Nginx 统一入口、Docker/Compose 与独立更新见[独立部署说明](separate-deployment.md)。
 
 首次管理员用户名引导、初始化状态表及事务边界见[系统首次初始化](system-initialization.md)。
+
+功能权限编码、Service 注解、单资源/字段授权和数据范围查询的详细契约见[权限控制设计](authorization.md)。
+
+菜单配置、当前用户导航、路由守卫和按钮能力见[菜单、路由与按钮权限](menu-authorization.md)。

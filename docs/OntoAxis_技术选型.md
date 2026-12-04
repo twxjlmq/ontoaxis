@@ -1,7 +1,7 @@
 ---
 doc: 本枢（OntoAxis）技术选型
 id: ontoaxis-tech-design
-version: 2.17
+version: 2.18
 status: 修订基线，待 M0 验证与业务决策
 date: 2026-12-04
 audience: [开发者, AI 编码代理 Codex / Claude Code]
@@ -988,3 +988,5 @@ M0 的完成顺序（相关业务决策未确认时只做可丢弃 spike，不�
 ---
 
 *本文件为 OntoAxis 技术口径的唯一来源，取代同名 HTML 展示版。变动须改本文件并升 `version`。*
+
+首次管理员使用通用角色/身份角色/权限/角色权限模型，system_admin 是内置角色，不维护管理员专用授权表。见 [ADR-0015](adr/0015-generic-role-authorization.md)。

@@ -35,9 +35,12 @@ Spring Boot 正常启动时自动运行 Flyway 迁移，生成唯一待初始化
 
 | 表 | 归属 | 内容 |
 |---|---|---|
-| ont_system.initialization_state | ont-system | 固定 id=1、initialized、initialization_version、completed_at |
-| ont_access.administrator_grant | ont-access | 管理员的 issuer/sub 及授权时间 |
-| ont_access.security_audit_event | ont-access | 首次授权的身份、事件类型及发生时间 |
+| public.system_initialization_state | ont-system | 固定 id=1、initialized、initialization_version、completed_at |
+| public.access_role | ont-access | 角色定义，预置 system_admin |
+| public.access_subject_role | ont-access | 身份 issuer/sub 与角色的关联 |
+| public.access_permission | ont-access | 功能权限定义 |
+| public.access_role_permission | ont-access | 角色与权限的关联 |
+| public.access_security_audit_event | ont-access | 首次授权的身份、事件类型及发生时间 |
 
 system 仅通过 AdministratorService 调用 access，不读取 access 的表；access 不反向依赖 system。
 系统状态行 SELECT FOR UPDATE、授权插入、审计插入、完成标记更新使用同一数据源事务。
@@ -54,3 +57,12 @@ pnpm --dir frontend build
 
 后端集成测试需要 Docker，Testcontainers 创建独立 PostgreSQL18 和临时随机凭据，不访问现有业务数据库。
 受限网络可在运行测试的终端设置 TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX 为可用的官方镜像代理前缀；不要关闭容器清理或将测试指向真实业务库。
+
+## 通用角色模型
+
+管理员是 access_role 中 code=system_admin 的内置角色，初始脚本预置该角色及明确的 system:authorization:manage 权限关联，不授予隐式通配权限。
+首次用户名匹配后，由 AdministratorService 委托 RoleService 建立 access_subject_role 关联，审计 ROLE_ASSIGNED 同时记录 role_code，随后提交初始化状态。
+管理员与普通角色共用 RoleRepository；新增角色只增加定义和关联数据，不增加专用表或专用 Repository。
+准入要求至少一个有效本枢角色或明确的旧调试白名单；功能权限通过有效角色、有效权限及两级关联查询。
+角色停用、权限停用或关联移除即时影响查询；重复角色关联不重复审计，角色分配要求已有事务。
+本次提供角色权限基础表、查询和内部赋权服务，不新增角色管理 API 或页面；对象/字段/动作和数据范围仍按对应策略单独校验。

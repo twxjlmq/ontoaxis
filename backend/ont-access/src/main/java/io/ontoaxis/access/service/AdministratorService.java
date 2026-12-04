@@ -4,7 +4,7 @@ package io.ontoaxis.access.service;
  * 提供本枢管理员身份授权，不管理 Keycloak 用户或身份组。
  *
  * <p>
- * {@link DefaultAdministratorService} 持久化稳定身份授权；首次授权须加入系统初始化事务。
+ * {@link DefaultAdministratorService} 将管理员语义委托给通用角色模型；首次授权须加入系统初始化事务。
  * </p>
  *
  * @author 乌草坡
