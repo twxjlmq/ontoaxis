@@ -1,0 +1,126 @@
+# 登录功能实现说明
+
+- 日期：2026-12-04
+- 范围：ACL-01、ACL-06/11/14 中首个登录闭环；不是完整身份管理模块。
+- 设计依据：[身份详细设计](foundation-identity.md)。
+
+## 当前实现
+
+platform 提供 OAuth2 Login/PKCE、会话关联 authorized client、CSRF、失败清理、绝对认证时长和独立外部拒绝链。
+access 通过 OAuth2 ClientRegistrationRepository 提供的可信 issuer 与稳定 subject 的显式白名单进行初始准入，当前用户响应仅有 subject/username/displayName。
+首次不会根据用户名或上游角色授予业务权限；其他管理接口和外部 JWT/PAT 目前继续关闭。
+
+本次使用配置白名单作为最小准入，不保存密码、不复制上游用户目录，不提供数据库身份映射/角色管理或动态启停界面。
+本地空名单默认拒绝；修改名单需要受控配置重启。上游禁用/角色变化不是天然即时同步，生产必须另行落实身份新鲜度和撤权契约。
+初始会话空闲超时30分钟、距 ID Token 签发的本地认证最长1800秒，后者可用 ontoaxis.identity.max-authentication-age-seconds 配置。
+过期返回401并清理本地会话；准入拒绝返回403并清理会话。业务授权和后台服务身份不在本次实现范围。
+
+## 本地运行
+
+项目提供可提交的[本地登录配置示例](../../backend/config/application-login.properties.example)。
+实际配置 `.local/application-login.properties` 被 Git 忽略，不会随仓库分发；不需要从其他人机器复制真实凭据。
+
+### 1. 创建本机配置
+
+从**仓库根目录**执行以下 PowerShell（不会覆盖已存在的配置）：
+
+```powershell
+New-Item -ItemType Directory -Force .local | Out-Null
+if (-not (Test-Path .local/application-login.properties)) {
+    Copy-Item backend/config/application-login.properties.example .local/application-login.properties
+}
+```
+
+打开 `.local/application-login.properties`，替换两个占位符：
+
+| 配置 | 从哪里取得 | 注意 |
+|---|---|---|
+| client-secret | Keycloak → ontoaxis realm → Clients → ontoaxis-web → Credentials | Client authentication 开启后取得；不是用户密码，不发到聊天或提交到仓库 |
+| allowed-subjects[0] | Keycloak → Users → ontoaxis 用户详情的用户 ID，即 OIDC sub | 不是用户名；空名单默认拒绝，添加只允许登录，不授予业务角色 |
+| issuer-uri | 本机可访问的 Keycloak realm 地址，示例 localhost:18080/realms/ontoaxis | 后端和浏览器必须能正确访问，不能填 /admin 地址 |
+| server.port / redirect-uri | 示例应用8082、回调 /login/oauth2/code/keycloak | Keycloak 的 Valid redirect URIs 精确登记相同回调；Valid post logout redirect URIs 登记 http://localhost:8082/ |
+
+Keycloak client 使用 confidential/Client authentication On，开启 Standard flow 与 PKCE S256，关闭 Direct access grants/Implicit flow。
+不要把示例占位符当真实 secret/主体；用户的密码只在 Keycloak 登录页面输入。账户必填邮箱、临时密码修改或 MFA 在身份平台正常完成，不能关闭校验绕过。
+
+### 2. 构建并启动
+
+确认 JDK25、Node24 与项目指定 pnpm 可用；从仓库根执行：
+
+```powershell
+pnpm --dir frontend install --frozen-lockfile
+mvn -f backend/pom.xml clean verify
+java -jar backend/app/target/ontoaxis-app.jar --spring.profiles.active=login-local
+```
+
+另运行 `pnpm --dir frontend dev`，访问 Vite 显示的地址（当前 http://localhost:5175），点击“登录本枢”，在 Keycloak 页面输入测试账户，返回后应显示当前用户和退出按钮。
+有旧应用进程运行时先停止自己启动的进程，再重新打包，避免 Windows 对 jar 的占用；不要终止其他服务。
+
+login-local 仅排除未用于此闭环的 DataSource/jOOQ/Flyway 自动装配，只监听127.0.0.1，**不关闭准入、会话或CSRF**。
+它不需要 ONTOAXIS_DB_PASSWORD，不能把默认数据库启动模式与登录单独验证混用。
+HTTP localhost 的 Cookie Secure=false 只用于本地；生产必须 HTTPS/Secure=true，不能直接使用本示例。
+
+### 3. IDE 与排错
+
+IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当前 D:/idea_workspaces/ontoaxis），Active profiles 填 login-local。
+`./.local/` 相对于启动工作目录，不是 application.yaml 所在目录；从 backend 启动又未改工作目录，就会找错位置。
+`optional:` 只允许文件缺失本身不报错，不会补齐 secret 或自动允许用户登录。
+
+| 现象 | 检查 |
+|---|---|
+| 缺少 ONTOAXIS_OIDC_CLIENT_SECRET / 无法创建 client | 文件是否复制到正确的 .local 目录；占位 secret 是否已替换；IDE 工作目录是否正确 |
+| Keycloak 显示 Invalid redirect URI | 应用端口、registration redirect-uri 与 Keycloak 精确回调是否一致 |
+| 密码正确但提示无法访问本枢 | 检查稳定用户 ID 白名单及正确 realm；不能以用户名代替 sub |
+| 要求补全邮箱/资料 | 完成 Keycloak 的用户资料规则，不是应用重新收集密码 |
+| 出现数据库密码错误 | 是否遗漏 --spring.profiles.active=login-local；完整数据功能需另外配置数据库 |
+| 端口占用 | 换本地端口时同时调整回调和退出地址；不停止无关服务 |
+
+已存在的真实本机配置保持不变。本机之前8080占用，因此示例采用8082；新机器可以按上述一致性规则调整。
+
+## 契约、工具和测试
+
+会话接口的版本化 OpenAPI 来源为 [session.openapi.json](../contracts/session.openapi.json)，前端由 openapi-typescript7.13.0 生成。
+目前是设计维护的静态契约，不声称已经由 springdoc 自动导出；后续 app 的全量 OpenAPI 汇总必须与此契约合并并验证一致。
+生成命令：pnpm --dir frontend generate:contract；不可手改生成的 session.generated.ts。
+
+测试依赖随 Boot BOM 管理；新增 openapi-typescript 为契约生成叶子工具，@playwright/test 为浏览器验收工具，锁文件固定实际版本。
+两个工具不进入 Java 运行包；UI 使用 Element Plus 公开组件，access 只依赖平台包，应用层组合登录入口。
+
+登录端到端用例位于 `frontend/apps/ontoaxis-web/e2e/login.spec.ts`，由 frontend 根目录的 Playwright 配置发现。
+真实浏览器验收用 pnpm --dir frontend test:login；先设置 ONTOAXIS_TEST_USERNAME、ONTOAXIS_TEST_PASSWORD，
+可用 ONTOAXIS_TEST_BASE_URL 覆盖默认 http://localhost:5175（应指向前端统一入口）。本机 Chrome 通过 Playwright 驱动。
+没有测试凭据会跳过正常登录用例；跳过不能记录为通过。密码不在脚本中设置默认值，禁用 trace/录屏，测试产物被忽略。
+
+自动化安全链测试不依赖真实身份平台，真实浏览器测试验证实际登录/退出、最小响应、CSRF 及边界。
+外部 JWT/PAT、持久身份、刷新令牌轮换、Back-Channel Logout、账号角色管理和生产恢复仍待对应任务实现，不能以本闭环代替。
+
+最终验证记录见[登录复查](../reviews/2026-12-04-login-review.md)：10项安全测试、2项真实浏览器用例通过。生产及未实现功能不在此结果范围。
+
+身份源地址仅维护在标准 spring.security.oauth2.client.provider.keycloak.issuer-uri（支持 ONTOAXIS_OIDC_ISSUER 环境变量），不另设自定义 issuer 属性。ontoaxis.identity 只保存准入名单和认证时长等本枢策略。
+
+准入契约统一为 platform 的 IdentityAdmissionService，默认实现位于 access；access.config.AccessConfiguration 单独注册 IdentityAdmissionProperties，Service 不承担配置装配。
+
+### 前端开发服务器与后端端口
+
+`pnpm --dir frontend dev` 的 API、登录及退出代理默认连接 `http://localhost:8082`，与本地登录示例一致。
+后端改端口时，在启动 Vite 的终端设置 `ONTOAXIS_BACKEND_URL`，再启动或重启 Vite；例如 `$env:ONTOAXIS_BACKEND_URL='http://localhost:8083'`。
+该变量只用于开发服务器代理，不改变 Keycloak 登记的回调和后端 OAuth2 redirect-uri；端口变化时仍须同步后两者。
+页面能打开而提示无法连接服务时，检查 Network 中 `/api/session/current` 的实际状态及响应是否来自本枢；匿名正确响应为 401，其他服务返回 200 也可能因契约不符而显示通用错误。
+
+### 开发环境登录后返回 Vite
+
+登录成功地址由 `ontoaxis.security.login.success-url` 配置，未配置时为同源 `/`。
+后端 LoginSecurityConfiguration 注册 LoginRedirectProperties 并装配固定成功处理器；OIDC code 回调仍使用标准 OAuth2 `redirect-uri`，两者职责独立。
+
+前后端分开开发时：
+
+1. 启动 Vite，确认终端实际地址；端口被占用时会自动变化，当前为 `http://localhost:5175/`。
+2. 在被忽略的 `.local/application-login.properties` 中配置 `ontoaxis.security.login.success-url=http://localhost:5175/`，重启 IDE 后端。
+3. 从 Vite 地址打开页面并登录；认证经后端回调后返回 Vite，修改前端代码即可热更新。
+
+当前本机该配置支持 `${ONTOAXIS_LOGIN_SUCCESS_URL:http://localhost:5175/}`；IDE 环境变量可调整地址，或用程序参数 `--ontoaxis.security.login.success-url=http://localhost:5175/` 显式覆盖。
+返回地址必须是 `/` 或带明确端口、末尾为 `/` 的 localhost/127.0.0.1 HTTP(S) 根地址；拒绝外部主机、协议相对 URL、用户名、查询参数和片段，不读取请求参数、Referer 或 Host 决定跳转。
+本机开发的前端、浏览器回调与代理应统一使用 localhost（或统一使用 127.0.0.1），避免 Cookie 主机不一致。
+
+生产前后端独立部署，Nginx 统一入口下采用默认 `/`；后端 JAR 不再托管页面。详见[独立部署说明](separate-deployment.md)。
+成功和失败均返回已配置的前端；既有本机后端根路径退出回调通过 LoginLandingController 桥接回 Vite。生产退出回调使用前端公开根地址；本机配置不自动修改 Keycloak client 登记。

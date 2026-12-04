@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.ontoaxis</groupId>
+    <artifactId>ontoaxis-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>ont-object</artifactId>
+  <dependencies>
+    <dependency>
+      <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-platform</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-access</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-system</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-dataset</artifactId>
+    </dependency>
+  </dependencies>
+</project>

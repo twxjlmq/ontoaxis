@@ -1,0 +1,11 @@
+**/node_modules/
+**/target/
+**/dist/
+.local/
+.env
+.env.*
+**/pnpm-lock.yaml
+**/*.generated.*
+frontend/test-results/
+frontend/playwright-report/
+.husky/_/

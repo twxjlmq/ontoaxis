@@ -1,0 +1,9 @@
+{
+    "name": "@ontoaxis/contract",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "exports": {
+        "./session": "./src/session.generated.ts"
+    }
+}

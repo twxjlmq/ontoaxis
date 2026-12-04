@@ -1,0 +1,37 @@
+{
+    "name": "ontoaxis-workspace",
+    "private": true,
+    "packageManager": "pnpm@11.9.0",
+    "engines": {
+        "node": ">=24 <25"
+    },
+    "scripts": {
+        "dev": "pnpm --filter @ontoaxis/web dev",
+        "typecheck": "pnpm typecheck:app && pnpm typecheck:e2e",
+        "build": "pnpm typecheck && pnpm --filter @ontoaxis/web build",
+        "generate:contract": "openapi-typescript ../docs/contracts/session.openapi.json -o packages/contract/src/session.generated.ts",
+        "test:login": "playwright test --config playwright.config.ts",
+        "prepare": "node tools/install-hooks.mjs",
+        "hooks:install": "node tools/install-hooks.mjs",
+        "format:staged": "lint-staged --cwd .. --config ../lint-staged.config.mjs --concurrent false",
+        "format:frontend": "prettier --config ../.prettierrc.json --ignore-path ../.prettierignore --write .",
+        "format:frontend:check": "prettier --config ../.prettierrc.json --ignore-path ../.prettierignore --check .",
+        "format:backend": "node tools/format-java.mjs --write",
+        "format:backend:check": "node tools/format-java.mjs --check",
+        "format": "pnpm format:backend && pnpm format:frontend",
+        "format:check": "pnpm format:backend:check && pnpm format:frontend:check",
+        "typecheck:app": "vue-tsc --noEmit -p tsconfig.json",
+        "typecheck:e2e": "tsc --noEmit -p apps/ontoaxis-web/e2e/tsconfig.json"
+    },
+    "devDependencies": {
+        "@playwright/test": "1.65.2",
+        "@types/node": "24.19.4",
+        "cross-spawn": "7.0.6",
+        "husky": "9.1.7",
+        "lint-staged": "17.6.3",
+        "openapi-typescript": "7.13.0",
+        "prettier": "3.10.2",
+        "typescript": "5.9.3",
+        "vue-tsc": "3.3.14"
+    }
+}

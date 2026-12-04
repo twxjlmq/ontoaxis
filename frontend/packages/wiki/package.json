@@ -1,0 +1,13 @@
+{
+    "name": "@ontoaxis/wiki",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "exports": "./src/index.ts",
+    "dependencies": {
+        "@ontoaxis/contract": "workspace:*",
+        "@ontoaxis/kernel": "workspace:*",
+        "@ontoaxis/ui": "workspace:*",
+        "@ontoaxis/renderer": "workspace:*"
+    }
+}

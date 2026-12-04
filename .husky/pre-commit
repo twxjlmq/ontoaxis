@@ -1,0 +1,2 @@
+pnpm --dir frontend format:staged
+pnpm --dir frontend typecheck

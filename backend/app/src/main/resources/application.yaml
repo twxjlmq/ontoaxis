@@ -1,0 +1,41 @@
+spring:
+  config:
+    import: optional:file:./.local/application-login.properties
+  application:
+    name: ontoaxis
+  datasource:
+    url: ${ONTOAXIS_DB_URL:jdbc:postgresql://localhost:5432/ontoaxis}
+    username: ${ONTOAXIS_DB_USER:ontoaxis}
+    password: ${ONTOAXIS_DB_PASSWORD}
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            provider: keycloak
+            client-id: ${ONTOAXIS_OIDC_CLIENT_ID:ontoaxis-web}
+            client-secret: ${ONTOAXIS_OIDC_CLIENT_SECRET}
+            authorization-grant-type: authorization_code
+            client-authentication-method: client_secret_basic
+            redirect-uri: ${ONTOAXIS_BASE_URL:http://localhost:8080}/login/oauth2/code/keycloak
+            scope: openid,profile
+        provider:
+          keycloak:
+            issuer-uri: ${ONTOAXIS_OIDC_ISSUER:http://localhost:18080/realms/ontoaxis}
+  jooq:
+    sql-dialect: POSTGRES
+server:
+  port: ${ONTOAXIS_PORT:8080}
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        secure: ${ONTOAXIS_COOKIE_SECURE:true}
+        http-only: true
+        same-site: lax
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+

@@ -1,0 +1,9 @@
+# 仅用于首个登录闭环的本地验证；不禁用身份准入、会话或 CSRF。
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+server:
+  address: 127.0.0.1

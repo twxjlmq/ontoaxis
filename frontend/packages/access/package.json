@@ -1,0 +1,17 @@
+{
+    "name": "@ontoaxis/access",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "exports": "./src/index.ts",
+    "dependencies": {
+        "@ontoaxis/contract": "workspace:*",
+        "@ontoaxis/kernel": "workspace:*",
+        "@ontoaxis/ui": "workspace:*",
+        "@ontoaxis/renderer": "workspace:*"
+    },
+    "peerDependencies": {
+        "vue": "3.5.47",
+        "element-plus": "2.14.9"
+    }
+}

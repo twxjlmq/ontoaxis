@@ -1,0 +1,46 @@
+# 与基础 compose.yaml 合并使用；应用镜像需要分别完成构建。
+services:
+  backend:
+    image: ontoaxis/backend:${ONTOAXIS_VERSION:-0.1.0-SNAPSHOT}
+    build:
+      context: ../backend
+      args:
+        JAVA_BASE: ${ONTOAXIS_JAVA_BASE:-eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c}
+    profiles: [application]
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      ONTOAXIS_PORT: 8080
+      ONTOAXIS_DB_URL: jdbc:postgresql://postgresql:5432/ontoaxis
+      ONTOAXIS_DB_USER: ontoaxis
+      ONTOAXIS_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      ONTOAXIS_OIDC_ISSUER: ${ONTOAXIS_OIDC_ISSUER:?Set a public issuer reachable by browser and backend}
+      ONTOAXIS_OIDC_CLIENT_ID: ${ONTOAXIS_OIDC_CLIENT_ID:-ontoaxis-web}
+      ONTOAXIS_OIDC_CLIENT_SECRET: ${ONTOAXIS_OIDC_CLIENT_SECRET:?Set ONTOAXIS_OIDC_CLIENT_SECRET}
+      ONTOAXIS_BASE_URL: ${ONTOAXIS_PUBLIC_URL:?Set public frontend URL without trailing slash}
+      ONTOAXIS_COOKIE_SECURE: ${ONTOAXIS_COOKIE_SECURE:-true}
+      ONTOAXIS_IDENTITY_ALLOWEDSUBJECTS: ${ONTOAXIS_ALLOWED_SUBJECTS:-}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    expose: ["8080"]
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  frontend:
+    image: ontoaxis/frontend:${ONTOAXIS_VERSION:-0.1.0-SNAPSHOT}
+    build:
+      context: ../frontend
+      args:
+        NGINX_BASE: ${ONTOAXIS_NGINX_BASE:-nginx:1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3}
+    profiles: [application]
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      ONTOAXIS_BACKEND_UPSTREAM: http://backend:8080
+    ports:
+      - "127.0.0.1:${ONTOAXIS_FRONTEND_PORT:-8088}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy

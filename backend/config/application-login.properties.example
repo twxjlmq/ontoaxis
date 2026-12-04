@@ -1,0 +1,34 @@
+# 本枢本地登录配置示例（不包含真实凭据）。
+# 从仓库根目录复制到 .local/application-login.properties 后再填写。
+# 使用 login-local profile，无需数据库密码。请勿将真实配置提交到仓库。
+
+# Keycloak realm 地址：不是 /admin，也不是应用回调地址。
+spring.security.oauth2.client.provider.keycloak.issuer-uri=http://localhost:18080/realms/ontoaxis
+
+# Keycloak → ontoaxis realm → Clients → ontoaxis-web。
+# Client authentication = On；Standard flow = On；PKCE = S256。
+spring.security.oauth2.client.registration.keycloak.client-id=ontoaxis-web
+# Credentials 页的 Client secret，不是 ontoaxis 用户的登录密码。
+spring.security.oauth2.client.registration.keycloak.client-secret=replace-with-client-secret
+
+# 本地应用端口，以及 Keycloak 中精确登记的 Valid redirect URI。
+server.port=8082
+spring.security.oauth2.client.registration.keycloak.redirect-uri=http://localhost:8082/login/oauth2/code/keycloak
+# Keycloak Valid post logout redirect URI 需登记 http://localhost:8082/。
+
+# Users → ontoaxis 用户详情的稳定用户 ID（OIDC sub），不能填写用户名 ontoaxis。
+# 仅允许这些身份进入本枢；不授予业务角色。缺省空名单拒绝全部用户。
+ontoaxis.identity.allowed-subjects[0]=replace-with-user-id
+# 多个用户按序添加：ontoaxis.identity.allowed-subjects[1]=another-user-id
+
+# 本地 HTTP localhost 专用；生产 HTTPS 必须使用 Secure=true。
+server.servlet.session.cookie.secure=false
+server.servlet.session.cookie.http-only=true
+server.servlet.session.cookie.same-site=lax
+server.servlet.session.timeout=30m
+# 会话自最近 OIDC 认证起最多有效1800秒，不能仅靠访问请求无限续期。
+ontoaxis.identity.max-authentication-age-seconds=1800
+
+# 前后端分开开发，填写 Vite 终端显示的准确地址（末尾保留 /）。
+# 登录回调仍由上面的后端 redirect-uri 处理；该项仅决定认证完成后的页面。
+ontoaxis.security.login.success-url=${ONTOAXIS_LOGIN_SUCCESS_URL:http://localhost:5175/}

@@ -1,0 +1,33 @@
+{
+    "name": "@ontoaxis/web",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite --host 127.0.0.1",
+        "build": "vite build"
+    },
+    "dependencies": {
+        "vue": "3.5.47",
+        "vue-router": "5.6.1",
+        "element-plus": "2.14.9",
+        "@ontoaxis/contract": "workspace:*",
+        "@ontoaxis/kernel": "workspace:*",
+        "@ontoaxis/ui": "workspace:*",
+        "@ontoaxis/renderer": "workspace:*",
+        "@ontoaxis/access": "workspace:*",
+        "@ontoaxis/system": "workspace:*",
+        "@ontoaxis/dataconnection": "workspace:*",
+        "@ontoaxis/pipeline": "workspace:*",
+        "@ontoaxis/dataset": "workspace:*",
+        "@ontoaxis/object": "workspace:*",
+        "@ontoaxis/logic": "workspace:*",
+        "@ontoaxis/automation": "workspace:*",
+        "@ontoaxis/wiki": "workspace:*",
+        "@ontoaxis/workshop": "workspace:*",
+        "@ontoaxis/aip": "workspace:*"
+    },
+    "devDependencies": {
+        "vite": "8.4.1",
+        "@vitejs/plugin-vue": "6.1.1"
+    }
+}

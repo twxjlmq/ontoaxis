@@ -1,0 +1,35 @@
+package io.ontoaxis.access.controller;
+
+import io.ontoaxis.access.CurrentUserView;
+
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 通过受保护端点返回已准入用户的最小展示信息。
+ *
+ * @author 乌草坡
+ * @since 0.1.0-SNAPSHOT
+ */
+@RestController
+public class SessionController {
+
+	/**
+	 * 获取已通过请求准入检查的当前用户。
+	 * @param oidcUser 安全上下文内的可信 OIDC 用户
+	 * @return 不可缓存的用户信息
+	 */
+	@GetMapping("/api/session/current")
+	public ResponseEntity<CurrentUserView> currentUser(@AuthenticationPrincipal OidcUser oidcUser) {
+		String username = oidcUser.getPreferredUsername() == null ? "" : oidcUser.getPreferredUsername();
+		String displayName = oidcUser.getFullName() == null ? username : oidcUser.getFullName();
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.body(new CurrentUserView(oidcUser.getSubject(), username, displayName));
+	}
+
+}

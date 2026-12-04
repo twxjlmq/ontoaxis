@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!deploy/
+!deploy/default.conf.template
+!apps/
+!apps/ontoaxis-web/
+!apps/ontoaxis-web/dist/
+!apps/ontoaxis-web/dist/**
+!deploy/nginx.conf

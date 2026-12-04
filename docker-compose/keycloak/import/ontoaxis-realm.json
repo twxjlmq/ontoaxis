@@ -1,0 +1,10 @@
+{
+  "realm": "ontoaxis",
+  "enabled": true,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "zh-CN",
+    "en"
+  ],
+  "defaultLocale": "zh-CN"
+}

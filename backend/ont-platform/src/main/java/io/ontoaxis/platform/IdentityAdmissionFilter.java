@@ -1,0 +1,85 @@
+package io.ontoaxis.platform;
+
+import java.io.IOException;
+import java.time.Instant;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * 对会话中的身份逐次重检本地准入，避免仅在登录时验证。
+ *
+ * <p>
+ * 准入失败清理会话与安全上下文；未来资源授权仍须由业务服务独立校验。
+ * </p>
+ *
+ * @author 乌草坡
+ * @since 0.1.0-SNAPSHOT
+ */
+public class IdentityAdmissionFilter extends OncePerRequestFilter {
+
+	private final IdentityAdmissionService identityAdmissionService;
+
+	private final long maxAuthenticationAgeSeconds;
+
+	/**
+	 * 创建请求门禁。
+	 * @param identityAdmissionService 当前身份准入规则
+	 * @param maxAuthenticationAgeSeconds 本地会话允许距最近 OIDC 认证的最大秒数
+	 */
+	public IdentityAdmissionFilter(IdentityAdmissionService identityAdmissionService,
+			long maxAuthenticationAgeSeconds) {
+		this.identityAdmissionService = identityAdmissionService;
+		if (maxAuthenticationAgeSeconds <= 0) {
+			throw new IllegalArgumentException("认证最大时长必须大于零");
+		}
+		this.maxAuthenticationAgeSeconds = maxAuthenticationAgeSeconds;
+	}
+
+	@Override
+	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+			throws ServletException, IOException {
+
+		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+		if (authentication != null && authentication.getPrincipal() instanceof OidcUser oidcUser) {
+			if (oidcUser.getIssuedAt() == null
+					|| !oidcUser.getIssuedAt().plusSeconds(this.maxAuthenticationAgeSeconds).isAfter(Instant.now())) {
+				rejectSession(request, response, HttpServletResponse.SC_UNAUTHORIZED, "AUTHENTICATION_EXPIRED");
+				return;
+			}
+			if (!this.identityAdmissionService.isAdmitted(oidcUser.getIssuer().toString(), oidcUser.getSubject())) {
+				rejectSession(request, response, HttpServletResponse.SC_FORBIDDEN, "IDENTITY_NOT_ADMITTED");
+				return;
+			}
+		}
+		filterChain.doFilter(request, response);
+	}
+
+	/**
+	 * 清理无效会话并返回不包含身份秘密的错误。
+	 * @param request 当前请求
+	 * @param response 当前响应
+	 * @param status HTTP 状态
+	 * @param code 受控错误编码
+	 * @throws IOException 写入失败
+	 */
+	private void rejectSession(HttpServletRequest request, HttpServletResponse response, int status, String code)
+			throws IOException {
+
+		SecurityContextHolder.clearContext();
+		if (request.getSession(false) != null) {
+			request.getSession(false).invalidate();
+		}
+		response.setStatus(status);
+		response.setContentType("application/json");
+		response.getWriter().write("{\"code\":\"" + code + "\"}");
+	}
+
+}
