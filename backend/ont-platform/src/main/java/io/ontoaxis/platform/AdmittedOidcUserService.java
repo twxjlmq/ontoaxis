@@ -23,7 +23,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public class AdmittedOidcUserService extends OidcUserService {
 

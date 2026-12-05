@@ -13,7 +13,7 @@ package io.ontoaxis.system.service;
  * @param entryCode 可信入口编码，目录为空
  * @param version 菜单编辑版本
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record Menu(String id, String parentId, String kind, String name, String icon, int sortOrder, boolean enabled,
 		String entryCode, int version) {

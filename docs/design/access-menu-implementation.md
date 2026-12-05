@@ -6,7 +6,7 @@
 
 ## 用户使用流程
 
-使用正常 PostgreSQL 数据源启动后端，Flyway 自动应用 V003、V004，启动同步可信模块声明的权限目录。首次管理员仍由已配置的可信用户名初始化；不需要复制 Keycloak UUID。已有管理员登录后，工作台提供角色授权与菜单管理入口。
+使用正常 PostgreSQL 数据源启动后端，Flyway按全局版本应用各模块建表与初始化脚本，启动同步可信模块声明的权限目录。首次管理员仍由已配置的可信用户名初始化；不需要复制 Keycloak UUID。已有管理员登录后，工作台提供角色授权与菜单管理入口。
 
 1. 在角色管理中创建普通角色，设置名称及启停状态；角色编码创建后保持稳定。
 2. 为角色选择已注册的功能权限；权限编码由拥有模块声明，不能通过任意新增编码开放接口。
@@ -21,8 +21,8 @@
 | 所属 | 责任 |
 |---|---|
 | platform | OIDC 验证后的最小身份观察扩展、可信模块能力注册、安全链和受控 API 错误 |
-| access | 身份显示映射、角色 CRUD、角色权限及成员关联、权限委派校验、管理审计 |
-| system | 菜单配置 CRUD、菜单树验证、当前用户导航和变更审计 |
+| access | 身份显示映射、角色 CRUD、角色权限及成员关联、权限委派校验、角色审计事件组装 |
+| system | 菜单配置 CRUD、菜单树验证、当前用户导航及统一管理操作审计设施 |
 | frontend app | 组合登录、工作台、受控路由与模块页面 |
 | kernel | 同源 Cookie、每次写入获取 CSRF、统一失效事件与安全提示 |
 
@@ -44,7 +44,7 @@ Service 显式调用统一授权服务，避免仅在 Controller 注解保护或
 
 沿用前后端独立部署。开发时启动 Vite，通过同源代理访问后端，前端修改由 Vite 热更新。正常后端使用 PostgreSQL 18 与本地忽略的 OIDC 配置；免数据库 login-local 仅供登录调试，不能提供角色或菜单管理，相关接口失败关闭。
 
-数据库表仍统一位于 public Schema，新增迁移不改写既有 V001/V002。jOOQ 从各模块 DDL 在构建时生成表类型；Maven clean 后通过 compile/verify 重建，不提交生成 Java 文件。
+数据库表仍统一位于 public Schema。当前首次正式发布前的开发阶段，已有表的结构及中文描述直接维护在原始建表脚本中；每张表使用独立的create脚本，字段、约束、索引和中文描述随表维护；内置数据单独初始化，映射见[数据库脚本组织](database-scripts.md)。已执行旧脚本的开发库需重建以使用当前定义，不通过 Flyway repair 掩盖结构差异。jOOQ 从各模块 DDL 在构建时生成表类型；Maven clean 后通过 compile/verify 重建，不提交生成 Java 文件。
 
 ## 本次范围以外
 
@@ -58,3 +58,19 @@ RequiresPermission 注解及表达式解析、业务对象/数据集的实例与
 真实管理用例保留在 `frontend/apps/ontoaxis-web/e2e/management-real.spec.ts`。仅对专用测试部署设置 ONTOAXIS_TEST_MANAGEMENT=true、ONTOAXIS_TEST_BASE_URL 及 ONTOAXIS_TEST_USERNAME/ONTOAXIS_TEST_PASSWORD 环境变量后执行；不要将密码保存到仓库。用例建立并清理自己的角色和菜单，不修改现有管理目录。默认不执行这个会写入数据库的用例。
 
 本次隔离端口验收使用真实 Keycloak，沿用已登记的精确8082回调；测试通过 ONTOAXIS_TEST_CALLBACK_ORIGIN 与 ONTOAXIS_TEST_IDP_ORIGIN 在本机浏览器桥接临时入口，未修改真实 client。常规部署的 Keycloak 回调应直接匹配统一入口，无需桥接；此选项不是产品运行配置。
+
+## ID、编码及授权版本语义
+
+角色和权限具有独立UUID主键；业务code保持唯一，角色页面路径用roleId，内部关联使用role_id/permission_id，业务鉴权仍使用权限code。表名统一ont_系统前缀，代码模块不是角色或菜单的作用域。
+
+角色和菜单删除仅按ID提交，服务端仍校验当前权限、引用及保护规则。角色修改和显式完整权限替换携带version；勾选页面保存已改为一次原子提交新增/撤销差量，不要求客户端版本。显式replace包括取消已有权限，旧版本必须返回409，不进行静默覆盖。
+
+例如甲乙都读取版本1，乙将权限从A调整为A+B并保存为版本2；甲从旧页面保存A+C时，若不检查版本就会无意撤销B。版本检查只在提交时执行，不阻止任一人查看或修改。
+
+单个成员分配或撤销则是增量命令，仅传issuer和subject，不传角色version，不推进角色版本。关联唯一约束防重复，写事务中仍重新鉴权并保护最后管理员；只有真实关联变化才记录成功审计。权限grant/revoke/change增量接口已按同样的幂等语义提供；权限真实变化递增服务器角色版本，以使旧replace失效。
+
+仓储职责拆分、String ID及“身份引用”“授权和管理审计”的具体含义，见[访问管理持久化说明](access-persistence.md)。
+
+普通管理审计统一使用ont_operation_audit；角色与菜单分别发送ROLE和MENU事件，首次授权不再双写。业务模块经platform接口提交白名单事件，system负责同事务持久化，详见[统一管理操作审计](operation-audit.md)。
+
+管理服务已按角色定义、角色权限、角色成员、身份目录、实时鉴权与启动同步拆分，控制器直接使用对应服务，详见[服务职责](access-services.md)。

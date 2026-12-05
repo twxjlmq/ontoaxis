@@ -20,3 +20,15 @@
 菜单配置、当前用户导航、路由守卫和按钮能力见[菜单、路由与按钮权限](menu-authorization.md)。
 
 角色 CRUD、成员选择、角色权限配置与菜单管理的首期落地范围，见[管理功能实现说明](access-menu-implementation.md)。
+
+系统表前缀、ID/code及增量/整批提交版本语义见[ADR-0016](../adr/0016-system-table-ids-and-commands.md)。
+
+访问管理仓储分工、外部身份引用用途及用户ID关联示例、登录日志区别、授权/菜单审计历史与增量接口见[访问管理持久化](access-persistence.md)。
+
+角色、菜单及后续字典/参数共用的审计字段、设施归属、白名单快照与同事务约束见[统一管理操作审计](operation-audit.md)。
+
+初始建表文件、独立数据脚本、全局Flyway版本及jOOQ执行范围见[数据库脚本组织](database-scripts.md)。
+
+角色、权限、成员、身份目录、实时鉴权及启动同步的服务分工见[访问管理服务职责](access-services.md)。
+
+jOOQ仓储的上下文、可用性、严格UUID及模块缺省行为复用见[jOOQ仓储公共基础能力](jooq-repository.md)。

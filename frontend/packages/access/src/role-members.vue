@@ -138,7 +138,7 @@ async function load() {
     loading.value = true
     error.value = ''
     try {
-        members.value = await fetchMembers(current.value.code)
+        members.value = await fetchMembers(current.value.id)
     } catch (e) {
         error.value = failureMessage(e)
     } finally {

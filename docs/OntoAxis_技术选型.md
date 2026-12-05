@@ -303,13 +303,15 @@ PG 是唯一权威来源，Neo4j 是图查询投影。命令侧可信状态的�
 
 **PostgreSQL（权威）**
 
+业务表统一使用 ont_ 系统前缀及完整业务名称；代码模块只表达实现归属。角色/权限使用独立UUID及唯一业务code，关联使用ID外键；见[ADR-0016](adr/0016-system-table-ids-and-commands.md)。
+
 ```
 ont_type        类型定义：对象/关联/动作，schema、版本、索引声明
 ont_event       变更事件：event_id、type、key、payload、version、projected_at
 ont_action_log  动作执行：谁、何时、对哪个对象、结果、前后快照
-ds_manifest     数据集清单：一行代表什么、字段来源、规则版本
-ds_snapshot     数据集快照：batch_id、rule_version、行数、物化时间
-wiki_entry      词条：正文、向量、责任人、变更记录，由 ont-wiki 拥有
+ont_dataset_manifest  数据集清单：一行代表什么、字段来源、规则版本
+ont_dataset_snapshot  数据集快照：batch_id、rule_version、行数、物化时间
+ont_wiki_entry        词条：正文、向量、责任人、变更记录，由 ont-wiki 拥有
                 —— 命令侧状态/快照方案待 §10.4 确认 ——
 ```
 

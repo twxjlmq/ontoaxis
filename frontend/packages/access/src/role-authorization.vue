@@ -74,7 +74,7 @@ import { failureMessage } from '@ontoaxis/kernel'
 import {
     fetchPermissions,
     fetchRolePermissions,
-    savePermissions,
+    changePermissions,
     type Role,
     type Permission,
 } from './api/management'
@@ -82,6 +82,7 @@ const props = defineProps<{ role: Role }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const catalog = ref<Permission[]>([]),
     selected = ref<string[]>([]),
+    initialCodes = ref<string[]>([]),
     loading = ref(true),
     busy = ref(false),
     failed = ref(false),
@@ -94,15 +95,18 @@ const groups = computed(() =>
 )
 async function load() {
     loading.value = true
+    initialCodes.value = []
+    selected.value = []
     failed.value = false
     error.value = ''
     try {
         const [permissions, codes] = await Promise.all([
             fetchPermissions(),
-            fetchRolePermissions(props.role.code),
+            fetchRolePermissions(props.role.id),
         ])
         catalog.value = permissions
-        selected.value = codes
+        initialCodes.value = [...codes]
+        selected.value = [...codes]
     } catch (e) {
         failed.value = true
         error.value = failureMessage(e)
@@ -111,11 +115,27 @@ async function load() {
     }
 }
 async function save() {
-    if (busy.value) return
+    if (busy.value || loading.value || failed.value || props.role.builtin)
+        return
+    const initial = new Set(initialCodes.value)
+    const selectedCodes = new Set(selected.value)
+    const grantedPermissionCodes = [...selectedCodes].filter(
+        (code) => !initial.has(code)
+    )
+    const revokedPermissionCodes = [...initial].filter(
+        (code) => !selectedCodes.has(code)
+    )
+    if (!grantedPermissionCodes.length && !revokedPermissionCodes.length) {
+        emit('close')
+        return
+    }
     busy.value = true
     error.value = ''
     try {
-        await savePermissions(props.role, selected.value)
+        await changePermissions(props.role, {
+            grantedPermissionCodes,
+            revokedPermissionCodes,
+        })
         emit('saved')
     } catch (e) {
         error.value = failureMessage(e)

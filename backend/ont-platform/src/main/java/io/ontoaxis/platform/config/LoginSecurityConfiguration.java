@@ -43,7 +43,7 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(LoginRedirectProperties.class)

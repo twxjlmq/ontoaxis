@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import io.ontoaxis.access.service.AuthorizationService;
+import io.ontoaxis.platform.audit.OperationAuditService;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
 import io.ontoaxis.platform.capability.ModuleCapabilityProvider;
 import io.ontoaxis.platform.capability.NavigationEntry;
@@ -21,7 +22,7 @@ import org.springframework.context.annotation.Configuration;
  * 装配菜单服务与受控模块能力声明。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
 public class MenuConfiguration {
@@ -31,12 +32,14 @@ public class MenuConfiguration {
 	 * @param dslContext 数据库上下文
 	 * @param authorizationService 权限服务
 	 * @param capabilityRegistry 能力目录
+	 * @param operationAuditService 同事务审计服务
 	 * @return 菜单用例
 	 */
 	@Bean
 	MenuService menuService(Optional<DSLContext> dslContext, AuthorizationService authorizationService,
-			CapabilityRegistry capabilityRegistry) {
-		return new DefaultMenuService(new JooqMenuRepository(dslContext), authorizationService, capabilityRegistry);
+			CapabilityRegistry capabilityRegistry, OperationAuditService operationAuditService) {
+		return new DefaultMenuService(new JooqMenuRepository(dslContext), authorizationService, capabilityRegistry,
+				operationAuditService);
 	}
 
 	/**
@@ -52,7 +55,7 @@ public class MenuConfiguration {
 	 * 声明系统菜单管理权限和固定页面入口。
 	 *
 	 * @author 乌草坡
-	 * @since 0.1.0-SNAPSHOT
+	 * @since 0.1.0
 	 */
 	static class SystemMenuCapabilities implements ModuleCapabilityProvider {
 

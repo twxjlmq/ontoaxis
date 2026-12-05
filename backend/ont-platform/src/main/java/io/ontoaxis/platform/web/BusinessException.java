@@ -4,7 +4,7 @@ package io.ontoaxis.platform.web;
  * 携带受控业务错误编码和安全提示，避免泄漏数据库与身份协议细节。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public class BusinessException extends RuntimeException {
 

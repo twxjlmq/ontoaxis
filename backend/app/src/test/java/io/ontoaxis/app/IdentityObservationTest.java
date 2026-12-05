@@ -25,7 +25,7 @@ import static org.mockito.Mockito.verify;
  * 验证框架已验证身份在准入前登记，登记不授予访问权且故障不放行。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 class IdentityObservationTest {
 

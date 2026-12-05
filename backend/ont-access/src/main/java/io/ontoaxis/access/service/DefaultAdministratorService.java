@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public class DefaultAdministratorService implements AdministratorService {
 

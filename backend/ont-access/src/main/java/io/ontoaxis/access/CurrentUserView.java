@@ -8,7 +8,7 @@ package io.ontoaxis.access;
  * @param displayName 展示名称
  * @param administrator 当前稳定身份是否具有本枢管理员授权
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record CurrentUserView(String subject, String username, String displayName, boolean administrator) {
 }

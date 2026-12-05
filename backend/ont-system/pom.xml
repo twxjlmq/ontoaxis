@@ -46,7 +46,14 @@
             <database>
               <name>org.jooq.meta.extensions.ddl.DDLDatabase</name>
               <inputSchema>public</inputSchema>
-              <includes>system_.*</includes>
+              <includes>ont_initialization_state|ont_menu|ont_menu_write_lock|ont_operation_audit</includes>
+              <!-- DDLDatabase uses H2 metadata; keep PostgreSQL JSONB types explicit. -->
+              <forcedTypes>
+                <forcedType>
+                  <name>JSONB</name>
+                  <includeExpression>.*ont_operation_audit\.(previous_state|resulting_state)</includeExpression>
+                </forcedType>
+              </forcedTypes>
               <properties>
                 <property><key>scripts</key><value>${project.basedir}/src/main/resources/db/migration/*.sql</value></property>
                 <property><key>sort</key><value>flyway</value></property>

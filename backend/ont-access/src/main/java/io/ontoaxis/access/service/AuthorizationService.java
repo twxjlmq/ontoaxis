@@ -6,7 +6,7 @@ import java.util.Set;
  * 提供当前可信会话的实时功能权限判定及事务写入保护。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public interface AuthorizationService {
 

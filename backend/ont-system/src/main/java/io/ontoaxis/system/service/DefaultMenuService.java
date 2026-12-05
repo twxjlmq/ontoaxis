@@ -11,6 +11,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import io.ontoaxis.access.service.AuthorizationService;
+import io.ontoaxis.platform.audit.OperationAuditEvent;
+import io.ontoaxis.platform.audit.OperationAuditService;
+import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
 import io.ontoaxis.platform.capability.NavigationEntry;
 import io.ontoaxis.platform.web.BusinessException;
@@ -30,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public class DefaultMenuService implements MenuService {
 
@@ -45,17 +48,21 @@ public class DefaultMenuService implements MenuService {
 
 	private final CapabilityRegistry capabilityRegistry;
 
+	private final OperationAuditService operationAuditService;
+
 	/**
 	 * 创建菜单用例。
 	 * @param menuRepository 菜单仓储
 	 * @param authorizationService 权限能力
 	 * @param capabilityRegistry 可信入口目录
+	 * @param operationAuditService 同事务统一审计能力
 	 */
 	public DefaultMenuService(MenuRepository menuRepository, AuthorizationService authorizationService,
-			CapabilityRegistry capabilityRegistry) {
+			CapabilityRegistry capabilityRegistry, OperationAuditService operationAuditService) {
 		this.menuRepository = menuRepository;
 		this.authorizationService = authorizationService;
 		this.capabilityRegistry = capabilityRegistry;
+		this.operationAuditService = operationAuditService;
 	}
 
 	/**
@@ -133,7 +140,7 @@ public class DefaultMenuService implements MenuService {
 		menus.add(menu);
 		validateTree(menus);
 		this.menuRepository.insert(menu);
-		this.menuRepository.audit(null, menu, actor());
+		recordMenuAudit("CREATE", null, menu);
 		logger.info("菜单已创建 menuId={} version={}", menu.id(), menu.version());
 		return menu;
 	}
@@ -157,7 +164,7 @@ public class DefaultMenuService implements MenuService {
 		if (!this.menuRepository.update(after, command.version())) {
 			throw conflict("菜单已被其他操作修改");
 		}
-		this.menuRepository.audit(before, after, actor());
+		recordMenuAudit("UPDATE", before, after);
 		logger.info("菜单已更新 menuId={} version={}", after.id(), after.version());
 		return after;
 	}
@@ -165,21 +172,19 @@ public class DefaultMenuService implements MenuService {
 	/**
 	 * 删除无子项菜单。
 	 * @param id 菜单标识
-	 * @param version 预期版本
 	 */
 	@Transactional
-	public void delete(String id, Integer version) {
+	public void delete(String id) {
 		lockForWrite();
 		List<Menu> menus = this.menuRepository.findAll();
 		Menu before = findMenu(menus, id);
-		checkVersion(version, before);
 		if (menus.stream().anyMatch(menu -> id.equals(menu.parentId()))) {
 			throw conflict("请先移除子菜单");
 		}
-		if (!this.menuRepository.delete(id, version)) {
+		if (!this.menuRepository.delete(id)) {
 			throw conflict("菜单已被其他操作修改");
 		}
-		this.menuRepository.audit(before, null, actor());
+		recordMenuAudit("DELETE", before, null);
 		logger.info("菜单已删除 menuId={} version={}", before.id(), before.version());
 	}
 
@@ -192,18 +197,45 @@ public class DefaultMenuService implements MenuService {
 	}
 
 	/**
-	 * 读取服务端审计主体。
-	 * @return 认证名称
+	 * 记录菜单白名单字段，稳定主体来自服务端验证后的OIDC用户。
+	 * @param operation 操作编码
+	 * @param before 变更前菜单，新增时为空
+	 * @param after 变更后菜单，删除时为空
 	 */
-	private String actor() {
+	private void recordMenuAudit(String operation, Menu before, Menu after) {
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		if (authentication == null || !authentication.isAuthenticated()) {
+		if (authentication == null || !authentication.isAuthenticated()
+				|| !(authentication.getPrincipal() instanceof OidcUser user) || user.getIssuer() == null) {
 			throw new BusinessException(401, "UNAUTHENTICATED", "请先登录");
 		}
-		if (authentication.getPrincipal() instanceof OidcUser user) {
-			return user.getIssuer() + "\n" + user.getSubject();
+		Menu resource = after == null ? before : after;
+		AuthenticatedIdentity actor = new AuthenticatedIdentity(user.getIssuer().toString(), user.getSubject(),
+				user.getPreferredUsername());
+		this.operationAuditService.recordOperation(new OperationAuditEvent("MENU", resource.id(), operation, actor,
+				"菜单" + operation + "：" + resource.name(), snapshot(before), snapshot(after), null,
+				(long) resource.version()));
+	}
+
+	/**
+	 * 提取九个菜单业务字段，使用可含null值的Map保留根目录及目录入口的空值语义。
+	 * @param menu 菜单配置，缺少时为空
+	 * @return 白名单快照
+	 */
+	private Map<String, Object> snapshot(Menu menu) {
+		if (menu == null) {
+			return null;
 		}
-		return authentication.getName();
+		Map<String, Object> state = new HashMap<>();
+		state.put("id", menu.id());
+		state.put("parentId", menu.parentId());
+		state.put("kind", menu.kind());
+		state.put("name", menu.name());
+		state.put("icon", menu.icon());
+		state.put("sortOrder", menu.sortOrder());
+		state.put("enabled", menu.enabled());
+		state.put("entryCode", menu.entryCode());
+		state.put("version", menu.version());
+		return state;
 	}
 
 	/**

@@ -42,7 +42,7 @@
             <database>
               <name>org.jooq.meta.extensions.ddl.DDLDatabase</name>
               <inputSchema>public</inputSchema>
-              <includes>access_.*</includes>
+              <includes>ont_(role|permission|subject_role|role_permission|identity)</includes>
               <properties>
                 <property><key>scripts</key><value>${project.basedir}/src/main/resources/db/migration/*.sql</value></property>
                 <property><key>sort</key><value>flyway</value></property>

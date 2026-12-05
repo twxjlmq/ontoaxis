@@ -8,7 +8,7 @@ import io.ontoaxis.system.service.Menu;
  * 菜单树事务持久化和审计契约。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public interface MenuRepository {
 
@@ -38,19 +38,10 @@ public interface MenuRepository {
 	boolean update(Menu menu, int expectedVersion);
 
 	/**
-	 * 按版本删除。
+	 * 按标识删除。
 	 * @param id 标识
-	 * @param version 版本
 	 * @return 是否成功
 	 */
-	boolean delete(String id, int version);
-
-	/**
-	 * 记录成功快照。
-	 * @param before 旧配置
-	 * @param after 新配置
-	 * @param actor 认证主体
-	 */
-	void audit(Menu before, Menu after, String actor);
+	boolean delete(String id);
 
 }

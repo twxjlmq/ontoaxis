@@ -7,7 +7,7 @@ package io.ontoaxis.platform.capability;
  * @param name 中文显示名称
  * @param module 业务模块标识
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record PermissionDefinition(String code, String name, String module) {
 	/**

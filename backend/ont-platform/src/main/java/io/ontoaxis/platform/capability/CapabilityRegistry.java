@@ -11,7 +11,7 @@ import java.util.Set;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public final class CapabilityRegistry {
 

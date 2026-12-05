@@ -65,6 +65,6 @@ export async function saveMenu(
 export async function deleteMenu(value: Menu) {
     await requestJson(
         `/api/system/menus/${encodeURIComponent(value.id)}/delete`,
-        { version: value.version }
+        {}
     )
 }

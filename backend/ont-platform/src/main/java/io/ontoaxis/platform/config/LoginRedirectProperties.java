@@ -14,7 +14,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param successUrl 同源根路径或带端口的 localhost/127.0.0.1 开发服务根地址
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @ConfigurationProperties("ontoaxis.security.login")
 public record LoginRedirectProperties(String successUrl) {

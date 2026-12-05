@@ -11,7 +11,7 @@ import java.util.Set;
  * @param icon 受支持的显示图标
  * @param requiredPermissions 采用 ALL 语义的非空权限集合
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record NavigationEntry(String entryCode, String name, String path, String icon,
 		Set<String> requiredPermissions) {

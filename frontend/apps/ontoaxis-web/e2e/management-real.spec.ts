@@ -103,16 +103,38 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         expect(created.status()).toBe(200)
         createdRole = await created.json()
         expect(createdRole).not.toBeNull()
+        const initialCodes: string[] = await (
+            await context.request.get(
+                `/api/access/roles/${createdRole!.id}/permissions`
+            )
+        ).json()
+        expect(initialCodes).toEqual([])
+        // 页面快照之后另一位操作者新增权限，页面差量不能将其覆盖。
+        const concurrentGrant = await post(
+            context.request,
+            `/api/access/roles/${createdRole!.id}/permissions/grant`,
+            { permissionCodes: ['system:authorization:manage'] }
+        )
+        expect(concurrentGrant.status()).toBe(200)
         const permissions = await post(
             context.request,
-            `/api/access/roles/${code}/permissions`,
+            `/api/access/roles/${createdRole!.id}/permissions/change`,
             {
-                permissionCodes: ['system:menu:manage'],
-                version: createdRole!.version,
+                grantedPermissionCodes: ['system:menu:manage'],
+                revokedPermissionCodes: [],
             }
         )
         expect(permissions.status()).toBe(200)
         createdRole = await permissions.json()
+        const actualCodes: string[] = await (
+            await context.request.get(
+                `/api/access/roles/${createdRole!.id}/permissions`
+            )
+        ).json()
+        expect(actualCodes.sort()).toEqual([
+            'system:authorization:manage',
+            'system:menu:manage',
+        ])
         const identities: components['schemas']['IdentityPage'] = await (
             await context.request.get(
                 `/api/access/identities?q=${encodeURIComponent(username!)}&page=1&pageSize=20`
@@ -124,15 +146,15 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         expect(identity).toBeDefined()
         const member = await post(
             context.request,
-            `/api/access/roles/${code}/members/assign`,
-            { ...identity, version: createdRole!.version }
+            `/api/access/roles/${createdRole!.id}/members/assign`,
+            { issuer: identity!.issuer, subject: identity!.subject }
         )
         expect(member.status()).toBe(200)
         createdRole = await member.json()
         assigned = true
         const stale = await post(
             context.request,
-            `/api/access/roles/${code}/update`,
+            `/api/access/roles/${createdRole!.id}/update`,
             { name: '过期请求', enabled: true, version: 0 }
         )
         expect(stale.status()).toBe(409)
@@ -198,7 +220,7 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
                         await post(
                             context.request,
                             `/api/system/menus/${id}/delete`,
-                            { version: menu.version }
+                            {}
                         )
                     ).status()
                 ).toBe(200)
@@ -207,8 +229,8 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
             if (assigned && identity) {
                 const revoked = await post(
                     context.request,
-                    `/api/access/roles/${code}/members/revoke`,
-                    { ...identity, version: createdRole.version }
+                    `/api/access/roles/${createdRole!.id}/members/revoke`,
+                    { issuer: identity.issuer, subject: identity.subject }
                 )
                 expect(revoked.status()).toBe(200)
                 createdRole = await revoked.json()
@@ -217,8 +239,8 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
                 (
                     await post(
                         context.request,
-                        `/api/access/roles/${code}/delete`,
-                        { version: createdRole!.version }
+                        `/api/access/roles/${createdRole!.id}/delete`,
+                        {}
                     )
                 ).status()
             ).toBe(200)

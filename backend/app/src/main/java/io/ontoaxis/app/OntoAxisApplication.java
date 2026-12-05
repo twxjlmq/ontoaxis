@@ -12,7 +12,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @SpringBootApplication(scanBasePackages = "io.ontoaxis")
 public class OntoAxisApplication {

@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 验证可信模块能力注册拒绝重复、未知授权及非内部页面。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 class CapabilityRegistryTest {
 

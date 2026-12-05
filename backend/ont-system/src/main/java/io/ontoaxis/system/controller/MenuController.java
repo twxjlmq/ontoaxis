@@ -3,8 +3,6 @@ package io.ontoaxis.system.controller;
 import java.util.List;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.PositiveOrZero;
 
 import io.ontoaxis.platform.capability.NavigationEntry;
 import io.ontoaxis.system.service.Menu;
@@ -24,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 提供全局菜单维护和当前身份导航接口。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @RestController
 @RequestMapping("/api/system")
@@ -91,12 +89,11 @@ public class MenuController {
 	/**
 	 * 删除菜单。
 	 * @param id 标识
-	 * @param request 版本
 	 * @return 删除结果
 	 */
 	@PostMapping("/menus/{id}/delete")
-	public ResponseEntity<DeletionResult> delete(@PathVariable String id, @Valid @RequestBody VersionRequest request) {
-		this.menuService.delete(id, request.version());
+	public ResponseEntity<DeletionResult> delete(@PathVariable String id) {
+		this.menuService.delete(id);
 		return response(new DeletionResult(true));
 	}
 
@@ -111,21 +108,11 @@ public class MenuController {
 	}
 
 	/**
-	 * 删除请求的乐观版本。
-	 *
-	 * @param version 客户端读取的菜单版本
-	 * @author 乌草坡
-	 * @since 0.1.0-SNAPSHOT
-	 */
-	public record VersionRequest(@NotNull @PositiveOrZero Integer version) {
-	}
-
-	/**
 	 * 删除操作成功标记。
 	 *
 	 * @param success 菜单已删除时为true
 	 * @author 乌草坡
-	 * @since 0.1.0-SNAPSHOT
+	 * @since 0.1.0
 	 */
 	public record DeletionResult(boolean success) {
 	}

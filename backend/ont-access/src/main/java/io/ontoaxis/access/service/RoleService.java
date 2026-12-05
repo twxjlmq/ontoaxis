@@ -4,7 +4,7 @@ package io.ontoaxis.access.service;
  * 统一提供本枢角色关联和功能权限判定，不管理身份平台账号。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public interface RoleService {
 

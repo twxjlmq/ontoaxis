@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  * 验证登录跳转默认行为、本机开发地址和不可信目标拒绝策略。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 class LoginRedirectTest {
 

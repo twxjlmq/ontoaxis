@@ -7,7 +7,7 @@ package io.ontoaxis.access.service;
  * @param subject 签发者内稳定的主体标识
  * @param username 最近登录时登记的显示用户名
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record IdentityView(String issuer, String subject, String username) {
 }

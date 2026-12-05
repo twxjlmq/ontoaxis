@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 通过受保护端点返回已准入用户的最小展示信息。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @RestController
 public class SessionController {

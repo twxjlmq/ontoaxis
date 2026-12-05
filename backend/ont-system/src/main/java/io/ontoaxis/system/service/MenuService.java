@@ -8,7 +8,7 @@ import io.ontoaxis.platform.capability.NavigationEntry;
  * 菜单配置维护及当前身份导航的公开用例契约。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public interface MenuService {
 
@@ -50,8 +50,7 @@ public interface MenuService {
 	/**
 	 * 删除无子项菜单。
 	 * @param id 标识
-	 * @param version 预期版本
 	 */
-	void delete(String id, Integer version);
+	void delete(String id);
 
 }

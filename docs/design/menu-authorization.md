@@ -9,8 +9,8 @@
 
 菜单控制导航展示，复用通用角色权限模型；Service 保护实际业务用例，数据权限限制目标资源和范围。
 菜单隐藏、页面可进入、功能可调用与具体资源可操作是不同判定，不通过菜单配置互相推导授权。
-首期不新增 access_role_menu，不维护第二套独立菜单授权来源。
-角色编辑界面可以用菜单树组织功能权限，但实际存入 access_role_permission；取消一个导航项本身不自动撤销业务权限。
+首期不新增 ont_role_menu，不维护第二套独立菜单授权来源。
+角色编辑界面可以用菜单树组织功能权限，但实际存入 ont_role_permission；取消一个导航项本身不自动撤销业务权限。
 
 ## 2. 入口声明与菜单数据
 
@@ -20,7 +20,7 @@
 入口与组件在代码中受控注册，前后端入口契约生成或一致性检查，不能让客户端自行提交入口定义作为授权来源。
 固定页面对应声明稳定；已发布 Workshop 应用由公开注册提供者声明入口，并携带应用资源引用。
 
-ont-system 保存 public.system_menu 展示配置，建议字段如下，最终 DDL 在实现时落实约束：
+ont-system 保存 public.ont_menu 展示配置，建议字段如下，最终 DDL 在实现时落实约束：
 
 | 字段 | 含义 |
 |---|---|
@@ -100,3 +100,5 @@ ont-system 保存 public.system_menu 展示配置，建议字段如下，最终 
 - 深链刷新、会话过期和 403 后界面处理有明确验证，不能只测试“按钮隐藏”。
 
 首期实现及使用限制见[管理功能实现说明](access-menu-implementation.md)，验证见[管理功能复查](../reviews/2026-12-05-access-menu-management-review.md)。未在首期范围内的扩展仍为设计要求。
+
+菜单增删改通过公共OperationAuditService写入ont_operation_audit，resource_type为MENU，保留允许为空属性的前后快照。菜单仓储只处理菜单持久化，不再承担专用审计；审计失败与菜单变更一起回滚，详见[统一管理操作审计](operation-audit.md)。

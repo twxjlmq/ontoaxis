@@ -4,7 +4,7 @@ package io.ontoaxis.platform.security.identity;
  * 在 OIDC 验证成功后登记最小身份映射，不改变应用准入或授权结果。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public interface IdentityObservationService {
 

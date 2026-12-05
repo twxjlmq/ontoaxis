@@ -52,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @ExtendWith(SpringExtension.class)
 @WebAppConfiguration
@@ -168,7 +168,7 @@ class LoginSecurityTest {
 	 * 只为安全链测试提供离线 client 和确定的身份规则。
 	 *
 	 * @author 乌草坡
-	 * @since 0.1.0-SNAPSHOT
+	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
 	@EnableWebMvc

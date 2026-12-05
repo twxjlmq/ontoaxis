@@ -6,7 +6,7 @@ import java.util.List;
  * 由功能拥有模块提供可信权限和页面声明，装配层只负责汇总。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public interface ModuleCapabilityProvider {
 

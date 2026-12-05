@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param enabled 是否允许待初始化系统接受用户名引导
  * @param adminUsername 与可信 preferred_username 精确匹配的用户名
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @ConfigurationProperties("ontoaxis.system.initialization")
 public record SystemInitializationProperties(boolean enabled, String adminUsername) {

@@ -1,6 +1,8 @@
 package io.ontoaxis.app;
 
 import java.util.List;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -11,6 +13,8 @@ import io.ontoaxis.access.service.AuthorizationService;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
 import io.ontoaxis.platform.capability.ModuleCapabilityProvider;
 import io.ontoaxis.system.config.MenuConfiguration;
+import io.ontoaxis.system.config.OperationAuditConfiguration;
+import io.ontoaxis.system.controller.MenuController;
 import io.ontoaxis.system.service.Menu;
 import io.ontoaxis.system.service.MenuCommand;
 import io.ontoaxis.system.service.MenuService;
@@ -33,20 +37,28 @@ import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfigu
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 在真实 PostgreSQL 上验证菜单约束、导航过滤、乐观并发和事务审计。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @Testcontainers
 class MenuManagementTest {
@@ -76,14 +88,21 @@ class MenuManagementTest {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(3);
+			assertThat(dsl.fetch(
+					"select tablename from pg_tables where schemaname='public' and tablename in ('ont_initialization_state','ont_menu','ont_menu_write_lock','ont_operation_audit')")
+				.getValues(0, String.class)).containsExactlyInAnyOrder("ont_initialization_state", "ont_menu",
+						"ont_menu_write_lock", "ont_operation_audit");
 			assertThat(dsl.fetchOne(
-					"select count(*) from pg_attribute where attrelid='public.system_menu'::regclass and attnum>0 and not attisdropped and col_description(attrelid,attnum) is null")
+					"select count(*) from pg_tables where schemaname='public' and (tablename like 'system_%' or tablename like 'access_%')")
+				.get(0, Integer.class)).isZero();
+			assertThat(dsl.fetchOne(
+					"select count(*) from pg_attribute where attrelid='public.ont_menu'::regclass and attnum>0 and not attisdropped and col_description(attrelid,attnum) is null")
 				.get(0, Integer.class)).isZero();
 		});
 	}
 
 	/**
-	 * 编辑版本及删除引用冲突均不改变已保存配置。
+	 * 编辑仍拒绝旧版本，HTTP删除无需请求体或版本并保留引用保护。
 	 */
 	@Test
 	void enforcesVersionsAndChildReferences() {
@@ -93,11 +112,23 @@ class MenuManagementTest {
 			Menu updated = service.update(menu.id(), directory(null, "修改目录", 0));
 			assertThat(updated.version()).isEqualTo(1);
 			assertThatThrownBy(() -> service.update(menu.id(), directory(null, "过期", 0))).hasMessageContaining("其他操作");
-			assertThatThrownBy(() -> service.delete("system", 0)).hasMessageContaining("子菜单");
-			service.delete(menu.id(), 1);
+			assertThatThrownBy(() -> service.delete("system")).hasMessageContaining("子菜单");
+			assertThatCode(() -> MockMvcBuilders.standaloneSetup(new MenuController(service))
+				.build()
+				.perform(post("/api/system/menus/{id}/delete", menu.id()))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "no-store"))).doesNotThrowAnyException();
 			assertThat(service.listMenus()).hasSize(3);
+			DSLContext database = context.getBean(DSLContext.class);
+			var createdAudit = database.fetchOne(
+					"select actor_issuer,actor_subject,resulting_state->'parentId' as parent, (select count(*) from jsonb_object_keys(resulting_state)) as fields from public.ont_operation_audit where resource_type='MENU' and operation='CREATE'");
+			assertThat(createdAudit.get("actor_issuer", String.class)).isEqualTo("https://idp.invalid/realms/test");
+			assertThat(createdAudit.get("actor_subject", String.class)).isEqualTo("menu-admin");
+			assertThat(createdAudit.get("parent", String.class)).isEqualTo("null");
+			assertThat(createdAudit.get("fields", Integer.class)).isEqualTo(9);
+
 			assertThat(context.getBean(DSLContext.class)
-				.fetchOne("select count(*) from public.system_menu_audit_event")
+				.fetchOne("select count(*) from public.ont_operation_audit where resource_type='MENU'")
 				.get(0, Integer.class)).isEqualTo(3);
 		});
 	}
@@ -165,12 +196,12 @@ class MenuManagementTest {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			MenuService service = context.getBean(MenuService.class);
 			dsl.execute(
-					"alter table public.system_menu_audit_event add constraint reject_audit check (operation <> 'CREATE')");
+					"alter table public.ont_operation_audit add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
 			assertThatThrownBy(() -> service.create(directory(null, "回滚", null))).isInstanceOf(RuntimeException.class);
 			assertThat(service.listMenus()).hasSize(3);
-			assertThat(dsl.fetchOne("select count(*) from public.system_menu_audit_event").get(0, Integer.class))
-				.isZero();
-			dsl.execute("alter table public.system_menu_audit_event drop constraint reject_audit");
+			assertThat(dsl.fetchOne("select count(*) from public.ont_operation_audit where resource_type='MENU'")
+				.get(0, Integer.class)).isZero();
+			dsl.execute("alter table public.ont_operation_audit drop constraint reject_audit");
 			assertThat(service.create(directory(null, "恢复", null))).isNotNull();
 		});
 	}
@@ -183,14 +214,13 @@ class MenuManagementTest {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			dsl.execute(
-					"insert into public.system_menu select 'bulk-' || i,null,'DIRECTORY','目录','Folder',0,true,null,0 from generate_series(1,496) i");
+					"insert into public.ont_menu select 'bulk-' || i,null,'DIRECTORY','目录','Folder',0,true,null,0 from generate_series(1,496) i");
 			MenuService service = context.getBean(MenuService.class);
 			CountDownLatch start = new CountDownLatch(1);
 			try (var executor = Executors.newFixedThreadPool(2)) {
 				List<CompletableFuture<Boolean>> tasks = java.util.stream.IntStream.range(0, 2)
 					.mapToObj(index -> CompletableFuture.supplyAsync(() -> {
-						SecurityContextHolder.getContext()
-							.setAuthentication(new TestingAuthenticationToken("admin", "unused", "ADMIN"));
+						login();
 						try {
 							start.await();
 							service.create(directory(null, "并发" + index, null));
@@ -229,8 +259,7 @@ class MenuManagementTest {
 			try (var executor = Executors.newFixedThreadPool(2)) {
 				List<CompletableFuture<Boolean>> tasks = java.util.stream.IntStream.range(0, 2)
 					.mapToObj(index -> CompletableFuture.supplyAsync(() -> {
-						SecurityContextHolder.getContext()
-							.setAuthentication(new TestingAuthenticationToken("admin", "unused", "ADMIN"));
+						login();
 						try {
 							start.await();
 							Menu own = index == 0 ? first : second;
@@ -271,6 +300,15 @@ class MenuManagementTest {
 		});
 	}
 
+	/** 建立仅测试使用的已验证OIDC主体，统一审计保存稳定issuer和subject。 */
+	private void login() {
+		OidcIdToken token = new OidcIdToken("test", Instant.now(), Instant.now().plusSeconds(300),
+				Map.of("iss", "https://idp.invalid/realms/test", "sub", "menu-admin"));
+		DefaultOidcUser user = new DefaultOidcUser(List.of(new SimpleGrantedAuthority("OIDC_USER")), token);
+		SecurityContextHolder.getContext()
+			.setAuthentication(new UsernamePasswordAuthenticationToken(user, "", user.getAuthorities()));
+	}
+
 	/**
 	 * 构造目录输入。
 	 * @param parent 父级
@@ -287,8 +325,7 @@ class MenuManagementTest {
 	 * @param assertions 业务断言
 	 */
 	private void withContext(Consumer<AssertableApplicationContext> assertions) {
-		SecurityContextHolder.getContext()
-			.setAuthentication(new TestingAuthenticationToken("admin", "unused", "ADMIN"));
+		login();
 		try {
 			new ApplicationContextRunner()
 				.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
@@ -312,11 +349,11 @@ class MenuManagementTest {
 	 * 装配菜单模块及可控制的授权边界，数据库和Spring事务均使用真实实现。
 	 *
 	 * @author 乌草坡
-	 * @since 0.1.0-SNAPSHOT
+	 * @since 0.1.0
 	 *
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import(MenuConfiguration.class)
+	@Import({ MenuConfiguration.class, OperationAuditConfiguration.class })
 	static class TestConfiguration {
 
 		/**

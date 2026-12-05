@@ -6,7 +6,7 @@ package io.ontoaxis.platform.web;
  * @param code 稳定错误编码
  * @param message 可公开中文提示
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record ApiError(String code, String message) {
 }

@@ -9,7 +9,7 @@ import java.util.List;
  * @param items 当前页结果，已受分页限制
  * @param total 匹配搜索条件的总数量
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record AccessPage<T>(List<T> items, long total) {
 }

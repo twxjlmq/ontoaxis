@@ -18,7 +18,7 @@ import jakarta.validation.constraints.Size;
  * @param entryCode 受控页面入口，目录必须为空
  * @param version 修改时的预期版本，创建可为空
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record MenuCommand(@Size(max = 36) String parentId, @NotBlank @Pattern(regexp = "DIRECTORY|ENTRY") String kind,
 		@NotBlank @Size(max = 80) String name, @NotBlank @Size(max = 40) String icon, @NotNull Integer sortOrder,

@@ -25,7 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {

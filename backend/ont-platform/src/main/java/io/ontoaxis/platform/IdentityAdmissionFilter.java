@@ -21,7 +21,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public class IdentityAdmissionFilter extends OncePerRequestFilter {
 

@@ -71,7 +71,7 @@ AI 工作方式参考 Claude Code、Cursor、Copilot 等官方实践，来源与
 2. 行为缺陷先复现；合适时先建立失败用例再修复。高风险规则、授权和并发必须有可重复的行为验证；不对所有文档/格式变更机械执行 TDD。
 3. 契约变动先对齐提供方与调用方。生成物从来源重新生成，不手写跨端副本、不手改生成代码；生成流程未接入时明确列为交付前置条件。
 4. Java 按后端规范：类头概要、作者乌草坡、实际引入版本 @since；复杂实现和多类协作有职责/约束及类型链接，方法/参数有说明，成员使用 userRepository 等可读职责名。
-5. 当前版本从 backend/pom.xml 的 revision 读取；新增类型写该开发版本的字面值，旧类型不随升级批量刷新 @since；第三方版本仍按 BOM/显式锁定。
+5. 新增类型的 @since 从 backend/pom.xml 的 revision 提取具体版本号，去掉 -SNAPSHOT 等构建阶段后缀，例如 revision=0.1.0-SNAPSHOT 时写 @since 0.1.0；旧类型不随升级批量刷新引入版本。构建与第三方依赖版本仍按 revision、BOM/显式锁定管理。
 6. 关键步骤、失败、状态与耗时留可关联日志；记录必要 traceId/任务标识和错误分类，不打印密码、令牌、完整请求/业务原文，不产生无界逐行日志。
 7. 前端按 Element Plus 项目适配规范，复用平台包、语义 API 和组件；权限显示来自后端，实际授权/状态判定留在服务端。
 8. 耗时任务、审批、投影和外部调用必须实现持久状态、当前权限校验及真实失败语义，不能用成功提示掩盖未知结果。
@@ -91,6 +91,7 @@ AI 工作方式参考 Claude Code、Cursor、Copilot 等官方实践，来源与
 | 前端类型 | `pnpm --dir frontend typecheck` | 当前是根配置的 vue-tsc 检查，不宣称已启用项目引用构建 |
 | 前端构建 | `pnpm --dir frontend build` | 内含类型检查，不无理由再单独重复 typecheck |
 | 声明依赖边界 | `python scripts/check-boundaries.py` | 只检查 pom/package 声明，不能检查源码越界或替代 ArchUnit |
+| 数据库脚本职责 | `python scripts/check-migrations.py` | 检查全局版本与初始建表文件职责；真实PG执行仍由后端集成测试验证 |
 | 前后端独立构建 | `pnpm --dir frontend build`；`mvn -f backend/pom.xml clean verify` | 分别验证 dist 与后端 JAR，后端不含前端资源；部署见 design/separate-deployment.md |
 | 文档/注释 | 链接、编号、编码、职责/示例一致性 | 按影响选择；纯文档不启动数据库或全量构建 |
 

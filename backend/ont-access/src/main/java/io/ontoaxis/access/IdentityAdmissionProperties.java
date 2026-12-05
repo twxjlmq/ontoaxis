@@ -12,7 +12,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @ConfigurationProperties("ontoaxis.identity")
 public record IdentityAdmissionProperties(Set<String> allowedSubjects) {

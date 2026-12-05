@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 向同源浏览器提供会话关联的 CSRF token。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @RestController
 public class CsrfController {

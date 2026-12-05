@@ -7,6 +7,7 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
     await page.setViewportSize({ width: 390, height: 844 })
     let roles = [
         {
+            id: '00000000-0000-4000-8000-000000000001',
             code: 'viewer',
             name: '查看者',
             enabled: true,
@@ -40,8 +41,28 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                 url = new URL(request.url()),
                 path = url.pathname
             let result: unknown
-            if (request.method() === 'POST')
+            if (request.method() === 'POST') {
                 expect(request.headers()['x-csrf-token']).toBe('fresh-token')
+                const body = request.postDataJSON()
+                if (path.endsWith('/delete')) expect(body).toEqual({})
+                if (path.includes('/members/'))
+                    expect(body).toEqual({
+                        issuer: identity.issuer,
+                        subject: identity.subject,
+                    })
+                if (
+                    path.endsWith('/update') ||
+                    path.endsWith('/permissions/replace')
+                )
+                    expect(body.version).toEqual(expect.any(Number))
+                if (path.endsWith('/permissions/change'))
+                    expect(body).toEqual({
+                        grantedPermissionCodes: [permissions[0]],
+                        revokedPermissionCodes: [],
+                    })
+                if (path.includes('/roles/') && !path.endsWith('/create'))
+                    expect(path).toMatch(/roles\/[0-9a-f-]{36}\//)
+            }
             if (path === '/api/session/current')
                 result = {
                     subject: 'admin',
@@ -62,10 +83,18 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                 result = { items: roles, total: roles.length }
             else if (path === '/api/access/roles/create') {
                 const body = request.postDataJSON()
-                const role = { ...body, builtin: false, version: 0 }
+                const role = {
+                    ...body,
+                    id: '00000000-0000-4000-8000-000000000002',
+                    builtin: false,
+                    version: 0,
+                }
                 roles.push(role)
                 result = role
-            } else if (path === '/api/access/roles/editor/update') {
+            } else if (
+                path ===
+                '/api/access/roles/00000000-0000-4000-8000-000000000002/update'
+            ) {
                 const body = request.postDataJSON()
                 roles = roles.map((r) =>
                     r.code === 'editor'
@@ -73,7 +102,10 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                         : r
                 )
                 result = roles.find((r) => r.code === 'editor')
-            } else if (path === '/api/access/roles/editor/delete') {
+            } else if (
+                path ===
+                '/api/access/roles/00000000-0000-4000-8000-000000000002/delete'
+            ) {
                 roles = roles.filter((r) => r.code !== 'editor')
                 result = { success: true }
             } else if (path === '/api/access/permissions')
@@ -82,12 +114,15 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                     name: code,
                     module: 'system',
                 }))
-            else if (path.endsWith('/permissions'))
-                result =
-                    request.method() === 'GET'
-                        ? []
-                        : { ...roles[0], version: 1 }
-            else if (path === '/api/access/identities')
+            else if (
+                path.endsWith('/permissions') &&
+                request.method() === 'GET'
+            )
+                result = []
+            else if (path.endsWith('/permissions/change')) {
+                roles[0] = { ...roles[0], version: roles[0].version + 1 }
+                result = roles[0]
+            } else if (path === '/api/access/identities')
                 result = {
                     items: [
                         identity,
@@ -98,10 +133,10 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
             else if (path.endsWith('/members')) result = members
             else if (path.endsWith('/members/assign')) {
                 members = [identity]
-                result = { ...roles[0], version: 2 }
+                result = roles[0]
             } else if (path.endsWith('/members/revoke')) {
                 members = []
-                result = { ...roles[0], version: 3 }
+                result = roles[0]
             } else if (path === '/api/system/entries')
                 result = [
                     {
@@ -343,4 +378,105 @@ test('模拟接口：错开的双403不会递归刷新能力', async ({ page }) 
     await expect(
         page.getByRole('button', { name: '新增角色' })
     ).not.toBeVisible()
+})
+
+// 模拟接口验证页面仅提交用户差量，不覆盖他人并发授予的权限。
+test('模拟接口：授权快照差量、无变更保存、取消重开与并发新增保留', async ({
+    page,
+}) => {
+    const role = {
+        id: '00000000-0000-4000-8000-000000000003',
+        code: 'delta',
+        name: '差量角色',
+        enabled: true,
+        builtin: false,
+        version: 2,
+    }
+    const codes = ['feature:a', 'feature:b', 'feature:c']
+    const currentCodes = new Set([codes[0]])
+    const writes: unknown[] = []
+    await page.route(
+        (url) => url.pathname.startsWith('/api/'),
+        async (route) => {
+            const path = new URL(route.request().url()).pathname
+            let result: unknown
+            if (path === '/api/session/current')
+                result = {
+                    subject: 'admin',
+                    username: 'admin',
+                    displayName: '管理员',
+                    administrator: true,
+                }
+            else if (path === '/api/session/csrf')
+                result = {
+                    token: 'fresh',
+                    headerName: 'X-CSRF-TOKEN',
+                    parameterName: '_csrf',
+                }
+            else if (path === '/api/access/capabilities')
+                result = ['system:authorization:manage']
+            else if (path === '/api/system/navigation') result = []
+            else if (path === '/api/access/roles')
+                result = { items: [role], total: 1 }
+            else if (path === '/api/access/permissions')
+                result = codes.map((code) => ({
+                    code,
+                    name: code,
+                    module: 'feature',
+                }))
+            else if (
+                path.endsWith('/permissions') &&
+                route.request().method() === 'GET'
+            )
+                result = [...currentCodes]
+            else if (path.endsWith('/permissions/change')) {
+                const body = route.request().postDataJSON()
+                writes.push(body)
+                expect(body).toEqual({
+                    grantedPermissionCodes: [codes[1]],
+                    revokedPermissionCodes: [codes[0]],
+                })
+                expect(route.request().headers()['x-csrf-token']).toBe('fresh')
+                currentCodes.delete(codes[0])
+                currentCodes.add(codes[1])
+                role.version++
+                result = role
+            } else {
+                await route.fulfill({
+                    status: 404,
+                    json: { code: 'NOT_FOUND', message: 'unknown endpoint' },
+                })
+                return
+            }
+            await route.fulfill({ json: result })
+        }
+    )
+    await page.goto('/access/roles')
+    const dialog = page.getByRole('dialog')
+    const open = async () => {
+        await page.getByRole('button', { name: '授权', exact: true }).click()
+        await expect(dialog.getByRole('checkbox').first()).toBeChecked()
+    }
+    await open()
+    await dialog.getByRole('button', { name: '保存授权' }).click()
+    await expect(dialog).not.toBeVisible()
+    expect(writes).toEqual([])
+    await open()
+    await dialog.locator('label').nth(1).click()
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(dialog).not.toBeVisible()
+    await open()
+    await expect(dialog.getByRole('checkbox').nth(1)).not.toBeChecked()
+    await dialog.locator('label').nth(0).click()
+    await dialog.locator('label').nth(1).click()
+    // 读取快照之后，另一位管理员新增未在此次页面修改的第三项权限。
+    currentCodes.add(codes[2])
+    await dialog.getByRole('button', { name: '保存授权' }).click()
+    await expect(dialog).not.toBeVisible()
+    expect(writes).toHaveLength(1)
+    expect([...currentCodes].sort()).toEqual([codes[1], codes[2]])
+    await page.getByRole('button', { name: '授权', exact: true }).click()
+    await expect(dialog.getByRole('checkbox').nth(0)).not.toBeChecked()
+    await expect(dialog.getByRole('checkbox').nth(1)).toBeChecked()
+    await expect(dialog.getByRole('checkbox').nth(2)).toBeChecked()
 })

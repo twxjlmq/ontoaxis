@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
  * 注册模块能力汇总设施，不依赖具体业务模块。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
 public class CapabilityConfiguration {

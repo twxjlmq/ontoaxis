@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
  * </p>
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @Service
 public class DefaultIdentityAdmissionService implements IdentityAdmissionService {

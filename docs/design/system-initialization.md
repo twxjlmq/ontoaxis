@@ -4,7 +4,7 @@
 不按第一次启动、用户数、用户名是否存在或管理员数判断，不创建本地用户目录，也不调用 Keycloak 管理 API。
 
 ont-system 的初始化状态表由迁移种入唯一待初始化记录，记录完成标记、初始化版本和完成时间。
-ont-access 仅保存 issuer/sub 的管理员授权和初始化安全审计。
+ont-access保存issuer/sub的管理员授权，并经platform公共审计接口委托system保存首次ROLE_ASSIGNED管理操作审计。
 系统服务调用 access 公开服务，在同一 PostgreSQL 事务中锁定状态行、建立授权和审计、更新完成状态；失败全部回滚。
 已完成状态不会因重启、配置改名、管理员授权撤销或同名账号重建自动清空；状态记录丢失或数据库故障时拒绝初始化。
 
@@ -35,12 +35,12 @@ Spring Boot 正常启动时自动运行 Flyway 迁移，生成唯一待初始化
 
 | 表 | 归属 | 内容 |
 |---|---|---|
-| public.system_initialization_state | ont-system | 固定 id=1、initialized、initialization_version、completed_at |
-| public.access_role | ont-access | 角色定义，预置 system_admin |
-| public.access_subject_role | ont-access | 身份 issuer/sub 与角色的关联 |
-| public.access_permission | ont-access | 功能权限定义 |
-| public.access_role_permission | ont-access | 角色与权限的关联 |
-| public.access_security_audit_event | ont-access | 首次授权的身份、事件类型及发生时间 |
+| public.ont_initialization_state | ont-system | 固定 id=1、initialized、initialization_version、completed_at |
+| public.ont_role | ont-access | 角色定义，预置 system_admin |
+| public.ont_subject_role | ont-access | 身份 issuer/sub 与角色的关联 |
+| public.ont_permission | ont-access | 功能权限定义 |
+| public.ont_role_permission | ont-access | 角色与权限的关联 |
+| public.ont_operation_audit | ont-system | 首次ROLE_ASSIGNED事件的稳定角色ID、操作者及目标身份、权限快照与时间 |
 
 system 仅通过 AdministratorService 调用 access，不读取 access 的表；access 不反向依赖 system。
 系统状态行 SELECT FOR UPDATE、授权插入、审计插入、完成标记更新使用同一数据源事务。
@@ -60,9 +60,11 @@ pnpm --dir frontend build
 
 ## 通用角色模型
 
-管理员是 access_role 中 code=system_admin 的内置角色，初始脚本预置该角色及明确的 system:authorization:manage 权限关联，不授予隐式通配权限。
-首次用户名匹配后，由 AdministratorService 委托 RoleService 建立 access_subject_role 关联，审计 ROLE_ASSIGNED 同时记录 role_code，随后提交初始化状态。
+管理员是 ont_role 中 code=system_admin 的内置角色，初始脚本预置该角色及明确的 system:authorization:manage 权限关联，不授予隐式通配权限。
+首次用户名匹配后，由 AdministratorService 委托 RoleService 建立 ont_subject_role 关联，审计ROLE_ASSIGNED以ROLE为资源类型、角色ID为资源ID，快照记录角色code与权限集合，随后提交初始化状态。
 管理员与普通角色共用 RoleRepository；新增角色只增加定义和关联数据，不增加专用表或专用 Repository。
 准入要求至少一个有效本枢角色或明确的旧调试白名单；功能权限通过有效角色、有效权限及两级关联查询。
 角色停用、权限停用或关联移除即时影响查询；重复角色关联不重复审计，角色分配要求已有事务。
 本次提供角色权限基础表、查询和内部赋权服务，不新增角色管理 API 或页面；对象/字段/动作和数据范围仍按对应策略单独校验。
+
+首次授权审计与角色、菜单共用同一表，不再额外写专用安全审计；同事务规则与快照限制见[统一管理操作审计](operation-audit.md)。

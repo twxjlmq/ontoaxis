@@ -16,7 +16,7 @@ import static org.mockito.Mockito.mock;
  * 验证初始化配置失败时不启用内存授权，并保持免数据库调试兼容。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 class SystemInitializationConfigurationTest {
 

@@ -36,6 +36,9 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 接口按能力和 Spring 常见角色命名，如 Service、Provider、Resolver、Repository、Converter、Handler；实现对应 DefaultIdentityAdmissionService / IdentityAdmissionService 等清晰关系。
 - 不默认以 Port 或 Adapter 等架构角色词替代业务职责；存在明确适配职责时 Adapter 可用，但须说明适配双方。确需 Port 风格的架构例外须说明边界和依据，不能把它当作 Spring 的强制规则。
 - B-02：命名必须让读者不跳转实现也能理解用途；方法采用业务动词 + 对象/结果，例如 findUserById、publishDatasetSnapshot，避免无上下文的 handle、process、doWork。
+- 仓储方法按实际持久化语义命名：集合查询使用 findRoles / findRoleMembers，存在性判断使用 existsIdentity，状态判断使用 hasDataSource / isAdministrator；单对象查询须注明不存在时返回空值还是抛错，getRoleByCode 表示必须存在。
+- 写入明确区分 insert、update、delete、replace；save 仅用于明确说明新增或更新语义的场景。禁止用 observe、audit、bump、known 等孤立词掩盖具体职责。审计持久化使用 insertOperation 等名称，注释须说明记录的是审计事件、包含哪些快照及同事务要求，不能只写“保存快照”或将其混同技术日志。
+- 上述是本项目参考 Spring 习惯制定的语义规范，不要求 jOOQ 仓储遵循 Spring Data 方法名派生查询机制。实现框架观察回调时可沿用 observe 等既定接口名，持久层调用仍使用明确的业务命名。
 - 自定义类型的协作者成员变量默认使用类型的完整 lowerCamelCase 职责名，构造参数与字段同名，例如 UserRepository → userRepository、IdentityAdmissionService → identityAdmissionService。
   不把 UserRepository 缩写为 store、user 或 repo；同类多个依赖增加明确限定，如 sourceUserRepository、targetUserRepository。
 - 领域数据本身按语义命名，如 User user、请求中的 userId；类型职责后缀主要用于服务、仓储、客户端、转换器等协作者，不机械把所有值对象都加长。
@@ -81,13 +84,14 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 ## SQL、迁移与对象变更
 
 - B-05：业务持久层统一 jOOQ，生成表对象按模块分包；SQL 限 DAO 和受控规则编译器。
-- 业务表统一位于 ontoaxis 数据库的 public Schema，使用模块表名前缀（如 access_、system_）区分归属；不为每个模块单独创建 Schema，也不据此引入多租户设计。
+- 业务表统一位于 ontoaxis 数据库的 public Schema，统一使用系统前缀 ont_ 加完整业务名称（如 ont_role、ont_permission、ont_menu），不将代码模块名作为表名前缀；模块归属由代码包、仓储和公开服务边界约束；不为每个模块单独创建 Schema，也不据此引入多租户设计。
 - 参数值绑定，动态字段/排序/类型由元数据白名单解析；不得将字符串拼接的用户输入当作标识符执行。
 - dataset 协调构建和原子发布，按[数据构建契约](../requirements/data-build.md)提供受限接收端/临时产物句柄；不能暴露半批、跨模块直接写正式表或让前序模块反向引用 dataset。
 - 动作按已批准命令侧模型提交变更、事件与成功审计；幂等键、预期版本、约束和锁配合防并发覆盖。
 - Neo4j 业务数据仅由投影器维护；MERGE 不能代替事件去重、版本防回退及关系稳定身份。
 - 建表脚本必须使用 PostgreSQL COMMENT ON TABLE / COMMENT ON COLUMN 为每张业务表及字段提供中文描述，说明业务含义、稳定编码及必要的空值/时间语义；行内注释不能替代数据库元数据描述。
-- 迁移脚本发布后不改写，修复新增迁移；升级验证索引、数据兼容、锁影响与恢复。
+- 当前项目尚处首次正式发布前的开发阶段，不承担历史数据库兼容升级：已有表的字段、约束、索引和中文描述直接维护在其原始建表脚本中，不为这些调整新增 ALTER TABLE 补丁或拆散同一张表的定义；新表可按职责另设脚本。结构变化通过重建开发/测试库验证，不自动清空使用者现有数据库。
+- 首次正式发布并确定需要保留的数据库基线后，已发布迁移脚本不再改写；后续结构变更使用新增迁移，并验证索引、数据兼容、锁影响与恢复。Git 提交不等于正式数据库基线发布。
 
 纯静态工具采用职责名加 Utils，按 Spring 风格提供私有构造器并以 abstract 阻止实例化；
 有状态或需要资源的协作者按实际角色建模，不能把依赖塞进静态工具。工具归属仍服从模块边界。
@@ -101,7 +105,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 对外只返回必要字段，不返回堆栈、SQL、凭据或数据库内部异常；统一异常映射，保留 traceId。
 - 不吞异常、不返回假成功、不 printStackTrace；边界记录一次结构化错误，业务拒绝不当作系统崩溃。
 - B-07：所有手写类、接口、枚举、record 和注解类型的类头必须有中文 Javadoc：首句概要说明职责，作者固定为 `@author 乌草坡`，引入版本使用 `@since`。
-- `@since` 写新增该类型时实际开发版本的字面值，来源为 backend/pom.xml 的 revision（当前为 `0.1.0-SNAPSHOT`）；不写 `${revision}` 占位符，不随项目升级批量刷新旧类型的引入版本。
+- `@since` 写新增该类型时实际引入版本的具体字面值，只保留版本号，例如 `@since 0.1.0`。版本来源为 backend/pom.xml 的 revision，但类头注释须去掉 `-SNAPSHOT` 等构建阶段后缀；例如构建版本 `0.1.0-SNAPSHOT` 对应 `@since 0.1.0`。不写 `${revision}` 占位符，不随项目升级批量刷新旧类型的引入版本。Maven 的 revision 及依赖、发布配置仍按实际构建版本管理，不因注释规则而修改。
   生成物和第三方源码不手工改作者或伪造来源；新类型必须填写，无法核实的历史版本先查记录，不编造。
 - 复杂类在概要后补充分段说明：解决的问题、主要执行步骤、输入/输出、状态/事务边界、并发/幂等、失败与恢复、适用条件及关键限制；按实际复杂度说明，不堆无关模板。
 - 多实现接口注明选择条件和差异，使用 `{@link 类型名}`、`@see` 关联已存在的实现；组合实现说明各协作者职责、调用顺序与扩展点，并链接关键类型。
@@ -128,3 +132,37 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 [spring]: https://raw.githubusercontent.com/spring-projects/spring-framework/main/CONTRIBUTING.md
 
 角色授权统一使用角色、身份角色关联、权限及角色权限关联；内置管理员使用预置角色记录，不为每种角色建立专用授权表或 Repository。功能角色不隐式绕过对象、字段、动作或数据范围校验。
+
+## 系统资源标识与提交并发
+
+- 角色、权限等独立管理资源使用UUID主键id，code为具有唯一约束的稳定业务编码；关联表使用外键ID及联合唯一/主键，不要求为纯关联记录额外建立无用途ID。
+- 管理接口按资源ID定位，不能把用户可读业务编码混作内部关联主键。权限声明和代码鉴权继续使用稳定permission code，不将数据库UUID硬编码进注解或业务逻辑。
+- 普通管理删除仅接收ID；在短事务内重新检查权限、引用、内置资源保护和必要状态，不要求客户端提交版本。修改及完整替换权限集合采用expected version，防旧页面覆盖新状态；读取页面不持有数据库锁。
+- 区分整批替换与增量授权：整批保存含新增、保留和取消，需要版本冲突检查；单个成员新增/撤销以唯一约束和短事务保证幂等及并发安全，不要求角色版本，也不推进角色编辑/权限集合版本。最后管理员保护、审计及撤权锁不能省略。
+
+## 仓储职责与ID边界
+
+- 仓储围绕明确持久化职责设计，禁止将角色、权限、身份映射、审计和事务设施集中于万能ManagementRepository；已有角色仓储优先整理复用，避免新增第二套同职责SQL。具体拆分见[访问管理持久化](../design/access-persistence.md)。
+- 手写公开接口与DTO的资源ID统一String；数据库原生UUID只在jOOQ实现边界转换和校验。String是接口约定，不代表数据库改为varchar，也不代表省略非法ID校验。
+- 权限增量新增/撤销与完整替换用明确不同方法及路径。增量幂等操作不要求客户端版本；权限真实变化仍推进服务器权限集合版本，使显式replace的旧快照失效。成员变更不推进权限集合版本。
+
+## 普通管理操作审计复用
+
+- 角色、菜单、字典及系统参数等普通管理操作统一使用system的ont_operation_audit，不按业务表逐一建立审计表。专业业务执行事实保持所属模块职责。
+- platform定义公共OperationAuditService契约，业务模块显式筛选快照；system负责通用Repository与SQL。业务适配服务不得跨模块直接访问审计表，也不能把审计塞回角色或菜单仓储。
+- 成功审计同步参加调用方已有事务，审计失败回滚业务；禁止空实现、异步、提交后写入或独立事务伪造成功。快照不含秘密，每份UTF-8最多131072字节，超限拒绝而非截断。
+- 稳定操作者来自可信认证上下文或初始化流程，禁止采用HTTP请求自报身份。详细字段与未实现范围见[统一管理操作审计](../design/operation-audit.md)。
+
+## 初始脚本和管理服务职责
+
+- 初始建表一表一文件，采用V版本__create_完整表名.sql；字段、约束、索引及中文COMMENT归入同一文件，内置数据独立initialize脚本。模块汇总后的Flyway版本全局唯一，按外键和种子依赖安排执行顺序。首次发布后的变更脚本按完整变更组织，不强制一变更只改一表。
+- 角色定义、角色权限、角色成员、身份目录、实时鉴权和启动同步按变化原因拆分；Controller直接调用对应Service，不以Facade名称容纳无关业务规则，也不为保留旧类名增加纯转发包装。服务内部复用仓储、委派规则和审计，不复制SQL。
+- 拆分服务必须同步核对Spring代理事务、写锁顺序、执行时鉴权、CAS、幂等、最后管理员及审计失败回滚；直接Service调用也须受保护。
+- 脚本规则与服务契约见[数据库脚本组织](../design/database-scripts.md)、[访问管理服务职责](../design/access-services.md)。
+
+## jOOQ仓储基础能力复用
+
+- jOOQ仓储统一复用platform的AbstractJooqRepository，使用requireDslContext、hasDslContext及适用的parseUuid；不在子类重复保存相同上下文或复制相同获取/校验逻辑。
+- 父类保持单层技术职责，不持有业务表、不做通用CRUD、不创建或关闭连接、不开启事务。业务SQL、记录映射、约束与锁仍由所属模块维护；实际数据库资源由Spring管理。
+- 缺少数据库的异常策略由具体模块显式声明。保留准入查询的空结果、管理操作失败关闭及各模块错误码；可用性检查只表示是否装配上下文，不能作为连接健康检查或授权通过的依据。
+- 提取父类后必须复验构造注入、严格ID、无数据库分支、事务绑定及审计回滚。细节见[jOOQ仓储公共基础能力](../design/jooq-repository.md)。

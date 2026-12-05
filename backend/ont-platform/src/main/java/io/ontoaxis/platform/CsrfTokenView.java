@@ -7,7 +7,7 @@ package io.ontoaxis.platform;
  * @param headerName 写请求需要附加的请求头
  * @param parameterName 表单提交使用的参数名
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 public record CsrfTokenView(String token, String headerName, String parameterName) {
 }

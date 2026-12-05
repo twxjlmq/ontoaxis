@@ -5,6 +5,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import io.ontoaxis.access.config.AccessConfiguration;
+import io.ontoaxis.system.config.OperationAuditConfiguration;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.platform.security.identity.IdentityInitializationService;
 import io.ontoaxis.system.config.SystemInitializationConfiguration;
@@ -37,7 +38,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.ontoaxis.access.config.AccessManagementConfiguration;
-import io.ontoaxis.access.service.AccessManagementService;
+import io.ontoaxis.access.service.RoleManagementService;
+import io.ontoaxis.access.service.RolePermissionService;
+import io.ontoaxis.access.service.RoleMemberService;
+import io.ontoaxis.access.service.IdentityDirectoryService;
+import io.ontoaxis.access.service.PermissionCatalogService;
+import io.ontoaxis.access.service.AuthorizationService;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
 import io.ontoaxis.platform.capability.ModuleCapabilityProvider;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -56,7 +62,7 @@ import io.ontoaxis.platform.capability.PermissionDefinition;
  * 在隔离 PostgreSQL 上验证角色管理安全、版本冲突及事务审计回滚。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 @Testcontainers
 class AccessManagementTest {
@@ -84,56 +90,106 @@ class AccessManagementTest {
 			.clean();
 	}
 
+	/** 拆分后的服务直接调用也必须鉴权，不能依赖旧门面或HTTP入口。 */
+	@Test
+	void rejectsUnauthenticatedCallsToEachManagementService() {
+		withContext(context -> {
+			SecurityContextHolder.clearContext();
+			var roleManagementService = context.getBean(RoleManagementService.class);
+			var rolePermissionService = context.getBean(RolePermissionService.class);
+			var roleMemberService = context.getBean(RoleMemberService.class);
+			var identityDirectoryService = context.getBean(IdentityDirectoryService.class);
+			String roleId = roleId(context, "system_admin");
+			assertThatThrownBy(() -> roleManagementService.findRoles("", 1, 20)).isInstanceOfSatisfying(
+					io.ontoaxis.platform.web.BusinessException.class,
+					exception -> assertThat(exception.status()).isEqualTo(401));
+			assertThatThrownBy(() -> roleManagementService.createRole("denied", "未认证", true)).isInstanceOfSatisfying(
+					io.ontoaxis.platform.web.BusinessException.class,
+					exception -> assertThat(exception.status()).isEqualTo(401));
+			assertThatThrownBy(() -> rolePermissionService.findPermissions()).isInstanceOfSatisfying(
+					io.ontoaxis.platform.web.BusinessException.class,
+					exception -> assertThat(exception.status()).isEqualTo(401));
+			assertThatThrownBy(() -> rolePermissionService.grantRolePermissions(roleId, List.of()))
+				.isInstanceOfSatisfying(io.ontoaxis.platform.web.BusinessException.class,
+						exception -> assertThat(exception.status()).isEqualTo(401));
+			assertThatThrownBy(() -> roleMemberService.findRoleMembers(roleId)).isInstanceOfSatisfying(
+					io.ontoaxis.platform.web.BusinessException.class,
+					exception -> assertThat(exception.status()).isEqualTo(401));
+			assertThatThrownBy(() -> roleMemberService.assignRoleMember(roleId, ISSUER, "unknown"))
+				.isInstanceOfSatisfying(io.ontoaxis.platform.web.BusinessException.class,
+						exception -> assertThat(exception.status()).isEqualTo(401));
+			assertThatThrownBy(() -> roleMemberService.revokeRoleMember(roleId, ISSUER, "unknown"))
+				.isInstanceOfSatisfying(io.ontoaxis.platform.web.BusinessException.class,
+						exception -> assertThat(exception.status()).isEqualTo(401));
+			assertThatThrownBy(() -> identityDirectoryService.findIdentities("", 1, 20)).isInstanceOfSatisfying(
+					io.ontoaxis.platform.web.BusinessException.class,
+					exception -> assertThat(exception.status()).isEqualTo(401));
+			assertThat(context.getBean(DSLContext.class)
+				.fetchOne("select count(*) from public.ont_operation_audit")
+				.get(0, Integer.class)).isZero();
+		});
+	}
+
 	/**
 	 * 验证未认证、内置角色保护、版本及事务回滚。
 	 */
 	@Test
 	void protectsManagementAndRollsBackAuditFailure() {
 		withContext(context -> {
-			var management = context.getBean(AccessManagementService.class);
+			var roleManagementService = context.getBean(RoleManagementService.class);
+			var rolePermissionService = context.getBean(RolePermissionService.class);
+			var roleMemberService = context.getBean(RoleMemberService.class);
+			var identityDirectoryService = context.getBean(IdentityDirectoryService.class);
+			var permissionCatalogService = context.getBean(PermissionCatalogService.class);
+			var authorizationService = context.getBean(AuthorizationService.class);
 			var database = context.getBean(DSLContext.class);
-			assertThatThrownBy(() -> management.create("reader", "读取者", true))
+			assertThatThrownBy(() -> roleManagementService.createRole("reader", "读取者", true))
 				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
 			context.getBean(IdentityInitializationService.class)
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
 			login("admin");
-			management.synchronizeCapabilities();
-			management.observe(new AuthenticatedIdentity(ISSUER, "member", "成员"));
-			var role = management.create("reader", "读取者", true);
+			permissionCatalogService.synchronizeCapabilities();
+			identityDirectoryService.observe(new AuthenticatedIdentity(ISSUER, "member", "成员"));
+			var role = roleManagementService.createRole("reader", "读取者", true);
 			assertThat(role.version()).isZero();
-			assertThatThrownBy(() -> management.update("system_admin", "管理员", false, 0))
+			assertThatThrownBy(() -> roleManagementService.updateRole(roleId(context, "system_admin"), "管理员", false, 0))
 				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
-			role = management.savePermissions("reader", List.of(AccessManagementService.MANAGE), role.version());
+			role = rolePermissionService.replaceRolePermissions(roleId(context, "reader"),
+					List.of(RoleManagementService.MANAGE_PERMISSION), role.version());
 			assertThat(role.version()).isEqualTo(1);
-			assertThatThrownBy(() -> management.update("reader", "旧请求", true, 0))
+			assertThatThrownBy(() -> roleManagementService.updateRole(roleId(context, "reader"), "旧请求", true, 0))
 				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
-			role = management.member("reader", ISSUER, "member", role.version(), true);
+			role = roleMemberService.assignRoleMember(roleId(context, "reader"), ISSUER, "member");
 			login("member");
-			assertThat(management.currentPermissions()).contains(AccessManagementService.MANAGE);
+			assertThat(authorizationService.currentPermissions()).contains(RoleManagementService.MANAGE_PERMISSION);
 			long delegatedVersion = role.version();
+			assertThatThrownBy(() -> rolePermissionService.replaceRolePermissions(roleId(context, "reader"),
+					List.of("test:secret:manage"), delegatedVersion))
+				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
 			assertThatThrownBy(
-					() -> management.savePermissions("reader", List.of("test:secret:manage"), delegatedVersion))
-				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
-			assertThatThrownBy(() -> management.member("system_admin", ISSUER, "member", 0, true))
+					() -> roleMemberService.assignRoleMember(roleId(context, "system_admin"), ISSUER, "member"))
 				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
 			login("admin");
-			role = management.member("reader", ISSUER, "member", role.version(), false);
+			role = roleMemberService.revokeRoleMember(roleId(context, "reader"), ISSUER, "member");
 			login("member");
-			assertThat(management.currentPermissions()).isEmpty();
-			assertThatThrownBy(() -> management.roles("", 1, 20))
+			assertThat(authorizationService.currentPermissions()).isEmpty();
+			assertThatThrownBy(() -> roleManagementService.findRoles("", 1, 20))
 				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
 			login("admin");
-			assertThatThrownBy(() -> management.member("system_admin", ISSUER, "admin", 0, false))
+			assertThatThrownBy(
+					() -> roleMemberService.revokeRoleMember(roleId(context, "system_admin"), ISSUER, "admin"))
 				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
 			database.execute(
-					"alter table public.access_management_audit add constraint reject_test_audit check (operation <> 'ROLE_UPDATED')");
+					"alter table public.ont_operation_audit add constraint reject_test_audit check (operation <> 'ROLE_UPDATED')");
 			long version = role.version();
-			assertThatThrownBy(() -> management.update("reader", "不能提交", false, version))
+			assertThatThrownBy(
+					() -> roleManagementService.updateRole(roleId(context, "reader"), "不能提交", false, version))
 				.isInstanceOf(RuntimeException.class);
-			assertThat(management.roles("reader", 1, 20).items().getFirst().name()).isEqualTo("读取者");
+			assertThat(roleManagementService.findRoles("reader", 1, 20).items().getFirst().name()).isEqualTo("读取者");
 			assertThat(database.fetchOne(
-					"select permission_codes from public.access_management_audit where operation='ROLE_PERMISSIONS_UPDATED'")
-				.get(0, String.class)).contains(AccessManagementService.MANAGE);
+					"select resulting_state -> 'permissionCodes' from public.ont_operation_audit where resource_type='ROLE' and resource_id=? and operation='ROLE_PERMISSIONS_UPDATED'",
+					roleId(context, "reader"))
+				.get(0, String.class)).contains(RoleManagementService.MANAGE_PERMISSION);
 			SecurityContextHolder.clearContext();
 		});
 	}
@@ -144,20 +200,22 @@ class AccessManagementTest {
 	@Test
 	void serializesConcurrentAdministratorRevocation() {
 		withContext(context -> {
-			var management = context.getBean(AccessManagementService.class);
+			var roleMemberService = context.getBean(RoleMemberService.class);
+			var identityDirectoryService = context.getBean(IdentityDirectoryService.class);
+			var permissionCatalogService = context.getBean(PermissionCatalogService.class);
 			context.getBean(IdentityInitializationService.class)
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
 			login("admin");
-			management.synchronizeCapabilities();
-			management.observe(new AuthenticatedIdentity(ISSUER, "second", "第二管理员"));
-			var role = management.member("system_admin", ISSUER, "second", 0, true);
+			permissionCatalogService.synchronizeCapabilities();
+			identityDirectoryService.observe(new AuthenticatedIdentity(ISSUER, "second", "第二管理员"));
+			var role = roleMemberService.assignRoleMember(roleId(context, "system_admin"), ISSUER, "second");
 			CountDownLatch start = new CountDownLatch(1);
 			try (var executor = Executors.newFixedThreadPool(2)) {
 				var tasks = List.of("admin", "second").stream().map(subject -> CompletableFuture.supplyAsync(() -> {
 					login("admin");
 					try {
 						start.await();
-						management.member("system_admin", ISSUER, subject, role.version(), false);
+						roleMemberService.revokeRoleMember(roleId(context, "system_admin"), ISSUER, subject);
 						return true;
 					}
 					catch (io.ontoaxis.platform.web.BusinessException exception) {
@@ -176,8 +234,61 @@ class AccessManagementTest {
 					.isEqualTo(1);
 			}
 			assertThat(context.getBean(DSLContext.class)
-				.fetchOne("select count(*) from public.access_subject_role where role_code='system_admin'")
+				.fetchOne(
+						"select count(*) from public.ont_subject_role where role_id=(select id from public.ont_role where code='system_admin')")
 				.get(0, Long.class)).isEqualTo(1);
+			SecurityContextHolder.clearContext();
+		});
+	}
+
+	/** 按唯一业务编码获取测试角色ID。 @param context 测试上下文 @param code 角色编码 @return UUID */
+	private String roleId(AssertableApplicationContext context, String code) {
+		return context.getBean(DSLContext.class)
+			.fetchOne("select id from public.ont_role where code=?", code)
+			.get(0, UUID.class)
+			.toString();
+	}
+
+	/** 并发增量成员操作不改聚合版本，重复请求只保留一次审计；删除无需版本。 */
+	@Test
+	void incrementalMembersAreIdempotentAndDeleteNeedsNoVersion() {
+		withContext(context -> {
+			var roleManagementService = context.getBean(RoleManagementService.class);
+			var rolePermissionService = context.getBean(RolePermissionService.class);
+			var roleMemberService = context.getBean(RoleMemberService.class);
+			var identityDirectoryService = context.getBean(IdentityDirectoryService.class);
+			var permissionCatalogService = context.getBean(PermissionCatalogService.class);
+			context.getBean(IdentityInitializationService.class)
+				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
+			login("admin");
+			permissionCatalogService.synchronizeCapabilities();
+			identityDirectoryService.observe(new AuthenticatedIdentity(ISSUER, "member", "成员"));
+			var role = roleManagementService.createRole("reader", "读取者", true);
+			try (var executor = Executors.newFixedThreadPool(2)) {
+				var tasks = List.of(1, 2).stream().map(i -> CompletableFuture.runAsync(() -> {
+					login("admin");
+					try {
+						roleMemberService.assignRoleMember(role.id(), ISSUER, "member");
+					}
+					finally {
+						SecurityContextHolder.clearContext();
+					}
+				}, executor)).toList();
+				tasks.forEach(CompletableFuture::join);
+			}
+			assertThat(roleManagementService.findRoles("reader", 1, 20).items().getFirst().version()).isZero();
+			assertThat(context.getBean(DSLContext.class)
+				.fetchOne(
+						"select count(*) from public.ont_operation_audit where resource_type='ROLE' and resource_id=? and operation='ROLE_MEMBER_ASSIGNED'",
+						role.id())
+				.get(0, Long.class)).isEqualTo(1);
+			roleMemberService.revokeRoleMember(role.id(), ISSUER, "member");
+			roleMemberService.revokeRoleMember(role.id(), ISSUER, "member");
+			var changed = rolePermissionService.replaceRolePermissions(role.id(), List.of(), 0);
+			assertThatThrownBy(() -> rolePermissionService.replaceRolePermissions(role.id(), List.of(), 0))
+				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
+			roleManagementService.deleteRole(changed.id());
+			assertThat(roleManagementService.findRoles("reader", 1, 20).items()).isEmpty();
 			SecurityContextHolder.clearContext();
 		});
 	}
@@ -219,10 +330,11 @@ class AccessManagementTest {
 	 * 提供测试能力目录和可信身份源。
 	 *
 	 * @author 乌草坡
-	 * @since 0.1.0-SNAPSHOT
+	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ AccessConfiguration.class, AccessManagementConfiguration.class, SystemInitializationConfiguration.class })
+	@Import({ AccessConfiguration.class, AccessManagementConfiguration.class, SystemInitializationConfiguration.class,
+			OperationAuditConfiguration.class })
 	static class TestConfiguration {
 
 		/**

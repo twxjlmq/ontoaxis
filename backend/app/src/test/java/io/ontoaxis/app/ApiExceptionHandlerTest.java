@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 验证管理错误保留业务状态并隔离底层敏感异常信息。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 class ApiExceptionHandlerTest {
 

@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 验证访问模块独立完成属性注册，不依赖业务服务上的配置注解。
  *
  * @author 乌草坡
- * @since 0.1.0-SNAPSHOT
+ * @since 0.1.0
  */
 class AccessConfigurationTest {
 

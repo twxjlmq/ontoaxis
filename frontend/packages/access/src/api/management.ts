@@ -12,7 +12,15 @@ export type Identity = components['schemas']['Identity']
 export type Permission = components['schemas']['PermissionDefinition']
 export function role(value: unknown): Role {
     const v = record(value)
+    const id = string(v.id)
+    if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            id
+        )
+    )
+        throw new Error('Invalid role ID')
     return {
+        id,
         code: string(v.code),
         name: string(v.name),
         enabled: boolean(v.enabled),
@@ -57,18 +65,18 @@ export async function fetchPermissions(): Promise<Permission[]> {
 export async function fetchCapabilities() {
     return list(await requestJson('/api/access/capabilities'), string)
 }
-export async function fetchRolePermissions(code: string) {
+export async function fetchRolePermissions(roleId: string) {
     return list(
         await requestJson(
-            `/api/access/roles/${encodeURIComponent(code)}/permissions`
+            `/api/access/roles/${encodeURIComponent(roleId)}/permissions`
         ),
         string
     )
 }
-export async function fetchMembers(code: string) {
+export async function fetchMembers(roleId: string) {
     return list(
         await requestJson(
-            `/api/access/roles/${encodeURIComponent(code)}/members`
+            `/api/access/roles/${encodeURIComponent(roleId)}/members`
         ),
         identity
     )
@@ -77,27 +85,63 @@ export async function createRole(body: components['schemas']['RoleCreate']) {
     return role(await requestJson('/api/access/roles/create', body))
 }
 export async function updateRole(
-    code: string,
+    roleId: string,
     body: components['schemas']['RoleUpdate']
 ) {
     return role(
         await requestJson(
-            `/api/access/roles/${encodeURIComponent(code)}/update`,
+            `/api/access/roles/${encodeURIComponent(roleId)}/update`,
             body
         )
     )
 }
 export async function deleteRole(value: Role) {
     await requestJson(
-        `/api/access/roles/${encodeURIComponent(value.code)}/delete`,
-        { version: value.version }
+        `/api/access/roles/${encodeURIComponent(value.id)}/delete`,
+        {}
     )
 }
-export async function savePermissions(value: Role, permissionCodes: string[]) {
+export async function changePermissions(
+    value: Role,
+    body: components['schemas']['PermissionChange']
+) {
     return role(
         await requestJson(
-            `/api/access/roles/${encodeURIComponent(value.code)}/permissions`,
-            { permissionCodes, version: value.version }
+            `/api/access/roles/${encodeURIComponent(value.id)}/permissions/change`,
+            body
+        )
+    )
+}
+export async function grantPermissions(
+    value: Role,
+    body: components['schemas']['PermissionCodes']
+) {
+    return role(
+        await requestJson(
+            `/api/access/roles/${encodeURIComponent(value.id)}/permissions/grant`,
+            body
+        )
+    )
+}
+export async function revokePermissions(
+    value: Role,
+    body: components['schemas']['PermissionCodes']
+) {
+    return role(
+        await requestJson(
+            `/api/access/roles/${encodeURIComponent(value.id)}/permissions/revoke`,
+            body
+        )
+    )
+}
+export async function replacePermissions(
+    value: Role,
+    body: components['schemas']['RolePermissions']
+) {
+    return role(
+        await requestJson(
+            `/api/access/roles/${encodeURIComponent(value.id)}/permissions/replace`,
+            body
         )
     )
 }
@@ -108,11 +152,10 @@ export async function changeMember(
 ) {
     return role(
         await requestJson(
-            `/api/access/roles/${encodeURIComponent(value.code)}/members/${action}`,
+            `/api/access/roles/${encodeURIComponent(value.id)}/members/${action}`,
             {
                 issuer: member.issuer,
                 subject: member.subject,
-                version: value.version,
             }
         )
     )

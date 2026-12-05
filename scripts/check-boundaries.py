@@ -62,3 +62,11 @@ workshop_text = (ROOT / "backend/ont-workshop/pom.xml").read_text(encoding="utf-
 assert "build-web" not in pom_text and "skip.web.build" not in pom_text
 assert "generated-resources" not in workshop_text and "skip.web.build" not in workshop_text
 print("PASS: 后端构建未耦合前端打包或 Workshop 静态资源")
+
+# 手写源码的类型引入版本不包含Maven快照构建标记，构建配置本身不受此规则影响。
+for source in (ROOT / "backend").glob("*/src/**/*.java"):
+    text = source.read_text(encoding="utf-8")
+    assert not re.search(r"@since\s+[^\s*]*-SNAPSHOT", text), (
+        f"Javadoc @since应只写具体版本号，不含-SNAPSHOT: {source}"
+    )
+print("PASS: 手写Java源码的@since不含-SNAPSHOT构建后缀")

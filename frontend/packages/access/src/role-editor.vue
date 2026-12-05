@@ -79,7 +79,7 @@ async function save() {
     error.value = ''
     try {
         if (props.role)
-            await updateRole(props.role.code, {
+            await updateRole(props.role.id, {
                 name: name.value.trim(),
                 enabled: enabled.value,
                 version: props.role.version,
