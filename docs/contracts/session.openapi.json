@@ -1,115 +1,192 @@
 {
-  "openapi": "3.1.0",
-  "info": {
-    "title": "OntoAxis Session API",
-    "version": "0.1.0-SNAPSHOT"
-  },
-  "paths": {
-    "/api/session/current": {
-      "get": {
-        "operationId": "getCurrentUser",
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CurrentUser"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "未登录"
-          },
-          "403": {
-            "description": "准入被拒绝"
-          }
-        }
-      }
+    "openapi": "3.1.0",
+    "info": {
+        "title": "OntoAxis Session API",
+        "version": "0.1.0-SNAPSHOT"
     },
-    "/api/session/csrf": {
-      "get": {
-        "operationId": "getCsrfToken",
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CsrfToken"
+    "paths": {
+        "/api/session/current": {
+            "get": {
+                "operationId": "getCurrentUser",
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiSessionCurrentResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录"
+                    },
+                    "403": {
+                        "description": "准入被拒绝"
+                    }
                 }
-              }
             }
-          },
-          "401": {
-            "description": "未登录"
-          },
-          "403": {
-            "description": "准入被拒绝"
-          }
+        },
+        "/api/session/csrf": {
+            "get": {
+                "operationId": "getCsrfToken",
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiSessionCsrfResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未登录"
+                    },
+                    "403": {
+                        "description": "准入被拒绝"
+                    }
+                }
+            }
         }
-      }
-    }
-  },
-  "components": {
-    "schemas": {
-      "CurrentUser": {
-        "type": "object",
-        "required": [
-          "subject",
-          "username",
-          "displayName",
-          "administrator"
-        ],
-        "properties": {
-          "subject": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "administrator": {
-            "type": "boolean",
-            "description": "本枢本地管理员授权，与 Keycloak 管理角色无关"
-          }
-        }
-      },
-      "CsrfToken": {
-        "type": "object",
-        "required": [
-          "token",
-          "headerName",
-          "parameterName"
-        ],
-        "properties": {
-          "token": {
-            "type": "string"
-          },
-          "headerName": {
-            "type": "string"
-          },
-          "parameterName": {
-            "type": "string"
-          }
-        }
-      }
     },
-    "securitySchemes": {
-      "sessionCookie": {
-        "type": "apiKey",
-        "in": "cookie",
-        "name": "JSESSIONID"
-      }
+    "components": {
+        "schemas": {
+            "CurrentUser": {
+                "type": "object",
+                "required": [
+                    "subject",
+                    "username",
+                    "displayName",
+                    "administrator"
+                ],
+                "properties": {
+                    "subject": {
+                        "type": "string"
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "administrator": {
+                        "type": "boolean",
+                        "description": "本枢本地管理员授权，与 Keycloak 管理角色无关"
+                    }
+                }
+            },
+            "CsrfToken": {
+                "type": "object",
+                "required": [
+                    "token",
+                    "headerName",
+                    "parameterName"
+                ],
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    },
+                    "headerName": {
+                        "type": "string"
+                    },
+                    "parameterName": {
+                        "type": "string"
+                    }
+                }
+            },
+            "BaseResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "msg": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ApiSessionCurrentResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/CurrentUser"
+                    }
+                }
+            },
+            "ApiSessionCsrfResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/CsrfToken"
+                    }
+                }
+            }
+        },
+        "securitySchemes": {
+            "sessionCookie": {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "JSESSIONID"
+            }
+        },
+        "parameters": {
+            "Page": {
+                "in": "query",
+                "name": "page",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000,
+                    "default": 1
+                }
+            },
+            "PageSize": {
+                "in": "query",
+                "name": "pageSize",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                }
+            }
+        }
     }
-  }
 }

@@ -17,7 +17,7 @@ import io.ontoaxis.access.service.RoleManagementService;
 import io.ontoaxis.access.service.RolePermissionService;
 import io.ontoaxis.access.service.RoleMemberService;
 import io.ontoaxis.access.service.IdentityDirectoryService;
-import io.ontoaxis.access.service.PermissionCatalogService;
+import io.ontoaxis.access.service.support.PermissionCatalogService;
 import io.ontoaxis.access.service.AuthorizationService;
 import io.ontoaxis.access.service.RoleView;
 import io.ontoaxis.platform.capability.CapabilityRegistry;

@@ -1,0 +1,103 @@
+.ont-list-page {
+    min-width: 0;
+}
+.ont-list-heading {
+    margin-bottom: 20px;
+}
+.ont-list-heading h2 {
+    margin: 0;
+    font-size: var(--el-font-size-extra-large);
+    font-weight: 600;
+    line-height: 1.4;
+}
+.ont-list-heading p {
+    margin: 6px 0 0;
+    font-size: var(--el-font-size-base);
+    color: var(--el-text-color-secondary);
+    line-height: 1.5;
+}
+.ont-list-card {
+    min-width: 0;
+    overflow: hidden;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--el-border-radius-base);
+}
+.ont-list-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.ont-list-filters,
+.ont-list-toolbar-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    min-width: 0;
+}
+.ont-list-toolbar-actions {
+    margin-left: auto;
+}
+.ont-list-toolbar-actions :slotted(button),
+.ont-list-filters :slotted(button) {
+    margin: 0;
+}
+.ont-list-search-field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: var(--el-font-size-base);
+    color: var(--el-text-color-regular);
+}
+.ont-list-search-field > span {
+    flex: none;
+}
+.ont-list-search-input {
+    width: 260px;
+    max-width: 100%;
+}
+.ont-list-error {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+}
+.ont-list-loading {
+    margin: 0;
+    padding: 48px 20px;
+    text-align: center;
+    color: var(--el-text-color-secondary);
+    font-size: var(--el-font-size-base);
+}
+.ont-list-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 16px 20px;
+    color: var(--el-text-color-secondary);
+    font-size: var(--el-font-size-base);
+}
+@media (max-width: 600px) {
+    .ont-list-toolbar {
+        padding: 16px;
+    }
+    .ont-list-filters:has(.ont-list-search-field) {
+        flex: 1 1 100%;
+    }
+    .ont-list-search-field {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+    .ont-list-search-input {
+        flex: 1;
+        min-width: 0;
+        width: 100%;
+    }
+    .ont-list-footer {
+        padding: 12px 8px;
+        justify-content: center;
+    }
+}

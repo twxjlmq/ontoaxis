@@ -14,7 +14,7 @@
 
 ## 2. 入口声明与菜单数据
 
-可信模块声明稳定 entryCode、routeName、路由路径、模块标识及 requiredPermissions，绑定权限控制设计中的同一功能编码。
+后端可信模块声明稳定 entryCode、显示名称、图标及 requiredPermissions，绑定权限控制设计中的同一功能编码；不重复保存前端 path。前端只在标准 Vue Router 路由中定义 name（等于 entryCode）、path、component 和展示权限元数据，不再增加第二份页面映射。
 多个权限的判定模式显式为 ALL 或 ANY，缺省 ALL；未声明公开访问且缺少权限声明的入口拒绝注册，不能默认所有人可见。
 公开帮助等特殊入口必须明确声明公开且经过审查，不能用空权限列表隐式表达公开。
 入口与组件在代码中受控注册，前后端入口契约生成或一致性检查，不能让客户端自行提交入口定义作为授权来源。
@@ -42,7 +42,7 @@ ont-system 保存 public.ont_menu 展示配置，建议字段如下，最终 DDL
 - ont-system：维护菜单配置，结合可信入口与 access 公开服务构建当前身份的可见菜单树；不越界查询权限表或业务表。
 - app：装配可信入口提供者和跨模块契约，不编写业务授权规则。
 - 前端 apps：将 entryCode/routeName 映射到受控组件与路由，组合各包；业务包不互相导入。
-- packages/system：菜单管理及导航组件；kernel 提供身份/能力失效处理，不复制授权算法。
+- packages/system：菜单管理及导航组件；platform 提供身份/能力失效处理，不复制授权算法。
 
 入口提供者使用允许下层依赖的契约，避免 system 反向依赖所有业务模块；动态 Workshop 入口仍由拥有模块提供最小发布与资源信息。
 
@@ -102,3 +102,15 @@ ont-system 保存 public.ont_menu 展示配置，建议字段如下，最终 DDL
 首期实现及使用限制见[管理功能实现说明](access-menu-implementation.md)，验证见[管理功能复查](../reviews/2026-12-05-access-menu-management-review.md)。未在首期范围内的扩展仍为设计要求。
 
 菜单增删改通过公共OperationAuditService写入ont_operation_audit，resource_type为MENU，保留允许为空属性的前后快照。菜单仓储只处理菜单持久化，不再承担专用审计；审计失败与菜单变更一起回滚，详见[统一管理操作审计](operation-audit.md)。
+
+## 当前配置入口
+
+前端路由唯一来源为 apps/ontoaxis-web/src/router/index.ts。菜单页维护 name/icon/sortOrder/enabled/parentId，并从已发布入口选择 entryCode；例如选择“菜单管理”保存 system.menus，导航按 { name: 'system.menus' } 跳转，由 Vue Router 解析 /system/menus。该地址不是 /api/system/menu/list 等后端接口。
+
+动态菜单来自 /api/system/navigation/list 的当前主体过滤结果，而非从前端路由全量展示。未知路由入口不生成链接；缺少前端权限元数据时不能显示受保护页面。后端 RequiresPermission 独立拦截管理用例，隐藏菜单和前端元数据不能代替授权。后续 Workshop 动态应用入口仍按发布注册机制单独实现，不在当前静态页面菜单中假装已支持。
+
+## 应用工作台
+
+当前采用“常驻应用栏 → 当前应用菜单 → 页面内容”的工作台，详情见[应用工作台](application-workspace.md)。菜单配置页面显示应用/分组/页面三种类型：根DIRECTORY是应用，非根DIRECTORY是分组，ENTRY是页面。页面必须设置父节点；按钮继续使用功能权限，不作为导航节点。沿用现有菜单表，不新增应用镜像表或修改初始DDL。
+
+用户只有至少一个可见页面时才显示对应应用图标；应用/分组停用、权限撤销和空应用均按现有服务端导航过滤规则生效。页面按标准路由name跳转，application查询参数仅选择当前可见应用上下文，不决定授权。同一页面可被不同应用引用，直接访问隐藏页面仍独立检查实际权限。

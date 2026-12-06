@@ -21,11 +21,11 @@
 | 归属 | 负责内容 | 禁止越界 |
 |---|---|---|
 | Keycloak/上游 | 账号、密码、MFA、身份组、认证会话、身份角色、OIDC 端点与签发 | 不替代本枢数据/字段/动作授权 |
-| ont-platform | OAuth2 Client/Login 配置、认证过滤链、会话/CSRF、可信安全上下文、OIDC 技术适配、Resource Server 与认证扩展端口 | 不依赖 access/system，不拥有业务角色或身份映射表 |
+| ont-platform | OIDC通用用户服务、准入过滤器、会话/CSRF基础能力、可信安全上下文、认证扩展契约；不声明应用最终安全链 | 不依赖 access/system，不拥有业务角色或身份映射表 |
 | ont-access | 身份接入规则、登录后的本地门禁、身份引用/显示投影、业务角色/组映射、当前用户、凭据、Keycloak 管理 API 适配及安全审计 | 不复制密码/身份组成员目录，不直接写 Keycloak 库 |
 | ont-system | 菜单、字典、参数、偏好和通知 | 不承担 OAuth 回调、认证令牌或认证会话存储 |
-| app | 装配过滤链与 access 扩展、汇总接口、部署参数 | 不编写身份映射/权限业务规则 |
-| packages/kernel | 同源请求、CSRF 获取/附加、401/403 处理及身份缓存清理 | 不保存、解析或刷新 Keycloak 登录令牌，不配置 secret |
+| app | 装配最终SecurityFilterChain、URL规则/链顺序、登录退出策略及access扩展，汇总接口与部署参数 | 不编写身份映射/权限业务规则 |
+| packages/platform | 同源请求、CSRF 获取/附加、401/403 处理及身份缓存清理 | 不保存、解析或刷新 Keycloak 登录令牌，不配置 secret |
 | packages/access | 登录引导、登录失败、无应用访问权限、身份源诊断、角色/身份映射和个人安全入口 | 不实现密码校验或 Keycloak 认证页面 |
 | apps/ontoaxis-web | 注册页面路由、全局登录守卫与登录成功后的页面组合 | 不处理 OAuth code/verifier 或直接请求 token 端点 |
 
@@ -69,7 +69,7 @@ issuer/发现地址变更需受控发布、SSRF 白名单及连接验证；不�
 ```mermaid
 sequenceDiagram
   participant B as 浏览器
-  participant P as platform 安全链
+  participant P as app 安全链
   participant K as Keycloak
   participant A as access
   B->>P: GET /oauth2/authorization/keycloak
@@ -137,7 +137,7 @@ OAuth 协议 GET 回调可建立认证会话，是安全协议特例；不能把
 - 生产会话 Cookie 使用 Secure、HttpOnly、SameSite=Lax 与受限 Path，不设置不必要的跨子域 Domain；
   Lax 配合顶层 GET 授权回调，若改 form_post 必须重新设计 Cookie 策略，不能直接改为不受控跨站 Cookie。
 - 启用会话固定攻击防护、空闲超时和绝对认证时长。具体时长、并发会话数和高风险重认证要求在部署安全参数中确认。
-- 浏览器使用 HttpSessionCsrfTokenRepository；kernel 请求 /api/session/csrf 获取框架产生的 token，
+- 浏览器使用 HttpSessionCsrfTokenRepository；platform 请求 /api/session/csrf 获取框架产生的 token，
   对 POST 等不安全请求按返回的 headerName 附加 token。会话 Cookie 仍不可由 JS 读取，CSRF token 本身不是登录凭据。
 - 登录成功、退出后旧 CSRF token 不再复用；前端重新初始化。按框架默认编码/解析契约回传，不能混用 Cookie 原始 token 与编码 token。
 - 会话 API 未登录返回 401，不把 XHR 请求缓存成登录后的跳转目标；403 区分业务拒绝与 CSRF 失效，不对写请求自动重放。
@@ -146,7 +146,7 @@ OAuth 协议 GET 回调可建立认证会话，是安全协议特例；不能把
 
 ## 7. 服务端令牌生命周期与退出
 
-OAuth2AuthorizedClient 保存访问/刷新令牌的生命周期，由服务端 repository 与授权管理器控制，不由 kernel 刷新。
+OAuth2AuthorizedClient 保存访问/刷新令牌的生命周期，由服务端 repository 与授权管理器控制，不由 platform 刷新。
 仅在确需代表用户访问上游时使用 OAuth2AuthorizedClientManager 和 refresh-token provider；普通同源业务 API 通过本地会话进入服务，
 不为了调用同进程服务而重新换令牌。不能假定 oauth2Login 会自动刷新所有会话或同步 Keycloak 停用。
 刷新并发按会话/registration 串行或去重，处理旋转后的 refresh token，invalid_grant 时移除失效授权并要求重新认证，禁止无限重试。
@@ -209,3 +209,11 @@ OAuth2AuthorizedClient 保存访问/刷新令牌的生命周期，由服务端 r
 confidential client + 服务端会话已定，不能再把“浏览器保存令牌方式”列为同一方案内的待选项。
 
 认证及准入之后的功能权限、Service 方法授权、单条数据修改/删除和查询范围约束，以[权限控制设计](authorization.md)为准；登录成功不代表获得业务操作权限。
+
+## 最终安全链的装配归属
+
+LoginSecurityConfiguration位于io.ontoaxis.app.config，由应用决定浏览器、集成接口和MCP的匹配规则、链顺序、白名单与默认拒绝，以及最终登录/退出处理器接线。app使用platform公开的AdmittedOidcUserService、IdentityAdmissionFilter和身份扩展契约；access提供准入、目录及角色实现。
+
+LoginRedirectProperties仍在platform，负责复用的安全目标校验及配置契约，由app配置注册绑定；platform不引用app配置类。Landing Controller等通用入口继续消费该契约。模块内部数据源、仓储、服务和属性配置仍由所属模块config维护，不因安全装配迁移全部上收app。
+
+迁移只调整安全策略拥有者，不改变任何请求匹配、过滤器顺序、CSRF、会话隔离、OIDC重定向或错误协议。浏览器登录链与外部凭据拒绝链的真实行为必须回归，不能仅以包名变更视为安全已验证。

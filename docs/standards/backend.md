@@ -57,6 +57,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 单一构造器无需冗余注入注解；第三方构造受限场景可适配，不按框架限制反向污染领域类型。
 - 显式声明 `@RestController` 或 `@Controller` 的生产控制器放在所属模块的 `controller` 包，可按能力细分子包；例如 `io.ontoaxis.access.controller.SessionController`。这是本项目包结构约定，Spring 本身不强制包名。
 - Controller 由业务拥有模块维护，做绑定、边界验证和结果适配，调用公开 Service；app 汇总 OpenAPI，AIP 仅管自身产品及工具协议。
+- Controller同样按资源或内聚用例拆分，不能在Service拆分后继续用ManagementController聚合角色、权限、成员与身份等独立资源。每个控制器只依赖职责所需服务，请求类型归对应资源；不通过换名、门面或公共父类掩盖聚合职责。拆分须验证路由无遗漏/重复，参数绑定、校验、缓存及安全契约保持。
   不拼 SQL、不写图、不承担业务事务编排。
 - Service 保持用例边界；DAO/Repository 管本模块持久化。接口用于公开契约与实际替换边界，不建立空转分层。
 - 包可按 api、application、domain、persistence、integration 等实际职责分组，不预建空目录或强制所有模块同深度。
@@ -166,3 +167,34 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 父类保持单层技术职责，不持有业务表、不做通用CRUD、不创建或关闭连接、不开启事务。业务SQL、记录映射、约束与锁仍由所属模块维护；实际数据库资源由Spring管理。
 - 缺少数据库的异常策略由具体模块显式声明。保留准入查询的空结果、管理操作失败关闭及各模块错误码；可用性检查只表示是否装配上下文，不能作为连接健康检查或授权通过的依据。
 - 提取父类后必须复验构造注入、严格ID、无数据库分支、事务绑定及审计回滚。细节见[jOOQ仓储公共基础能力](../design/jooq-repository.md)。
+
+## 统一资源路由、分页与响应
+
+- Controller类使用@RequestMapping声明相同的资源前缀；接口采用资源单数及明确动作，例如/api/access/role/list，方法名list或getList；子资源权限、成员仍各自成类。GET/POST语义和Service门禁不变。
+- 分页接口使用公共PageRequest VO及@Valid @ModelAttribute，默认值、页码/条数边界由公共类型维护，禁止各Controller重复写page/pageSize的@RequestParam默认值。资源筛选条件独立，不将无关字段集中进公共分页VO。
+- JSON业务响应显式选择BaseResponse、DataResponse、ListResponse或PageResponse；基础仅code/msg，数据包装增加data，分页data包含items/total/page/pageSize。删除等无数据操作只返回基础响应。
+- code只能是整型状态码，成功通常200，错误与真实HTTP状态一致；msg为字符串。禁止code="OK"、外部字符串业务码或用HTTP200掩盖失败。内部业务错误码保留在异常和日志；ResponseEntity仍管理真实HTTP状态和缓存头。
+- 认证、准入、异常处理和生成契约一起遵循包装，前端platform统一校验解包。OIDC重定向、退出表单、静态资源不套JSON包装。细节及例子见[API统一契约](../design/api-response.md)。
+
+统一响应类使用稳定继承契约：BaseResponse唯一维护code/msg及默认成功值，DataResponse<T>唯一定义data，ListResponse<T>/PageResponse<T>分别特化列表/分页；不得在各子类重定义这些字段或默认值。响应类采用private final字段和只读getter，不使用无法继承自定义父类的record；PageData等独立值对象仍可用record。继承调整须验证实际JSON没有重复字段、额外包装或类型变化。
+
+## 接口与实现包归属
+
+- 仓储契约放所属模块repository包，Jooq等具体实现放repository.impl；服务契约放service包，Default等接口实现放service.impl，保留已有清晰类名，不统一改成含混Impl后缀。
+- 只有装配层和必要的实现级测试直接使用impl类型；Controller、跨模块调用和业务协作优先依赖公开接口。包迁移不能通过旧路径转发壳保留重复定义。
+- 没有接口的内部协作能力按明确职责放service.support等包，不为塞进impl而添加空接口。请求/结果契约不归impl，不与具体技术实现绑定。
+- ont-access当前已按以上规则整理；IdentityDirectoryService定义目录查询及身份观察契约，由service.impl.DefaultIdentityDirectoryService实现。装配仍放config，框架回调与事务注解保留在实际实现方法，需复验Bean识别和代理。
+- 现有其他模块的目录不在本次批量移动范围，后续触及同类结构时按规则整理；该约定不改变模块依赖与数据拥有者。
+
+## 应用安全装配归属
+
+- 最终SecurityFilterChain、全局URL访问规则、链顺序与应用登录/退出策略放app.config；当前由LoginSecurityConfiguration装配。platform提供通用OIDC服务、过滤器、属性契约及认证扩展，不硬编码access/system等业务路径白名单，不引用app类型。
+- access保有准入与权限业务实现，app按公开契约装配；不能把业务授权规则搬入安全配置。模块自身的数据库、仓储、服务和属性配置仍在各自config，不将全部@Configuration集中到app。
+- 安全装配移动须同步Bean注册、测试包、Javadoc与文档，并复验默认拒绝、外部凭据隔离、Cookie/CSRF、OIDC和前端重定向，防止旧链残留或重复注册。
+
+## 声明式功能权限
+
+- 敏感管理用例在受 Spring 代理的 Service 公共方法上标注 RequiresPermission；不在 Controller 或业务方法内主动调用 requirePermission/requirePermissionForWrite。权限编码引用模块常量，不根据 URL/方法名推导。
+- 写用例必须同时使用 Transactional 与 write=true；事务 advice order=0、权限 advice order=100，权限拦截在事务内取得授权锁后重新检查。不得改成事务外的单次预检，也不得删除业务委派、最后管理员、版本、资源状态与审计约束。
+- 注解只支持功能编码和 write，不支持类级声明或资源表达式。实现方法优先、接口回退；禁止同类自调用、private/final 方法或手工 new 对象作为受保护入口。可信初始化/观察/同步不能通过普通用户入口暴露。
+- 新增管理公共方法须增加权限覆盖与代理回归；前端菜单可见性不构成接口授权。缺少授权实现、权限未知、写入缺少事务时失败关闭。

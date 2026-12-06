@@ -24,7 +24,7 @@
 | access | 身份显示映射、角色 CRUD、角色权限及成员关联、权限委派校验、角色审计事件组装 |
 | system | 菜单配置 CRUD、菜单树验证、当前用户导航及统一管理操作审计设施 |
 | frontend app | 组合登录、工作台、受控路由与模块页面 |
-| kernel | 同源 Cookie、每次写入获取 CSRF、统一失效事件与安全提示 |
+| platform | 同源 Cookie、每次写入获取 CSRF、统一失效事件与安全提示 |
 
 角色管理使用 system:authorization:manage，菜单管理使用 system:menu:manage。拥有角色管理权限并不自动允许委派所有权限；操作者只能管理自身可委派范围，管理员成员分配另有管理员身份约束。内置管理员角色不能通过普通 CRUD 停用、删除或修改权限；禁止撤销最后一个管理员关联。
 
@@ -34,7 +34,7 @@ Service 显式调用统一授权服务，避免仅在 Controller 注解保护或
 
 ## 可信目录与菜单规则
 
-功能模块通过 ModuleCapabilityProvider 声明 PermissionDefinition 和 NavigationEntry。CapabilityRegistry 在启动时拒绝重复权限、重复页面、重复路径和未知权限引用。首期入口采用非空 ALL 权限集合，不支持任意 URL、脚本或组件路径。
+功能模块通过 ModuleCapabilityProvider 声明 PermissionDefinition 和 NavigationEntry。CapabilityRegistry 在启动时拒绝重复权限、重复页面入口和未知权限引用。首期入口采用非空 ALL 权限集合，不支持任意 URL、脚本或组件路径。
 
 菜单最多 500 个、最多 8 层；父级必须为目录，不能循环，存在子项时不能删除目录。目录停用隐藏整个子树，空目录不出现在用户导航；菜单不可见不代表撤销实际功能权限。前端受控路由与菜单树分开，具备实际权限的用户仍可通过合法深链访问隐藏的页面。
 
@@ -42,13 +42,13 @@ Service 显式调用统一授权服务，避免仅在 Controller 注解保护或
 
 ## 开发与部署
 
-沿用前后端独立部署。开发时启动 Vite，通过同源代理访问后端，前端修改由 Vite 热更新。正常后端使用 PostgreSQL 18 与本地忽略的 OIDC 配置；免数据库 login-local 仅供登录调试，不能提供角色或菜单管理，相关接口失败关闭。
+沿用前后端独立部署。开发时启动 Vite，通过同源代理访问后端，前端修改由 Vite 热更新。后端统一使用 PostgreSQL 18 与本地忽略的数据库、OIDC 配置；登录、首次初始化和角色/菜单管理使用同一启动方式，不提供免数据库启动配置。
 
 数据库表仍统一位于 public Schema。当前首次正式发布前的开发阶段，已有表的结构及中文描述直接维护在原始建表脚本中；每张表使用独立的create脚本，字段、约束、索引和中文描述随表维护；内置数据单独初始化，映射见[数据库脚本组织](database-scripts.md)。已执行旧脚本的开发库需重建以使用当前定义，不通过 Flyway repair 掩盖结构差异。jOOQ 从各模块 DDL 在构建时生成表类型；Maven clean 后通过 compile/verify 重建，不提交生成 Java 文件。
 
 ## 本次范围以外
 
-RequiresPermission 注解及表达式解析、业务对象/数据集的实例与字段授权、数据范围编译、身份组自动映射、Keycloak 用户目录主动同步、Workshop 动态入口、外部凭据和审计检索页面，仍按对应设计后续实现。当前管理入口的显式 Service 鉴权不代表这些能力已完成。
+权限表达式解析、业务对象/数据集的实例与字段授权、数据范围编译、身份组自动映射、Keycloak 用户目录主动同步、Workshop 动态入口、外部凭据和审计检索页面，仍按对应设计后续实现。当前管理入口的 RequiresPermission 拦截只实现功能权限，不代表这些数据权限能力已完成。
 
 ## 验收命令
 
@@ -74,3 +74,15 @@ RequiresPermission 注解及表达式解析、业务对象/数据集的实例与
 普通管理审计统一使用ont_operation_audit；角色与菜单分别发送ROLE和MENU事件，首次授权不再双写。业务模块经platform接口提交白名单事件，system负责同事务持久化，详见[统一管理操作审计](operation-audit.md)。
 
 管理服务已按角色定义、角色权限、角色成员、身份目录、实时鉴权与启动同步拆分，控制器直接使用对应服务，详见[服务职责](access-services.md)。
+
+## 注解拦截与动态菜单
+
+管理 Service 公共入口统一声明 RequiresPermission，写入口同时标注 Transactional 与 write=true；拦截器在事务内取得授权锁后读取实时权限。业务代码不主动调用功能门禁，仍保留委派、版本、最后管理员及审计规则，详见[权限设计](authorization.md)。
+
+前端仅在 apps/ontoaxis-web/src/router/index.ts 定义标准 Vue Router 路由，name 是稳定入口编码，path/component 是页面地址和实现，meta.requiredPermissions 用于展示校验。不维护额外 page-entries 文件，后端 NavigationEntry 不重复保存 path。
+
+菜单管理页选择已发布入口的中文名称，数据库保存 entry_code；用户导航由后端根据实时权限、菜单启停和层级动态过滤。前端使用 route name 跳转。修改菜单名称/排序等无需修改路由或重新发布；新增页面实现及其路由需要前端开发。业务模块仍登记入口所需权限，不能由菜单配置降低后端授权要求。
+
+## 应用导航与首页
+
+登录后的工作台已采用常驻应用图标栏、当前应用菜单、页面内容区域。首页显示实际可见应用与受保护的管理快捷入口；没有实现的业务模块不显示空壳应用或伪造统计。新增菜单选择应用/分组/页面，映射到现有kind/parentId，图标使用受控Element Plus图标。现有顶层“系统管理”目录直接作为应用，包含角色授权和菜单管理。无需重建业务数据库，详细交互与边界见[应用工作台](application-workspace.md)。

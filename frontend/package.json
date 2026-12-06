@@ -21,7 +21,8 @@
         "format": "pnpm format:backend && pnpm format:frontend",
         "format:check": "pnpm format:backend:check && pnpm format:frontend:check",
         "typecheck:app": "vue-tsc --noEmit -p tsconfig.json",
-        "typecheck:e2e": "tsc --noEmit -p apps/ontoaxis-web/e2e/tsconfig.json"
+        "typecheck:e2e": "tsc --noEmit -p apps/ontoaxis-web/e2e/tsconfig.json",
+        "test:platform": "pnpm --filter @ontoaxis/platform test"
     },
     "devDependencies": {
         "@playwright/test": "1.65.2",

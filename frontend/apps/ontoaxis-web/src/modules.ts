@@ -1,4 +1,4 @@
-import type { OntModule } from '@ontoaxis/kernel'
+import type { OntModule } from '@ontoaxis/platform'
 
 // 登记模块身份；已实现的角色、菜单页面由应用组合，其他业务能力按需接入。
 export const modules: readonly OntModule[] = [

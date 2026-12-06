@@ -1,5 +1,7 @@
 package io.ontoaxis.access.service;
 
+import io.ontoaxis.access.service.impl.DefaultAdministratorService;
+
 /**
  * 提供本枢管理员身份授权，不管理 Keycloak 用户或身份组。
  *
@@ -16,7 +18,7 @@ public interface AdministratorService {
 	 * 查询当前稳定身份是否具有本枢管理员授权。
 	 * @param issuer 可信身份签发者
 	 * @param subject 稳定主体标识
-	 * @return 授权存在时为 true，免数据库登录模式不授予管理员
+	 * @return 授权存在时为 true，缺少数据库上下文时不授予管理员
 	 */
 	boolean isAdministrator(String issuer, String subject);
 

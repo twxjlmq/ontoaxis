@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 汇总可信模块声明，拒绝冲突、未知权限和重复路径。
+ * 汇总可信模块声明，拒绝冲突、未知权限和重复入口。
  * <p>
  * 目录由代码注册，菜单持久化仅引用入口编码。注册失败阻止启动，不能使用不完整目录放行。
  * </p>
@@ -38,10 +38,8 @@ public final class CapabilityRegistry {
 			}
 		}
 		Set<String> entryCodes = new HashSet<>();
-		Set<String> paths = new HashSet<>();
 		for (NavigationEntry entry : this.entries) {
-			if (!entryCodes.add(entry.entryCode()) || !paths.add(entry.path())
-					|| !permissionCodes.containsAll(entry.requiredPermissions())) {
+			if (!entryCodes.add(entry.entryCode()) || !permissionCodes.containsAll(entry.requiredPermissions())) {
 				throw new IllegalArgumentException("重复页面或页面引用了未注册权限");
 			}
 		}

@@ -11,7 +11,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 
 - F-01：UTF-8、LF、4 个空格缩进，无尾随空格；JS/TS 单引号、无分号，尾逗号使用 es5。
 - Prettier 目标行宽 80，不能自动折行的内容按语义处理；手写代码行上限 120，生成物不手改。
-- SFC 默认 template → script lang="ts" setup → style scoped；模板多属性跨行，每行一个属性。
+- SFC 默认 template → script lang="ts" setup → style scoped；模板多属性跨行，每行一个属性。Vue/HTML的非自闭合开始标签以最后一个属性后的`>`结束，不另起只包含`>`的行；标签内容及完整结束标签按结构换行。自动执行采用bracketSameLine=true、htmlWhitespaceSensitivity=ignore，与4空格缩进配合；不手动拆开`</标签名>`。
 - 组件名 UpperCamelCase、多词语义，文件/目录 kebab-case；复用组件不使用 El 前缀。
 - 公共自有组件使用 Ont 前缀，模板使用对应 kebab-case，如 OntObjectTable / ont-object-table。
 - composable 使用 use 前缀，如 useObjectQuery，文件 use-object-query.ts；纯格式化函数不伪装成 use 函数。
@@ -44,7 +44,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 
 ## 请求、交互与表单
 
-- F-04：模块 src/api 封装业务语义，唯一 HTTP 出口为 kernel；不能直接 fetch；浏览器由 kernel 统一处理 Cookie/CSRF 和 401/403，不持有 Keycloak 登录令牌、不自行刷新。
+- F-04：功能专属请求放 src/<功能>/api.ts，跨功能的模块基础请求放 src/api；两者均封装业务语义，唯一 HTTP 出口为platform的Axios封装；业务模块不能直接fetch、导入Axios或创建请求实例；浏览器由 platform 统一处理 Cookie/CSRF 和 401/403，不持有 Keycloak 登录令牌、不自行刷新。
 - 请求有加载、空、失败与重试状态；过期查询结果不能覆盖最新筛选，支持取消或请求序号判旧。
 - 提交前验证表单，loading 阻止重复交互；后端仍以幂等和版本保证正确，不能只靠按钮禁用。
 - 异步进度与取消显示真实状态，取消等待不代表后台或外部副作用已经停止。
@@ -77,3 +77,44 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 - 当前 Playwright 配置和执行入口保留在 frontend 根目录，显式指定应用测试目录；测试报告和本地截图沿用被忽略的输出位置。
 - 测试源码不从产品入口导入，不进入前端生产包；目录调整同步测试发现配置、相关路径及执行说明。
 - 应用与端到端测试分别配置 TypeScript 检查范围；`typecheck` 必须同时执行两者，测试使用 Node 类型，不能通过迁移目录漏掉类型检查。
+
+## 按功能组织目录
+
+- 模块src按功能建目录，如role、menu、login；同一功能的页面、编辑、详情、授权、成员组件与专属API就近维护，避免在src根目录平铺role-editor、role-members等文件。
+- 功能列表入口采用index.vue（也可在有独立页面壳时采用list.vue），详情采用view.vue，新增/编辑可共享edit.vue；授权、成员等采用authorization.vue、members.vue。仅创建已实现的能力，不为目录形式新建空页面；相关复杂子组件按职责继续拆分。
+- index.vue/edit.vue等短文件名通过defineOptions声明明确的多词组件名，避免调试与缓存时都显示Index或Edit。
+- 功能API放对应目录api.ts；会话、当前有效权限等模块基础能力可在自身功能目录或模块src/api维护，由模块公开入口按实际消费导出。请求仍统一经platform，契约仍来自contract。
+- 模块src/index.ts保持公开入口；应用只依赖模块公开导出，禁止穿透功能私有路径或跨业务包导入。目录迁移同步所有import、注册、测试和说明，保持已有行为契约。
+
+统一HTTP实现使用platform单例Axios，保留同源Cookie、动态CSRF、401/403及严格JSON契约；超时/取消不重试写入。具体请求边界、公开选项和验证方式见[前端统一HTTP请求](../design/frontend-http.md)。
+
+## 平台基础包命名
+
+前端通用运行能力统一使用packages/platform及@ontoaxis/platform，保持contract / platform / ui / renderer平铺。platform负责HTTP、会话技术接入、校验及模块装配契约，业务能力仍归各功能包；它与后端ont-platform职责相近，但不共享代码。后端ont-core仅负责领域基元，不因前端包更名调整其名称或依赖边界。
+
+业务JSON响应由platform统一校验code为整型且与成功HTTP状态一致、msg为字符串，并解包data；基础响应返回undefined，分页data含items/total/page/pageSize。业务组件不重复拆响应、不接受裸数据兼容分支；HTTP错误仍由统一客户端按状态处理。见[API统一契约](../design/api-response.md)。
+
+## 页面路由与动态菜单
+
+只维护标准 Vue Router 路由配置；name 为后端菜单引用的稳定 entryCode，path/component/meta.requiredPermissions 在同一路由记录声明，禁止另建 page-entries 或在导航组件复制 path。菜单编辑配置展示属性及已发布入口绑定，导航按服务端实时授权过滤结果动态渲染，使用 route name 跳转。前端权限只用于体验，不能替代后端 Service 拦截。
+
+固定系统设置入口独立于动态菜单；只有只读设置壳可声明authenticatedOnly，业务管理页仍必须声明requiredPermissions，且功能权限声明优先。设置卡片按已有能力过滤，不以管理员展示标志或Keycloak管理角色放行。产品品牌显示统一使用OntoAxis，不自动翻译用户昵称或业务配置名称。
+
+全局账号区、首页问候和头像优先展示登录用户名username，不将Keycloak昵称displayName误当产品品牌；身份原始字段不因显示修正而重写。顶栏操作文字通过公共基准token统一字号、字体族和字重，避免原生button默认字体与链接/标签的12px、14px设置混用；组件样式优先自有类和Element Plus公开变量。
+
+
+## 管理列表页统一展示
+
+- 角色、菜单及后续管理列表使用@ontoaxis/ui导出的OntListPage、OntDataTable、OntRowActions、OntStatusTag；不复制页面标题、描述、工具栏、表格、分页和状态配色到各业务模块。
+- 列表页的标题、描述和通用状态通过公共组件契约传入；列表列定义、请求、权限和业务操作仍归业务模块。树表格保留稳定rowKey和真实层级，未分页接口不伪造分页。
+- 简单关键字搜索使用统一search事件，避免Enter和原生表单提交重复触发请求。复杂筛选使用filters插槽扩展；编辑/授权弹窗放overlays插槽，不能因列表加载切换被意外销毁。
+- 新的公共样式和行为在UI组件内集中维护，业务页面只保留字段专属样式。组件契约与验收见[管理列表页公共组件](../design/list-page-components.md)。
+
+列表复用的基础检查已接入scripts/check-boundaries.py：应用和业务包src中的Vue模板不直接创建ElTable，统一使用OntDataTable；ElTableColumn仍可按业务列组合。该文本检查不替代浏览器行为与视觉复核。
+
+
+## 管理表单和图标选择
+
+- 管理弹窗使用OntManagementDialog统一标题、说明、间距、滚动内容和footer；输入框及选择器提供清晰placeholder，仍有可关联标签。必填、只读、校验及错误重试不得仅靠提示文字替代。
+- 菜单图标使用OntIconPicker弹窗选择，界面图标通过OntIcon渲染；不手写另一套图标选项，不在业务包请求外部图标API或接收任意SVG/URL。图标目录更新同时运行scripts/sync-menu-icons.py及--check，保持后端白名单一致。
+- 公共弹窗布局改动须复核编辑、授权、成员及嵌套图标弹窗的桌面/窄屏行为；设计和依赖审查见[管理弹窗与图标选择](../design/management-dialogs.md)。

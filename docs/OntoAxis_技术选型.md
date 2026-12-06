@@ -122,7 +122,7 @@ flowchart TB
 | 模块 | 职责 | 对外只暴露 | 允许依赖 |
 |---|---|---|---|
 | `ont-core` | **领域基元**：标识与值对象（ObjectId / TypeKey / OrgId / BatchId）、元模型不可变记录（类型 / 属性 / 关联 / 动作契约）、事件信封、错误码 | 一组 record 与接口 | **仅依赖 JDK**，第三方依赖须 ADR；不依赖 Spring 或其他模块 |
-| `ont-platform` | **技术设施**：两个 DSLContext 装配、Flyway、事务、Security OAuth2 Client/Login、会话/CSRF、资源服务器与 claims 映射、Jackson 配置、健康检查与指标、outbox 投递、持久任务元数据/租约与受控执行设施 | Spring 配置、技术端口与执行设施 | core + 第三方库，不依赖任何业务模块 |
+| `ont-platform` | **技术设施**：两个 DSLContext 装配、Flyway、事务、OAuth2/OIDC通用技术适配、会话/CSRF基础能力、资源服务器与 claims 映射（最终安全链与URL策略由app装配）、Jackson 配置、健康检查与指标、outbox 投递、持久任务元数据/租约与受控执行设施 | Spring 配置、技术端口与执行设施 | core + 第三方库，不依赖任何业务模块 |
 | `ont-access` | 身份接入与访问管理：用户映射、业务角色、访问令牌、机器身份、权限与安全审计 | 身份管理、凭据生命周期及 `AuthorizationService` / `AccessScopeService` 公开接口 | core、platform；不依赖业务模块 |
 | `ont-system` | 系统管理：菜单、通用字典、系统参数、个人偏好、站内通知与运行摘要入口 | 按职责划分的菜单、字典、参数、偏好及通知服务接口 | core、platform、access 公开接口；不依赖业务模块实现 |
 | `ont-dataconnection` | Data Connection 数据连接与接入：Trino 查询、连接器、抽取批次、来源与时间 | `DataConnectionService` | core、platform、access 接口 |
@@ -134,7 +134,7 @@ flowchart TB
 | `ont-wiki` | LLM Wiki：语义知识、候选提炼、审核发布、版本、检索与引用 | `WikiService` / `KnowledgeSearchService`；模型能力扩展接口 | core、platform、access、object/logic 公开接口；不依赖 aip |
 | `ont-workshop` | 业务应用后端：页面配置、视图聚合 | 页面/应用公开服务及本模块 HTTP 适配 | core、platform、前序模块公开接口；不依赖 aip |
 | `ont-aip` | AI 产品：模型连接、会话/编排、工具/MCP；通过 Wiki 服务使用知识 | 自身 HTTP 接口、MCP 及模型端口适配，不拥有全局管理 API | core、platform、access、wiki 及所需前序模块公开接口 |
-| `app` | 唯一启动与装配：注册模块、装配适配器与跨模块入口，不承载业务规则 | 唯一 main()、汇总 OpenAPI 与部署产物 | 各功能与基础模块的公开接口 |
+| `app` | 唯一启动与装配：注册模块、最终安全链与URL策略、适配器及跨模块入口，不承载业务规则 | 唯一 main()、汇总 OpenAPI 与部署产物 | 各功能与基础模块的公开接口 |
 
 命名对照：ont-dataconnection / packages/dataconnection 对标 Data Connection，
 ont-pipeline / packages/pipeline 对标 Pipeline Builder 的数据管道能力。
@@ -204,22 +204,24 @@ frontend/
   apps/
     ontoaxis-web/              装配器
   packages/
-    contract/  kernel/  ui/  renderer/
+    contract/  platform/  ui/  renderer/
     access/  system/  dataconnection/  pipeline/  dataset/  object/
     logic/  automation/  wiki/  workshop/  aip/
 ```
 
 **包名不加前缀、目录不嵌套。** `@ontoaxis/` 这个 scope 已经是命名空间，再套 `feature-` 是第二个命名空间；`packages/platform/ui` 这种再分层同样多余——路径短、glob 只有一条。
 
-**平台包默认只有 `contract / kernel / ui / renderer` 四个；增加平台包须通过 ADR 说明职责、调用方与现有包为何不适用。** 公共包保持职责单一，依赖边界由构建检查与评审共同约束。
+**平台包默认只有 `contract / platform / ui / renderer` 四个；增加平台包须通过 ADR 说明职责、调用方与现有包为何不适用。** 公共包保持职责单一，依赖边界由构建检查与评审共同约束。
+
+前端platform与后端ont-platform均表示各自运行环境的技术基础设施，不共享源码或运行时。后端ont-core专属领域基元，仅依赖JDK；前端contract承接各模块生成契约，不等同于后端core，也不新增前端core包。
 
 ### 3.2 包表（1 个 app + 15 个包）
 
 | 路径 / 包名 | 对应后端 | 装什么、不装什么 |
 |---|---|---|
 | `apps/ontoaxis-web` | 装配层 | 聚合路由、聚合菜单、挂外壳、加载权限码；**跨模块组合流程也放这里**（如"接入 → 清洗 → 数据集"向导）。**不放单模块的业务实现**。 |
-| `packages/contract`<br>`@ontoaxis/contract` | ont-core | **全部由生成得来**：OpenAPI 类型、对象类型与动作契约的 TS 定义。**零运行时依赖**——只有类型与常量，否则它会变成第二个 kernel。 |
-| `packages/kernel`<br>`@ontoaxis/kernel` | core + platform 前端侧 | 模块注册表（`Module` 接口）、权限码表、错误码到提示的映射、同源 HTTP 调用器、CSRF 与会话失效处理、i18n。业务语义不进。 |
+| `packages/contract`<br>`@ontoaxis/contract` | 各模块公开HTTP/Schema契约 | **全部由生成得来**：OpenAPI 类型、对象类型与动作契约的 TS 定义。**零运行时依赖**——只有类型与常量，否则它会变成第二个 platform。 |
+| `packages/platform`<br>`@ontoaxis/platform` | ont-platform（技术职责相近） | 模块注册表（`Module` 接口）、权限码表、错误码到提示的映射、同源 HTTP 调用器、CSRF 与会话失效处理、i18n。业务语义不进。 |
 | `packages/ui`<br>`@ontoaxis/ui` | — | design tokens、原子组件、表格 / 表单 / 图表封装。**不知道"采购订单"是什么**，只认 props。 |
 | `packages/renderer`<br>`@ontoaxis/renderer` | object + workshop | JSON Schema → 表单 / 表格 / 详情 / 关系图。**前端核心资产**，也是"加一个类型不发版"的唯一兑现处。 |
 | `packages/access`<br>`@ontoaxis/access` | ont-access | 访问管理及个人安全入口：用户映射、业务角色、权限、访问令牌、应用身份及安全审计；身份目录以 Keycloak 为准。 |
@@ -240,7 +242,7 @@ frontend/
 
 前三条由工具强制，后两条靠评审：
 
-1. **依赖单向**——十一个业务包只能依赖 `contract / kernel / ui / renderer` 这四个平台包；**业务包之间不得互相依赖**，代码里就是 package.json 里不出现对方包名。跨模块的组合流程放 `apps`，不制造模块间依赖。pnpm 约束依赖解析；CI 另检查 package.json、源码 import、相对路径与 TS 路径别名，防止声明依赖或绕路径穿透边界。
+1. **依赖单向**——十一个业务包只能依赖 `contract / platform / ui / renderer` 这四个平台包；**业务包之间不得互相依赖**，代码里就是 package.json 里不出现对方包名。跨模块的组合流程放 `apps`，不制造模块间依赖。pnpm 约束依赖解析；CI 另检查 package.json、源码 import、相对路径与 TS 路径别名，防止声明依赖或绕路径穿透边界。
 2. **禁止深路径导入**——每个包只暴露 `exports` 里声明的入口，`@ontoaxis/object/src/…` 这类写法构建期就报错。
 3. **独立模块接入 = 新建一个包 + 在 app 的 `modules.ts` 注册**（路由、菜单、权限码）。app 不放单模块业务实现；独立模块接入不改现有业务页面，跨模块流程允许修改 app 中的编排与受影响调用方。
 4. **内部包不发布**——`private: true` + `workspace:*`，不推 npm；将来单独发布 `ui` / `renderer`，需补齐许可证、构建产物、公开 API 与兼容性检查。
@@ -251,8 +253,8 @@ frontend/
 | 层 | 位置 | 管什么 |
 |---|---|---|
 | ① **契约** | `@ontoaxis/contract`，按模块出子路径 | 接口的**形状**：请求 / 响应 / 错误码 / 对象类型 / 动作契约。**生成的，不手写**。取用方式 `@ontoaxis/contract/dataconnection`、`@ontoaxis/contract/object`。 |
-| ② **语义函数** | 各模块包内的 `src/api/` | 把生成的接口包成**本模块的语言**：`fetchSnapshot(batchId)`、`retryBatch(id)`、`precheckAction(objectId, action)`。页面只调这一层。 |
-| ③ **调用器** | `@ontoaxis/kernel` | 唯一的 HTTP 出口：同源 Cookie、CSRF、401/403、受控重试与超时、错误码 → 提示文案映射、traceId 透传。**模块包不许自己 `fetch`。** |
+| ② **语义函数** | 各模块功能目录的 `api.ts`；模块基础能力可在 `src/api/` | 把生成的接口包成**本模块的语言**：`fetchSnapshot(batchId)`、`retryBatch(id)`、`precheckAction(objectId, action)`。页面只调这一层。 |
+| ③ **调用器** | `@ontoaxis/platform` | 唯一的 HTTP 出口：统一 Axios 实例（精确版本见 platform/package.json），同源 Cookie、CSRF、401/403、受控重试与超时、错误码 → 提示文案映射、traceId 透传。**模块包不许自己 `fetch`。** |
 
 **`contract` 不按业务模块分别拆包**：统一生成入口与后端契约快照，避免维护多个生成流程。用 `exports` 子路径实现模块级取用——**包的粒度留给边界，目录的粒度留给分类**。
 
@@ -622,8 +624,8 @@ jCasbin 的具体版本、模型、持久化适配器、维护状态和许可证
 4. REST、MCP、预检查、直接 Service 调用、审批回调和自动化执行共用授权入口；
    自动化与模型工具明确服务身份、原始发起人和可执行范围，不隐式以管理员运行。
 5. 前端 access 包提供访问管理及个人安全入口，由 app 与 system 包组合统一导航，覆盖用户映射、业务角色、权限、访问令牌、应用身份与安全审计；
-   其他业务包通过 kernel 获取有效权限，业务包间不互相 import。
-   kernel 负责权限结果的获取与缓存机制，不内置业务策略；动态对象页由后端授权结果控制字段显示。
+   其他业务包通过 platform 获取有效权限，业务包间不互相 import。
+   platform 负责权限结果的获取与缓存机制，不内置业务策略；动态对象页由后端授权结果控制字段显示。
 
 **查询范围与判定一致性**：
 
@@ -675,7 +677,7 @@ LLM Wiki 使用 ont-wiki 与 packages/wiki 独立开发，拥有知识目录、�
   适配器只返回结果，不负责 Wiki 持久化。未知或不可用模型能力返回明确状态，不影响人工知识管理。
 - 若对象、函数或动作页面要展示相关知识，app/Workshop 组合服务完成关联，不让前序业务模块反向依赖 Wiki。
   跨模块来源引用经公开接口校验与授权，源撤权/删除时同步收紧知识与引用可见性。
-- 前端 wiki 是业务包，与 aip 包保持互不依赖；组合交互通过 app 与公开入口实现，API 统一走 kernel。
+- 前端 wiki 是业务包，与 aip 包保持互不依赖；组合交互通过 app 与公开入口实现，API 统一走 platform。
 - 正文、来源、候选、审核、版本和向量均归 Wiki 的 PG 数据所有权；授权决策仍使用 ont-access。
   知识变更不是对象状态变更，不机械套用 ont_event/ont_action_log；Wiki 自身审核与发布保留审计。
 - 候选不可自动成为正式知识；发布、引用、撤权和失效处理要贯穿正文、索引、缓存与历史版本。
@@ -699,7 +701,7 @@ LLM Wiki 使用 ont-wiki 与 packages/wiki 独立开发，拥有知识目录、�
 | 个人访问令牌 | ont-access 的 PG 数据 | 保存摘要及元数据，原文只在创建/轮换时展示一次 |
 | 机器应用与服务账号映射 | ont-access；Keycloak 管机器认证凭据 | 不共享高权限 secret；管理与业务授权分别限制 |
 | 外部源与模型 secret | dataconnection / aip 分别拥有使用契约 | platform 提供加密/秘密引用，不能作本系统访问凭据 |
-| OIDC Client/Login、会话/CSRF、JWT 与凭据认证扩展 | ont-platform 的安全接线 | access 实现需要的凭据生命周期/状态能力，由 app 装配，不形成 platform → access 依赖 |
+| OIDC Client/Login、会话/CSRF、JWT 与凭据认证扩展 | ont-platform提供通用设施，app装配最终安全链 | access 实现需要的凭据生命周期/状态能力，由 app 装配，不形成 platform → access 依赖 |
 
 个人令牌为高熵随机凭据，校验摘要并检查有效期、撤销、所有者状态和限定范围；
 有效权限取令牌范围与用户当前权限的交集，不将创建时权限永久固化。撤销缓存必须有可验证生效窗口。
@@ -894,7 +896,7 @@ M2 必须在实际对象实现上重复这些一致性与故障验收；M6 补�
 3. **不要跨模块读表**：不在 SQL 里 join 别的模块的表，不在代码里 import 别的模块的 DAO。
 4. **公共能力按职责归属**：允许职责单一的工具类，禁止无明确职责的公共堆放区；归属与准入见 §2.6。
 5. **业务动作不直接改图**：对象与关联由投影器维护；索引、约束、重建和修复走受控管理入口。
-6. **不要让模块包直接 `fetch`**：一律走 `@ontoaxis/kernel` 的调用器。
+6. **不要让模块包直接 `fetch`**：一律走 `@ontoaxis/platform` 的调用器。
 7. **不要手写跨端契约副本**：`contract` 里的一切由生成得来。
 8. **授权入口统一**：前端不复制规则；REST/MCP、审批与自动化共用 ont-access，执行时重校验，查询范围须在分页聚合前生效。详见 §5.13。
 9. **按需求评估框架与运行组件**：依据 §9/§5.10 审查，不以名称一律禁用；复杂审批优先评估嵌入式流程引擎，见 §5.12。
@@ -965,7 +967,7 @@ M0 的完成顺序（相关业务决策未确认时只做可丢弃 spike，不�
 2. pgvector 在 PG 18 建扩展 + HNSW 索引
 3. Boot 4.2 + Spring AI + jOOQ 依赖解析与最小启动
 4. JSONB 往返 + `ON CONFLICT` + 向量排序三件 spike
-5. `frontend/` 脚手架：workspace + `kernel` 的 `Module` 接口 + 空 `object` 包，跑通"注册一行出现一个空页面"
+5. `frontend/` 脚手架：workspace + `platform` 的 `Module` 接口 + 空 `object` 包，跑通"注册一行出现一个空页面"
 6. `contract` 生成脚本 + CI 校验"重新生成无 diff"
 7. 按 §8.1 做端到端与故障注入验证，记录未验证项，不以健康检查代替业务验收
 
@@ -984,7 +986,7 @@ M0 的完成顺序（相关业务决策未确认时只做可丢弃 spike，不�
 | LLM Wiki | ont-wiki 独立知识模块，为 AIP 等提供语义与经过审核的知识；不替代可执行规则 |
 | 词条 | Wiki 中的知识记录，包含解释、来源、版本与适用范围，不直接替代业务计算 |
 | 契约（contract） | 接口的形状，前端由它生成，不手写 |
-| 平台包 | `contract / kernel / ui / renderer` 四个，默认闭集，变更须 ADR |
+| 平台包 | `contract / platform / ui / renderer` 四个，默认闭集，变更须 ADR |
 | M0 | 环境与版本验证，五个进程一起起来 |
 
 ---

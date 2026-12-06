@@ -22,7 +22,7 @@ class ApiExceptionHandlerTest {
 	void exposesOnlyControlledBusinessErrors() {
 		var response = new ApiExceptionHandler().handleBusiness(new BusinessException(409, "VERSION_CONFLICT", "请刷新"));
 		assertThat(response.getStatusCode().value()).isEqualTo(409);
-		assertThat(response.getBody().code()).isEqualTo("VERSION_CONFLICT");
+		assertThat(response.getBody().getCode()).isEqualTo(409);
 		assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
 		var unavailable = new ApiExceptionHandler()
 			.handleBusiness(new BusinessException(503, "MENU_UNAVAILABLE", "请配置业务数据库"));
@@ -39,8 +39,8 @@ class ApiExceptionHandlerTest {
 		var storage = handler.handleStorage(new DataAccessResourceFailureException("secret SQL and token"));
 		assertThat(conflict.getStatusCode().value()).isEqualTo(409);
 		assertThat(storage.getStatusCode().value()).isEqualTo(503);
-		assertThat(conflict.getBody().message()).doesNotContain("secret", "SQL", "token");
-		assertThat(storage.getBody().message()).doesNotContain("secret", "SQL", "token");
+		assertThat(conflict.getBody().getMsg()).doesNotContain("secret", "SQL", "token");
+		assertThat(storage.getBody().getMsg()).doesNotContain("secret", "SQL", "token");
 	}
 
 }

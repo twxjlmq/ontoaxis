@@ -15,7 +15,7 @@
 
 | 基础能力 | 本枢需要实现 | Keycloak / 上游可提供 | 本枢归属与优先级 |
 |---|---|---|---|
-| 登录、退出与会话 | OIDC 接入、API 令牌验证、登录状态与异常处理、本地访问停用 | Keycloak 负责认证、单点登录、会话及认证令牌 | platform 后端 OAuth2 Login/会话接线、access 业务门禁、kernel Cookie/CSRF 接入；P0，见 ACL |
+| 登录、退出与会话 | OIDC 接入、API 令牌验证、登录状态与异常处理、本地访问停用 | Keycloak 负责认证、单点登录、会话及认证令牌 | platform 后端 OAuth2 Login/会话接线、access 业务门禁、platform Cookie/CSRF 接入；P0，见 ACL |
 | 用户与账号安全 | 身份引用、显示投影、访问状态、身份源入口 | Keycloak/上游负责账号、密码、MFA、找回密码及凭据策略 | access；P0，不重复建设账号体系 |
 | 用户组与组织身份 | 查看必要身份信息、组/组织属性到业务角色的映射与接入诊断 | Keycloak/上游维护身份组和成员；LDAP/AD、外部 IdP 可提供来源 | access；P0，见 ACL-13 |
 | 企业组织主数据 | 需要参与业务时接入部门、岗位、任职及历史关系 | HR/组织系统提供权威数据；Keycloak 身份组织不自动等于完整 HR 模型 | 按数据接入及本体建模实现；按需，不在 system 新建 HR 系统 |
@@ -155,3 +155,7 @@ Keycloak 支持 User Storage、Authentication、Protocol Mapper、Event Listener
 - [Admin REST API](https://www.keycloak.org/docs-api/latest/rest-api/)：受支持的管理接入，不操作内部数据库。
 
 首次初始化状态由 ont-system 的专用表持久化，与普通可编辑系统参数分离；通过 access 公开服务原子完成管理员授权及安全审计。细节见[系统初始化](../design/system-initialization.md)。
+
+## 当前应用导航实现
+
+SYS-01菜单配置支持应用、分组、页面的编辑视图；顶层目录作为应用，下级目录作为分组，入口节点作为页面，按钮权限仍归ACL。登录后按可见权限动态展示应用图标，打开应用展示其菜单和页面，应用栏常驻；空应用及停用父级不展示，窄屏使用菜单抽屉。当前已实现系统管理应用，其他模块按实际已发布页面接入，不预置无功能页面。详见[应用工作台](../design/application-workspace.md)。

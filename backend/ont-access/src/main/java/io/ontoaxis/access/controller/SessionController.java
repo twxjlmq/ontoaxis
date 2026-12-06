@@ -1,13 +1,16 @@
 package io.ontoaxis.access.controller;
 
 import io.ontoaxis.access.CurrentUserView;
+import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.access.service.AdministratorService;
+import io.ontoaxis.platform.web.DataResponse;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @since 0.1.0
  */
 @RestController
+@RequestMapping("/api/session")
 public class SessionController {
 
 	private final AdministratorService administratorService;
@@ -34,14 +38,16 @@ public class SessionController {
 	 * @param oidcUser 安全上下文内的可信 OIDC 用户
 	 * @return 不可缓存的用户信息
 	 */
-	@GetMapping("/api/session/current")
-	public ResponseEntity<CurrentUserView> currentUser(@AuthenticationPrincipal OidcUser oidcUser) {
+	@GetMapping("/current")
+	public ResponseEntity<DataResponse<CurrentUserView>> currentUser(@AuthenticationPrincipal OidcUser oidcUser) {
 		String username = oidcUser.getPreferredUsername() == null ? "" : oidcUser.getPreferredUsername();
-		String displayName = oidcUser.getFullName() == null ? username : oidcUser.getFullName();
+		String name = AuthenticatedIdentity.fromOidcUser(oidcUser).displayName();
+		String displayName = name.isBlank() ? username : name;
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore())
-			.body(new CurrentUserView(oidcUser.getSubject(), username, displayName,
-					this.administratorService.isAdministrator(oidcUser.getIssuer().toString(), oidcUser.getSubject())));
+			.body(DataResponse
+				.success(new CurrentUserView(oidcUser.getSubject(), username, displayName, this.administratorService
+					.isAdministrator(oidcUser.getIssuer().toString(), oidcUser.getSubject()))));
 	}
 
 }

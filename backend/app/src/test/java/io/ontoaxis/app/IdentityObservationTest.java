@@ -37,7 +37,7 @@ class IdentityObservationTest {
 		var observer = mock(IdentityObservationService.class);
 		var service = new AdmittedOidcUserService((issuer, subject) -> false, Optional.empty(), Optional.of(observer));
 		assertThatThrownBy(() -> service.loadUser(request())).isInstanceOf(OAuth2AuthenticationException.class);
-		verify(observer).observe(new AuthenticatedIdentity("https://idp.invalid", "new-sub", "新人"));
+		verify(observer).observe(new AuthenticatedIdentity("https://idp.invalid", "new-sub", "新人", "测试姓名"));
 	}
 
 	/**
@@ -51,6 +51,22 @@ class IdentityObservationTest {
 		assertThatThrownBy(() -> service.loadUser(request())).isInstanceOfSatisfying(
 				OAuth2AuthenticationException.class, exception -> assertThat(exception.getError().getErrorCode())
 					.isEqualTo("identity_observation_unavailable"));
+	}
+
+	/** 姓名为空时采用昵称，姓名和昵称都缺失时保留空显示名称。 */
+	@Test
+	void resolvesNicknameAndMissingDisplayNameWithoutChangingIdentity() {
+		var now = Instant.now();
+		var claims = new java.util.HashMap<String, Object>(Map.of("iss", "https://idp.invalid", "sub", "new-sub",
+				"preferred_username", "login", "name", "  ", "nickname", " 昵称 "));
+		var token = new OidcIdToken("test", now, now.plusSeconds(60), claims);
+		var user = new org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser(java.util.List.of(), token);
+		assertThat(AuthenticatedIdentity.fromOidcUser(user))
+			.isEqualTo(new AuthenticatedIdentity("https://idp.invalid", "new-sub", "login", "昵称"));
+		claims.remove("nickname");
+		token = new OidcIdToken("test", now, now.plusSeconds(60), claims);
+		user = new org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser(java.util.List.of(), token);
+		assertThat(AuthenticatedIdentity.fromOidcUser(user).displayName()).isEmpty();
 	}
 
 	/**
@@ -69,7 +85,7 @@ class IdentityObservationTest {
 			.issuerUri("https://idp.invalid")
 			.build();
 		var token = new OidcIdToken("test-id", now, now.plusSeconds(60),
-				Map.of("iss", "https://idp.invalid", "sub", "new-sub", "preferred_username", "新人"));
+				Map.of("iss", "https://idp.invalid", "sub", "new-sub", "preferred_username", "新人", "name", "测试姓名"));
 		var access = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "test-access", now, now.plusSeconds(60),
 				Set.of("openid"));
 		return new OidcUserRequest(client, access, token);

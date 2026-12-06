@@ -13,6 +13,16 @@
       "options": {
         "tabWidth": 4
       }
+    },
+    {
+      "files": [
+        "frontend/**/*.vue",
+        "frontend/**/*.html"
+      ],
+      "options": {
+        "bracketSameLine": true,
+        "htmlWhitespaceSensitivity": "ignore"
+      }
     }
   ]
 }

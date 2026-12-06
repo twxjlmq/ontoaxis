@@ -1,24 +1,24 @@
 # 登录功能实现说明
 
-- 日期：2026-12-04
+- 日期：2026-12-06
 - 范围：ACL-01、ACL-06/11/14 中首个登录闭环；不是完整身份管理模块。
 - 设计依据：[身份详细设计](foundation-identity.md)。
 
 ## 当前实现
 
-platform 提供 OAuth2 Login/PKCE、会话关联 authorized client、CSRF、失败清理、绝对认证时长和独立外部拒绝链。
+app 装配 OAuth2 Login/PKCE、会话、CSRF 和独立外部拒绝链；platform 提供通用 OIDC、准入及失败清理扩展。
 access 通过 OAuth2 ClientRegistrationRepository 的可信 issuer 与稳定 subject 校验身份，当前用户响应包含 subject、username、displayName 和本地 administrator 展示标志。
 正常数据库模式以有效业务角色准入，角色停用或成员撤销影响后续请求。首次管理员由显式配置的可信用户名初始化一次，之后授权仅绑定 issuer + sub，详见[首次初始化](system-initialization.md)。
 
 登录验证完成后登记最小身份显示映射，用于管理员选择授权；未分配有效角色仍拒绝准入。角色/菜单管理及登录工作台已实现，使用流程见[管理功能实现说明](access-menu-implementation.md)。外部 JWT/PAT 尚未开放，不因浏览器会话兜底放行。
 
-下述免数据库登录配置仅供登录链路调试，使用显式白名单，不具备管理持久化能力。完整管理功能应参考 [PostgreSQL 与首次初始化配置](../../backend/config/application-initialization.properties.example)。
+登录、首次初始化及角色/菜单管理统一使用业务 PostgreSQL，参考 [PostgreSQL 与首次初始化配置](../../backend/config/application-initialization.properties.example)。不再提供免数据库启动配置。
 初始会话空闲超时30分钟、距 ID Token 签发的本地认证最长1800秒，后者可用 ontoaxis.identity.max-authentication-age-seconds 配置。
 过期返回401并清理本地会话；准入拒绝返回403并清理会话。Keycloak 侧停用与上游权限变化仍按身份新鲜度契约生效，不承诺天然即时同步。
 
 ## 本地运行
 
-项目提供可提交的[本地登录配置示例](../../backend/config/application-login.properties.example)。
+项目提供可提交的[本地登录配置示例](../../backend/config/application-initialization.properties.example)。
 实际配置 `.local/application-login.properties` 被 Git 忽略，不会随仓库分发；不需要从其他人机器复制真实凭据。
 
 ### 1. 创建本机配置
@@ -28,52 +28,53 @@ access 通过 OAuth2 ClientRegistrationRepository 的可信 issuer 与稳定 sub
 ```powershell
 New-Item -ItemType Directory -Force .local | Out-Null
 if (-not (Test-Path .local/application-login.properties)) {
-    Copy-Item backend/config/application-login.properties.example .local/application-login.properties
+    Copy-Item backend/config/application-initialization.properties.example .local/application-login.properties
 }
 ```
 
-打开 `.local/application-login.properties`，替换两个占位符：
+打开 `.local/application-login.properties`，填写数据库、OIDC 和首次管理员配置：
 
 | 配置 | 从哪里取得 | 注意 |
 |---|---|---|
 | client-secret | Keycloak → ontoaxis realm → Clients → ontoaxis-web → Credentials | Client authentication 开启后取得；不是用户密码，不发到聊天或提交到仓库 |
-| allowed-subjects[0] | Keycloak → Users → ontoaxis 用户详情的用户 ID，即 OIDC sub | 不是用户名；空名单默认拒绝，添加只允许登录，不授予业务角色 |
+| spring.datasource.url / username / password | 业务 PostgreSQL 的连接地址、账号和密码 | 使用本枢业务库，不连接 Keycloak 数据库 |
+| ontoaxis.system.initialization.enabled / admin-username | 首次部署启用初始化，并填写 Keycloak 中已有的管理员用户名 | 与 preferred_username 精确匹配；无需复制用户 ID，完成后按持久授权识别管理员 |
 | issuer-uri | 本机可访问的 Keycloak realm 地址，示例 localhost:18080/realms/ontoaxis | 后端和浏览器必须能正确访问，不能填 /admin 地址 |
 | server.port / redirect-uri | 示例应用8082、回调 /login/oauth2/code/keycloak | Keycloak 的 Valid redirect URIs 精确登记相同回调；Valid post logout redirect URIs 登记 http://localhost:8082/ |
 
 Keycloak client 使用 confidential/Client authentication On，开启 Standard flow 与 PKCE S256，关闭 Direct access grants/Implicit flow。
-不要把示例占位符当真实 secret/主体；用户的密码只在 Keycloak 登录页面输入。账户必填邮箱、临时密码修改或 MFA 在身份平台正常完成，不能关闭校验绕过。
+不要把示例占位符当真实 secret 或数据库密码；用户的密码只在 Keycloak 登录页面输入。账户必填邮箱、临时密码修改或 MFA 在身份平台正常完成，不能关闭校验绕过。
 
 ### 2. 构建并启动
 
-确认 JDK25、Node24 与项目指定 pnpm 可用；从仓库根执行：
+确认 JDK25、Node24 与项目指定 pnpm 可用，业务 PostgreSQL 与 Keycloak 已启动；从仓库根执行：
 
 ```powershell
 pnpm --dir frontend install --frozen-lockfile
 mvn -f backend/pom.xml clean verify
-java -jar backend/app/target/ontoaxis-app.jar --spring.profiles.active=login-local
+java -jar backend/app/target/ontoaxis-app.jar
 ```
 
-另运行 `pnpm --dir frontend dev`，访问 Vite 显示的地址（当前 http://localhost:5175），点击“登录本枢”，在 Keycloak 页面输入测试账户，返回后应显示当前用户和退出按钮。
+另运行 `pnpm --dir frontend dev`，访问 Vite 显示的地址（当前 http://localhost:5175），点击“登录 OntoAxis”，在 Keycloak 页面输入测试账户，返回后右上角显示用户头像；点击头像打开面板查看姓名及用户名，选择“安全退出”完成注销。
 有旧应用进程运行时先停止自己启动的进程，再重新打包，避免 Windows 对 jar 的占用；不要终止其他服务。
 
-login-local 仅排除未用于此闭环的 DataSource/jOOQ/Flyway 自动装配，只监听127.0.0.1，**不关闭准入、会话或CSRF**。
-它不需要 ONTOAXIS_DB_PASSWORD，不能把默认数据库启动模式与登录单独验证混用。
+数据库、jOOQ、Flyway 按正常方式自动装配，登录与管理功能共用持久化状态。不得通过排除数据库自动配置绕过首次初始化、角色授权或审计。
 HTTP localhost 的 Cookie Secure=false 只用于本地；生产必须 HTTPS/Secure=true，不能直接使用本示例。
 
 ### 3. IDE 与排错
 
-IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当前 D:/idea_workspaces/ontoaxis），Active profiles 填 login-local。
+IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当前 D:/idea_workspaces/ontoaxis），Active profiles 留空；清除旧的 --spring.profiles.active 参数或 SPRING_PROFILES_ACTIVE 中已移除的调试配置。
 `./.local/` 相对于启动工作目录，不是 application.yaml 所在目录；从 backend 启动又未改工作目录，就会找错位置。
 `optional:` 只允许文件缺失本身不报错，不会补齐 secret 或自动允许用户登录。
+`docker-compose/.env` 只为 Compose 提供变量，IDE 直接启动 Java 不会自动加载该文件。本地开发默认使用 ontoaxis 用户和密码 `123456789`；其他密码可通过 IDE 环境变量 `ONTOAXIS_DB_PASSWORD` 覆盖，也可显式配置本机 `spring.datasource.password`（该属性会覆盖 application.yaml 中的占位符）。仅在 `.env` 修改 APP_DB_PASSWORD 不会同步修改 Java 数据源；部署环境需显式提供实际密码。
 
 | 现象 | 检查 |
 |---|---|
 | 缺少 ONTOAXIS_OIDC_CLIENT_SECRET / 无法创建 client | 文件是否复制到正确的 .local 目录；占位 secret 是否已替换；IDE 工作目录是否正确 |
 | Keycloak 显示 Invalid redirect URI | 应用端口、registration redirect-uri 与 Keycloak 精确回调是否一致 |
-| 密码正确但提示无法访问本枢 | 检查稳定用户 ID 白名单及正确 realm；不能以用户名代替 sub |
+| 密码正确但提示无法访问本枢 | 检查 realm、首次初始化配置和持久角色授权；初始管理员用户名必须与 preferred_username 完全一致，普通用户需分配有效角色 |
 | 要求补全邮箱/资料 | 完成 Keycloak 的用户资料规则，不是应用重新收集密码 |
-| 出现数据库密码错误 | 是否遗漏 --spring.profiles.active=login-local；完整数据功能需另外配置数据库 |
+| 出现数据库密码错误 | 检查业务 PostgreSQL 是否启动、数据源账号密码及本机配置是否加载；不能排除数据库配置规避错误 |
 | 端口占用 | 换本地端口时同时调整回调和退出地址；不停止无关服务 |
 
 已存在的真实本机配置保持不变。本机之前8080占用，因此示例采用8082；新机器可以按上述一致性规则调整。
@@ -93,7 +94,7 @@ IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当
 没有测试凭据会跳过正常登录用例；跳过不能记录为通过。密码不在脚本中设置默认值，禁用 trace/录屏，测试产物被忽略。
 
 自动化安全链测试不依赖真实身份平台，真实浏览器测试验证实际登录/退出、最小响应、CSRF 及边界。
-外部 JWT/PAT、持久身份、刷新令牌轮换、Back-Channel Logout、账号角色管理和生产恢复仍待对应任务实现，不能以本闭环代替。
+外部 JWT/PAT、刷新令牌轮换、Back-Channel Logout 和生产恢复仍待对应任务实现；当前已提供最小身份映射及本枢角色/权限管理，Keycloak 继续管理身份账号。
 
 最终验证记录见[登录复查](../reviews/2026-12-04-login-review.md)：10项安全测试、2项真实浏览器用例通过。生产及未实现功能不在此结果范围。
 
@@ -128,5 +129,38 @@ IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当
 
 ### 首次管理员初始化
 
-已有白名单登录调试不变。新部署使用[初始化示例](../../backend/config/application-initialization.properties.example)配置业务 PostgreSQL、启用初始化并填写管理员用户名，不需要 UUID 或 Keycloak Admin API 凭据。不要激活排除数据库的 login-local。
+新部署使用[初始化示例](../../backend/config/application-initialization.properties.example)配置业务 PostgreSQL、启用初始化并填写管理员用户名，不需要 UUID 或 Keycloak Admin API 凭据。登录与管理使用相同的正常数据库启动配置。
 当前用户响应新增 administrator 布尔字段，来自本枢持久授权；前端显示系统管理员标识。初始化状态、角色授权和审计同事务提交，具体边界见[初始化设计](system-initialization.md)。
+
+## 登录关联诊断日志
+
+登录链由 app.config 将 platform.security.login.OidcLoginDiagnostics 接入标准授权请求仓库及成功/失败处理器。默认 INFO 记录“登录发起”“登录回调”“登录成功”，WARN 记录“登录失败”，无需全局开启 DEBUG。若部署调整过日志等级，只需为 io.ontoaxis.platform.security.login.OidcLoginDiagnostics 配置 INFO。
+
+该组件只观察 HttpSessionOAuth2AuthorizationRequestRepository 的结果，不替代或放宽 state、PKCE、nonce、认证和本地准入校验。失败仍清理会话并返回固定前端错误页。每个会话最多一个诊断快照，匹配消费后移除；不新增全局登录请求缓存。
+
+| 字段 | 排查用途 |
+|---|---|
+| instanceId | 当前诊断实例随机编号；变化可能表示重启或请求落到另一个实例，不单凭此字段认定根因 |
+| attemptId | 服务端随机生成的登录尝试编号；关联发起、回调和结果，不是会话ID或OAuth state |
+| origin / startOrigin / callbackOrigin | 当前请求来源、发起来源及配置回调来源；仅协议/主机/端口，不含路径、查询参数或用户信息。开发时5175与8082端口不同正常，重点检查localhost与127.0.0.1是否混用 |
+| pendingAttemptReplaced / previousAttemptId | 同一会话新请求是否替代未完成请求，并关联旧编号；可能来自重复点击或多个页面，不能仅凭此字段认定用户行为 |
+| sessionPresent | 回调时能否取得已有会话 |
+| requestedSessionPresent / requestedSessionValid / sessionIdFromCookie | 容器是否收到会话标识、是否识别为有效会话、标识是否来自Cookie；不记录标识本身，也不等于输出全部Cookie |
+| statePresent / codePresent / providerErrorPresent | 只记录相应参数是否存在，不输出原值 |
+| lookupResult | 标准仓库匹配结果及下面的有界诊断分类 |
+| exceptionType / causeType / errorCode | 异常及直接原因类型、白名单错误码；未知错误码归为unrecognized_error，不输出异常原文、堆栈或任意身份平台错误文本 |
+| elapsedMs | 从发起至当前阶段的总耗时，包含用户在Keycloak停留时间；缺少诊断快照时为-1 |
+
+| lookupResult | 含义与线索 |
+|---|---|
+| MATCHED | 标准仓库已匹配并消费本次请求；后续若失败，应继续看令牌/身份/准入阶段的错误分类 |
+| SESSION_MISSING | 没有已有会话；结合会话标识存在性和有效性区分Cookie缺失与无效旧会话，但不能仅据此断定是重启或过期 |
+| STATE_MISSING | 已有会话，但回调没有state；不消费待处理请求 |
+| NO_PENDING_ATTEMPT | 标准仓库未匹配，且没有诊断快照；可能是已消费后的重复回调或没有发起过的新会话，不能据此放行 |
+| STATE_MISMATCH | 标准仓库未匹配，回调state与诊断快照摘要不一致；结合pendingAttemptReplaced观察是否有较新的登录尝试 |
+| REQUEST_NOT_FOUND | 诊断摘要相符，但标准仓库仍找不到请求；只报告线索，绝不据摘要恢复授权 |
+| NOT_PROCESSED | 失败发生时未经过授权请求消费，例如框架先拒绝参数不完整的回调；不伪造已匹配结果 |
+
+没有会话或诊断快照时 attemptId=unknown，无法跨丢失的会话强行关联。会话只保存state的有界摘要用于解释匹配原因，摘要也不输出。日志不包含原始state、授权码、nonce、PKCE verifier、access/refresh/ID token、Cookie/会话ID、密码、client secret、完整URL或身份claims。Host和错误码经过限制，不能注入换行。不能为获得更多日志关闭认证检查或直接记录异常/请求完整对象。
+
+复查与验证见[登录诊断复查](../reviews/2026-12-06-oidc-login-diagnostics-review.md)。

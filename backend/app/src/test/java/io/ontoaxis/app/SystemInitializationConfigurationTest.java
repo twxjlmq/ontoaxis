@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.mockito.Mockito.mock;
 
 /**
- * 验证初始化配置失败时不启用内存授权，并保持免数据库调试兼容。
+ * 验证初始化配置失败或缺少数据库时拒绝启动，不启用内存授权。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -32,7 +32,7 @@ class SystemInitializationConfigurationTest {
 		assertThat(new SystemInitializationProperties(false, null).enabled()).isFalse();
 	}
 
-	/** 不能以 login-local 的无数据库上下文执行首次授权。 */
+	/** 缺少数据库上下文时不能执行首次授权。 */
 	@Test
 	void rejectsEnabledBootstrapWithoutDatabase() {
 		new ApplicationContextRunner()
@@ -41,7 +41,7 @@ class SystemInitializationConfigurationTest {
 			.withPropertyValues("ontoaxis.system.initialization.enabled=true",
 					"ontoaxis.system.initialization.admin-username=ontoaxis")
 			.run(context -> assertThat(context.getStartupFailure())
-				.hasRootCauseMessage("首次初始化必须启用 PostgreSQL，请取消 login-local 并配置业务数据源"));
+				.hasRootCauseMessage("首次初始化必须启用 PostgreSQL，请配置业务数据源"));
 	}
 
 }

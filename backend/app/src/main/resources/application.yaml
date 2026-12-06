@@ -6,7 +6,8 @@ spring:
   datasource:
     url: ${ONTOAXIS_DB_URL:jdbc:postgresql://localhost:15432/ontoaxis}
     username: ${ONTOAXIS_DB_USER:ontoaxis}
-    password: ${ONTOAXIS_DB_PASSWORD}
+    # 本地开发默认值；部署时通过环境变量提供实际密码。
+    password: ${ONTOAXIS_DB_PASSWORD:123456789}
   security:
     oauth2:
       client:

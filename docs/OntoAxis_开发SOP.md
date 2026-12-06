@@ -91,6 +91,7 @@ AI 工作方式参考 Claude Code、Cursor、Copilot 等官方实践，来源与
 | 前端类型 | `pnpm --dir frontend typecheck` | 当前是根配置的 vue-tsc 检查，不宣称已启用项目引用构建 |
 | 前端构建 | `pnpm --dir frontend build` | 内含类型检查，不无理由再单独重复 typecheck |
 | 声明依赖边界 | `python scripts/check-boundaries.py` | 只检查 pom/package 声明，不能检查源码越界或替代 ArchUnit |
+| 前端请求边界 | `pnpm --dir frontend test:platform` | 验证Axios、CSRF、超时取消、错误与同源边界；浏览器会话另做端到端验收 |
 | 数据库脚本职责 | `python scripts/check-migrations.py` | 检查全局版本与初始建表文件职责；真实PG执行仍由后端集成测试验证 |
 | 前后端独立构建 | `pnpm --dir frontend build`；`mvn -f backend/pom.xml clean verify` | 分别验证 dist 与后端 JAR，后端不含前端资源；部署见 design/separate-deployment.md |
 | 文档/注释 | 链接、编号、编码、职责/示例一致性 | 按影响选择；纯文档不启动数据库或全量构建 |

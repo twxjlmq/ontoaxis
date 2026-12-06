@@ -5,12 +5,12 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import io.ontoaxis.access.repository.JooqAuthorizationWriteLock;
-import io.ontoaxis.access.repository.JooqIdentityMappingRepository;
-import io.ontoaxis.access.repository.JooqPermissionRepository;
-import io.ontoaxis.access.repository.JooqRolePermissionRepository;
-import io.ontoaxis.access.repository.JooqRoleRepository;
-import io.ontoaxis.access.repository.JooqSubjectRoleRepository;
+import io.ontoaxis.access.repository.impl.JooqAuthorizationWriteLock;
+import io.ontoaxis.access.repository.impl.JooqIdentityMappingRepository;
+import io.ontoaxis.access.repository.impl.JooqPermissionRepository;
+import io.ontoaxis.access.repository.impl.JooqRolePermissionRepository;
+import io.ontoaxis.access.repository.impl.JooqRoleRepository;
+import io.ontoaxis.access.repository.impl.JooqSubjectRoleRepository;
 import io.ontoaxis.platform.audit.OperationAuditEvent;
 import io.ontoaxis.platform.persistence.jooq.AbstractJooqRepository;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
@@ -80,7 +80,7 @@ class JooqRepositorySupportTest {
 		}
 	}
 
-	/** 保留免数据库准入查询的空结果与授权锁可用性契约。 */
+	/** 验证缺少数据库上下文时准入查询的空结果与授权锁可用性契约。 */
 	@Test
 	void preservesEmptyAdmissionResultsWithoutDatabase() {
 		assertThat(new JooqSubjectRoleRepository(Optional.empty()).findEffectiveRoleCodes("issuer", "subject"))

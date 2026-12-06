@@ -18,7 +18,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
  * 显式开启时装配有数据库事务保证的首次初始化扩展。
  *
  * <p>
- * 缺少 DSLContext 时启动失败，不以免数据库模式或内存状态代替持久化。
+ * 缺少 DSLContext 时启动失败，不以缺失数据源或内存状态代替持久化。
  * </p>
  *
  * @author 乌草坡
@@ -42,8 +42,8 @@ public class SystemInitializationConfiguration {
 			Optional<DSLContext> dslContext, AdministratorService administratorService,
 			ClientRegistrationRepository clientRegistrationRepository) {
 		return new DefaultSystemInitializationService(properties,
-				new JooqSystemInitializationRepository(dslContext
-					.orElseThrow(() -> new IllegalStateException("首次初始化必须启用 PostgreSQL，请取消 login-local 并配置业务数据源"))),
+				new JooqSystemInitializationRepository(
+						dslContext.orElseThrow(() -> new IllegalStateException("首次初始化必须启用 PostgreSQL，请配置业务数据源"))),
 				administratorService, clientRegistrationRepository);
 	}
 

@@ -11,7 +11,7 @@
         "vue-router": "5.6.1",
         "element-plus": "2.14.9",
         "@ontoaxis/contract": "workspace:*",
-        "@ontoaxis/kernel": "workspace:*",
+        "@ontoaxis/platform": "workspace:*",
         "@ontoaxis/ui": "workspace:*",
         "@ontoaxis/renderer": "workspace:*",
         "@ontoaxis/access": "workspace:*",

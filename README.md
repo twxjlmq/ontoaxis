@@ -130,7 +130,7 @@ flowchart TB
 |---|---|
 | `apps/ontoaxis-web`（`@ontoaxis/web`） | Vue 应用与 Vite 构建入口；组合登录、工作台、角色/菜单路由及模块注册 |
 | `@ontoaxis/contract` | OpenAPI / JSON Schema 生成契约；已提供当前会话类型，不手写后端 DTO 副本 |
-| `@ontoaxis/kernel` | 请求调用器、错误处理、登录/退出导航与模块注册契约 |
+| `@ontoaxis/platform` | 请求调用器、错误处理、登录/退出导航与模块注册契约 |
 | `@ontoaxis/ui` | 通用界面组件与交互约定，当前为空导出骨架 |
 | `@ontoaxis/renderer` | 配置驱动的页面/控件渲染能力，当前为空导出骨架 |
 
@@ -158,14 +158,14 @@ access 已提供登录、角色/成员/功能授权页面，system 已提供菜�
 flowchart TB
     web["@ontoaxis/web<br/>应用装配入口"] --> modules["11 个业务包<br/>access / system / dataconnection / pipeline / dataset<br/>object / logic / automation / wiki / workshop / aip"]
     web --> contract["@ontoaxis/contract"]
-    web --> kernel["@ontoaxis/kernel"]
+    web --> platform["@ontoaxis/platform"]
     web --> ui["@ontoaxis/ui"]
     web --> renderer["@ontoaxis/renderer"]
     modules --> contract
-    modules --> kernel
+    modules --> platform
     modules --> ui
     modules --> renderer
-    kernel --> contract
+    platform --> contract
 ```
 
 前后端通过 HTTP 与生成契约协作，不存在 Java 模块对前端源码包的构建依赖。前端类型来源为 `docs/contracts/session.openapi.json` 与 `management.openapi.json`，统一通过 `pnpm --dir frontend generate:contract` 生成到 contract 包。
@@ -204,7 +204,7 @@ if (-not (Test-Path .local/application-login.properties)) {
 }
 ```
 
-编辑 `.local/application-login.properties`：填写 OIDC client secret、业务 PostgreSQL 密码及初始管理员用户名，不需要复制用户 ID。已有本机配置请合并初始化开关、用户名和数据库连接项，不覆盖原有 secret。
+编辑 `.local/application-login.properties`：填写 OIDC client secret 及初始管理员用户名；本地业务 PostgreSQL 默认密码为 `123456789`，密码不同再通过环境变量或本机配置覆盖，不需要复制用户 ID。已有本机配置请合并初始化开关、用户名和数据库连接项，不覆盖原有 secret。
 示例的 Keycloak 地址为 localhost:18080/realms/ontoaxis；应用端口8082；Keycloak须登记对应登录/退出回调。
 真实配置被忽略，模板不含真实账户密码或secret；用户密码只在 Keycloak 登录页面输入。
 
@@ -214,10 +214,12 @@ if (-not (Test-Path .local/application-login.properties)) {
 java -jar backend/app/target/ontoaxis-app.jar
 ```
 
-另外执行 `pnpm --dir frontend dev`，访问 Vite 终端显示的地址（当前 http://localhost:5175）。IDE 后端设置仓库根目录为 Working directory，使用正常数据库模式，不激活 login-local。后端 8082 不再提供前端静态页面。
+另外执行 `pnpm --dir frontend dev`，访问 Vite 终端显示的地址（当前 http://localhost:5175）。IDE 后端设置仓库根目录为 Working directory，使用正常数据库模式，无需设置 Active profiles。后端 8082 不再提供前端静态页面。
 配置项来源、Keycloak client 设置及排错见[登录实现说明](docs/design/login-implementation.md)。
 首次登录时以数据库状态行判断是否初始化，匹配管理员用户名后原子绑定稳定身份、写入审计并标记完成；见[系统初始化说明](docs/design/system-initialization.md)。
-仅调试已有白名单登录时可使用原 application-login.properties.example 与 login-local 免数据库模式；此模式不初始化管理员。不要将本地 HTTP 配置用于生产。
+本地登录与管理功能统一连接业务 PostgreSQL，使用上述初始化配置模板；不要将本地 HTTP 配置用于生产。
+登录后通过顶部“系统设置”或左下“设置”进入角色与菜单配置；仅登录白名单不授予配置权限，首次管理员须按上面的初始化配置重新登录完成绑定。
+
 正常数据库模式已开放受权限保护的角色、授权、成员与菜单管理；外部 JWT/PAT 及未实现业务接口继续默认拒绝。
 
 ## 前后端分开开发

@@ -5,22 +5,22 @@ import java.util.Optional;
 import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.repository.AuthorizationWriteLock;
 import io.ontoaxis.access.repository.IdentityMappingRepository;
-import io.ontoaxis.access.repository.JooqAuthorizationWriteLock;
-import io.ontoaxis.access.repository.JooqIdentityMappingRepository;
-import io.ontoaxis.access.repository.JooqPermissionRepository;
-import io.ontoaxis.access.repository.JooqRolePermissionRepository;
-import io.ontoaxis.access.repository.JooqRoleRepository;
-import io.ontoaxis.access.repository.JooqSubjectRoleRepository;
 import io.ontoaxis.access.repository.PermissionRepository;
 import io.ontoaxis.access.repository.RolePermissionRepository;
 import io.ontoaxis.access.repository.RoleRepository;
 import io.ontoaxis.access.repository.SubjectRoleRepository;
+import io.ontoaxis.access.repository.impl.JooqAuthorizationWriteLock;
+import io.ontoaxis.access.repository.impl.JooqIdentityMappingRepository;
+import io.ontoaxis.access.repository.impl.JooqPermissionRepository;
+import io.ontoaxis.access.repository.impl.JooqRolePermissionRepository;
+import io.ontoaxis.access.repository.impl.JooqRoleRepository;
+import io.ontoaxis.access.repository.impl.JooqSubjectRoleRepository;
 import io.ontoaxis.access.service.AdministratorService;
-import io.ontoaxis.access.service.DefaultAdministratorService;
-import io.ontoaxis.access.service.DefaultRoleAuditService;
-import io.ontoaxis.access.service.DefaultRoleService;
 import io.ontoaxis.access.service.RoleAuditService;
 import io.ontoaxis.access.service.RoleService;
+import io.ontoaxis.access.service.impl.DefaultAdministratorService;
+import io.ontoaxis.access.service.impl.DefaultRoleAuditService;
+import io.ontoaxis.access.service.impl.DefaultRoleService;
 import io.ontoaxis.platform.audit.OperationAuditService;
 import org.jooq.DSLContext;
 
@@ -43,7 +43,7 @@ public class AccessConfiguration {
 
 	/**
 	 * 装配角色定义仓储。
-	 * @param dslContext 业务事务共享的数据源上下文，免数据库调试可缺省
+	 * @param dslContext 业务事务共享的数据源上下文；缺少时查询不授予权限、写入拒绝执行
 	 * @return 职责独立的持久化协作者
 	 */
 	@Bean
@@ -53,7 +53,7 @@ public class AccessConfiguration {
 
 	/**
 	 * 装配权限定义仓储。
-	 * @param dslContext 业务事务共享的数据源上下文，免数据库调试可缺省
+	 * @param dslContext 业务事务共享的数据源上下文；缺少时查询不授予权限、写入拒绝执行
 	 * @return 职责独立的持久化协作者
 	 */
 	@Bean
@@ -63,7 +63,7 @@ public class AccessConfiguration {
 
 	/**
 	 * 装配身份角色关联仓储。
-	 * @param dslContext 业务事务共享的数据源上下文，免数据库调试可缺省
+	 * @param dslContext 业务事务共享的数据源上下文；缺少时查询不授予权限、写入拒绝执行
 	 * @return 职责独立的持久化协作者
 	 */
 	@Bean
@@ -73,7 +73,7 @@ public class AccessConfiguration {
 
 	/**
 	 * 装配角色权限关联仓储。
-	 * @param dslContext 业务事务共享的数据源上下文，免数据库调试可缺省
+	 * @param dslContext 业务事务共享的数据源上下文；缺少时查询不授予权限、写入拒绝执行
 	 * @return 职责独立的持久化协作者
 	 */
 	@Bean
@@ -83,7 +83,7 @@ public class AccessConfiguration {
 
 	/**
 	 * 装配外部身份引用仓储。
-	 * @param dslContext 业务事务共享的数据源上下文，免数据库调试可缺省
+	 * @param dslContext 业务事务共享的数据源上下文；缺少时查询不授予权限、写入拒绝执行
 	 * @return 职责独立的持久化协作者
 	 */
 	@Bean
@@ -106,7 +106,7 @@ public class AccessConfiguration {
 
 	/**
 	 * 装配授权写入事务锁设施。
-	 * @param dslContext 业务事务共享的数据源上下文，免数据库调试可缺省
+	 * @param dslContext 业务事务共享的数据源上下文；缺少时查询不授予权限、写入拒绝执行
 	 * @return 职责独立的持久化协作者
 	 */
 	@Bean

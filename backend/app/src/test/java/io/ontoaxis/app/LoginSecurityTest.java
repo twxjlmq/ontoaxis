@@ -4,22 +4,25 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 
-import io.ontoaxis.access.DefaultIdentityAdmissionService;
 import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.config.AccessConfiguration;
-import io.ontoaxis.access.service.RoleService;
 import io.ontoaxis.access.controller.SessionController;
-import io.ontoaxis.platform.controller.CsrfController;
+import io.ontoaxis.access.service.RoleService;
+import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
+import io.ontoaxis.app.config.LoginSecurityConfiguration;
 import io.ontoaxis.platform.IdentityAdmissionService;
-import io.ontoaxis.platform.config.LoginSecurityConfiguration;
+import io.ontoaxis.platform.controller.CsrfController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -33,6 +36,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -54,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @author 乌草坡
  * @since 0.1.0
  */
-@ExtendWith(SpringExtension.class)
+@ExtendWith({ SpringExtension.class, OutputCaptureExtension.class })
 @WebAppConfiguration
 @ContextConfiguration(classes = LoginSecurityTest.TestConfiguration.class)
 class LoginSecurityTest {
@@ -75,8 +79,8 @@ class LoginSecurityTest {
 	void rejectsAnonymousCurrentUserRequest() throws Exception {
 		this.mockMvc.perform(get("/api/session/current"))
 			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
-			.andExpect(jsonPath("$.message").isString());
+			.andExpect(jsonPath("$.code").value(401))
+			.andExpect(jsonPath("$.msg").isString());
 	}
 
 	/** 仅合法稳定身份可获取最小展示信息。 */
@@ -89,9 +93,9 @@ class LoginSecurityTest {
 				.claim("preferred_username", "ontoaxis")
 				.claim("name", "本枢用户"))))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.subject").value("allowed"))
-			.andExpect(jsonPath("$.username").value("ontoaxis"))
-			.andExpect(jsonPath("$.accessToken").doesNotExist())
+			.andExpect(jsonPath("$.data.subject").value("allowed"))
+			.andExpect(jsonPath("$.data.username").value("ontoaxis"))
+			.andExpect(jsonPath("$.data.accessToken").doesNotExist())
 			.andExpect(header().string("Cache-Control", containsString("no-store")));
 	}
 
@@ -102,7 +106,7 @@ class LoginSecurityTest {
 			.perform(get("/api/session/current").with(oidcLogin()
 				.idToken(token -> token.issuedAt(Instant.now()).issuer("https://idp.invalid").subject("denied"))))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("IDENTITY_NOT_ADMITTED"));
+			.andExpect(jsonPath("$.code").value(403));
 	}
 
 	/** 同名主体来自不同签发者时仍须拒绝，可信 issuer 仅来自 OAuth2 注册信息。 */
@@ -112,7 +116,7 @@ class LoginSecurityTest {
 			.perform(get("/api/session/current").with(oidcLogin().idToken(
 					token -> token.issuedAt(Instant.now()).issuer("https://untrusted.invalid").subject("allowed"))))
 			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.code").value("IDENTITY_NOT_ADMITTED"));
+			.andExpect(jsonPath("$.code").value(403));
 	}
 
 	/** CSRF 初始化触发实际 token 生成且不能缓存。 */
@@ -120,8 +124,8 @@ class LoginSecurityTest {
 	void initializesCsrfForAnonymousBrowser() throws Exception {
 		this.mockMvc.perform(get("/api/session/csrf"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.token").isString())
-			.andExpect(jsonPath("$.headerName").value("X-CSRF-TOKEN"))
+			.andExpect(jsonPath("$.data.token").isString())
+			.andExpect(jsonPath("$.data.headerName").value("X-CSRF-TOKEN"))
 			.andExpect(header().string("Cache-Control", containsString("no-store")));
 	}
 
@@ -162,6 +166,45 @@ class LoginSecurityTest {
 	@Test
 	void deniesUnknownBusinessEndpoint() throws Exception {
 		this.mockMvc.perform(get("/api/system/users")).andExpect(status().isUnauthorized());
+	}
+
+	/**
+	 * 验证诊断仓库实际接入安全链，未知回调记录原因并保持拒绝及固定跳转。
+	 * @param output 当前测试捕获的日志
+	 */
+	@Test
+	void logsAuthorizationAndMissingCallbackContext(CapturedOutput output) throws Exception {
+		this.mockMvc.perform(get("/oauth2/authorization/keycloak")).andExpect(status().is3xxRedirection());
+		this.mockMvc
+			.perform(get("/login/oauth2/code/keycloak").param("code", "secret-authorization-code")
+				.param("state", "secret-callback-state"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(header().string("Location", "/?loginError=authentication_failed"));
+		assertThat(output.getOut())
+			.contains("OIDC 登录发起", "OIDC 登录回调", "OIDC 登录失败", "lookupResult=SESSION_MISSING",
+					"errorCode=authorization_request_not_found", "requestedSessionPresent=false")
+			.doesNotContain("secret-authorization-code", "secret-callback-state", "test-only-not-a-real-secret");
+	}
+
+	/**
+	 * 不匹配回调记录诊断后仍销毁原会话，不能为了排查而放宽认证。
+	 * @param output 当前测试捕获的日志
+	 */
+	@Test
+	void invalidatesMismatchedLoginSessionAfterDiagnostic(CapturedOutput output) throws Exception {
+		var result = this.mockMvc.perform(get("/oauth2/authorization/keycloak"))
+			.andExpect(status().is3xxRedirection())
+			.andReturn();
+		var session = (MockHttpSession) result.getRequest().getSession(false);
+		this.mockMvc
+			.perform(get("/login/oauth2/code/keycloak").session(session)
+				.param("code", "secret-code")
+				.param("state", "secret-wrong-state"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(header().string("Location", "/?loginError=authentication_failed"));
+		assertThat(session.isInvalid()).isTrue();
+		assertThat(output.getOut()).contains("lookupResult=STATE_MISMATCH")
+			.doesNotContain("secret-code", "secret-wrong-state");
 	}
 
 	/**

@@ -23,3 +23,7 @@ jOOQ 生成插件与扩展使用项目 BOM 的 jooq.version，Testcontainers 测
 完整说明见[系统首次初始化](../design/system-initialization.md)。
 
 官方依据：[jOOQ DDLDatabase](https://www.jooq.org/doc/latest/manual/code-generation/codegen-meta-sources/codegen-ddl/)、[Testcontainers PostgreSQL](https://testcontainers.com/modules/postgresql/)。
+
+## 2026-12-06 更新
+
+按用户要求移除免数据库登录调试配置和旧登录模板。本文此前保留调试模式的决定已失效；登录及首次初始化统一使用业务 PostgreSQL，当前启动步骤见[登录实现说明](../design/login-implementation.md)。其他初始化与事务决策保持。

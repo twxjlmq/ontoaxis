@@ -2,21 +2,22 @@
 
 ## 身份引用是什么
 
-“最小身份映射”表示本枢为识别上游账号保存的最少信息，面向使用者称“已登记身份”或“外部身份引用”。ont_identity仅保存issuer（可信Keycloak签发者）、subject（该签发者内稳定sub）、username（最近验证的显示用户名）。
+“最小身份映射”表示本枢为识别上游账号保存的最少信息，面向使用者称“已登记身份”或“外部身份引用”。ont_identity仅保存issuer（可信Keycloak签发者）、subject（该签发者内稳定sub）、username（最近验证的登录用户名）、display_name（最近验证的姓名或昵称）。
 
-issuer+subject定位同一个外部账号；username供展示与检索，不作为授权主键。用户从Keycloak完成一次身份验证后登记，即使尚未分配角色也可供管理员选择，但登记本身不会给予本枢访问权限。
+issuer+subject定位同一个外部账号；display_name优先用于展示，username辅助区分账号与检索，不作为授权主键。用户从Keycloak完成一次身份验证后登记，即使尚未分配角色也可供管理员选择，但登记本身不会给予本枢访问权限。
 
-它不是本地用户账号表：不保存密码、token、完整claims，不创建另一套账号、组织或用户组管理。用户名变化更新显示值；同名账号删除重建后sub不同，视为不同身份，不能继承旧账号的授权。界面通过选择已登记身份授权，并提供只读subject区分同名身份。
+它不是本地用户账号表：不保存密码、token、完整claims，不创建另一套账号、组织或用户组管理。用户名及姓名/昵称变化在下次可信登录时更新；同名账号删除重建后sub不同，视为不同身份，不能继承旧账号的授权。界面通过选择已登记身份授权，并提供只读subject区分同名身份。
 
 ### 为什么需要身份引用表
 
-它主要解决“其他记录中只有用户标识，页面不知道这个标识对应谁”的问题。角色成员、授权目标和审计操作者保存稳定身份引用，需要展示时再解析成可读的用户名。因此“身份映射”是身份标识与必要显示信息之间的对应关系，不是把用户名转换成本枢另建的一套用户ID。
+它主要解决“其他记录中只有用户标识，页面不知道这个标识对应谁”的问题。角色成员、授权目标和审计操作者保存稳定身份引用，需要展示时再解析成可读的姓名/昵称，缺失时回退用户名。因此“身份映射”是身份标识与必要显示信息之间的对应关系，不是把用户名转换成本枢另建的一套用户ID。
 
 | 字段 | 用途 | 示例 |
 |---|---|---|
 | issuer | 确定身份属于哪个可信签发者 | https://identity.example/realms/ontoaxis |
 | subject | 确定该签发者内的具体账号，来自OIDC sub | user-001（示意，不要求一定是UUID） |
-| username | 供列表、检索和授权选择展示 | zhangsan |
+| username | 登录用户名，辅助检索和区分重名用户 | zhangsan |
+| display_name | 姓名或昵称，优先用于列表和关联展示 | 张三 |
 
 以上均为说明用的虚构值；实际issuer和subject来自后端已验证的OIDC身份，不由浏览器自行声明。
 
@@ -29,12 +30,12 @@ issuer+subject定位同一个外部账号；username供展示与检索，不作�
 | 管理审计的成员操作目标 | target_issuer + target_subject | 展示被分配或撤销角色的用户；非成员操作时目标身份可为空 |
 | 首次角色授权ont_operation_audit（ROLE_ASSIGNED） | target_issuer + target_subject | 解释这条首次授权事件涉及哪个外部身份 |
 
-例如，角色关联记录为“issuer=https://identity.example/realms/ontoaxis、subject=user-001、role_id=某角色ID”；身份引用表中同一issuer/subject对应username=zhangsan。成员列表即可显示zhangsan，而不是只显示不易理解的user-001。角色ID仍关联角色表，用户身份仍关联issuer+subject，二者不能混用。
+例如，角色关联记录为“issuer=https://identity.example/realms/ontoaxis、subject=user-001、role_id=某角色ID”；身份引用表中同一issuer/subject对应username=zhangsan、display_name=张三。成员列表优先显示张三，授权选择显示张三（zhangsan），而不是只显示不易理解的user-001。角色ID仍关联角色表，用户身份仍关联issuer+subject，二者不能混用。
 
 access模块内部的关联查询示意如下，仅表达解析规则，不作为跨模块直接读表的示例：
 
 ```sql
-SELECT sr.role_id, sr.issuer, sr.subject, i.username
+SELECT sr.role_id, sr.issuer, sr.subject, i.username, i.display_name
 FROM public.ont_subject_role AS sr
 LEFT JOIN public.ont_identity AS i
     ON i.issuer = sr.issuer AND i.subject = sr.subject;
@@ -49,8 +50,8 @@ LEFT JOIN public.ont_identity AS i
 | 对比 | 外部身份引用ont_identity | 登录日志 |
 |---|---|---|
 | 记录对象 | 一个外部账号是谁 | 某一次登录或认证尝试发生了什么 |
-| 数据组织 | 每个issuer+subject一条记录，后续验证更新用户名 | 每次事件独立新增流水 |
-| 典型内容 | 签发者、稳定用户标识、最近验证的用户名 | 时间、成功/失败、失败原因、来源等 |
+| 数据组织 | 每个issuer+subject一条记录，后续验证更新用户名与姓名/昵称 | 每次事件独立新增流水 |
+| 典型内容 | 签发者、稳定用户标识、最近验证的用户名与姓名/昵称 | 时间、成功/失败、失败原因、来源等 |
 | 用途 | 身份关联、名称展示、目录检索及授权选择 | 登录行为追溯、安全排查 |
 
 同一账号多次登录，身份引用仍为同一条记录，不会据此生成多条登录历史。当前ont_identity没有登录时间、登录次数、IP或认证结果字段，不能用它统计或还原登录行为。
@@ -59,7 +60,7 @@ LEFT JOIN public.ont_identity AS i
 
 ### 显示名称与历史准确性
 
-用户名来自最近一次已验证的身份信息，可随账号改名而更新。因此用身份引用解析审计操作者，得到的是最近登记的用户名，不保证是事件发生时的名字。当前审计保留稳定标识以便追溯；如果将来要求原样展示事发时名称，需要另存操作时的名称快照。
+用户名来自最近一次已验证的身份信息，可随账号改名而更新。因此用身份引用解析审计操作者，得到的是最近登记的姓名/昵称与用户名，不保证是事件发生时的名字。当前审计保留稳定标识以便追溯；如果将来要求原样展示事发时名称，需要另存操作时的名称快照。
 
 同名账号删除重建后sub变化，必须视为另一身份；新账号不能通过同名继承旧关联。用户名不是关联主键，身份表也不保存密码、token或完整账号资料。对外说明优先使用“外部身份引用”或“用户身份映射”，避免孤立使用“最小身份映射”而不解释用途。
 
@@ -114,3 +115,16 @@ change不允许同一权限同时出现在新增和撤销集合，所有操作�
 服务按业务用例拆分，控制器不再依赖聚合AccessManagementService；具体契约及事务分工见[访问管理服务职责](access-services.md)。初始DDL按表组织，见[数据库脚本组织](database-scripts.md)。
 
 持久化技术共性通过platform的AbstractJooqRepository复用，access仓储只保存自身业务SQL与映射，不再各自持有相同上下文字段或UUID解析，详见[jOOQ仓储公共基础能力](jooq-repository.md)。
+
+access仓储契约位于repository，Jooq实现位于repository.impl；配置显式装配实现，业务服务仅依赖契约，见[访问管理服务职责](access-services.md)。
+
+
+## 显示名称同步与缺失规则
+
+可信OIDC身份提取统一使用AuthenticatedIdentity.fromOidcUser：优先name（姓名），为空或全空白时采用nickname（昵称）；两者都没有时display_name存空字符串。username独立保存preferred_username，不将用户名伪装成姓名。Keycloak是资料维护方，本枢登录回调更新显示副本；现有会话及未重新登录的身份不会立即反映上游改名。
+
+姓名/昵称与用户名均限制255字符；姓名不要求唯一。目录分页在数据库按姓名/昵称、用户名和主体标识检索，角色成员保持左关联，名称缺失不丢失成员。名称缺失时界面依次回退username、未知用户；授权选择同时显示姓名及用户名，保留来源和稳定标识区分同名账号。右上账号、头像和首页问候沿用同一姓名优先规则，产品品牌仍为OntoAxis。
+
+变更姓名或用户名不改变issuer+subject、不迁移角色授权；未知签发者不能更新映射。普通关联查询展示最近登记名称，历史名称快照仍属独立审计需求，不能将当前名称当作事件时名称。其他模块仍通过access公开服务批量解析身份，不跨模块直接join身份表。
+
+开发阶段直接完善V005建表定义，不新增兼容升级脚本；已经执行过旧版V005的本地数据库不自动重置或修复，避免丢失现有角色与菜单数据。

@@ -1,0 +1,167 @@
+import axios from 'axios'
+import type { components } from '@ontoaxis/contract/session'
+
+type CsrfToken = components['schemas']['CsrfToken']
+
+/** 调用方只可控制取消与超时，不覆盖认证、地址和适配器策略。 */
+export interface RequestOptions {
+    signal?: AbortSignal
+    timeoutMs?: number
+}
+
+/** HTTP错误只保留状态，禁止向业务层传播包含配置、响应原文的AxiosError。 */
+export class HttpError extends Error {
+    readonly status: number
+
+    constructor(status: number) {
+        super(`HTTP ${status}`)
+        this.name = 'HttpError'
+        this.status = status
+    }
+}
+
+/** 唯一Axios实例；Fetch adapter用于保留禁止重定向和no-store语义。 */
+const httpClient = axios.create({
+    adapter: 'fetch',
+    timeout: 30_000,
+    // Fetch adapter缺省凭据策略为same-origin，避免开启跨域凭据。
+    withXSRFToken: false,
+    responseType: 'text',
+    // 统一在requestJson中严格解析；禁止Axios静默将非法JSON作为字符串返回。
+    transformResponse: [(data: unknown) => data],
+    headers: { Accept: 'application/json' },
+    fetchOptions: { redirect: 'error', cache: 'no-store' },
+})
+
+httpClient.interceptors.response.use(
+    (response) => response,
+    (error: unknown) => {
+        if (axios.isAxiosError(error)) {
+            const status = error.response?.status
+            if (status !== undefined) {
+                if (status === 401 || status === 403) {
+                    window.dispatchEvent(
+                        new CustomEvent('ont-session-invalid', {
+                            detail: status,
+                        })
+                    )
+                }
+                return Promise.reject(new HttpError(status))
+            }
+            if (axios.isCancel(error)) {
+                return Promise.reject(new Error('Request cancelled'))
+            }
+            if (error.code === 'ETIMEDOUT' || error.code === 'ECONNABORTED') {
+                return Promise.reject(new Error('Request timed out'))
+            }
+        }
+        return Promise.reject(new Error('Request failed'))
+    }
+)
+
+/** 同源JSON请求出口，不持有OAuth令牌，不自动重试写入。 */
+export async function requestJson(
+    path: string,
+    body?: unknown,
+    options: RequestOptions = {}
+): Promise<unknown> {
+    if (!path.startsWith('/api/')) {
+        throw new Error('Invalid API path')
+    }
+    let target: URL
+    try {
+        target = new URL(path, window.location.origin)
+    } catch {
+        throw new Error('Invalid API path')
+    }
+    if (
+        target.origin !== window.location.origin ||
+        !target.pathname.startsWith('/api/') ||
+        target.hash
+    ) {
+        throw new Error('Invalid API path')
+    }
+    const timeout = options.timeoutMs ?? 30_000
+    if (!Number.isInteger(timeout) || timeout < 1 || timeout > 300_000) {
+        throw new Error('Invalid request timeout')
+    }
+    // CSRF查询与业务请求均继承取消信号；每次写入重新取得当前会话token。
+    const csrf = body === undefined ? null : await fetchCsrfToken(options)
+    const response = await httpClient.request<string>({
+        url: target.href,
+        method: body === undefined ? 'GET' : 'POST',
+        data: body === undefined ? undefined : JSON.stringify(body),
+        timeout,
+        signal: options.signal,
+        headers: csrf
+            ? {
+                  'Content-Type': 'application/json',
+                  [csrf.headerName]: csrf.token,
+              }
+            : undefined,
+    })
+    let result: unknown
+    try {
+        result = JSON.parse(response.data)
+    } catch {
+        throw new Error('Invalid JSON response')
+    }
+    if (
+        typeof result !== 'object' ||
+        result === null ||
+        !('code' in result) ||
+        typeof result.code !== 'number' ||
+        !Number.isInteger(result.code) ||
+        !('msg' in result) ||
+        typeof result.msg !== 'string'
+    ) {
+        throw new Error('Invalid API response')
+    }
+    if (result.code !== response.status) {
+        throw new Error('Request rejected')
+    }
+    return 'data' in result ? result.data : undefined
+}
+
+/** 获取当前框架 CSRF token，登录和退出后不得复用旧值。 */
+export async function fetchCsrfToken(
+    options: RequestOptions = {}
+): Promise<CsrfToken> {
+    const data = await requestJson('/api/session/csrf', undefined, options)
+    if (
+        typeof data !== 'object' ||
+        data === null ||
+        !('token' in data) ||
+        typeof data.token !== 'string' ||
+        !('headerName' in data) ||
+        typeof data.headerName !== 'string' ||
+        !('parameterName' in data) ||
+        typeof data.parameterName !== 'string'
+    )
+        throw new Error('Invalid CSRF response')
+    return {
+        token: data.token,
+        headerName: data.headerName,
+        parameterName: data.parameterName,
+    }
+}
+
+/** 顶层导航进入后端授权入口，不通过 AJAX 跟随跨域登录跳转。 */
+export function navigateToLogin(): void {
+    window.location.assign('/oauth2/authorization/keycloak')
+}
+
+/** 使用 CSRF 保护的顶层表单退出，以便浏览器完成 OIDC 退出跳转。 */
+export async function submitLogout(): Promise<void> {
+    const csrfToken = await fetchCsrfToken()
+    const form = document.createElement('form')
+    form.method = 'post'
+    form.action = '/logout'
+    const input = document.createElement('input')
+    input.type = 'hidden'
+    input.name = csrfToken.parameterName
+    input.value = csrfToken.token
+    form.append(input)
+    document.body.append(form)
+    form.submit()
+}

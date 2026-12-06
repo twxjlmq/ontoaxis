@@ -64,8 +64,7 @@ public class AdmittedOidcUserService extends OidcUserService {
 		OidcUser oidcUser = super.loadUser(userRequest);
 		try {
 			this.identityObservationService
-				.ifPresent(service -> service.observe(new AuthenticatedIdentity(oidcUser.getIssuer().toString(),
-						oidcUser.getSubject(), oidcUser.getPreferredUsername())));
+				.ifPresent(service -> service.observe(AuthenticatedIdentity.fromOidcUser(oidcUser)));
 		}
 		catch (RuntimeException exception) {
 			logger.error("可信身份登记失败，登录拒绝，异常类型={}", exception.getClass().getSimpleName());
@@ -73,9 +72,8 @@ public class AdmittedOidcUserService extends OidcUserService {
 					exception);
 		}
 		try {
-			this.identityInitializationService.ifPresent(
-					service -> service.initializeIfEligible(new AuthenticatedIdentity(oidcUser.getIssuer().toString(),
-							oidcUser.getSubject(), oidcUser.getPreferredUsername())));
+			this.identityInitializationService
+				.ifPresent(service -> service.initializeIfEligible(AuthenticatedIdentity.fromOidcUser(oidcUser)));
 		}
 		catch (RuntimeException exception) {
 			logger.error("系统初始化未完成，登录拒绝，异常类型={}", exception.getClass().getSimpleName());

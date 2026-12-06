@@ -29,7 +29,7 @@ LLM Wiki 将分散信息转为有依据、有责任人、可检索和可修订�
 词条详情、编辑、候选审核、冲突处理和版本历史；模块化开发，仍随同一个 jar 与前端应用部署，不增加常驻进程。
 ont-wiki 依赖 core、platform、access 及必要的 object/logic 公开接口，不依赖 ont-aip；
 AIP 依赖 Wiki 的公开服务。对象和函数页面的“相关知识”由 app/Workshop 编排，不反向依赖 Wiki。
-前端 wiki 与 aip 包互不 import，组合入口由 app 通过公开导出接线，各自 API 经 kernel 调用所属后端。
+前端 wiki 与 aip 包互不 import，组合入口由 app 通过公开导出接线，各自 API 经 platform 调用所属后端。
 Wiki 定义候选提炼和嵌入的能力接口，具体模型适配由 app 装配；候选结果和向量由 Wiki 校验并持久化，
 不让模型适配器直接写 Wiki 表。嵌入端口只返回向量，由 Wiki 的 jOOQ DAO 管理向量、正文/片段、版本与授权检索，
 不默认使用 PgVectorStore 的持久化或自动建表；新增存储适配必须先评审，不形成独立可绕过 Wiki 的索引。

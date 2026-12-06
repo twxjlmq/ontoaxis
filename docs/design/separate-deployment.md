@@ -91,7 +91,7 @@ docker compose -f compose.yaml -f compose.app.yaml --profile application up -d -
 
 ## 本地开发
 
-IDE 启动后端，使用 login-local 及现有本地秘密配置；另运行 pnpm --dir frontend dev。
+IDE 启动后端，使用正常数据库模式及现有本地秘密配置，无需指定 Spring profile；另运行 pnpm --dir frontend dev。
 浏览器使用 Vite 终端实际地址，当前 5175；本地 success-url 配置为该地址，修改前端立即热更新。
 登录失败返回配置的前端并显示通用错误；既有 8082/ 退出回调由后端固定跳转回配置的开发首页。
 直接访问未配置开发返回地址的后端 / 为 404，后端根地址不再提供前端页面。

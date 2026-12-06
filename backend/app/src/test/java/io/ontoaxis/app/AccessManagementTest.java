@@ -42,7 +42,7 @@ import io.ontoaxis.access.service.RoleManagementService;
 import io.ontoaxis.access.service.RolePermissionService;
 import io.ontoaxis.access.service.RoleMemberService;
 import io.ontoaxis.access.service.IdentityDirectoryService;
-import io.ontoaxis.access.service.PermissionCatalogService;
+import io.ontoaxis.access.service.support.PermissionCatalogService;
 import io.ontoaxis.access.service.AuthorizationService;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
 import io.ontoaxis.platform.capability.ModuleCapabilityProvider;
@@ -290,6 +290,40 @@ class AccessManagementTest {
 			roleManagementService.deleteRole(changed.id());
 			assertThat(roleManagementService.findRoles("reader", 1, 20).items()).isEmpty();
 			SecurityContextHolder.clearContext();
+		});
+	}
+
+	/** 姓名可检索、关联和更新；同名不同主体仍隔离，缺失名称清空旧值且不丢成员。 */
+	@Test
+	void synchronizesDisplayNamesWithoutChangingRoleMembership() {
+		withContext(context -> {
+			var initializer = context.getBean(IdentityInitializationService.class);
+			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
+			login("admin");
+			var directory = context.getBean(IdentityDirectoryService.class);
+			var roles = context.getBean(RoleManagementService.class);
+			var members = context.getBean(RoleMemberService.class);
+			directory.observe(new AuthenticatedIdentity(ISSUER, "member-a", "alice", "张三"));
+			directory.observe(new AuthenticatedIdentity(ISSUER, "member-b", "bob", "张三"));
+			assertThat(directory.findIdentities("张三", 1, 20).items()).hasSize(2);
+			var role = roles.createRole("name_test", "名称测试", true);
+			members.assignRoleMember(role.id(), ISSUER, "member-a");
+			assertThat(members.findRoleMembers(role.id())).singleElement()
+				.satisfies(member -> assertThat(member.displayName()).isEqualTo("张三"));
+			directory.observe(new AuthenticatedIdentity(ISSUER, "member-a", "alice-new", "李四"));
+			assertThat(members.findRoleMembers(role.id())).singleElement().satisfies(member -> {
+				assertThat(member.subject()).isEqualTo("member-a");
+				assertThat(member.username()).isEqualTo("alice-new");
+				assertThat(member.displayName()).isEqualTo("李四");
+			});
+			directory.observe(new AuthenticatedIdentity(ISSUER, "member-a", "alice-new", ""));
+			assertThat(members.findRoleMembers(role.id())).singleElement()
+				.satisfies(member -> assertThat(member.displayName()).isEmpty());
+			assertThatThrownBy(
+					() -> directory.observe(new AuthenticatedIdentity(ISSUER, "member-a", "alice", "长".repeat(256))))
+				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class);
+			directory.observe(new AuthenticatedIdentity("https://untrusted.invalid", "member-a", "alice", "伪造姓名"));
+			assertThat(directory.findIdentities("伪造姓名", 1, 20).items()).isEmpty();
 		});
 	}
 

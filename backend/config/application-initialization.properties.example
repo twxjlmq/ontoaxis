@@ -1,6 +1,6 @@
 # 本枢首次初始化配置示例（不包含真实凭据）。
 # 从仓库根目录复制到 .local/application-login.properties 后再填写。
-# 使用正常数据库模式，不要激活 login-local。请勿将真实配置提交到仓库。
+# 登录与管理功能均使用业务 PostgreSQL，无需指定 Spring profile。请勿将真实配置提交到仓库。
 
 # Keycloak realm 地址：不是 /admin，也不是应用回调地址。
 spring.security.oauth2.client.provider.keycloak.issuer-uri=http://localhost:18080/realms/ontoaxis
@@ -19,7 +19,9 @@ spring.security.oauth2.client.registration.keycloak.redirect-uri=http://localhos
 # 业务 PostgreSQL；不连接 Keycloak 数据库，不复制用户账号。
 spring.datasource.url=jdbc:postgresql://localhost:15432/ontoaxis
 spring.datasource.username=ontoaxis
-spring.datasource.password=replace-with-business-database-password
+# 本地开发默认密码由 application.yaml 提供；密码不同再取消下一行注释。
+# 也可使用 ONTOAXIS_DB_PASSWORD 环境变量覆盖。
+# spring.datasource.password=replace-with-business-database-password
 
 # 只需填写已在 Keycloak 中创建的管理员用户名，不需要复制用户 ID。
 # 必须与 OIDC preferred_username 完全一致；首次初始化期间禁止注册或改名抢占。

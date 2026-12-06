@@ -11,26 +11,29 @@ import io.ontoaxis.access.repository.RolePermissionRepository;
 import io.ontoaxis.access.repository.RoleRepository;
 import io.ontoaxis.access.repository.SubjectRoleRepository;
 import io.ontoaxis.access.service.AuthorizationService;
-import io.ontoaxis.access.service.DefaultAuthorizationService;
-import io.ontoaxis.access.service.DefaultRoleManagementService;
-import io.ontoaxis.access.service.DefaultRoleMemberService;
-import io.ontoaxis.access.service.DefaultRolePermissionService;
 import io.ontoaxis.access.service.IdentityDirectoryService;
-import io.ontoaxis.access.service.OidcIdentityProvider;
-import io.ontoaxis.access.service.PermissionCatalogService;
 import io.ontoaxis.access.service.RoleAuditService;
-import io.ontoaxis.access.service.RoleDelegationPolicy;
 import io.ontoaxis.access.service.RoleManagementService;
 import io.ontoaxis.access.service.RoleMemberService;
 import io.ontoaxis.access.service.RolePermissionService;
+import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
+import io.ontoaxis.access.service.impl.DefaultIdentityDirectoryService;
+import io.ontoaxis.access.service.impl.DefaultRoleManagementService;
+import io.ontoaxis.access.service.impl.DefaultRoleMemberService;
+import io.ontoaxis.access.service.impl.DefaultRolePermissionService;
+import io.ontoaxis.access.service.support.OidcIdentityProvider;
+import io.ontoaxis.access.service.support.PermissionCatalogService;
+import io.ontoaxis.access.service.support.RoleDelegationPolicy;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
 import io.ontoaxis.platform.capability.ModuleCapabilityProvider;
 import io.ontoaxis.platform.capability.NavigationEntry;
 import io.ontoaxis.platform.capability.PermissionDefinition;
+import io.ontoaxis.platform.config.PermissionInterceptionConfiguration;
 
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 
 /**
@@ -43,6 +46,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
+@Import(PermissionInterceptionConfiguration.class)
 public class AccessManagementConfiguration {
 
 	/**
@@ -106,7 +110,6 @@ public class AccessManagementConfiguration {
 	 * @param roleRepository 角色定义持久化
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param subjectRoleRepository 身份角色关联
-	 * @param authorizationService 实时权限门禁及授权写锁
 	 * @param roleDelegationPolicy 统一角色权限委派规则
 	 * @param oidcIdentityProvider 可信当前身份及签发者解析
 	 * @param roleAuditService 角色白名单审计与提交后日志
@@ -115,17 +118,16 @@ public class AccessManagementConfiguration {
 	@Bean
 	RoleManagementService roleManagementService(RoleRepository roleRepository,
 			RolePermissionRepository rolePermissionRepository, SubjectRoleRepository subjectRoleRepository,
-			AuthorizationService authorizationService, RoleDelegationPolicy roleDelegationPolicy,
-			OidcIdentityProvider oidcIdentityProvider, RoleAuditService roleAuditService) {
+			RoleDelegationPolicy roleDelegationPolicy, OidcIdentityProvider oidcIdentityProvider,
+			RoleAuditService roleAuditService) {
 		return new DefaultRoleManagementService(roleRepository, rolePermissionRepository, subjectRoleRepository,
-				authorizationService, roleDelegationPolicy, oidcIdentityProvider, roleAuditService);
+				roleDelegationPolicy, oidcIdentityProvider, roleAuditService);
 	}
 
 	/**
 	 * 装配RolePermissionService对应的独立职责。
 	 * @param roleRepository 角色定义持久化
 	 * @param rolePermissionRepository 角色权限关联
-	 * @param authorizationService 实时权限门禁及授权写锁
 	 * @param permissionCatalogService 代码声明权限目录
 	 * @param roleDelegationPolicy 统一角色权限委派规则
 	 * @param oidcIdentityProvider 可信当前身份及签发者解析
@@ -134,11 +136,11 @@ public class AccessManagementConfiguration {
 	 */
 	@Bean
 	RolePermissionService rolePermissionService(RoleRepository roleRepository,
-			RolePermissionRepository rolePermissionRepository, AuthorizationService authorizationService,
-			PermissionCatalogService permissionCatalogService, RoleDelegationPolicy roleDelegationPolicy,
-			OidcIdentityProvider oidcIdentityProvider, RoleAuditService roleAuditService) {
-		return new DefaultRolePermissionService(roleRepository, rolePermissionRepository, authorizationService,
-				permissionCatalogService, roleDelegationPolicy, oidcIdentityProvider, roleAuditService);
+			RolePermissionRepository rolePermissionRepository, PermissionCatalogService permissionCatalogService,
+			RoleDelegationPolicy roleDelegationPolicy, OidcIdentityProvider oidcIdentityProvider,
+			RoleAuditService roleAuditService) {
+		return new DefaultRolePermissionService(roleRepository, rolePermissionRepository, permissionCatalogService,
+				roleDelegationPolicy, oidcIdentityProvider, roleAuditService);
 	}
 
 	/**
@@ -147,7 +149,6 @@ public class AccessManagementConfiguration {
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param subjectRoleRepository 身份角色关联
 	 * @param identityMappingRepository 已登记身份查询
-	 * @param authorizationService 实时权限门禁及授权写锁
 	 * @param roleDelegationPolicy 统一角色权限委派规则
 	 * @param oidcIdentityProvider 可信当前身份及签发者解析
 	 * @param roleAuditService 角色白名单审计与提交后日志
@@ -156,27 +157,23 @@ public class AccessManagementConfiguration {
 	@Bean
 	RoleMemberService roleMemberService(RoleRepository roleRepository,
 			RolePermissionRepository rolePermissionRepository, SubjectRoleRepository subjectRoleRepository,
-			IdentityMappingRepository identityMappingRepository, AuthorizationService authorizationService,
-			RoleDelegationPolicy roleDelegationPolicy, OidcIdentityProvider oidcIdentityProvider,
-			RoleAuditService roleAuditService) {
+			IdentityMappingRepository identityMappingRepository, RoleDelegationPolicy roleDelegationPolicy,
+			OidcIdentityProvider oidcIdentityProvider, RoleAuditService roleAuditService) {
 		return new DefaultRoleMemberService(roleRepository, rolePermissionRepository, subjectRoleRepository,
-				identityMappingRepository, authorizationService, roleDelegationPolicy, oidcIdentityProvider,
-				roleAuditService);
+				identityMappingRepository, roleDelegationPolicy, oidcIdentityProvider, roleAuditService);
 	}
 
 	/**
 	 * 装配IdentityDirectoryService对应的独立职责。
 	 * @param identityMappingRepository 外部身份映射
-	 * @param authorizationService 实时权限门禁及授权写锁
 	 * @param oidcIdentityProvider 可信当前身份及签发者解析
 	 * @param authorizationWriteLock 授权变更事务锁与数据库可用性
 	 * @return IdentityDirectoryService业务能力
 	 */
 	@Bean
 	IdentityDirectoryService identityDirectoryService(IdentityMappingRepository identityMappingRepository,
-			AuthorizationService authorizationService, OidcIdentityProvider oidcIdentityProvider,
-			AuthorizationWriteLock authorizationWriteLock) {
-		return new IdentityDirectoryService(identityMappingRepository, authorizationService, oidcIdentityProvider,
+			OidcIdentityProvider oidcIdentityProvider, AuthorizationWriteLock authorizationWriteLock) {
+		return new DefaultIdentityDirectoryService(identityMappingRepository, oidcIdentityProvider,
 				authorizationWriteLock);
 	}
 
@@ -204,7 +201,7 @@ public class AccessManagementConfiguration {
 
 			@Override
 			public List<NavigationEntry> entries() {
-				return List.of(new NavigationEntry("access.roles", "角色授权", "/access/roles", "User",
+				return List.of(new NavigationEntry("access.roles", "角色授权", "User",
 						Set.of(RoleManagementService.MANAGE_PERMISSION)));
 			}
 		};

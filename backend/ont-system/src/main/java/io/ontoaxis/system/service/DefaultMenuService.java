@@ -13,9 +13,10 @@ import java.util.stream.Collectors;
 import io.ontoaxis.access.service.AuthorizationService;
 import io.ontoaxis.platform.audit.OperationAuditEvent;
 import io.ontoaxis.platform.audit.OperationAuditService;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
 import io.ontoaxis.platform.capability.NavigationEntry;
+import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.platform.security.permission.RequiresPermission;
 import io.ontoaxis.platform.web.BusinessException;
 import io.ontoaxis.system.repository.MenuRepository;
 import org.slf4j.Logger;
@@ -38,9 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class DefaultMenuService implements MenuService {
 
 	private static final Logger logger = LoggerFactory.getLogger(DefaultMenuService.class);
-
-	private static final Set<String> ICONS = Set.of("Setting", "User", "Menu", "Folder", "Document", "HomeFilled",
-			"Grid", "Tools", "DataAnalysis");
 
 	private final MenuRepository menuRepository;
 
@@ -69,8 +67,8 @@ public class DefaultMenuService implements MenuService {
 	 * 查询全量管理配置。
 	 * @return 全部菜单
 	 */
+	@RequiresPermission(value = MANAGE_PERMISSION)
 	public List<Menu> listMenus() {
-		this.authorizationService.requirePermission(MANAGE_PERMISSION);
 		return this.menuRepository.findAll();
 	}
 
@@ -78,8 +76,8 @@ public class DefaultMenuService implements MenuService {
 	 * 查询可绑定的受控入口。
 	 * @return 可信入口
 	 */
+	@RequiresPermission(value = MANAGE_PERMISSION)
 	public List<NavigationEntry> listEntries() {
-		this.authorizationService.requirePermission(MANAGE_PERMISSION);
 		return this.capabilityRegistry.entries();
 	}
 
@@ -112,6 +110,10 @@ public class DefaultMenuService implements MenuService {
 				}
 				ancestors.add(cursor.id());
 				if (cursor.parentId() == null) {
+					// 仅有有效应用祖先的页面进入导航，不为存储中的游离页面生成应用。
+					if (!"DIRECTORY".equals(cursor.kind())) {
+						valid = false;
+					}
 					break;
 				}
 				cursor = byId.get(cursor.parentId());
@@ -133,6 +135,7 @@ public class DefaultMenuService implements MenuService {
 	 * @return 新菜单
 	 */
 	@Transactional
+	@RequiresPermission(value = MANAGE_PERMISSION, write = true)
 	public Menu create(MenuCommand command) {
 		lockForWrite();
 		Menu menu = candidate(UUID.randomUUID().toString(), command, 0);
@@ -152,6 +155,7 @@ public class DefaultMenuService implements MenuService {
 	 * @return 新版本菜单
 	 */
 	@Transactional
+	@RequiresPermission(value = MANAGE_PERMISSION, write = true)
 	public Menu update(String id, MenuCommand command) {
 		lockForWrite();
 		List<Menu> menus = new ArrayList<>(this.menuRepository.findAll());
@@ -174,6 +178,7 @@ public class DefaultMenuService implements MenuService {
 	 * @param id 菜单标识
 	 */
 	@Transactional
+	@RequiresPermission(value = MANAGE_PERMISSION, write = true)
 	public void delete(String id) {
 		lockForWrite();
 		List<Menu> menus = this.menuRepository.findAll();
@@ -189,10 +194,9 @@ public class DefaultMenuService implements MenuService {
 	}
 
 	/**
-	 * 按固定顺序锁定权限变更与菜单树。
+	 * 在权限拦截器已取得授权锁后锁定菜单树。
 	 */
 	private void lockForWrite() {
-		this.authorizationService.requirePermissionForWrite(MANAGE_PERMISSION);
 		this.menuRepository.lockTree();
 	}
 
@@ -247,8 +251,7 @@ public class DefaultMenuService implements MenuService {
 	 */
 	private Menu candidate(String id, MenuCommand command, int version) {
 		if (command == null || command.name() == null || command.name().isBlank() || command.name().length() > 80
-				|| command.sortOrder() == null || command.enabled() == null
-				|| !ICONS.contains(command.icon() == null ? "" : command.icon())
+				|| command.sortOrder() == null || command.enabled() == null || !MenuIconCatalog.supports(command.icon())
 				|| !("DIRECTORY".equals(command.kind()) || "ENTRY".equals(command.kind()))) {
 			throw invalid("菜单名称、类型、图标及状态必须有效");
 		}
@@ -262,6 +265,10 @@ public class DefaultMenuService implements MenuService {
 			.stream()
 			.noneMatch(entry -> entry.entryCode().equals(command.entryCode()))) {
 			throw invalid("请选择已注册入口");
+		}
+		// 约束当前命令，允许旧版本的多个根页面逐个归入应用，不因其他旧记录阻塞整理。
+		if ("ENTRY".equals(command.kind()) && command.parentId() == null) {
+			throw invalid("页面必须放在应用或分组内");
 		}
 		return new Menu(id, command.parentId(), command.kind(), command.name().strip(), command.icon(),
 				command.sortOrder(), command.enabled(), command.entryCode(), version);

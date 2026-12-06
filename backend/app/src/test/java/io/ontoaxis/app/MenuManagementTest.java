@@ -115,7 +115,7 @@ class MenuManagementTest {
 			assertThatThrownBy(() -> service.delete("system")).hasMessageContaining("子菜单");
 			assertThatCode(() -> MockMvcBuilders.standaloneSetup(new MenuController(service))
 				.build()
-				.perform(post("/api/system/menus/{id}/delete", menu.id()))
+				.perform(post("/api/system/menu/{id}/delete", menu.id()))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))).doesNotThrowAnyException();
 			assertThat(service.listMenus()).hasSize(3);
@@ -130,6 +130,23 @@ class MenuManagementTest {
 			assertThat(context.getBean(DSLContext.class)
 				.fetchOne("select count(*) from public.ont_operation_audit where resource_type='MENU'")
 				.get(0, Integer.class)).isEqualTo(3);
+		});
+	}
+
+	/** 新图标可创建和回读；未知名称、远程地址及脚本仍被拒绝。 */
+	@Test
+	void acceptsOfflineLucideCatalogAndRejectsUnknownIcons() {
+		withContext(context -> {
+			MenuService service = context.getBean(MenuService.class);
+			Menu created = service
+				.create(new MenuCommand(null, "DIRECTORY", "图标测试", "lucide:database", 0, true, null, null));
+			assertThat(created.icon()).isEqualTo("lucide:database");
+			for (String invalidIcon : List.of("lucide:unknown-not-real", "https://example.com/icon.svg",
+					"<svg onload=alert(1)>")) {
+				assertThatThrownBy(() -> service
+					.create(new MenuCommand(null, "DIRECTORY", "拒绝", invalidIcon, 0, true, null, null)))
+					.hasMessageContaining("图标");
+			}
 		});
 	}
 
@@ -163,6 +180,33 @@ class MenuManagementTest {
 		});
 	}
 
+	/** 页面不能成为根应用，必须归属应用或分组。 */
+	@Test
+	void requiresApplicationAncestorForPages() {
+		withContext(context -> {
+			MenuService service = context.getBean(MenuService.class);
+			assertThatThrownBy(() -> service
+				.create(new MenuCommand(null, "ENTRY", "根页面", "Setting", 0, true, "system.menus", null)))
+				.hasMessageContaining("页面必须");
+		});
+	}
+
+	/** 旧版本允许的多个根页面可逐个归入应用，不能被其他尚未整理的根页面阻塞。 */
+	@Test
+	void reparentsExistingRootPagesIndependently() {
+		withContext(context -> {
+			DSLContext database = context.getBean(DSLContext.class);
+			database.execute("insert into public.ont_menu values "
+					+ "('legacy-a',null,'ENTRY','旧页面A','Setting',30,true,'system.menus',0),"
+					+ "('legacy-b',null,'ENTRY','旧页面B','Setting',40,true,'system.menus',0)");
+			MenuService service = context.getBean(MenuService.class);
+			Menu updated = service.update("legacy-a",
+					new MenuCommand("system", "ENTRY", "旧页面A", "Setting", 30, true, "system.menus", 0));
+			assertThat(updated.parentId()).isEqualTo("system");
+			assertThat(service.navigation()).extracting(Menu::id).contains("legacy-a").doesNotContain("legacy-b");
+		});
+	}
+
 	/**
 	 * 一次权限快照过滤导航，空目录和停用父级隐藏，撤权后即时消失。
 	 */
@@ -179,9 +223,9 @@ class MenuManagementTest {
 			service.update("system", new MenuCommand(null, "DIRECTORY", "系统管理", "Setting", 100, false, null, 0));
 			assertThat(service.navigation()).isEmpty();
 			doThrow(new IllegalStateException("权限拒绝")).when(authorization)
-				.requirePermission(MenuService.MANAGE_PERMISSION);
+				.checkPermission(MenuService.MANAGE_PERMISSION, false);
 			doThrow(new IllegalStateException("权限拒绝")).when(authorization)
-				.requirePermissionForWrite(MenuService.MANAGE_PERMISSION);
+				.checkPermission(MenuService.MANAGE_PERMISSION, true);
 			assertThatThrownBy(service::listMenus).hasMessageContaining("拒绝");
 			assertThatThrownBy(() -> service.create(directory(null, "拒绝写入", null))).hasMessageContaining("拒绝");
 		});
@@ -287,7 +331,7 @@ class MenuManagementTest {
 	}
 
 	/**
-	 * 无数据库模式仍注册受控能力，但读取菜单失败关闭。
+	 * 缺少数据库上下文时仍注册受控能力，但读取菜单失败关闭。
 	 */
 	@Test
 	void keepsCapabilityCatalogWithoutDatabase() {

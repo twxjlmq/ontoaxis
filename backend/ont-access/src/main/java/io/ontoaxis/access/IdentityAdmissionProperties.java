@@ -2,6 +2,8 @@ package io.ontoaxis.access;
 
 import java.util.Set;
 
+import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**

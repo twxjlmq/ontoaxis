@@ -1,4 +1,4 @@
-export { default as LoginPage } from './login-page.vue'
+export { default as LoginPage } from './login/index.vue'
 
-export { default as RolesPage } from './roles-page.vue'
-export { fetchCapabilities } from './api/management'
+export { default as RolesPage } from './role/index.vue'
+export { fetchCapabilities } from './api/authorization'

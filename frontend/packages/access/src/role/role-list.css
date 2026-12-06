@@ -1,0 +1,15 @@
+.ont-role-code {
+    color: var(--el-text-color-secondary);
+    font-family: var(--el-font-family-mono, 'Consolas', monospace);
+    font-size: var(--el-font-size-small);
+}
+.ont-role-name {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.ont-role-name > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

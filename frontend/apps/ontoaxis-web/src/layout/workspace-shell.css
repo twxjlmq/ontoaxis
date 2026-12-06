@@ -1,0 +1,223 @@
+.ont-workspace {
+    --ont-rail-width: 64px;
+    --ont-sidebar-width: 224px;
+    --ont-rail-bg: #15232e;
+    --ont-rail-text: #c2cdd7;
+    --ont-rail-active: #2b4355;
+    display: flex;
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+    color: var(--el-text-color-primary);
+    background: var(--el-fill-color-light);
+}
+.ont-workspace-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+.ont-workspace-header {
+    height: 64px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 0 24px;
+    background: var(--el-bg-color);
+    border-bottom: 1px solid var(--el-border-color-lighter);
+    flex: none;
+}
+.ont-workspace-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    min-width: 150px;
+    white-space: nowrap;
+}
+.ont-workspace-title > .el-icon {
+    font-size: 23px;
+    color: var(--el-color-primary);
+}
+.ont-header-search {
+    width: min(34vw, 440px);
+    margin: 0 auto;
+}
+.ont-header-actions {
+    --ont-toolbar-font-size: var(--el-font-size-base, 14px);
+    font-size: var(--ont-toolbar-font-size);
+    font-weight: 400;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-left: auto;
+    white-space: nowrap;
+}
+.ont-header-actions .el-button {
+    margin-left: 0;
+    gap: 6px;
+}
+.ont-workspace-body {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+}
+.ont-application-sidebar {
+    width: var(--ont-sidebar-width);
+    flex: none;
+    padding: 0 12px 20px;
+    box-sizing: border-box;
+    background: var(--el-bg-color);
+    border-right: 1px solid var(--el-border-color-lighter);
+    overflow-y: auto;
+}
+.ont-sidebar-heading {
+    display: flex;
+    align-items: center;
+    min-height: 56px;
+    box-sizing: border-box;
+    padding: 16px 12px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+    margin-bottom: 8px;
+}
+.ont-sidebar-heading strong {
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.ont-workspace-content {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    padding: 24px;
+}
+.ont-workspace-content :deep(section > h2) {
+    font-size: 22px;
+    margin-top: 0;
+    font-weight: 600;
+}
+.ont-page-breadcrumb {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+}
+.ont-page-breadcrumb span {
+    color: var(--el-border-color);
+}
+.ont-workspace-loading {
+    padding: 48px 0;
+    text-align: center;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+}
+.ont-mobile-menu {
+    display: none;
+}
+.ont-drawer-navigation {
+    margin-top: 18px;
+}
+@media (max-width: 1100px) {
+    .ont-header-search {
+        width: 200px;
+    }
+}
+@media (max-width: 900px) {
+    .ont-application-sidebar {
+        display: none;
+    }
+    .ont-mobile-menu {
+        display: inline-flex;
+    }
+    .ont-workspace-header {
+        padding: 0 16px;
+        gap: 8px;
+    }
+    .ont-workspace-title {
+        min-width: 0;
+    }
+    .ont-workspace-content {
+        padding: 22px;
+    }
+}
+@media (max-width: 600px) {
+    .ont-workspace {
+        --ont-rail-width: 54px;
+    }
+    .ont-header-search,
+    .ont-action-label {
+        display: none;
+    }
+    .ont-workspace-header {
+        height: 56px;
+        padding: 0 8px;
+    }
+    .ont-workspace-title {
+        font-size: 13px;
+        max-width: 120px;
+        overflow: hidden;
+    }
+    .ont-workspace-title span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .ont-header-actions {
+        gap: 0;
+    }
+    .ont-header-actions .el-button {
+        padding: 8px;
+    }
+    .ont-workspace-content {
+        padding: 18px 14px;
+    }
+}
+
+.ont-settings-entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: var(--el-component-size, 32px);
+    box-sizing: border-box;
+    padding: 0 8px;
+    line-height: 1;
+    border-radius: 4px;
+    color: var(--el-text-color-regular);
+    text-decoration: none;
+}
+.ont-settings-entry:hover {
+    color: var(--el-color-primary);
+    background: var(--el-fill-color-light);
+}
+.ont-settings-entry:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 2px;
+}
+@media (max-width: 600px) {
+    .ont-workspace-title {
+        max-width: 90px;
+    }
+    .ont-settings-entry {
+        padding: 0 4px;
+        gap: 3px;
+    }
+}
+
+/* 顶栏操作文字统一继承基准字体，避免原生按钮和Element Plus标签各自取默认值。 */
+.ont-header-actions .ont-toolbar-button,
+.ont-header-actions .ont-settings-entry {
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+.ont-settings-label {
+    line-height: 1;
+}
+.ont-toolbar-icon {
+    flex: none;
+    width: 1em;
+    height: 1em;
+}

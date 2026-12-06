@@ -1,0 +1,14 @@
+{
+    "name": "@ontoaxis/platform",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "exports": "./src/index.ts",
+    "dependencies": {
+        "@ontoaxis/contract": "workspace:*",
+        "axios": "1.22.0"
+    },
+    "scripts": {
+        "test": "node --test test/*.test.mjs"
+    }
+}

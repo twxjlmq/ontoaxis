@@ -24,7 +24,7 @@ public class JooqOperationAuditRepository extends AbstractJooqRepository impleme
 
 	/**
 	 * 创建事务审计仓储。
-	 * @param dslContext 与调用方共享事务的数据库上下文，免数据库模式可缺省
+	 * @param dslContext 与调用方共享事务的数据库上下文，缺少时审计写入失败关闭
 	 */
 	public JooqOperationAuditRepository(Optional<DSLContext> dslContext) {
 		super(dslContext, () -> new BusinessException(503, "AUDIT_UNAVAILABLE", "操作审计需要业务数据库"));

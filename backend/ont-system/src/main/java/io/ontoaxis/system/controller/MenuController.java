@@ -1,10 +1,10 @@
 package io.ontoaxis.system.controller;
 
-import java.util.List;
-
 import jakarta.validation.Valid;
 
-import io.ontoaxis.platform.capability.NavigationEntry;
+import io.ontoaxis.platform.web.BaseResponse;
+import io.ontoaxis.platform.web.DataResponse;
+import io.ontoaxis.platform.web.ListResponse;
 import io.ontoaxis.system.service.Menu;
 import io.ontoaxis.system.service.MenuCommand;
 import io.ontoaxis.system.service.MenuService;
@@ -19,102 +19,70 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 提供全局菜单维护和当前身份导航接口。
+ * 只适配菜单定义管理，业务鉴权和事务由{@link MenuService}负责。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
 @RestController
-@RequestMapping("/api/system")
+@RequestMapping("/api/system/menu")
 public class MenuController {
 
 	private final MenuService menuService;
 
 	/**
-	 * 创建接口。
-	 * @param menuService 菜单服务
+	 * 创建菜单管理接口。
+	 * @param menuService 菜单用例
 	 */
 	public MenuController(MenuService menuService) {
 		this.menuService = menuService;
 	}
 
 	/**
-	 * 读取菜单。
-	 * @return 全量配置
+	 * 查询菜单列表。
+	 * @return 不可缓存的菜单集合响应
 	 */
-	@GetMapping("/menus")
-	public ResponseEntity<List<Menu>> menus() {
-		return response(this.menuService.listMenus());
+	@GetMapping("/list")
+	public ResponseEntity<ListResponse<Menu>> list() {
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.body(ListResponse.success(this.menuService.listMenus()));
 	}
 
 	/**
-	 * 读取入口。
-	 * @return 可信目录
+	 * 创建菜单。
+	 * @param command 菜单命令
+	 * @return 新建菜单响应
 	 */
-	@GetMapping("/entries")
-	public ResponseEntity<List<NavigationEntry>> entries() {
-		return response(this.menuService.listEntries());
-	}
-
-	/**
-	 * 读取导航。
-	 * @return 本人可见菜单
-	 */
-	@GetMapping("/navigation")
-	public ResponseEntity<List<Menu>> navigation() {
-		return response(this.menuService.navigation());
-	}
-
-	/**
-	 * 新增菜单。
-	 * @param command 配置
-	 * @return 菜单
-	 */
-	@PostMapping("/menus/create")
-	public ResponseEntity<Menu> create(@Valid @RequestBody MenuCommand command) {
-		return response(this.menuService.create(command));
+	@PostMapping("/create")
+	public ResponseEntity<DataResponse<Menu>> create(@Valid @RequestBody MenuCommand command) {
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.body(DataResponse.success(this.menuService.create(command)));
 	}
 
 	/**
 	 * 修改菜单。
-	 * @param id 标识
-	 * @param command 配置
-	 * @return 新版本
+	 * @param id 菜单标识
+	 * @param command 更新命令
+	 * @return 更新后的菜单响应
 	 */
-	@PostMapping("/menus/{id}/update")
-	public ResponseEntity<Menu> update(@PathVariable String id, @Valid @RequestBody MenuCommand command) {
-		return response(this.menuService.update(id, command));
+	@PostMapping("/{id}/update")
+	public ResponseEntity<DataResponse<Menu>> update(@PathVariable String id, @Valid @RequestBody MenuCommand command) {
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.body(DataResponse.success(this.menuService.update(id, command)));
 	}
 
 	/**
 	 * 删除菜单。
-	 * @param id 标识
-	 * @return 删除结果
+	 * @param id 菜单标识
+	 * @return 仅含code/msg的成功响应
 	 */
-	@PostMapping("/menus/{id}/delete")
-	public ResponseEntity<DeletionResult> delete(@PathVariable String id) {
+	@PostMapping("/{id}/delete")
+	public ResponseEntity<BaseResponse> delete(@PathVariable String id) {
 		this.menuService.delete(id);
-		return response(new DeletionResult(true));
-	}
-
-	/**
-	 * 统一禁止缓存。
-	 * @param body 返回体
-	 * @param <T> 返回类型
-	 * @return 无缓存响应
-	 */
-	private <T> ResponseEntity<T> response(T body) {
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
-	}
-
-	/**
-	 * 删除操作成功标记。
-	 *
-	 * @param success 菜单已删除时为true
-	 * @author 乌草坡
-	 * @since 0.1.0
-	 */
-	public record DeletionResult(boolean success) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(BaseResponse.success());
 	}
 
 }

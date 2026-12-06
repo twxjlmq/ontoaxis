@@ -60,7 +60,7 @@ Keycloak Admin REST API，或提供跳转其管理/账号控制台的入口；�
 框架处理 state、nonce、回调和 ID token 校验，platform 负责技术接线，access 提供本地准入与身份映射扩展，由 app 装配。
 client secret、access/refresh token 与 authorized client 保留在后端，不交前端业务代码处理。
 
-kernel 获取并提交 CSRF token、处理 401/403 与身份缓存清理，不再负责 OAuth code 兑换或令牌刷新。
+platform 获取并提交 CSRF token、处理 401/403 与身份缓存清理，不再负责 OAuth code 兑换或令牌刷新。
 登录入口/错误页归 packages/access，回调由后端安全过滤器处理，apps 只注册展示路由和全局登录守卫。
 会话 Cookie、登录准入失败清理、退出、服务端令牌生命周期及路径隔离的唯一详细设计见
 [基础模块登录与身份集成](../design/foundation-identity.md)，方案决策见 [ADR-0010](../adr/0010-server-oauth2-client.md)。
@@ -122,6 +122,11 @@ Keycloak 不可用时：新登录/服务端刷新与向其申请机器令牌失�
 创建检查目标容器/空间权限，业务状态约束由资源模块负责。注解负责触发统一校验，不能独自替代范围编译、资源状态及事务内写入约束。
 敏感 Service 用例由 Controller、AIP、自动化、审批共用；同类自调用等代理旁路须明确处理。
 资源属性从拥有模块读取，access 不越界查表；未知条件、表达式错误和策略不可用均失败关闭。
-当前已提供角色增删改查、角色权限与成员配置、可信登录身份映射及管理用例的显式 Service 鉴权，见[管理功能实现说明](../design/access-menu-implementation.md)。上述注解、资源/字段/范围控制仍未实现；业务开放前须按设计逐项验收。
+当前已提供角色增删改查、角色权限与成员配置、可信登录身份映射及管理用例的 RequiresPermission 功能权限拦截，见[管理功能实现说明](../design/access-menu-implementation.md)。资源表达式及资源/字段/范围控制仍未实现；业务开放前须按设计逐项验收。
 
 菜单和路由入口复用已注册功能权限，角色授权不重复维护角色—菜单关联；具体规则见[菜单权限设计](../design/menu-authorization.md)。
+
+
+### 身份显示信息
+
+已登记身份保存稳定issuer/sub、登录用户名和姓名/昵称；资料由Keycloak维护，可信登录时更新本地展示副本，不另建本地账户管理。角色成员、授权选择及当前账号优先展示姓名/昵称，缺失时回退用户名或未知用户。授权选择保留用户名及稳定身份辅助区分重名。名称支持目录检索，改名不改变用户的角色与权限；具体字段、同步与历史展示语义见[访问管理持久化](../design/access-persistence.md#显示名称同步与缺失规则)。

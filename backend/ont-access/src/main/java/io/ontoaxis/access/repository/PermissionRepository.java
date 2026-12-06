@@ -1,6 +1,7 @@
 package io.ontoaxis.access.repository;
 
 import java.util.List;
+
 import io.ontoaxis.platform.capability.PermissionDefinition;
 
 /**

@@ -8,6 +8,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -24,6 +27,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * @since 0.1.0
  */
 public class IdentityAdmissionFilter extends OncePerRequestFilter {
+
+	private static final Logger logger = LoggerFactory.getLogger(IdentityAdmissionFilter.class);
 
 	private final IdentityAdmissionService identityAdmissionService;
 
@@ -77,10 +82,11 @@ public class IdentityAdmissionFilter extends OncePerRequestFilter {
 		if (request.getSession(false) != null) {
 			request.getSession(false).invalidate();
 		}
+		logger.debug("准入会话被拒绝 status={} businessCode={}", status, code);
 		response.setStatus(status);
 		response.setContentType("application/json;charset=UTF-8");
 		response.setHeader("Cache-Control", "no-store");
-		response.getWriter().write("{\"code\":\"" + code + "\",\"message\":\"登录状态或应用访问权限已失效，请重新登录或联系管理员。\"}");
+		response.getWriter().write("{\"code\":" + status + ",\"msg\":\"登录状态或应用访问权限已失效，请重新登录或联系管理员。\"}");
 	}
 
 }

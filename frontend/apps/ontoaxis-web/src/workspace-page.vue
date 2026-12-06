@@ -1,159 +1,198 @@
 <template>
     <section class="ont-workspace">
-        <header>
-            <el-tag
-                v-if="currentUser.administrator"
-                type="success"
-                >系统管理员</el-tag
-            >
-            <h2>你好，{{ currentUser.displayName || currentUser.username }}</h2>
-            <el-button
-                :loading="loading"
-                @click="refresh"
-                >刷新权限与菜单</el-button
-            ><el-button @click="logout">退出登录</el-button>
-        </header>
-        <el-alert
-            v-if="error"
-            :title="error"
-            type="error"
-            :closable="false"
-        />
-        <p
-            v-if="loading"
-            role="status"
-        >
-            正在加载工作台…
-        </p>
-        <template v-else>
-            <nav aria-label="工作台导航">
-                <router-link to="/">工作台</router-link
-                ><navigation-tree :menus="navigation" />
-            </nav>
-            <nav aria-label="管理工具">
-                <span>管理工具：</span
-                ><router-link
-                    v-if="canRoles"
-                    to="/access/roles"
-                    >角色管理</router-link
-                ><router-link
-                    v-if="canMenus"
-                    to="/system/menus"
-                    >菜单管理</router-link
-                >
-            </nav>
-            <router-view
-                v-if="allowed && !error"
-                @capabilities-changed="refresh"
-                @navigation-changed="refresh"
-            />
-            <el-empty
-                v-else-if="!allowed && !error"
-                description="没有此页面的访问权限"
-            />
-            <p v-if="route.path === '/' && !error">
-                请选择导航进入业务页面。没有可见菜单时，可使用具备权限的管理工具。
-            </p>
-        </template>
+        <application-rail
+            :applications="applications"
+            :active-id="activeApplication?.menu.id"
+            :is-home="route.path === '/'"
+            :account-name="accountName"
+            :is-settings="route.name === 'system.settings'" />
+        <div class="ont-workspace-main">
+            <header class="ont-workspace-header">
+                <el-button
+                    v-if="activeApplication"
+                    class="ont-mobile-menu"
+                    text
+                    aria-label="展开应用菜单"
+                    @click="menuOpen = true">
+                    <ont-icon name="Expand" />
+                </el-button>
+                <div class="ont-workspace-title">
+                    <ont-icon
+                        :name="
+                            route.name === 'system.settings'
+                                ? 'Setting'
+                                : activeApplication?.menu.icon || 'Grid'
+                        " />
+                    <span>
+                        {{
+                            route.name === 'system.settings'
+                                ? '系统设置'
+                                : activeApplication?.menu.name || 'OntoAxis'
+                        }}
+                    </span>
+                </div>
+                <el-input
+                    v-if="route.path === '/' || activeApplication"
+                    v-model="search"
+                    class="ont-header-search"
+                    clearable
+                    :aria-label="
+                        activeApplication ? '搜索应用内页面' : '搜索应用'
+                    "
+                    :placeholder="
+                        activeApplication ? '搜索应用内页面…' : '搜索应用…'
+                    ">
+                    <template #prefix><ont-icon name="Search" /></template>
+                </el-input>
+                <div class="ont-header-actions">
+                    <router-link
+                        class="ont-settings-entry"
+                        :to="{ name: 'system.settings' }"
+                        aria-label="打开系统设置">
+                        <ont-icon
+                            class="ont-toolbar-icon"
+                            name="Setting" />
+                        <span class="ont-settings-label">系统设置</span>
+                    </router-link>
+                    <el-button
+                        class="ont-toolbar-button"
+                        text
+                        :loading="loading"
+                        aria-label="刷新权限与菜单"
+                        @click="refresh">
+                        <ont-icon name="Refresh" />
+                        <span class="ont-action-label">刷新</span>
+                    </el-button>
+                    <account-menu
+                        :account-name="accountName"
+                        :username="currentUser.username"
+                        :administrator="currentUser.administrator"
+                        :loading="loggingOut"
+                        @logout="logout" />
+                </div>
+            </header>
+            <div class="ont-workspace-body">
+                <aside
+                    v-if="activeApplication"
+                    class="ont-application-sidebar"
+                    aria-label="当前应用菜单">
+                    <div class="ont-sidebar-heading">
+                        <strong>{{ activeApplication.menu.name }}</strong>
+                    </div>
+                    <nav aria-label="工作台导航">
+                        <navigation-tree
+                            :menus="visibleMenus"
+                            :parent-id="activeApplication.menu.id"
+                            :application-id="activeApplication.menu.id" />
+                    </nav>
+                    <el-empty
+                        v-if="visibleMenus.length <= 1"
+                        description="没有匹配的页面"
+                        :image-size="64" />
+                </aside>
+                <main class="ont-workspace-content">
+                    <el-alert
+                        v-if="error"
+                        :title="error"
+                        type="error"
+                        :closable="false"
+                        show-icon />
+                    <div
+                        v-if="loading"
+                        class="ont-workspace-loading"
+                        role="status">
+                        正在加载工作台…
+                    </div>
+                    <template v-else-if="!error">
+                        <application-home
+                            v-if="route.path === '/'"
+                            :applications="visibleApplications"
+                            :has-search="!!search.trim()"
+                            :account-name="accountName"
+                            :recovery-links="recoveryLinks" />
+                        <template v-else>
+                            <div class="ont-page-breadcrumb">
+                                {{ activeApplication?.menu.name || '管理工具' }}
+                                <span>/</span>
+                                {{ pageTitle }}
+                            </div>
+                            <router-view
+                                v-if="allowed"
+                                v-slot="{ Component }">
+                                <component
+                                    :is="Component"
+                                    v-bind="
+                                        route.name === 'system.settings'
+                                            ? { links: recoveryLinks }
+                                            : {}
+                                    "
+                                    @capabilities-changed="refresh"
+                                    @navigation-changed="refresh" />
+                            </router-view>
+                            <el-empty
+                                v-else
+                                description="没有此页面的访问权限" />
+                        </template>
+                    </template>
+                </main>
+            </div>
+        </div>
+        <el-drawer
+            v-model="menuOpen"
+            title="应用菜单"
+            direction="ltr"
+            size="280px">
+            <template v-if="activeApplication">
+                <el-input
+                    v-model="search"
+                    placeholder="搜索应用内页面…"
+                    clearable
+                    aria-label="筛选应用菜单" />
+                <nav
+                    aria-label="移动端应用菜单"
+                    class="ont-drawer-navigation"
+                    @click="menuOpen = false">
+                    <navigation-tree
+                        :menus="visibleMenus"
+                        :parent-id="activeApplication.menu.id"
+                        :application-id="activeApplication.menu.id" />
+                </nav>
+            </template>
+        </el-drawer>
     </section>
 </template>
 <script lang="ts" setup>
-import NavigationTree from './navigation-tree.vue'
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { ElButton, ElAlert, ElEmpty, ElTag } from 'element-plus'
+import { computed } from 'vue'
+import { getIdentityDisplayName } from '@ontoaxis/platform'
+import { RouterView, RouterLink } from 'vue-router'
+import { ElButton, ElInput, ElAlert, ElEmpty, ElDrawer } from 'element-plus'
+import { OntIcon } from '@ontoaxis/ui'
 import type { components } from '@ontoaxis/contract/session'
-import { fetchCapabilities } from '@ontoaxis/access'
-import { fetchNavigation } from '@ontoaxis/system'
-import { failureMessage, submitLogout } from '@ontoaxis/kernel'
-defineProps<{ currentUser: components['schemas']['CurrentUser'] }>()
-const route = useRoute(),
-    capabilities = ref<string[]>([]),
-    navigation = ref<Awaited<ReturnType<typeof fetchNavigation>>>([]),
-    loading = ref(true),
-    error = ref('')
-const canRoles = computed(() =>
-    capabilities.value.includes('system:authorization:manage')
-)
-const canMenus = computed(() =>
-    capabilities.value.includes('system:menu:manage')
-)
-const allowed = computed(
-    () =>
-        route.path === '/' ||
-        route.name === 'not-found' ||
-        (route.path === '/access/roles' && canRoles.value) ||
-        (route.path === '/system/menus' && canMenus.value)
-)
-let sequence = 0
-let pendingRefreshes = 0
-async function refresh() {
-    const current = ++sequence
-    pendingRefreshes++
-    loading.value = true
-    error.value = ''
-    capabilities.value = []
-    navigation.value = []
-    try {
-        const [codes, menus] = await Promise.allSettled([
-            fetchCapabilities(),
-            fetchNavigation(true),
-        ])
-        if (current !== sequence) return
-        if (codes.status === 'rejected') throw codes.reason
-        if (menus.status === 'rejected') throw menus.reason
-        capabilities.value = codes.value
-        navigation.value = menus.value
-    } catch (e) {
-        if (current === sequence) error.value = failureMessage(e)
-    } finally {
-        pendingRefreshes--
-        if (current === sequence) loading.value = false
-    }
-}
-function invalid(event: Event) {
-    if (!(event instanceof CustomEvent)) return
-    capabilities.value = []
-    navigation.value = []
-    if (event.detail === 403 && pendingRefreshes === 0) void refresh()
-}
-async function logout() {
-    try {
-        await submitLogout()
-    } catch (e) {
-        error.value = failureMessage(e)
-    }
-}
-watch(() => route.path, refresh)
-onMounted(() => {
-    refresh()
-    window.addEventListener('ont-session-invalid', invalid)
-})
-onUnmounted(() => {
-    sequence++
-    window.removeEventListener('ont-session-invalid', invalid)
-})
+import NavigationTree from './navigation-tree.vue'
+import ApplicationRail from './layout/application-rail.vue'
+import ApplicationHome from './layout/application-home.vue'
+import AccountMenu from './layout/account-menu.vue'
+import { useWorkspace } from './layout/use-workspace'
+const props = defineProps<{
+    currentUser: components['schemas']['CurrentUser']
+}>()
+const accountName = computed(() => getIdentityDisplayName(props.currentUser))
+const {
+    route,
+    pageTitle,
+    loading,
+    loggingOut,
+    error,
+    search,
+    menuOpen,
+    applications,
+    activeApplication,
+    visibleMenus,
+    visibleApplications,
+    recoveryLinks,
+    allowed,
+    refresh,
+    logout,
+} = useWorkspace()
 </script>
-<style scoped>
-header,
-nav {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 20px;
-}
-nav a {
-    color: var(--el-color-primary);
-}
-.ont-workspace {
-    min-width: 0;
-    overflow-x: auto;
-}
-@media (max-width: 600px) {
-    header {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-}
-</style>
+<style scoped src="./layout/workspace-shell.css"></style>

@@ -6,7 +6,7 @@
     "exports": "./src/index.ts",
     "dependencies": {
         "@ontoaxis/contract": "workspace:*",
-        "@ontoaxis/kernel": "workspace:*",
+        "@ontoaxis/platform": "workspace:*",
         "@ontoaxis/ui": "workspace:*",
         "@ontoaxis/renderer": "workspace:*"
     }

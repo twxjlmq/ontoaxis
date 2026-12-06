@@ -10,6 +10,7 @@ import io.ontoaxis.platform.capability.CapabilityRegistry;
 import io.ontoaxis.platform.capability.ModuleCapabilityProvider;
 import io.ontoaxis.platform.capability.NavigationEntry;
 import io.ontoaxis.platform.capability.PermissionDefinition;
+import io.ontoaxis.platform.config.PermissionInterceptionConfiguration;
 import io.ontoaxis.system.repository.JooqMenuRepository;
 import io.ontoaxis.system.service.DefaultMenuService;
 import io.ontoaxis.system.service.MenuService;
@@ -17,6 +18,7 @@ import org.jooq.DSLContext;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 /**
  * 装配菜单服务与受控模块能力声明。
@@ -25,6 +27,7 @@ import org.springframework.context.annotation.Configuration;
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
+@Import(PermissionInterceptionConfiguration.class)
 public class MenuConfiguration {
 
 	/**
@@ -66,8 +69,8 @@ public class MenuConfiguration {
 
 		@Override
 		public List<NavigationEntry> entries() {
-			return List.of(new NavigationEntry("system.menus", "菜单管理", "/system/menus", "Setting",
-					Set.of(MenuService.MANAGE_PERMISSION)));
+			return List
+				.of(new NavigationEntry("system.menus", "菜单管理", "Setting", Set.of(MenuService.MANAGE_PERMISSION)));
 		}
 
 	}

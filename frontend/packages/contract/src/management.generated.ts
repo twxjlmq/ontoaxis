@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/api/access/roles": {
+    "/api/access/role/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -15,8 +15,8 @@ export interface paths {
             parameters: {
                 query?: {
                     q?: string;
-                    page?: number;
-                    pageSize?: number;
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
                 };
                 header?: never;
                 path?: never;
@@ -30,7 +30,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["RolePage"];
+                        "application/json": components["schemas"]["ApiAccessRoleListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -39,7 +39,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -48,7 +48,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -57,7 +57,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -66,7 +66,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -75,7 +75,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -88,7 +88,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/identities": {
+    "/api/access/identity/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -99,8 +99,8 @@ export interface paths {
             parameters: {
                 query?: {
                     q?: string;
-                    page?: number;
-                    pageSize?: number;
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
                 };
                 header?: never;
                 path?: never;
@@ -114,7 +114,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["IdentityPage"];
+                        "application/json": components["schemas"]["ApiAccessIdentityListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -123,7 +123,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -132,7 +132,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -141,7 +141,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -150,7 +150,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -159,7 +159,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -172,7 +172,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/permissions": {
+    "/api/access/permission/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -194,7 +194,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["PermissionDefinition"][];
+                        "application/json": components["schemas"]["ApiAccessPermissionListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -203,7 +203,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -212,7 +212,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -221,7 +221,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -230,7 +230,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -239,7 +239,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -252,7 +252,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/capabilities": {
+    "/api/access/current-permission/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -274,7 +274,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": string[];
+                        "application/json": components["schemas"]["ApiAccessCurrentPermissionListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -283,7 +283,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -292,7 +292,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -301,7 +301,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -310,7 +310,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -319,7 +319,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -332,7 +332,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/create": {
+    "/api/access/role/create": {
         parameters: {
             query?: never;
             header?: never;
@@ -360,7 +360,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Role"];
+                        "application/json": components["schemas"]["ApiAccessRoleCreateResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -369,7 +369,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -378,7 +378,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -387,7 +387,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -396,7 +396,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -405,7 +405,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -416,7 +416,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/update": {
+    "/api/access/role/{roleId}/update": {
         parameters: {
             query?: never;
             header?: never;
@@ -446,7 +446,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Role"];
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidUpdateResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -455,7 +455,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -464,7 +464,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -473,7 +473,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -482,7 +482,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -491,7 +491,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -502,7 +502,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/delete": {
+    "/api/access/role/{roleId}/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -528,7 +528,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Success"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -537,7 +537,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -546,7 +546,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -555,7 +555,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -564,7 +564,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -573,7 +573,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -584,93 +584,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/members/assign": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    roleId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MemberChange"];
-                };
-            };
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Role"];
-                    };
-                };
-                /** @description Rejected */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Rejected */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Rejected */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Rejected */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Rejected */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/access/roles/{roleId}/members/revoke": {
+    "/api/access/role/{roleId}/member/assign": {
         parameters: {
             query?: never;
             header?: never;
@@ -700,7 +614,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Role"];
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidMemberAssignResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -709,7 +623,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -718,7 +632,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -727,7 +641,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -736,7 +650,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -745,7 +659,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -756,7 +670,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/members": {
+    "/api/access/role/{roleId}/member/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    roleId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MemberChange"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidMemberRevokeResponse"];
+                    };
+                };
+                /** @description Rejected */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BaseResponse"];
+                    };
+                };
+                /** @description Rejected */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BaseResponse"];
+                    };
+                };
+                /** @description Rejected */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BaseResponse"];
+                    };
+                };
+                /** @description Rejected */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BaseResponse"];
+                    };
+                };
+                /** @description Rejected */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BaseResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access/role/{roleId}/member/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -780,7 +780,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Identity"][];
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidMemberListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -789,7 +789,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -798,7 +798,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -807,7 +807,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -816,7 +816,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -825,7 +825,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -838,7 +838,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/permissions": {
+    "/api/access/role/{roleId}/permission/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -862,7 +862,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": string[];
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidPermissionListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -871,7 +871,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -880,7 +880,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -889,7 +889,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -898,7 +898,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -907,7 +907,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -920,7 +920,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/system/menus": {
+    "/api/system/menu/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -942,7 +942,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Menu"][];
+                        "application/json": components["schemas"]["ApiSystemMenuListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -951,7 +951,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -960,7 +960,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -969,7 +969,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -978,7 +978,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -987,7 +987,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1000,7 +1000,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/system/navigation": {
+    "/api/system/navigation/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -1022,7 +1022,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Menu"][];
+                        "application/json": components["schemas"]["ApiSystemNavigationListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1031,7 +1031,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1040,7 +1040,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1049,7 +1049,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1058,7 +1058,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1067,7 +1067,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1080,7 +1080,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/system/entries": {
+    "/api/system/entry/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -1102,7 +1102,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NavigationEntry"][];
+                        "application/json": components["schemas"]["ApiSystemEntryListResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1111,7 +1111,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1120,7 +1120,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1129,7 +1129,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1138,7 +1138,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1147,7 +1147,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1160,7 +1160,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/system/menus/create": {
+    "/api/system/menu/create": {
         parameters: {
             query?: never;
             header?: never;
@@ -1188,7 +1188,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Menu"];
+                        "application/json": components["schemas"]["ApiSystemMenuCreateResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1197,7 +1197,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1206,7 +1206,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1215,7 +1215,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1224,7 +1224,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1233,7 +1233,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1244,7 +1244,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/system/menus/{id}/update": {
+    "/api/system/menu/{id}/update": {
         parameters: {
             query?: never;
             header?: never;
@@ -1274,7 +1274,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Menu"];
+                        "application/json": components["schemas"]["ApiSystemMenuIdUpdateResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1283,7 +1283,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1292,7 +1292,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1301,7 +1301,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1310,7 +1310,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1319,7 +1319,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1330,7 +1330,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/system/menus/{id}/delete": {
+    "/api/system/menu/{id}/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -1356,7 +1356,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Success"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1365,7 +1365,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1374,7 +1374,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1383,7 +1383,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1392,7 +1392,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1401,7 +1401,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1412,7 +1412,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/permissions/grant": {
+    "/api/access/role/{roleId}/permission/grant": {
         parameters: {
             query?: never;
             header?: never;
@@ -1442,7 +1442,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Role"];
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidPermissionGrantResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1451,7 +1451,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1460,7 +1460,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1469,7 +1469,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1478,7 +1478,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1487,7 +1487,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1498,7 +1498,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/permissions/revoke": {
+    "/api/access/role/{roleId}/permission/revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -1528,7 +1528,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Role"];
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidPermissionRevokeResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1537,7 +1537,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1546,7 +1546,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1555,7 +1555,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1564,7 +1564,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1573,7 +1573,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1584,7 +1584,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/permissions/change": {
+    "/api/access/role/{roleId}/permission/change": {
         parameters: {
             query?: never;
             header?: never;
@@ -1614,7 +1614,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Role"];
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidPermissionChangeResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1623,7 +1623,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1632,7 +1632,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1641,7 +1641,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1650,7 +1650,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1659,7 +1659,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1670,7 +1670,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/access/roles/{roleId}/permissions/replace": {
+    "/api/access/role/{roleId}/permission/replace": {
         parameters: {
             query?: never;
             header?: never;
@@ -1700,7 +1700,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Role"];
+                        "application/json": components["schemas"]["ApiAccessRoleRoleidPermissionReplaceResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1709,7 +1709,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1718,7 +1718,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1727,7 +1727,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1736,7 +1736,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
                 /** @description Rejected */
@@ -1745,7 +1745,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["BaseResponse"];
                     };
                 };
             };
@@ -1773,6 +1773,8 @@ export interface components {
             issuer: string;
             subject: string;
             username: string;
+            /** @description 姓名或昵称，缺失时为空字符串；不作为授权标识 */
+            displayName: string;
         };
         PermissionDefinition: {
             code: string;
@@ -1782,7 +1784,6 @@ export interface components {
         NavigationEntry: {
             entryCode: string;
             name: string;
-            path: string;
             icon: string;
             requiredPermissions: string[];
         };
@@ -1844,16 +1845,24 @@ export interface components {
             success: boolean;
         };
         Error: {
-            code: string;
-            message: string;
+            code: number;
+            msg: string;
         };
         RolePage: {
             items: components["schemas"]["Role"][];
             total: number;
+            /** @default 1 */
+            page: number;
+            /** @default 20 */
+            pageSize: number;
         };
         IdentityPage: {
             items: components["schemas"]["Identity"][];
             total: number;
+            /** @default 1 */
+            page: number;
+            /** @default 20 */
+            pageSize: number;
         };
         PermissionCodes: {
             permissionCodes: string[];
@@ -1862,9 +1871,130 @@ export interface components {
             grantedPermissionCodes: string[];
             revokedPermissionCodes: string[];
         };
+        BaseResponse: {
+            code: number;
+            msg: string;
+        };
+        ApiAccessRoleListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["RolePage"];
+        };
+        ApiAccessIdentityListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["IdentityPage"];
+        };
+        ApiAccessPermissionListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["PermissionDefinition"][];
+        };
+        ApiAccessCurrentPermissionListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: string[];
+        };
+        ApiAccessRoleCreateResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Role"];
+        };
+        ApiAccessRoleRoleidUpdateResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Role"];
+        };
+        ApiAccessRoleRoleidMemberAssignResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Role"];
+        };
+        ApiAccessRoleRoleidMemberRevokeResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Role"];
+        };
+        ApiAccessRoleRoleidMemberListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Identity"][];
+        };
+        ApiAccessRoleRoleidPermissionListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: string[];
+        };
+        ApiSystemMenuListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Menu"][];
+        };
+        ApiSystemNavigationListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Menu"][];
+        };
+        ApiSystemEntryListResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["NavigationEntry"][];
+        };
+        ApiSystemMenuCreateResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Menu"];
+        };
+        ApiSystemMenuIdUpdateResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Menu"];
+        };
+        ApiAccessRoleRoleidPermissionGrantResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Role"];
+        };
+        ApiAccessRoleRoleidPermissionRevokeResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Role"];
+        };
+        ApiAccessRoleRoleidPermissionChangeResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Role"];
+        };
+        ApiAccessRoleRoleidPermissionReplaceResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["Role"];
+        };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        Page: number;
+        PageSize: number;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;

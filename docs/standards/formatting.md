@@ -51,3 +51,22 @@ CI 或明确设置 HUSKY=0 的环境跳过钩子安装，因此 CI 必须独立�
 版本选择以现有工具链兼容性和实际验证为准，升级后须复验格式稳定性与部分暂存保护。
 
 官方依据：[Husky 子目录工程](https://typicode.github.io/husky/how-to.html#project-not-in-git-root-directory)、[lint-staged 默认备份与暂存处理](https://github.com/lint-staged/lint-staged)、[Spring Java Format](https://github.com/spring-io/spring-javaformat)、[Prettier 配置](https://prettier.io/docs/configuration)。
+
+
+## Vue/HTML标签换行
+
+根目录.prettierrc.json对frontend/**/*.vue与frontend/**/*.html设置bracketSameLine=true及htmlWhitespaceSensitivity=ignore，保留singleAttributePerLine=true和前端4空格缩进。非自闭合开始标签的`>`跟随最后一个属性，内容按结构换行，结束标签保持完整；不再使用行首`>`与内容拼接、结束标签的`>`单独换行等排版。
+
+```vue
+<strong
+    class="ont-account-name"
+    :title="accountName">
+    {{ accountName }}
+</strong>
+```
+
+自闭合标签继续由Prettier统一整理，不强制`/>`必须另起一行。短标签是否合为一行由行宽及格式器决定；长属性和表达式仍按既有80字符目标折行。
+
+命令行format:frontend、format:frontend:check以及lint-staged提交格式化均使用同一根配置；IDE保存格式化须选择项目Prettier并读取根配置，不能用IDE自带HTML格式器覆盖。Prettier忽略HTML空白敏感性是排版约定，具有语义的行内空格、pre及代码内容应明确表达并通过行为/视觉验证，不依赖标签折行暗中提供空格。
+
+依据：[Prettier bracketSameLine](https://prettier.io/docs/options#bracket-line)、[HTML whitespace sensitivity](https://prettier.io/docs/options#html-whitespace-sensitivity)。

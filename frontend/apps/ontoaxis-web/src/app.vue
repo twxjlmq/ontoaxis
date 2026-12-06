@@ -1,9 +1,10 @@
 <template>
     <el-config-provider :locale="zhCn">
-        <login-page
-            ><template #authenticated="{ currentUser }"
-                ><workspace-page :current-user="currentUser" /></template
-        ></login-page>
+        <login-page>
+            <template #authenticated="{ currentUser }">
+                <workspace-page :current-user="currentUser" />
+            </template>
+        </login-page>
     </el-config-provider>
 </template>
 <script lang="ts" setup>

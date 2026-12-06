@@ -52,9 +52,28 @@ export interface components {
             headerName: string;
             parameterName: string;
         };
+        BaseResponse: {
+            code: number;
+            msg: string;
+        };
+        ApiSessionCurrentResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["CurrentUser"];
+        };
+        ApiSessionCsrfResponse: {
+            /** @constant */
+            code: 200;
+            msg: string;
+            data: components["schemas"]["CsrfToken"];
+        };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        Page: number;
+        PageSize: number;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -76,7 +95,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CurrentUser"];
+                    "application/json": components["schemas"]["ApiSessionCurrentResponse"];
                 };
             };
             /** @description 未登录 */
@@ -110,7 +129,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CsrfToken"];
+                    "application/json": components["schemas"]["ApiSessionCsrfResponse"];
                 };
             };
             /** @description 未登录 */

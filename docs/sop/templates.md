@@ -68,7 +68,7 @@
 目标：按已有身份设计完成 Keycloak 登录、本地准入、当前用户与退出的最小闭环。
 需求：ACL-01、ACL-06、ACL-11/14 中与本闭环直接相关的部分；其余账号/角色管理另排。
 依据：docs/design/foundation-identity.md、对应 access 需求、backend/frontend 规范。
-范围：platform 安全接线、access 准入与当前用户、app 装配、kernel CSRF/会话失效及 access 展示页。
+范围：platform 安全接线、access 准入与当前用户、app 装配、platform CSRF/会话失效及 access 展示页。
 不包含：字典、审批、完整身份管理界面、复杂组织或新增认证服务。
 设计约束：后端 oauth2Login、服务端 token、同源 Cookie+CSRF；外部 JWT/PAT 不用 Cookie 兜底。
 依赖：确认 realm/client、回调域名、秘密引用与本地准入规则，不填写真实秘密到任务记录。

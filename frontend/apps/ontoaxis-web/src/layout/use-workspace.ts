@@ -1,0 +1,193 @@
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { fetchCapabilities } from '@ontoaxis/access'
+import { fetchNavigation } from '@ontoaxis/system'
+import { failureMessage, submitLogout } from '@ontoaxis/platform'
+import {
+    buildApplications,
+    filterApplicationMenus,
+} from './application-navigation'
+
+/** 管理可信能力刷新与应用上下文；异常/撤权清理，过期请求不能覆盖新结果。 */
+export function useWorkspace() {
+    const router = useRouter(),
+        route = useRoute()
+    const capabilities = ref<string[]>([]),
+        navigation = ref<Awaited<ReturnType<typeof fetchNavigation>>>([])
+    const loggingOut = ref(false)
+    const loading = ref(true),
+        error = ref(''),
+        search = ref(''),
+        menuOpen = ref(false)
+    function canOpen(requiredPermissions: unknown) {
+        return (
+            Array.isArray(requiredPermissions) &&
+            requiredPermissions.length > 0 &&
+            requiredPermissions.every(
+                (code) =>
+                    typeof code === 'string' &&
+                    capabilities.value.includes(code)
+            )
+        )
+    }
+    const recoveryLinks = computed(() =>
+        [
+            {
+                name: 'access.roles',
+                title: '角色管理',
+                icon: 'User',
+                description: '管理角色、成员及功能权限。',
+            },
+            {
+                name: 'system.menus',
+                title: '菜单管理',
+                icon: 'Setting',
+                description: '配置应用、分组、页面和导航图标。',
+            },
+        ].filter(
+            (link) =>
+                router.hasRoute(link.name) &&
+                canOpen(
+                    router.resolve({ name: link.name }).meta.requiredPermissions
+                )
+        )
+    )
+    const applications = computed(() =>
+        buildApplications(
+            navigation.value.filter(
+                (menu) =>
+                    menu.kind === 'DIRECTORY' ||
+                    (menu.entryCode &&
+                        router.hasRoute(menu.entryCode) &&
+                        canOpen(
+                            router.resolve({ name: menu.entryCode }).meta
+                                .requiredPermissions
+                        ))
+            ),
+            router
+        )
+    )
+    const activeApplication = computed(() => {
+        if (route.path === '/') return undefined
+        const candidates = applications.value.filter((application) =>
+            application.pages.some((menu) => menu.entryCode === route.name)
+        )
+        return (
+            candidates.find(
+                (application) => application.menu.id === route.query.application
+            ) || candidates[0]
+        )
+    })
+    const pageTitle = computed(
+        () =>
+            activeApplication.value?.pages.find(
+                (menu) => menu.entryCode === route.name
+            )?.name ||
+            (typeof route.meta.title === 'string' ? route.meta.title : '页面')
+    )
+    const visibleMenus = computed(() =>
+        filterApplicationMenus(
+            navigation.value,
+            activeApplication.value,
+            search.value
+        )
+    )
+    const visibleApplications = computed(() =>
+        applications.value.filter((application) =>
+            application.menu.name
+                .toLocaleLowerCase()
+                .includes(search.value.trim().toLocaleLowerCase())
+        )
+    )
+    const allowed = computed(() => {
+        if (route.path === '/' || route.name === 'not-found') return true
+        // 有功能权限声明时始终优先校验，不能由authenticatedOnly覆盖。
+        if (route.meta.requiredPermissions !== undefined)
+            return canOpen(route.meta.requiredPermissions)
+        return route.meta.authenticatedOnly === true
+    })
+    let sequence = 0,
+        pendingRefreshes = 0
+    async function refresh() {
+        const current = ++sequence
+        pendingRefreshes++
+        loading.value = true
+        error.value = ''
+        try {
+            const [codes, menus] = await Promise.allSettled([
+                fetchCapabilities(),
+                fetchNavigation(true),
+            ])
+            if (current !== sequence) return
+            if (codes.status === 'rejected') throw codes.reason
+            if (menus.status === 'rejected') throw menus.reason
+            capabilities.value = codes.value
+            navigation.value = menus.value
+        } catch (cause) {
+            if (current === sequence) {
+                capabilities.value = []
+                navigation.value = []
+                error.value = failureMessage(cause)
+            }
+        } finally {
+            pendingRefreshes--
+            if (current === sequence) loading.value = false
+        }
+    }
+    function invalid(event: Event) {
+        if (!(event instanceof CustomEvent)) return
+        capabilities.value = []
+        navigation.value = []
+        if (event.detail === 403 && pendingRefreshes === 0) void refresh()
+    }
+    async function logout() {
+        if (loggingOut.value) return
+        loggingOut.value = true
+        try {
+            await submitLogout()
+        } catch (cause) {
+            loggingOut.value = false
+            error.value = failureMessage(cause)
+        }
+    }
+    watch(
+        () => route.path,
+        () => {
+            search.value = ''
+            menuOpen.value = false
+            void refresh()
+        }
+    )
+    watch(
+        () => route.query.application,
+        () => {
+            search.value = ''
+            menuOpen.value = false
+        }
+    )
+    onMounted(() => {
+        void refresh()
+        window.addEventListener('ont-session-invalid', invalid)
+    })
+    onUnmounted(() => {
+        sequence++
+        window.removeEventListener('ont-session-invalid', invalid)
+    })
+    return {
+        route,
+        pageTitle,
+        loading,
+        loggingOut,
+        error,
+        search,
+        menuOpen,
+        applications,
+        activeApplication,
+        visibleMenus,
+        visibleApplications,
+        recoveryLinks,
+        allowed,
+        refresh,
+        logout,
+    }
+}

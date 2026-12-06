@@ -8,8 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 定义登录成功后的固定返回地址，默认同源首页，开发时允许明确的本机前端根地址。
  *
  * <p>
- * 只读取部署配置，不接受请求参数、Host 或 Referer 作为跳转目标。 {@link LoginSecurityConfiguration}
- * 使用此配置装配成功处理器；OIDC 回调地址独立配置。
+ * 只读取部署配置，不接受请求参数、Host 或 Referer 作为跳转目标。 应用装配层使用此配置创建成功处理器；OIDC 回调地址独立配置。
  * </p>
  *
  * @param successUrl 同源根路径或带端口的 localhost/127.0.0.1 开发服务根地址

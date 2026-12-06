@@ -4,7 +4,7 @@
 
 | 设计 | 覆盖模块 | 读取场景 |
 |---|---|---|
-| [登录与 Keycloak 身份集成](foundation-identity.md) | platform、access；app/kernel 接入，system 保持通用管理边界 | OAuth2 Client/Login、回调、会话、CSRF、JWT/PAT 认证隔离、身份映射与退出 |
+| [登录与 Keycloak 身份集成](foundation-identity.md) | platform、access；app/platform 接入，system 保持通用管理边界 | OAuth2 Client/Login、回调、会话、CSRF、JWT/PAT 认证隔离、身份映射与退出 |
 
 当前最小闭环实现及未覆盖范围见[登录实现说明](login-implementation.md)。
 
@@ -32,3 +32,11 @@
 角色、权限、成员、身份目录、实时鉴权及启动同步的服务分工见[访问管理服务职责](access-services.md)。
 
 jOOQ仓储的上下文、可用性、严格UUID及模块缺省行为复用见[jOOQ仓储公共基础能力](jooq-repository.md)。
+
+前端页面、编辑组件与API按功能目录组织，当前角色/菜单/登录的实际布局见[前端功能目录](frontend-features.md)。
+
+前端Axios实例、同源/CSRF、错误隔离、超时与取消见[前端统一HTTP请求](frontend-http.md)。
+
+资源前缀、list动作、公共分页VO及四类整数状态码响应见[API统一契约](api-response.md)。
+
+登录后的常驻应用栏、应用菜单及菜单类型映射见[应用工作台](application-workspace.md)。

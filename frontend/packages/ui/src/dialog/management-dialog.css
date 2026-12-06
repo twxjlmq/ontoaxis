@@ -1,0 +1,109 @@
+.ont-dialog-header {
+    padding: 4px 8px 16px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.ont-dialog-title {
+    margin: 0;
+    padding-right: 24px;
+    font-size: var(--el-font-size-large);
+    font-weight: 600;
+    line-height: 1.5;
+}
+.ont-dialog-description {
+    margin: 6px 0 0;
+    font-size: var(--el-font-size-base);
+    color: var(--el-text-color-secondary);
+    line-height: 1.6;
+}
+.ont-dialog-body {
+    padding: 20px 8px;
+}
+.ont-dialog-content {
+    max-height: min(66dvh, 640px);
+    overflow: auto;
+    padding: 0 4px;
+}
+.ont-dialog-footer {
+    padding: 16px 8px 4px;
+    border-top: 1px solid var(--el-border-color-lighter);
+}
+.ont-dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+}
+.ont-dialog-actions > button {
+    margin: 0;
+}
+.ont-dialog-form .ont-form-field {
+    margin-bottom: 18px;
+}
+.ont-dialog-form .ont-form-field:last-child {
+    margin-bottom: 0;
+}
+.ont-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 20px;
+}
+.ont-field-help {
+    margin: 6px 0 0;
+    font-size: var(--el-font-size-small);
+    line-height: 1.6;
+    color: var(--el-text-color-secondary);
+}
+.ont-field-control {
+    width: 100%;
+}
+.ont-form-note {
+    padding: 10px 12px;
+    margin: 0 0 18px;
+    border-radius: var(--el-border-radius-base);
+    background: var(--el-fill-color-light);
+    color: var(--el-text-color-secondary);
+    font-size: var(--el-font-size-small);
+    line-height: 1.6;
+}
+.ont-dialog-section {
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--el-border-radius-base);
+    overflow: hidden;
+    margin-bottom: 20px;
+}
+.ont-dialog-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--el-fill-color-light);
+}
+.ont-dialog-section-heading h3 {
+    margin: 0;
+    font-size: var(--el-font-size-base);
+    font-weight: 500;
+}
+.ont-dialog-section-body {
+    padding: 16px;
+}
+@media (max-width: 600px) {
+    .ont-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .ont-dialog-body {
+        padding: 16px 0;
+    }
+    .ont-dialog-header {
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+}
+
+.ont-dialog-form .ont-field-control {
+    width: 100%;
+}
+.ont-dialog-form .ont-field-help {
+    flex-basis: 100%;
+    width: 100%;
+}

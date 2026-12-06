@@ -3,5 +3,14 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "exports": "./src/index.ts"
+    "exports": "./src/index.ts",
+    "dependencies": {
+        "@element-plus/icons-vue": "2.3.2",
+        "@iconify-json/lucide": "1.2.164",
+        "@iconify/vue": "5.0.6"
+    },
+    "peerDependencies": {
+        "element-plus": "2.14.9",
+        "vue": "3.5.47"
+    }
 }

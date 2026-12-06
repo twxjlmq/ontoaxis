@@ -5,7 +5,7 @@
         "version": "0.1.0"
     },
     "paths": {
-        "/api/access/roles": {
+        "/api/access/role/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -13,7 +13,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/RolePage"
+                                    "$ref": "#/components/schemas/ApiAccessRoleListResponse"
                                 }
                             }
                         }
@@ -23,7 +23,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -33,7 +33,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -43,7 +43,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -53,7 +53,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -63,7 +63,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -78,23 +78,15 @@
                         }
                     },
                     {
-                        "in": "query",
-                        "name": "page",
-                        "schema": {
-                            "type": "integer"
-                        }
+                        "$ref": "#/components/parameters/Page"
                     },
                     {
-                        "in": "query",
-                        "name": "pageSize",
-                        "schema": {
-                            "type": "integer"
-                        }
+                        "$ref": "#/components/parameters/PageSize"
                     }
                 ]
             }
         },
-        "/api/access/identities": {
+        "/api/access/identity/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -102,7 +94,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/IdentityPage"
+                                    "$ref": "#/components/schemas/ApiAccessIdentityListResponse"
                                 }
                             }
                         }
@@ -112,7 +104,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -122,7 +114,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -132,7 +124,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -142,7 +134,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -152,7 +144,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -167,23 +159,15 @@
                         }
                     },
                     {
-                        "in": "query",
-                        "name": "page",
-                        "schema": {
-                            "type": "integer"
-                        }
+                        "$ref": "#/components/parameters/Page"
                     },
                     {
-                        "in": "query",
-                        "name": "pageSize",
-                        "schema": {
-                            "type": "integer"
-                        }
+                        "$ref": "#/components/parameters/PageSize"
                     }
                 ]
             }
         },
-        "/api/access/permissions": {
+        "/api/access/permission/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -191,10 +175,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/PermissionDefinition"
-                                    }
+                                    "$ref": "#/components/schemas/ApiAccessPermissionListResponse"
                                 }
                             }
                         }
@@ -204,7 +185,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -214,7 +195,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -224,7 +205,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -234,7 +215,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -244,7 +225,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -252,7 +233,7 @@
                 }
             }
         },
-        "/api/access/capabilities": {
+        "/api/access/current-permission/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -260,10 +241,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "string"
-                                    }
+                                    "$ref": "#/components/schemas/ApiAccessCurrentPermissionListResponse"
                                 }
                             }
                         }
@@ -273,7 +251,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -283,7 +261,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -293,7 +271,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -303,7 +281,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -313,7 +291,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -321,7 +299,7 @@
                 }
             }
         },
-        "/api/access/roles/create": {
+        "/api/access/role/create": {
             "post": {
                 "responses": {
                     "200": {
@@ -329,7 +307,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Role"
+                                    "$ref": "#/components/schemas/ApiAccessRoleCreateResponse"
                                 }
                             }
                         }
@@ -339,7 +317,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -349,7 +327,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -359,7 +337,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -369,7 +347,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -379,7 +357,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -397,7 +375,7 @@
                 }
             }
         },
-        "/api/access/roles/{roleId}/update": {
+        "/api/access/role/{roleId}/update": {
             "post": {
                 "responses": {
                     "200": {
@@ -405,7 +383,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Role"
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidUpdateResponse"
                                 }
                             }
                         }
@@ -415,7 +393,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -425,7 +403,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -435,7 +413,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -445,7 +423,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -455,7 +433,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -484,7 +462,7 @@
                 }
             }
         },
-        "/api/access/roles/{roleId}/delete": {
+        "/api/access/role/{roleId}/delete": {
             "post": {
                 "responses": {
                     "200": {
@@ -492,7 +470,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Success"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -502,7 +480,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -512,7 +490,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -522,7 +500,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -532,7 +510,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -542,7 +520,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -561,7 +539,7 @@
                 ]
             }
         },
-        "/api/access/roles/{roleId}/members/assign": {
+        "/api/access/role/{roleId}/member/assign": {
             "post": {
                 "responses": {
                     "200": {
@@ -569,7 +547,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Role"
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidMemberAssignResponse"
                                 }
                             }
                         }
@@ -579,7 +557,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -589,7 +567,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -599,7 +577,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -609,7 +587,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -619,7 +597,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -648,7 +626,7 @@
                 }
             }
         },
-        "/api/access/roles/{roleId}/members/revoke": {
+        "/api/access/role/{roleId}/member/revoke": {
             "post": {
                 "responses": {
                     "200": {
@@ -656,7 +634,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Role"
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidMemberRevokeResponse"
                                 }
                             }
                         }
@@ -666,7 +644,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -676,7 +654,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -686,7 +664,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -696,7 +674,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -706,7 +684,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -735,7 +713,7 @@
                 }
             }
         },
-        "/api/access/roles/{roleId}/members": {
+        "/api/access/role/{roleId}/member/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -743,10 +721,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/Identity"
-                                    }
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidMemberListResponse"
                                 }
                             }
                         }
@@ -756,7 +731,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -766,7 +741,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -776,7 +751,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -786,7 +761,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -796,7 +771,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -815,7 +790,7 @@
                 ]
             }
         },
-        "/api/access/roles/{roleId}/permissions": {
+        "/api/access/role/{roleId}/permission/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -823,10 +798,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "string"
-                                    }
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidPermissionListResponse"
                                 }
                             }
                         }
@@ -836,7 +808,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -846,7 +818,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -856,7 +828,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -866,7 +838,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -876,7 +848,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -895,7 +867,7 @@
                 ]
             }
         },
-        "/api/system/menus": {
+        "/api/system/menu/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -903,10 +875,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/Menu"
-                                    }
+                                    "$ref": "#/components/schemas/ApiSystemMenuListResponse"
                                 }
                             }
                         }
@@ -916,7 +885,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -926,7 +895,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -936,7 +905,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -946,7 +915,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -956,7 +925,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -964,7 +933,7 @@
                 }
             }
         },
-        "/api/system/navigation": {
+        "/api/system/navigation/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -972,10 +941,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/Menu"
-                                    }
+                                    "$ref": "#/components/schemas/ApiSystemNavigationListResponse"
                                 }
                             }
                         }
@@ -985,7 +951,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -995,7 +961,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1005,7 +971,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1015,7 +981,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1025,7 +991,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1033,7 +999,7 @@
                 }
             }
         },
-        "/api/system/entries": {
+        "/api/system/entry/list": {
             "get": {
                 "responses": {
                     "200": {
@@ -1041,10 +1007,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/NavigationEntry"
-                                    }
+                                    "$ref": "#/components/schemas/ApiSystemEntryListResponse"
                                 }
                             }
                         }
@@ -1054,7 +1017,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1064,7 +1027,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1074,7 +1037,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1084,7 +1047,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1094,7 +1057,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1102,7 +1065,7 @@
                 }
             }
         },
-        "/api/system/menus/create": {
+        "/api/system/menu/create": {
             "post": {
                 "responses": {
                     "200": {
@@ -1110,7 +1073,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Menu"
+                                    "$ref": "#/components/schemas/ApiSystemMenuCreateResponse"
                                 }
                             }
                         }
@@ -1120,7 +1083,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1130,7 +1093,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1140,7 +1103,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1150,7 +1113,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1160,7 +1123,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1178,7 +1141,7 @@
                 }
             }
         },
-        "/api/system/menus/{id}/update": {
+        "/api/system/menu/{id}/update": {
             "post": {
                 "responses": {
                     "200": {
@@ -1186,7 +1149,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Menu"
+                                    "$ref": "#/components/schemas/ApiSystemMenuIdUpdateResponse"
                                 }
                             }
                         }
@@ -1196,7 +1159,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1206,7 +1169,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1216,7 +1179,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1226,7 +1189,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1236,7 +1199,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1264,7 +1227,7 @@
                 }
             }
         },
-        "/api/system/menus/{id}/delete": {
+        "/api/system/menu/{id}/delete": {
             "post": {
                 "responses": {
                     "200": {
@@ -1272,7 +1235,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Success"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1282,7 +1245,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1292,7 +1255,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1302,7 +1265,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1312,7 +1275,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1322,7 +1285,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1340,7 +1303,7 @@
                 ]
             }
         },
-        "/api/access/roles/{roleId}/permissions/grant": {
+        "/api/access/role/{roleId}/permission/grant": {
             "post": {
                 "responses": {
                     "200": {
@@ -1348,7 +1311,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Role"
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidPermissionGrantResponse"
                                 }
                             }
                         }
@@ -1358,7 +1321,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1368,7 +1331,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1378,7 +1341,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1388,7 +1351,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1398,7 +1361,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1427,7 +1390,7 @@
                 }
             }
         },
-        "/api/access/roles/{roleId}/permissions/revoke": {
+        "/api/access/role/{roleId}/permission/revoke": {
             "post": {
                 "responses": {
                     "200": {
@@ -1435,7 +1398,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Role"
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidPermissionRevokeResponse"
                                 }
                             }
                         }
@@ -1445,7 +1408,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1455,7 +1418,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1465,7 +1428,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1475,7 +1438,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1485,7 +1448,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1514,7 +1477,7 @@
                 }
             }
         },
-        "/api/access/roles/{roleId}/permissions/change": {
+        "/api/access/role/{roleId}/permission/change": {
             "post": {
                 "responses": {
                     "200": {
@@ -1522,7 +1485,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Role"
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidPermissionChangeResponse"
                                 }
                             }
                         }
@@ -1532,7 +1495,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1542,7 +1505,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1552,7 +1515,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1562,7 +1525,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1572,7 +1535,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1601,7 +1564,7 @@
                 }
             }
         },
-        "/api/access/roles/{roleId}/permissions/replace": {
+        "/api/access/role/{roleId}/permission/replace": {
             "post": {
                 "responses": {
                     "200": {
@@ -1609,7 +1572,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Role"
+                                    "$ref": "#/components/schemas/ApiAccessRoleRoleidPermissionReplaceResponse"
                                 }
                             }
                         }
@@ -1619,7 +1582,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1629,7 +1592,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1639,7 +1602,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1649,7 +1612,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1659,7 +1622,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/BaseResponse"
                                 }
                             }
                         }
@@ -1729,7 +1692,8 @@
                 "required": [
                     "issuer",
                     "subject",
-                    "username"
+                    "username",
+                    "displayName"
                 ],
                 "properties": {
                     "issuer": {
@@ -1740,6 +1704,10 @@
                     },
                     "username": {
                         "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string",
+                        "description": "姓名或昵称，缺失时为空字符串；不作为授权标识"
                     }
                 },
                 "additionalProperties": false
@@ -1769,7 +1737,6 @@
                 "required": [
                     "entryCode",
                     "name",
-                    "path",
                     "icon",
                     "requiredPermissions"
                 ],
@@ -1778,9 +1745,6 @@
                         "type": "string"
                     },
                     "name": {
-                        "type": "string"
-                    },
-                    "path": {
                         "type": "string"
                     },
                     "icon": {
@@ -2054,23 +2018,24 @@
                 "type": "object",
                 "required": [
                     "code",
-                    "message"
+                    "msg"
                 ],
                 "properties": {
                     "code": {
-                        "type": "string"
+                        "type": "integer"
                     },
-                    "message": {
+                    "msg": {
                         "type": "string"
                     }
-                },
-                "additionalProperties": false
+                }
             },
             "RolePage": {
                 "type": "object",
                 "required": [
                     "items",
-                    "total"
+                    "total",
+                    "page",
+                    "pageSize"
                 ],
                 "properties": {
                     "items": {
@@ -2081,6 +2046,17 @@
                     },
                     "total": {
                         "type": "integer"
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1
+                    },
+                    "pageSize": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100,
+                        "default": 20
                     }
                 },
                 "additionalProperties": false
@@ -2089,7 +2065,9 @@
                 "type": "object",
                 "required": [
                     "items",
-                    "total"
+                    "total",
+                    "page",
+                    "pageSize"
                 ],
                 "properties": {
                     "items": {
@@ -2100,6 +2078,17 @@
                     },
                     "total": {
                         "type": "integer"
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1
+                    },
+                    "pageSize": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100,
+                        "default": 20
                     }
                 },
                 "additionalProperties": false
@@ -2140,6 +2129,444 @@
                     }
                 },
                 "additionalProperties": false
+            },
+            "BaseResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "msg": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ApiAccessRoleListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/RolePage"
+                    }
+                }
+            },
+            "ApiAccessIdentityListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/IdentityPage"
+                    }
+                }
+            },
+            "ApiAccessPermissionListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PermissionDefinition"
+                        }
+                    }
+                }
+            },
+            "ApiAccessCurrentPermissionListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ApiAccessRoleCreateResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Role"
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidUpdateResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Role"
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidMemberAssignResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Role"
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidMemberRevokeResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Role"
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidMemberListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Identity"
+                        }
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidPermissionListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ApiSystemMenuListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Menu"
+                        }
+                    }
+                }
+            },
+            "ApiSystemNavigationListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Menu"
+                        }
+                    }
+                }
+            },
+            "ApiSystemEntryListResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NavigationEntry"
+                        }
+                    }
+                }
+            },
+            "ApiSystemMenuCreateResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Menu"
+                    }
+                }
+            },
+            "ApiSystemMenuIdUpdateResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Menu"
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidPermissionGrantResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Role"
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidPermissionRevokeResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Role"
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidPermissionChangeResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Role"
+                    }
+                }
+            },
+            "ApiAccessRoleRoleidPermissionReplaceResponse": {
+                "type": "object",
+                "required": [
+                    "code",
+                    "msg",
+                    "data"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "integer",
+                        "const": 200
+                    },
+                    "msg": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Role"
+                    }
+                }
+            }
+        },
+        "parameters": {
+            "Page": {
+                "in": "query",
+                "name": "page",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000,
+                    "default": 1
+                }
+            },
+            "PageSize": {
+                "in": "query",
+                "name": "pageSize",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                }
             }
         }
     }

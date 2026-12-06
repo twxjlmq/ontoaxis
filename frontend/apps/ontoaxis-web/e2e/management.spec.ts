@@ -15,7 +15,12 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
             version: 0,
         },
     ]
-    let members: { issuer: string; subject: string; username: string }[] = []
+    let members: {
+        issuer: string
+        subject: string
+        username: string
+        displayName: string
+    }[] = []
     let menus: {
         id: string
         parentId: null
@@ -31,6 +36,7 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
         issuer: 'https://identity.example',
         subject: 'registered-user',
         username: 'alice',
+        displayName: '艾丽丝',
     }
     const permissions = ['system:authorization:manage', 'system:menu:manage']
     let csrfCount = 0
@@ -45,23 +51,23 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                 expect(request.headers()['x-csrf-token']).toBe('fresh-token')
                 const body = request.postDataJSON()
                 if (path.endsWith('/delete')) expect(body).toEqual({})
-                if (path.includes('/members/'))
+                if (path.includes('/member/'))
                     expect(body).toEqual({
                         issuer: identity.issuer,
                         subject: identity.subject,
                     })
                 if (
                     path.endsWith('/update') ||
-                    path.endsWith('/permissions/replace')
+                    path.endsWith('/permission/replace')
                 )
                     expect(body.version).toEqual(expect.any(Number))
-                if (path.endsWith('/permissions/change'))
+                if (path.endsWith('/permission/change'))
                     expect(body).toEqual({
                         grantedPermissionCodes: [permissions[0]],
                         revokedPermissionCodes: [],
                     })
-                if (path.includes('/roles/') && !path.endsWith('/create'))
-                    expect(path).toMatch(/roles\/[0-9a-f-]{36}\//)
+                if (path.includes('/role/') && !path.endsWith('/create'))
+                    expect(path).toMatch(/role\/[0-9a-f-]{36}\//)
             }
             if (path === '/api/session/current')
                 result = {
@@ -77,11 +83,12 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                     headerName: 'X-CSRF-TOKEN',
                     parameterName: '_csrf',
                 }
-            } else if (path === '/api/access/capabilities') result = permissions
-            else if (path === '/api/system/navigation') result = []
-            else if (path === '/api/access/roles')
+            } else if (path === '/api/access/current-permission/list')
+                result = permissions
+            else if (path === '/api/system/navigation/list') result = []
+            else if (path === '/api/access/role/list')
                 result = { items: roles, total: roles.length }
-            else if (path === '/api/access/roles/create') {
+            else if (path === '/api/access/role/create') {
                 const body = request.postDataJSON()
                 const role = {
                     ...body,
@@ -93,7 +100,7 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                 result = role
             } else if (
                 path ===
-                '/api/access/roles/00000000-0000-4000-8000-000000000002/update'
+                '/api/access/role/00000000-0000-4000-8000-000000000002/update'
             ) {
                 const body = request.postDataJSON()
                 roles = roles.map((r) =>
@@ -104,25 +111,25 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                 result = roles.find((r) => r.code === 'editor')
             } else if (
                 path ===
-                '/api/access/roles/00000000-0000-4000-8000-000000000002/delete'
+                '/api/access/role/00000000-0000-4000-8000-000000000002/delete'
             ) {
                 roles = roles.filter((r) => r.code !== 'editor')
                 result = { success: true }
-            } else if (path === '/api/access/permissions')
+            } else if (path === '/api/access/permission/list')
                 result = permissions.map((code) => ({
                     code,
                     name: code,
                     module: 'system',
                 }))
             else if (
-                path.endsWith('/permissions') &&
+                path.endsWith('/permission/list') &&
                 request.method() === 'GET'
             )
                 result = []
-            else if (path.endsWith('/permissions/change')) {
+            else if (path.endsWith('/permission/change')) {
                 roles[0] = { ...roles[0], version: roles[0].version + 1 }
                 result = roles[0]
-            } else if (path === '/api/access/identities')
+            } else if (path === '/api/access/identity/list')
                 result = {
                     items: [
                         identity,
@@ -130,25 +137,24 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                     ],
                     total: 2,
                 }
-            else if (path.endsWith('/members')) result = members
-            else if (path.endsWith('/members/assign')) {
+            else if (path.endsWith('/member/list')) result = members
+            else if (path.endsWith('/member/assign')) {
                 members = [identity]
                 result = roles[0]
-            } else if (path.endsWith('/members/revoke')) {
+            } else if (path.endsWith('/member/revoke')) {
                 members = []
                 result = roles[0]
-            } else if (path === '/api/system/entries')
+            } else if (path === '/api/system/entry/list')
                 result = [
                     {
                         entryCode: 'access.roles',
                         name: '角色管理',
-                        path: '/access/roles',
                         icon: 'User',
                         requiredPermissions: [permissions[0]],
                     },
                 ]
-            else if (path === '/api/system/menus') result = menus
-            else if (path === '/api/system/menus/create') {
+            else if (path === '/api/system/menu/list') result = menus
+            else if (path === '/api/system/menu/create') {
                 const body = request.postDataJSON()
                 const menu = { ...body, id: 'menu-1', version: 0 }
                 menus.push(menu)
@@ -159,11 +165,17 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
             } else {
                 await route.fulfill({
                     status: 404,
-                    json: { code: 'NOT_FOUND', message: 'not found' },
+                    json: { code: 404, msg: 'not found' },
                 })
                 return
             }
-            await route.fulfill({ json: result })
+            await route.fulfill({
+                json: new URL(route.request().url()).pathname.endsWith(
+                    '/delete'
+                )
+                    ? { code: 200, msg: '成功' }
+                    : { code: 200, msg: '成功', data: result },
+            })
         }
     )
     await page.goto('/access/roles')
@@ -209,6 +221,7 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
         .first()
         .click()
     await expect(dialog.getByText('alice', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('艾丽丝', { exact: true })).toBeVisible()
     await expect(
         dialog.getByText('registered-user', { exact: true })
     ).toBeVisible()
@@ -225,8 +238,9 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
     ).not.toBeVisible()
     await page
         .getByRole('navigation', { name: '管理工具' })
-        .getByRole('link', { name: '菜单管理' })
+        .getByRole('link', { name: '系统设置', exact: true })
         .click()
+    await page.getByRole('link', { name: '菜单管理', exact: true }).click()
     await page.getByRole('button', { name: '新增菜单', exact: true }).click()
     await dialog.getByRole('textbox').first().fill('业务目录')
     await dialog.getByRole('button', { name: '保存菜单' }).click()
@@ -251,7 +265,13 @@ test('模拟接口：深链拒绝管理员标志旁路与401清理', async ({ pa
                           administrator: true,
                       }
                     : []
-            await route.fulfill({ json: result })
+            await route.fulfill({
+                json: new URL(route.request().url()).pathname.endsWith(
+                    '/delete'
+                )
+                    ? { code: 200, msg: '成功' }
+                    : { code: 200, msg: '成功', data: result },
+            })
         }
     )
     await page.goto('/access/roles')
@@ -259,14 +279,16 @@ test('模拟接口：深链拒绝管理员标志旁路与401清理', async ({ pa
     await expect(
         page.getByRole('button', { name: '新增角色' })
     ).not.toBeVisible()
-    await page.route('**/api/access/capabilities', (route) =>
+    await page.route('**/api/access/current-permission/list', (route) =>
         route.fulfill({
             status: 401,
-            json: { code: 'UNAUTHORIZED', message: 'secret not displayed' },
+            json: { code: 401, msg: 'secret not displayed' },
         })
     )
     await page.getByRole('button', { name: '刷新权限与菜单' }).click()
-    await expect(page.getByRole('button', { name: '登录本枢' })).toBeVisible()
+    await expect(
+        page.getByRole('button', { name: '登录 OntoAxis' })
+    ).toBeVisible()
     await expect(page.getByText('secret not displayed')).not.toBeVisible()
 })
 
@@ -278,12 +300,12 @@ test('模拟接口：403撤权不重试写入，未知路由可识别', async ({
         (url) => url.pathname.startsWith('/api/'),
         async (route) => {
             const path = new URL(route.request().url()).pathname
-            if (path === '/api/access/roles/create') {
+            if (path === '/api/access/role/create') {
                 writes++
                 capabilities = []
                 await route.fulfill({
                     status: 403,
-                    json: { code: 'FORBIDDEN', message: 'secret' },
+                    json: { code: 403, msg: 'secret' },
                 })
                 return
             }
@@ -301,12 +323,18 @@ test('模拟接口：403撤权不重试写入，未知路由可识别', async ({
                             headerName: 'X-CSRF-TOKEN',
                             parameterName: '_csrf',
                         }
-                      : path === '/api/access/capabilities'
+                      : path === '/api/access/current-permission/list'
                         ? capabilities
-                        : path === '/api/access/roles'
+                        : path === '/api/access/role/list'
                           ? { items: [], total: 0 }
                           : []
-            await route.fulfill({ json: result })
+            await route.fulfill({
+                json: new URL(route.request().url()).pathname.endsWith(
+                    '/delete'
+                )
+                    ? { code: 200, msg: '成功' }
+                    : { code: 200, msg: '成功', data: result },
+            })
         }
     )
     await page.goto('/access/roles')
@@ -339,25 +367,33 @@ test('模拟接口：错开的双403不会递归刷新能力', async ({ page }) 
             const path = new URL(route.request().url()).pathname
             if (path === '/api/session/current') {
                 await route.fulfill({
-                    json: {
-                        subject: 'admin',
-                        username: 'admin',
-                        displayName: '管理员',
-                        administrator: true,
-                    },
+                    json: new URL(route.request().url()).pathname.endsWith(
+                        '/delete'
+                    )
+                        ? { code: 200, msg: '成功' }
+                        : {
+                              code: 200,
+                              msg: '成功',
+                              data: {
+                                  subject: 'admin',
+                                  username: 'admin',
+                                  displayName: '管理员',
+                                  administrator: true,
+                              },
+                          },
                 })
                 return
             }
-            if (path === '/api/access/capabilities') {
+            if (path === '/api/access/current-permission/list') {
                 counts.capabilities++
                 await new Promise((resolve) => setTimeout(resolve, 100))
-            } else if (path === '/api/system/navigation') {
+            } else if (path === '/api/system/navigation/list') {
                 counts.navigation++
                 await new Promise((resolve) => setTimeout(resolve, 200))
             }
             await route.fulfill({
                 status: 403,
-                json: { code: 'FORBIDDEN', message: 'not exposed' },
+                json: { code: 403, msg: 'not exposed' },
             })
         }
     )
@@ -413,23 +449,23 @@ test('模拟接口：授权快照差量、无变更保存、取消重开与并�
                     headerName: 'X-CSRF-TOKEN',
                     parameterName: '_csrf',
                 }
-            else if (path === '/api/access/capabilities')
+            else if (path === '/api/access/current-permission/list')
                 result = ['system:authorization:manage']
-            else if (path === '/api/system/navigation') result = []
-            else if (path === '/api/access/roles')
+            else if (path === '/api/system/navigation/list') result = []
+            else if (path === '/api/access/role/list')
                 result = { items: [role], total: 1 }
-            else if (path === '/api/access/permissions')
+            else if (path === '/api/access/permission/list')
                 result = codes.map((code) => ({
                     code,
                     name: code,
                     module: 'feature',
                 }))
             else if (
-                path.endsWith('/permissions') &&
+                path.endsWith('/permission/list') &&
                 route.request().method() === 'GET'
             )
                 result = [...currentCodes]
-            else if (path.endsWith('/permissions/change')) {
+            else if (path.endsWith('/permission/change')) {
                 const body = route.request().postDataJSON()
                 writes.push(body)
                 expect(body).toEqual({
@@ -444,11 +480,17 @@ test('模拟接口：授权快照差量、无变更保存、取消重开与并�
             } else {
                 await route.fulfill({
                     status: 404,
-                    json: { code: 'NOT_FOUND', message: 'unknown endpoint' },
+                    json: { code: 404, msg: 'unknown endpoint' },
                 })
                 return
             }
-            await route.fulfill({ json: result })
+            await route.fulfill({
+                json: new URL(route.request().url()).pathname.endsWith(
+                    '/delete'
+                )
+                    ? { code: 200, msg: '成功' }
+                    : { code: 200, msg: '成功', data: result },
+            })
         }
     )
     await page.goto('/access/roles')
@@ -479,4 +521,92 @@ test('模拟接口：授权快照差量、无变更保存、取消重开与并�
     await expect(dialog.getByRole('checkbox').nth(0)).not.toBeChecked()
     await expect(dialog.getByRole('checkbox').nth(1)).toBeChecked()
     await expect(dialog.getByRole('checkbox').nth(2)).toBeChecked()
+})
+
+test('模拟接口：动态菜单按入口名称跳转，撤权刷新隐藏菜单及页面', async ({
+    page,
+}) => {
+    let allowed = true
+    let menuName = '自定义菜单名称'
+    await page.route(
+        (url) => url.pathname.startsWith('/api/'),
+        async (route) => {
+            const path = new URL(route.request().url()).pathname
+            let data: unknown
+            if (path === '/api/session/current')
+                data = {
+                    subject: 'operator',
+                    username: 'operator',
+                    displayName: '操作员',
+                    administrator: false,
+                }
+            else if (path === '/api/access/current-permission/list')
+                data = allowed ? ['system:menu:manage'] : []
+            else if (path === '/api/system/navigation/list')
+                data = allowed
+                    ? [
+                          {
+                              id: 'system',
+                              parentId: null,
+                              kind: 'DIRECTORY',
+                              name: '系统管理',
+                              icon: 'Setting',
+                              sortOrder: 0,
+                              enabled: true,
+                              entryCode: null,
+                              version: 0,
+                          },
+                          {
+                              id: 'menu-test',
+                              parentId: 'system',
+                              kind: 'ENTRY',
+                              name: menuName,
+                              icon: 'Setting',
+                              sortOrder: 0,
+                              enabled: true,
+                              entryCode: 'system.menus',
+                              version: 0,
+                          },
+                      ]
+                    : []
+            else if (
+                path === '/api/system/menu/list' ||
+                path === '/api/system/entry/list'
+            )
+                data = []
+            else {
+                await route.fulfill({
+                    status: 404,
+                    json: { code: 404, msg: 'unknown endpoint' },
+                })
+                return
+            }
+            await route.fulfill({ json: { code: 200, msg: '成功', data } })
+        }
+    )
+    await page.goto('/')
+    await page
+        .getByRole('navigation', { name: '应用导航' })
+        .getByRole('link', { name: '系统管理', exact: true })
+        .click()
+    const navigation = page.getByRole('navigation', { name: '工作台导航' })
+    await navigation.getByRole('link', { name: menuName }).click()
+    await expect(page).toHaveURL(/\/system\/menus\?application=system$/)
+    menuName = '更新后的菜单名称'
+    await page.getByRole('button', { name: '刷新权限与菜单' }).click()
+    await expect(navigation.getByRole('link', { name: menuName })).toBeVisible()
+    await expect(
+        navigation.getByRole('link', { name: '自定义菜单名称' })
+    ).toHaveCount(0)
+    allowed = false
+    await page.getByRole('button', { name: '刷新权限与菜单' }).click()
+    await expect(navigation.getByRole('link', { name: menuName })).toHaveCount(
+        0
+    )
+    await expect(
+        page
+            .getByRole('navigation', { name: '管理工具' })
+            .getByRole('link', { name: '菜单管理' })
+    ).toHaveCount(0)
+    await expect(page.getByText('没有此页面的访问权限')).toBeVisible()
 })

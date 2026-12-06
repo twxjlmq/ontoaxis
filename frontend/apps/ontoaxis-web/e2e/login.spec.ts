@@ -14,8 +14,10 @@ test('Keycloak 登录、最小身份、CSRF 及退出形成真实浏览器闭环
     const anonymous = await context.request.get('/api/session/current')
     expect(anonymous.status()).toBe(401)
     await page.goto('/')
-    await expect(page.getByRole('button', { name: '登录本枢' })).toBeVisible()
-    await page.getByRole('button', { name: '登录本枢' }).click()
+    await expect(
+        page.getByRole('button', { name: '登录 OntoAxis' })
+    ).toBeVisible()
+    await page.getByRole('button', { name: '登录 OntoAxis' }).click()
     await expect(page.locator('input[name="username"]')).toBeVisible()
     expect(new URL(page.url()).searchParams.get('code_challenge_method')).toBe(
         'S256'
@@ -23,14 +25,16 @@ test('Keycloak 登录、最小身份、CSRF 及退出形成真实浏览器闭环
     await page.locator('input[name="username"]').fill(username!)
     await page.locator('input[name="password"]').fill(password!)
     await page.locator('#kc-login').click()
-    await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible({
-        timeout: 20000,
-    })
+    await expect(page.getByRole('button', { name: /^用户菜单：/ })).toBeVisible(
+        {
+            timeout: 20000,
+        }
+    )
     await expect(page.getByRole('heading', { name: /你好/ })).toBeVisible()
 
     const current = await context.request.get('/api/session/current')
     expect(current.status()).toBe(200)
-    const user = await current.json()
+    const user = await current.json().then((response) => response.data)
     expect(user.username).toBe(username)
     expect(Object.keys(user).sort()).toEqual([
         'administrator',
@@ -49,8 +53,11 @@ test('Keycloak 登录、最小身份、CSRF 及退出形成真实浏览器闭环
     expect((await context.request.post('/logout')).status()).toBe(403)
     await page.screenshot({ path: '../.local/login-success.png' })
 
-    await page.getByRole('button', { name: '退出登录' }).click()
-    await expect(page.getByRole('button', { name: '登录本枢' })).toBeVisible({
+    await page.getByRole('button', { name: /^用户菜单：/ }).click()
+    await page.getByRole('menuitem', { name: '安全退出' }).click()
+    await expect(
+        page.getByRole('button', { name: '登录 OntoAxis' })
+    ).toBeVisible({
         timeout: 20000,
     })
     expect((await context.request.get('/api/session/current')).status()).toBe(

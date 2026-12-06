@@ -8,7 +8,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-import io.ontoaxis.access.DefaultIdentityAdmissionService;
+import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.config.AccessConfiguration;
 import io.ontoaxis.access.service.AdministratorService;

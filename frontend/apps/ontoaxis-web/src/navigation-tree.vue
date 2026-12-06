@@ -2,55 +2,102 @@
     <ul class="ont-navigation-tree">
         <li
             v-for="menu in children"
-            :key="menu.id"
-        >
-            <template v-if="menu.kind === 'DIRECTORY'"
-                ><span>{{ menu.name }}</span
-                ><navigation-tree
+            :key="menu.id">
+            <template v-if="menu.kind === 'DIRECTORY'">
+                <div class="ont-navigation-group">
+                    <ont-icon :name="menu.icon" />
+                    <span>{{ menu.name }}</span>
+                </div>
+                <navigation-tree
                     :menus="menus"
                     :parent-id="menu.id"
-                    :depth="depth + 1"
-            /></template>
+                    :application-id="applicationId"
+                    :depth="depth + 1" />
+            </template>
             <router-link
-                v-else-if="menu.entryCode && paths[menu.entryCode]"
-                :to="paths[menu.entryCode]"
-                >{{ menu.name }}</router-link
-            >
+                v-else-if="menu.entryCode && router.hasRoute(menu.entryCode)"
+                :to="pageTarget(menu, applicationId)"
+                class="ont-navigation-link"
+                :class="{ 'is-selected': route.name === menu.entryCode }">
+                <ont-icon :name="menu.icon" />
+                <span>{{ menu.name }}</span>
+            </router-link>
         </li>
     </ul>
 </template>
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
-import type { components } from '@ontoaxis/contract/management'
+import { RouterLink, useRouter, useRoute } from 'vue-router'
+import { OntIcon } from '@ontoaxis/ui'
+import {
+    pageTarget,
+    type NavigationMenu,
+} from './layout/application-navigation'
+const router = useRouter(),
+    route = useRoute()
 const props = withDefaults(
     defineProps<{
-        menus: components['schemas']['Menu'][]
-        parentId?: string | null
+        menus: NavigationMenu[]
+        parentId: string | null
+        applicationId: string
         depth?: number
     }>(),
-    { parentId: null, depth: 0 }
+    { depth: 0 }
 )
-const paths: Record<string, string> = {
-    'access.roles': '/access/roles',
-    'system.menus': '/system/menus',
-}
 const children = computed(() =>
     props.depth < 8
-        ? props.menus.filter((menu) => menu.parentId === props.parentId)
+        ? props.menus
+              .filter((menu) => menu.parentId === props.parentId)
+              .sort(
+                  (a, b) =>
+                      a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)
+              )
         : []
 )
 </script>
 <style scoped>
 .ont-navigation-tree {
-    padding-inline-start: 20px;
     list-style: none;
-    margin: 8px 0;
+    margin: 0;
+    padding: 0;
 }
-li {
-    margin-block: 10px;
+.ont-navigation-tree .ont-navigation-tree {
+    padding-inline-start: 12px;
 }
-a {
+.ont-navigation-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 12px 6px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+.ont-navigation-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 4px;
+    color: var(--el-text-color-regular);
+    font-size: var(--el-font-size-base);
+    text-decoration: none;
+    margin: 4px 0;
+    min-width: 0;
+}
+.ont-navigation-link span {
+    overflow-wrap: anywhere;
+}
+.ont-navigation-link:hover {
+    background: var(--el-fill-color-light);
+}
+.ont-navigation-link.is-selected {
     color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    font-weight: 500;
+}
+.ont-navigation-link:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: -2px;
 }
 </style>
