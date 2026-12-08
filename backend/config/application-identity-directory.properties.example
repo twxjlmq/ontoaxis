@@ -1,0 +1,8 @@
+# Import this reviewed example through your deployment config; never store real secrets here.
+# Reuse the existing trusted keycloak provider, never the browser login credentials.
+spring.security.oauth2.client.registration.keycloak-directory.provider=keycloak
+spring.security.oauth2.client.registration.keycloak-directory.client-id=${ONTOAXIS_DIRECTORY_CLIENT_ID}
+spring.security.oauth2.client.registration.keycloak-directory.client-secret=${ONTOAXIS_DIRECTORY_CLIENT_SECRET}
+spring.security.oauth2.client.registration.keycloak-directory.authorization-grant-type=client_credentials
+spring.security.oauth2.client.registration.keycloak-directory.client-authentication-method=client_secret_basic
+ontoaxis.identity-directory.root-group-id=${ONTOAXIS_DIRECTORY_ROOT_GROUP_ID}

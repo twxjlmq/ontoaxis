@@ -7,3 +7,11 @@ export { default as OntStatusTag } from './list/status-tag.vue'
 
 export { default as OntManagementDialog } from './dialog/management-dialog.vue'
 export { default as OntIconPicker } from './icons/icon-picker.vue'
+
+export { default as OntFormLabel } from './form-label.vue'
+
+export {
+    providePermissions,
+    provideMenuOperations,
+    usePermissions,
+} from './permissions'

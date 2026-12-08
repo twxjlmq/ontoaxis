@@ -1,89 +1,171 @@
 package io.ontoaxis.app;
 
 import java.util.List;
-import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import io.ontoaxis.platform.capability.CapabilityRegistry;
-import io.ontoaxis.platform.capability.ModuleCapabilityProvider;
-import io.ontoaxis.platform.capability.NavigationEntry;
+import io.ontoaxis.platform.capability.PermissionAnnotationScanner;
 import io.ontoaxis.platform.capability.PermissionDefinition;
+import io.ontoaxis.platform.config.CapabilityConfiguration;
+import io.ontoaxis.platform.security.permission.RequiresPermission;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.aop.framework.autoproxy.AutoProxyUtils;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 验证可信模块能力注册拒绝重复、未知授权及非法入口。
+ * 验证实际 HTTP 注解收集、代理类型及不可变目录的一致性。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
 class CapabilityRegistryTest {
 
-	/**
-	 * 同一目录定义同时提供权限和页面的受控来源。
-	 */
+	/** 同一权限可用于多个入口，返回目录不可修改。 */
 	@Test
-	void registersControlledEntriesAndPermissions() {
-		var registry = new CapabilityRegistry(List.of(provider("system:menu:manage", "system.menus")));
+	void mergesIdenticalPermissionsAndPublishesImmutableDirectory() {
+		var definition = new PermissionDefinition("system:menu:read", "查看菜单", "system");
+		var registry = new CapabilityRegistry(List.of(definition, definition));
+		assertThat(registry.permissions()).containsExactly(definition);
+		assertThatThrownBy(() -> registry.permissions().clear()).isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	/** 相同编码的名称不能互相覆盖。 */
+	@Test
+	void rejectsConflictingNames() {
+		assertThatThrownBy(
+				() -> new CapabilityRegistry(List.of(new PermissionDefinition("system:menu:read", "查看菜单", "system"),
+						new PermissionDefinition("system:menu:read", "其他名称", "system"))))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("不同名称");
+	}
+
+	/** 仅收集已装配 Controller 的映射方法，忽略普通 helper。 */
+	@Test
+	void collectsMappedControllerMethodsAfterSingletonInitialization() {
+		new ApplicationContextRunner().withUserConfiguration(CapabilityConfiguration.class, TestController.class)
+			.run(context -> {
+				assertThat(context).hasNotFailed();
+				assertThat(context.getBean(CapabilityRegistry.class).permissions())
+					.containsExactly(new PermissionDefinition("test:resource:read", "查看资源", "test"));
+			});
+	}
+
+	/** 扫描不会为了读取元数据创建懒加载控制器。 */
+	@Test
+	void doesNotInstantiateControllersAndRejectsPrematureReads() {
+		var factory = new DefaultListableBeanFactory();
+		var creations = new AtomicInteger();
+		var definition = new RootBeanDefinition(TestController.class, () -> {
+			creations.incrementAndGet();
+			return new TestController();
+		});
+		definition.setLazyInit(true);
+		factory.registerBeanDefinition("controller", definition);
+		var registry = new CapabilityRegistry(new PermissionAnnotationScanner(factory));
+		assertThatThrownBy(registry::permissions).isInstanceOf(IllegalStateException.class);
+		registry.afterSingletonsInstantiated();
 		assertThat(registry.permissions()).hasSize(1);
-		assertThat(registry.entries()).extracting(NavigationEntry::entryCode).containsExactly("system.menus");
-		assertThatThrownBy(() -> registry.entries().clear()).isInstanceOf(UnsupportedOperationException.class);
+		assertThat(creations).hasValue(0);
+	}
+
+	/** JDK 代理保留原始类型元数据，接口映射仍可读取。 */
+	@Test
+	void readsInterfaceAnnotationsFromJdkProxyTargetMetadata() {
+		var factory = new DefaultListableBeanFactory();
+		var proxy = new ProxyFactory(new InterfaceController());
+		proxy.setInterfaces(ReadEndpoint.class);
+		var definition = new RootBeanDefinition(ReadEndpoint.class, () -> (ReadEndpoint) proxy.getProxy());
+		definition.setAttribute(AutoProxyUtils.ORIGINAL_TARGET_CLASS_ATTRIBUTE, InterfaceController.class);
+		factory.registerBeanDefinition("controller", definition);
+		var registry = new CapabilityRegistry(new PermissionAnnotationScanner(factory));
+		registry.afterSingletonsInstantiated();
+		assertThat(registry.permissions())
+			.containsExactly(new PermissionDefinition("test:interface:read", "查看接口资源", "test"));
+	}
+
+	/** 无效名称必须在启动时失败，不能发布半份目录。 */
+	@Test
+	void rejectsInvalidLabelDuringStartup() {
+		new ApplicationContextRunner().withUserConfiguration(CapabilityConfiguration.class, InvalidController.class)
+			.run(context -> assertThat(context).hasFailed());
 	}
 
 	/**
-	 * 重复定义与未声明的权限不能在启动时悄悄覆盖。
+	 * 实际映射与非映射方法的测试入口。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
 	 */
-	@Test
-	void rejectsDuplicateAndUnknownPermissions() {
-		var provider = provider("system:menu:manage", "system.menus");
-		assertThatThrownBy(() -> new CapabilityRegistry(List.of(provider, provider)))
-			.isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new CapabilityRegistry(List.of(new ModuleCapabilityProvider() {
-			@Override
-			public List<PermissionDefinition> permissions() {
-				return List.of();
-			}
+	@RestController
+	static class TestController {
 
-			@Override
-			public List<NavigationEntry> entries() {
-				return provider.entries();
-			}
-		}))).isInstanceOf(IllegalArgumentException.class);
-	}
-
-	/**
-	 * 外部 URL、组件脚本和空权限不能作为管理入口。
-	 */
-	@Test
-	void rejectsUntrustedEntryCodesAndEmptyRequirements() {
-		for (String entryCode : List.of("//evil.invalid", "https://evil.invalid", "/../admin", "/admin?x=1", "/admin#x",
-				"/admin%2fsecret")) {
-			assertThatThrownBy(() -> provider("system:menu:manage", entryCode))
-				.isInstanceOf(IllegalArgumentException.class);
+		/** 查看测试资源。 */
+		@GetMapping("/test/resource")
+		@RequiresPermission(value = "test:resource:read", label = "查看资源")
+		public void read() {
 		}
-		assertThatThrownBy(() -> new NavigationEntry("system.menus", "菜单", "Setting", Set.of()))
-			.isInstanceOf(IllegalArgumentException.class);
+
+		/** 普通辅助方法不进入 HTTP 目录。 */
+		@RequiresPermission(value = "test:helper:read", label = "辅助方法")
+		public void helper() {
+		}
+
 	}
 
 	/**
-	 * 创建测试模块提供者。
-	 * @param code 权限编码
-	 * @param entryCode 页面入口编码
-	 * @return 测试声明
+	 * 接口映射契约。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
 	 */
-	private ModuleCapabilityProvider provider(String code, String entryCode) {
-		var permission = new PermissionDefinition(code, "菜单管理", "system");
-		var entry = new NavigationEntry(entryCode, "菜单管理", "Setting", Set.of(code));
-		return new ModuleCapabilityProvider() {
-			@Override
-			public List<PermissionDefinition> permissions() {
-				return List.of(permission);
-			}
+	interface ReadEndpoint {
 
-			@Override
-			public List<NavigationEntry> entries() {
-				return List.of(entry);
-			}
-		};
+		/** 查看接口资源。 */
+		@GetMapping("/test/interface")
+		@RequiresPermission(value = "test:interface:read", label = "查看接口资源")
+		void read();
+
+	}
+
+	/**
+	 * 接口映射实现。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	@RestController
+	static class InterfaceController implements ReadEndpoint {
+
+		@Override
+		public void read() {
+		}
+
+	}
+
+	/**
+	 * 名称为空的非法入口。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	@RestController
+	static class InvalidController {
+
+		/** 验证启动失败。 */
+		@GetMapping("/test/invalid")
+		@RequiresPermission(value = "test:invalid:read", label = " ")
+		public void read() {
+		}
+
 	}
 
 }

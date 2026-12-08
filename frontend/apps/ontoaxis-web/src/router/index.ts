@@ -1,13 +1,21 @@
 import { h } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { RolesPage } from '@ontoaxis/access'
-import { MenusPage } from '@ontoaxis/system'
+import { RolesPage, MenusPage, OperationTypesPage } from '@ontoaxis/system'
 import SystemSettingsPage from '../settings/index.vue'
 
-/** 页面只在此处配置路由；name 同时作为菜单引用的稳定入口编码。 */
+/** 实际页面只在此处配置路由；菜单通过管理员填写的routePath引用。 */
 export const router = createRouter({
     history: createWebHistory(),
     routes: [
+        {
+            name: 'system.operation-types',
+            path: '/system/operation-types',
+            component: OperationTypesPage,
+            meta: {
+                title: '操作类型',
+                requiredPermissions: ['system:operation-type:read'],
+            },
+        },
         {
             path: '/:pathMatch(.*)*',
             name: 'not-found',
@@ -22,21 +30,22 @@ export const router = createRouter({
             meta: { title: '系统设置', authenticatedOnly: true },
         },
         {
-            name: 'access.roles',
-            path: '/access/roles',
+            name: 'system.roles',
+            path: '/system/roles',
             component: RolesPage,
             meta: {
                 title: '角色管理',
-                requiredPermissions: ['system:authorization:manage'],
+                requiredPermissions: ['system:role:read'],
             },
         },
         {
             name: 'system.menus',
             path: '/system/menus',
             component: MenusPage,
+            props: (route) => ({ recovery: route.query.recovery === 'true' }),
             meta: {
                 title: '菜单管理',
-                requiredPermissions: ['system:menu:manage'],
+                requiredPermissions: ['system:menu:read'],
             },
         },
     ],

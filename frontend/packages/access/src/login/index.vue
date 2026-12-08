@@ -6,6 +6,11 @@
     <main
         v-else
         class="ont-login-page">
+        <div
+            v-if="$slots.toolbar"
+            class="ont-login-toolbar">
+            <slot name="toolbar" />
+        </div>
         <section
             class="ont-login-card"
             aria-labelledby="login-title">
@@ -70,7 +75,7 @@ import { fetchCurrentUser } from './api'
 
 defineOptions({ name: 'OntLoginPage' })
 
-const currentUser = ref<components['schemas']['CurrentUser'] | null>(null)
+const currentUser = ref<components['schemas']['CurrentUserView'] | null>(null)
 const isLoading = ref(true)
 const isSubmitting = ref(false)
 const hasLoadError = ref(false)
@@ -130,12 +135,17 @@ onUnmounted(() =>
 </script>
 
 <style scoped>
+.ont-login-toolbar {
+    position: absolute;
+    top: 16px;
+    right: 20px;
+}
 .ont-login-page {
     min-height: 100vh;
     display: grid;
     place-items: center;
     grid-template-columns: minmax(0, 1fr);
-    padding: 24px;
+    padding: 64px 24px 24px;
     box-sizing: border-box;
     background: var(--el-bg-color-page);
     color: var(--el-text-color-primary);
@@ -173,7 +183,7 @@ h2 {
 <style scoped>
 @media (max-width: 600px) {
     .ont-login-page {
-        padding: 12px;
+        padding: 60px 12px 12px;
     }
     .ont-login-card {
         padding: 20px;

@@ -1,78 +1,75 @@
-# 访问管理服务职责
+# 入口访问控制与业务服务职责
 
-[设计索引](README.md) · [权限设计](authorization.md) · [持久化职责](access-persistence.md)
+当前基线：[ADR-0030](../adr/0030-unified-permission-resource-data.md)、[ADR-0029](../adr/0029-entry-authorization-business-services.md)、[模块职责](access-system-boundary.md)、[事务并发](../standards/backend.md#业务事务与并发控制)。
 
-## 拆分原因
+## HTTP访问层
 
-AccessManagementService原先同时实现AuthorizationService和IdentityObservationService，并处理角色定义、权限授权、成员变更、身份目录及启动同步。它承载实际规则与多个事务，不是只做转发的门面；不同能力变化都要修改同一类。
+Controller公开入口声明权限编码、可选目标参数及数据来源。access执行功能权限、数据范围与必要的通用防提权约束。Controller不主动check/authorize，只做协议适配，消费已检查的目标版本及可信actor元数据。
 
-现已删除该聚合类。HTTP控制器直接调用对应服务，不再建立同名包装器或另一层万能门面。Facade模式本身可以用于需要统一入口的流程，但不能据此把独立业务职责集中到一个类。
+策略结果每次finally清理/恢复。客户端不能提供已经授权或管理员标志替代检查；角色或菜单目标在授权后变化，业务前置版本比较返回409，必须重新授权。
 
-## 服务分工
+## system业务层
 
-| 契约或协作者 | 职责 | 实现或实际调用方 |
-|---|---|---|
-| RoleManagementService | 角色分页查询及创建、修改、删除；保护内置角色、检查引用与编辑版本 | DefaultRoleManagementService；管理控制器 |
-| RolePermissionService | 权限目录与角色权限查询；增量grant/revoke/change；显式replace | DefaultRolePermissionService；管理控制器 |
-| RoleMemberService | 成员查询、assignRoleMember、revokeRoleMember；可信身份、成员上限及最后管理员保护 | DefaultRoleMemberService；管理控制器 |
-| AuthorizationService | 当前有效权限、读鉴权、已有事务内锁定授权并重新鉴权 | DefaultAuthorizationService；各管理服务及system菜单服务 |
-| IdentityDirectoryService | 身份观察与受保护目录查询接口，继承IdentityObservationService | service.impl.DefaultIdentityDirectoryService；登录准入前回调及管理控制器 |
-| OidcIdentityProvider | 从当前已认证OIDC主体提取身份，精确匹配OAuth2客户端配置的issuer | 授权、角色管理及身份目录 |
-| PermissionCatalogService | 可信模块声明读取与启动同步；不作为面向用户的未鉴权管理入口 | 模块ApplicationRunner、授权过滤及权限管理 |
-| RoleDelegationPolicy | 权限列表边界、操作者委派范围及原有有效权限的共同规则 | 角色定义、权限与成员管理服务 |
-| RoleAuditService | 当前角色/权限快照读取、白名单事件组装及提交后结果日志；不包含业务鉴权 | DefaultRoleAuditService；角色写服务与可信初始化 |
-| RoleService | 登录准入的有效角色/权限查询，以及已有事务中的可信初始化关联 | DefaultRoleService；准入服务和AdministratorService |
+| 用例/设施 | 职责 |
+|---|---|
+| RoleManagementService | 角色查询/CRUD、内置角色保护、业务版本和引用 |
+| RolePermissionService | 角色权限数据、增量/替换形状、版本与关联变更 |
+| RoleMemberService | 成员关联完整性、启用角色、最后管理员保护 |
+| RoleDataScopeService / RoleDataScopeWriter | 范围配置形状、目标引用与原子保存，不判断调用者是否管理员 |
+| MenuService / MenuAuthorizationService | 菜单/路由/操作配置、配置授权树，不判断调用者权限 |
+| OperationTypeService | 类型目录、稳定编码、引用和内置保护 |
+| IdentityDirectoryService | 身份显示数据映射及查询，不提供调用者授权门禁 |
+| SystemAuthorizationDataProvider及目标事实提供者 | 只读取授权/目标事实，不自行鉴权 |
+| RoleAuditService / OperationAuditService | 消费显式可信actor元数据，审计与业务同事务 |
 
-RoleManagementService管理角色定义；RoleService保持登录准入与可信初始化契约，后者不能替代受保护管理入口。仓储按持久化职责继续复用，不随Service拆分复制SQL。
+完整写用例自行声明@Transactional默认REQUIRED，保留目标角色行、树或初始化状态等必要业务保护。不声明RequiresPermission，不依赖当前登录身份或access策略上下文，不以调用者的角色/管理员标志决定是否执行业务。
 
-管理权限编码由RoleManagementService.MANAGE_PERMISSION单点声明，值仍为system:authorization:manage；不是类名、方法名或HTTP路径自动推导的编码。
+内置保护、最后管理员、版本与引用是业务不变量；当前人是否允许管理内置角色成员、能授予哪些权限则属于access访问策略，两者不能混淆。
 
-## 事务与安全不变量
+## 非HTTP
 
-角色、权限、成员写入口在公开实现方法上开启事务，先调用AuthorizationService.requirePermissionForWrite，取得固定授权写锁后重新校验当前有效权限，再读取并修改目标。不要把事务放回Controller，也不要依赖同类自调用开启事务。
+不实现通用任务身份或执行授权框架。具体调用实现根据实际数据决定是否及如何鉴权；业务Service不自动知道调用者是谁，审计主体等必要业务元数据由调用入口明确提供。
 
-成员分配与撤销是两个明确的公开方法，内部可共享完整变更流程；各自通过Spring代理开启事务。成员增量不推进角色版本；权限真实差量推进版本且只记录一次审计，无实际变化保持幂等；显式replace与角色编辑保持客户端CAS。
+验证实际HTTP越权、目标变化409、直接Service无SecurityContext的业务测试、业务并发与审计回滚，不再以Service直接调用拒绝代表入口授权正确。
 
-最后管理员检查和成员写入处于同一个授权锁事务中。审计同步参加业务事务，失败回滚；结果日志在成功提交后输出，回滚不误报成功。角色删除使用删除前快照，其他操作取得当前结果快照。
+## system 包结构与数据流
 
-身份登记仍只接收框架已验证的身份，不授予角色，不复制Keycloak用户、群组或密码。可信身份解析与显示映射保存分开，默认不信任客户端自报操作者。
+| 包（相对 io.ontoaxis.system） | 内容 |
+|---|---|
+| service / service.impl | service统一放公开接口，service.impl统一放实现及内部协作类，不再按功能细分子包 |
+| service.impl | 同时包含平台初始化、操作审计契约的本模块实现，不再设置单类功能子包 |
+| dto | 写入元数据、服务命令和聚合传输对象，统一 DTO 后缀 |
+| vo | 独立请求、接口展示对象，统一 VO 后缀 |
+| model | 角色、菜单、身份映射、操作类型持久化模型，统一 Model 后缀 |
+| repository / repository.impl | 本模块仓储契约及 jOOQ 实现 |
+| integration.authorization | 向 access 提供数据事实的中立契约实现 |
 
-## 对外契约与验证
+HTTP 请求 VO → Controller 协议适配 → DTO 或明确业务参数 → Service → Repository/Model；Controller 将查询结果转换为展示 VO。菜单 SaveMenuVO 与操作类型 SaveOperationTypeVO 显式调用 toDTO，业务服务不接收 HTTP VO。统一权限参数读取器按注解明确的参数或属性路径取值，access 查询可信资源事实并检查，业务层不读取入口安全上下文。
 
-当前HTTP资源路径、分页和响应按[API统一契约](api-response.md)执行，前端与生成契约已同步。控制器只做绑定、验证及禁止缓存的响应适配；服务直接调用同样执行鉴权。真实PG回归覆盖未登录直接调用、内置保护、委派范围、并发增量、CAS、撤权、成员幂等、最后管理员及审计回滚。
+该整理不更改数据库结构、接口 URL、JSON 字段、权限编码或授权规则。稳定的公共响应容器及其他模块已有契约不因本次局部整理强制重命名。命名约束见[后端规范](../standards/backend.md#服务包与数据对象职责)。
 
-## 控制器按资源拆分
+数据对象直接存放在 io.ontoaxis.system.model、io.ontoaxis.system.dto、io.ontoaxis.system.vo，不再增加 role、menu、identity、operation 子包。其他后端模块遵循相同扁平规则；service 的职责分包保持不变。
 
-原AccessManagementController已移除，控制器层同步遵循单一职责；各类仅注入对应服务，HTTP资源路径及响应遵循[API统一契约](api-response.md)。
+共享授权契约已按服务、上下文、策略、DTO 分开，具体包位置见[模块协作中的平台契约](access-system-boundary.md#platform-契约位置)。系统数据范围管理聚合使用 RoleDataScopeDetailsDTO，与平台 RoleDataScopeDTO 配置事实区分。
 
-| 控制器 | 接口资源 | 服务依赖 |
-|---|---|---|
-| RoleController | 角色定义分页与增删改 | RoleManagementService |
-| PermissionController | 代码注册的权限目录 | RolePermissionService |
-| RolePermissionController | 角色权限关联与grant/revoke/change/replace | RolePermissionService |
-| RoleMemberController | 角色成员查询、分配、撤销 | RoleMemberService |
-| IdentityDirectoryController | 已登记身份目录 | IdentityDirectoryService |
-| CurrentPermissionController | 当前会话有效权限 | AuthorizationService |
+## 统一功能权限与数据权限
 
-请求record随所属控制器维护，不放回聚合类型容器；角色删除成功结果归角色控制器。禁止缓存的响应直接使用Spring ResponseEntity/CacheControl，不为几行协议适配再创建控制器继承体系。控制器不持有事务、SQL或委派规则；业务门禁继续在Service执行。
+当前基线：[ADR-0031](../adr/0031-minimal-permission-annotation.md)，承接 ADR-0030 的统一资源鉴权。EntryPolicy、逐操作事实解析器、访问策略执行器和注册分发器已移除。
 
-AccessControllerRoutingTest同时注册全部控制器，覆盖原15个路由、分页默认值、POST请求绑定、no-store、删除响应及非法参数400。服务鉴权、并发、审计回滚由原PG测试继续验证。
+PermissionAdvisor 先检查 RequiresPermission.value，再由 ResourcePermissionChecker 读取注解指定的参数与只读资源事实、合并对应角色数据范围并检查记录；成功后设置 CheckedEntryDTO，Controller 将其中的审计和版本元数据传给业务。异常、返回及嵌套调用均恢复入口上下文。
 
-## Java接口与实现目录
-
-```text
-io.ontoaxis.access
-├── repository        # 仓储及授权锁契约
-│   └── impl          # Jooq仓储与锁实现
-└── service           # 公开服务契约及结果类型
-    ├── impl          # Default服务实现（含身份目录、准入）
-    └── support       # 权限目录、可信身份解析和委派规则
+```java
+@RequiresPermission(
+    value = "dataset:dataset:delete",
+    label = "删除数据集",
+    dataProvider = "datasetPermissionDataProvider",
+    resourceId = "#request.id")
 ```
 
-Controller只依赖服务接口，config装配具体实现。DefaultIdentityAdmissionService仍由原组件扫描规则注册，只调整包名；DefaultIdentityDirectoryService通过配置返回IdentityDirectoryService接口，接口继承IdentityObservationService以保持框架观察回调的类型识别。原@Transactional保留在实现方法中，准入、身份登记、写锁及审计行为保持。
+上例是未来数据集业务的接入示例，不表示数据集删除功能已经实现。dataProvider 是该模块提供的只读 Spring Bean 名称，必须实现 PermissionResourceDataProvider；resourceId 仅定位记录，资源真实所属人和部门仍从数据库查询。普通业务资源事实默认 dataScoped=true；角色和菜单配置无归属字段，由可信提供者返回 dataScoped=false，保留功能权限及独立的敏感角色授权保护。dataProvider 可省略，此时按权限前两段与提供者 resourceTypes 唯一匹配；显式配置失败不回退，匹配缺失或歧义均拒绝。
 
-OidcIdentityProvider、PermissionCatalogService、RoleDelegationPolicy没有替换接口，属于service.support协作者；RoleView/IdentityView/AccessPage等结果类型保持公开包，不迁入impl。没有新旧实现兼容壳。
+RolePermissionDataProvider、MenuPermissionDataProvider 分别提供当前配置资源事实，直接由所属功能配置装配；独立菜单功能不需要注册角色操作。Bean 名称与公共接口查询兼容 JDK、类代理，不强制全局代理方式。数据读取端没有授权判断，access 没有业务表访问或逐操作策略选择。
 
-## 功能权限拦截
+通用注解只声明功能及可选资源目标。敏感角色委派、目标覆盖、管理员和可信身份源由 Controller 原生 PreAuthorize 调用 access 的 RoleManagementAuthorization 检查；菜单绑定不是授予权限，不要求配置者持有被绑定的全部权限。不通过控制器名、方法名或 URL 猜测规则。接口地址、JSON、业务事务和数据结构保持。
 
-公开管理用例使用 RequiresPermission，写入口同时使用 Transactional 和 write=true；不再注入 AuthorizationService 仅为主动调用 requirePermission。DefaultMenuService 为本人导航的批量权限计算仍依赖 AuthorizationService，RoleDelegationPolicy 为委派范围判断也保留该依赖。事务 advice 先于权限 advice，详见[权限设计](authorization.md)。
+规则与参数边界见[统一注解要求](../standards/backend.md#requirespermission-的目标参数与数据范围)；单条数据、查询范围及并发要求见[权限设计](authorization.md)。

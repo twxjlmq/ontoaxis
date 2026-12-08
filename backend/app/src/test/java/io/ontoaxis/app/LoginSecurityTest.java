@@ -1,17 +1,18 @@
 package io.ontoaxis.app;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import io.ontoaxis.access.IdentityAdmissionProperties;
-import io.ontoaxis.access.config.AccessConfiguration;
 import io.ontoaxis.access.controller.SessionController;
-import io.ontoaxis.access.service.RoleService;
 import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.app.config.LoginSecurityConfiguration;
 import io.ontoaxis.platform.IdentityAdmissionService;
 import io.ontoaxis.platform.controller.CsrfController;
+import io.ontoaxis.system.config.SystemRoleConfiguration;
+import io.ontoaxis.system.service.RoleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,7 +44,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -72,6 +72,15 @@ class LoginSecurityTest {
 	@BeforeEach
 	void initializeSecurityChain() {
 		this.mockMvc = MockMvcBuilders.webAppContextSetup(this.webApplicationContext).apply(springSecurity()).build();
+	}
+
+	/** 文档与UI均须登录，不能因引入文档依赖而匿名暴露。 */
+	@Test
+	void protectsDocumentationEndpoints() throws Exception {
+		for (String path : List.of("/v3/api-docs", "/v3/api-docs/session", "/swagger-ui.html",
+				"/swagger-ui/index.html")) {
+			this.mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+		}
 	}
 
 	/** 未登录 API 返回 JSON 401，不跳转到外部身份页。 */
@@ -216,9 +225,15 @@ class LoginSecurityTest {
 	@Configuration(proxyBeanMethods = false)
 	@EnableWebMvc
 	@EnableWebSecurity
-	@Import({ AccessConfiguration.class, LoginSecurityConfiguration.class, SessionController.class,
+	@Import({ SystemRoleConfiguration.class, LoginSecurityConfiguration.class, SessionController.class,
 			CsrfController.class })
 	static class TestConfiguration {
+
+		@Bean
+		io.ontoaxis.platform.security.context.AuthorizationContextInitializer authorizationContextInitializer() {
+			return org.mockito.Mockito
+				.mock(io.ontoaxis.platform.security.context.AuthorizationContextInitializer.class);
+		}
 
 		/** 创建无网络发现的 client，避免测试依赖外部环境。 */
 		@Bean

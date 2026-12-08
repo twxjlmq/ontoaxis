@@ -45,6 +45,7 @@
                     <template #prefix><ont-icon name="Search" /></template>
                 </el-input>
                 <div class="ont-header-actions">
+                    <theme-switcher />
                     <router-link
                         class="ont-settings-entry"
                         :to="{ name: 'system.settings' }"
@@ -109,7 +110,11 @@
                             :applications="visibleApplications"
                             :has-search="!!search.trim()"
                             :account-name="accountName"
-                            :recovery-links="recoveryLinks" />
+                            :recovery-links="
+                                recoveryLinks.filter(
+                                    (link) => !('query' in link)
+                                )
+                            " />
                         <template v-else>
                             <div class="ont-page-breadcrumb">
                                 {{ activeApplication?.menu.name || '管理工具' }}
@@ -140,6 +145,7 @@
         <el-drawer
             v-model="menuOpen"
             title="应用菜单"
+            :close-on-click-modal="false"
             direction="ltr"
             size="280px">
             <template v-if="activeApplication">
@@ -166,18 +172,25 @@ import { computed } from 'vue'
 import { getIdentityDisplayName } from '@ontoaxis/platform'
 import { RouterView, RouterLink } from 'vue-router'
 import { ElButton, ElInput, ElAlert, ElEmpty, ElDrawer } from 'element-plus'
-import { OntIcon } from '@ontoaxis/ui'
+import {
+    OntIcon,
+    providePermissions,
+    provideMenuOperations,
+} from '@ontoaxis/ui'
 import type { components } from '@ontoaxis/contract/session'
 import NavigationTree from './navigation-tree.vue'
 import ApplicationRail from './layout/application-rail.vue'
 import ApplicationHome from './layout/application-home.vue'
 import AccountMenu from './layout/account-menu.vue'
+import ThemeSwitcher from './theme/theme-switcher.vue'
 import { useWorkspace } from './layout/use-workspace'
 const props = defineProps<{
-    currentUser: components['schemas']['CurrentUser']
+    currentUser: components['schemas']['CurrentUserView']
 }>()
 const accountName = computed(() => getIdentityDisplayName(props.currentUser))
 const {
+    permissions,
+    operationBindings,
     route,
     pageTitle,
     loading,
@@ -194,5 +207,7 @@ const {
     refresh,
     logout,
 } = useWorkspace()
+providePermissions(permissions)
+provideMenuOperations(operationBindings)
 </script>
 <style scoped src="./layout/workspace-shell.css"></style>

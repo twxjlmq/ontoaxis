@@ -22,14 +22,14 @@
 |---|---|---|
 | Keycloak/上游 | 账号、密码、MFA、身份组、认证会话、身份角色、OIDC 端点与签发 | 不替代本枢数据/字段/动作授权 |
 | ont-platform | OIDC通用用户服务、准入过滤器、会话/CSRF基础能力、可信安全上下文、认证扩展契约；不声明应用最终安全链 | 不依赖 access/system，不拥有业务角色或身份映射表 |
-| ont-access | 身份接入规则、登录后的本地门禁、身份引用/显示投影、业务角色/组映射、当前用户、凭据、Keycloak 管理 API 适配及安全审计 | 不复制密码/身份组成员目录，不直接写 Keycloak 库 |
-| ont-system | 菜单、字典、参数、偏好和通知 | 不承担 OAuth 回调、认证令牌或认证会话存储 |
+| ont-access | 身份接入规则、登录后授权初始化、请求/方法门禁、当前用户、Keycloak只读目录适配及安全诊断 | 不复制密码/身份组成员目录，不直接写 Keycloak 库 |
+| ont-system | 身份显示投影、角色/组业务映射、授权及范围配置、菜单、操作类型、字典、参数、偏好和通知 | 不承担 OAuth 回调、认证令牌或认证会话存储 |
 | app | 装配最终SecurityFilterChain、URL规则/链顺序、登录退出策略及access扩展，汇总接口与部署参数 | 不编写身份映射/权限业务规则 |
 | packages/platform | 同源请求、CSRF 获取/附加、401/403 处理及身份缓存清理 | 不保存、解析或刷新 Keycloak 登录令牌，不配置 secret |
-| packages/access | 登录引导、登录失败、无应用访问权限、身份源诊断、角色/身份映射和个人安全入口 | 不实现密码校验或 Keycloak 认证页面 |
+| packages/access | 登录引导、登录失败、无应用访问权限、身份源诊断和个人安全运行入口；角色及身份映射管理页面归packages/system | 不实现密码校验或 Keycloak 认证页面 |
 | apps/ontoaxis-web | 注册页面路由、全局登录守卫与登录成功后的页面组合 | 不处理 OAuth code/verifier 或直接请求 token 端点 |
 
-access → platform；platform 定义 IdentityAdmissionService 等稳定扩展契约，access 实现本地准入与身份映射，app 装配。
+access → platform；platform 定义 IdentityAdmissionService 等稳定扩展契约，access实现准入与运行时授权；system实现身份引用/授权数据提供端，app 装配。
 准入接口采用职责命名；access.config.AccessConfiguration 注册准入属性，业务 Service 不承担配置注册。输入使用可信 issuer/sub/必要 claims 的不可变描述，不传出供应商 SDK 或 DAO。
 准入适配器只依赖 access 自身数据和授权能力，不反向调用 platform 登录服务，避免 Bean 构造器循环。
 
@@ -208,7 +208,7 @@ OAuth2AuthorizedClient 保存访问/刷新令牌的生命周期，由服务端 r
 仍待确认的部署值：realm、client/域名、回调清单、会话时长、身份状态新鲜度、上游注销模式、代理/证书和管理委派范围。
 confidential client + 服务端会话已定，不能再把“浏览器保存令牌方式”列为同一方案内的待选项。
 
-认证及准入之后的功能权限、Service 方法授权、单条数据修改/删除和查询范围约束，以[权限控制设计](authorization.md)为准；登录成功不代表获得业务操作权限。
+认证及准入之后的HTTP入口功能/数据范围及通用约束、业务前置版本、单条数据修改/删除和查询范围约束，以[权限控制设计](authorization.md)为准；登录成功不代表获得业务操作权限。
 
 ## 最终安全链的装配归属
 

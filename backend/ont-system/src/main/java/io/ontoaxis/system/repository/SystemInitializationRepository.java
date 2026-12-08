@@ -1,5 +1,7 @@
 package io.ontoaxis.system.repository;
 
+import io.ontoaxis.system.repository.impl.JooqSystemInitializationRepository;
+
 /**
  * 定义系统初始化状态的持久边界，不根据账号数量或管理员数量推断首次使用。
  *

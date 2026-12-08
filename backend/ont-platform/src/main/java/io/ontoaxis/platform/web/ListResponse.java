@@ -2,6 +2,8 @@ package io.ontoaxis.platform.web;
 
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * 将统一data特化为只读列表，状态与数据字段均由父类维护。
  *
@@ -10,6 +12,7 @@ import java.util.List;
  * @author 乌草坡
  * @since 0.1.0
  */
+@Schema(description = "包含列表数据的响应")
 public final class ListResponse<T> extends DataResponse<List<T>> {
 
 	/**

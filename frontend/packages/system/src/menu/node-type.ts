@@ -1,17 +1,7 @@
 import type { Menu } from './api'
 
-/** 菜单编辑视图的类型，持久化继续使用 kind 与 parentId 的明确组合。 */
-export type MenuNodeType = 'APPLICATION' | 'GROUP' | 'PAGE'
-
-export function getMenuNodeType(
-    menu: Pick<Menu, 'kind' | 'parentId'>
-): MenuNodeType {
-    if (menu.kind === 'ENTRY') return 'PAGE'
-    return menu.parentId === null ? 'APPLICATION' : 'GROUP'
-}
-
-export const menuNodeLabels: Record<MenuNodeType, string> = {
-    APPLICATION: '应用',
-    GROUP: '分组',
-    PAGE: '页面',
+/** 类型直接读取服务端枚举，不再根据parentId推导应用。 */
+export type MenuNodeType = Menu['menuType']
+export function getMenuNodeType(menu: Pick<Menu, 'menuType'>): MenuNodeType {
+    return menu.menuType
 }

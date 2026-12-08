@@ -8,22 +8,25 @@ import {
     nullableString,
     list,
 } from '@ontoaxis/platform'
-export type Menu = components['schemas']['Menu']
-export type Entry = components['schemas']['NavigationEntry']
+export type Menu = components['schemas']['MenuVO']
+export type Permission = components['schemas']['PermissionDefinition']
+export type MenuOperation = components['schemas']['MenuOperationBindingDTO']
+export type MenuOperationInput = components['schemas']['MenuOperationVO']
 export function menu(value: unknown): Menu {
     const v = record(value)
-    const kind = v.kind
-    if (kind !== 'DIRECTORY' && kind !== 'ENTRY')
-        throw new Error('Invalid menu kind')
+    const menuType = parseMenuType(v.menuType)
     return {
         id: string(v.id),
         parentId: nullableString(v.parentId),
-        kind,
+        menuType,
         name: string(v.name),
         icon: string(v.icon),
         sortOrder: integer(v.sortOrder),
         enabled: boolean(v.enabled),
         entryCode: nullableString(v.entryCode),
+        routePath: nullableString(v.routePath),
+        accessPermissionCode: nullableString(v.accessPermissionCode),
+        operations: list(v.operations, menuOperation),
         version: integer(v.version),
     }
 }
@@ -35,22 +38,22 @@ export async function fetchMenus(navigation = false) {
         menu
     )
 }
-export async function fetchEntries(): Promise<Entry[]> {
-    return list(await requestJson('/api/system/entry/list'), (value) => {
-        const v = record(value)
-        return {
-            entryCode: string(v.entryCode),
-            name: string(v.name),
-            icon: string(v.icon),
-            requiredPermissions: list(v.requiredPermissions, string),
+export async function fetchPermissionOptions(): Promise<Permission[]> {
+    return list(
+        await requestJson('/api/system/menu/permission-options'),
+        (value) => {
+            const v = record(value)
+            return {
+                code: string(v.code),
+                name: string(v.name),
+                module: string(v.module),
+            }
         }
-    })
+    )
 }
 export async function saveMenu(
     id: string | null,
-    body:
-        | components['schemas']['MenuCreate']
-        | components['schemas']['MenuUpdate']
+    body: components['schemas']['SaveMenuVO']
 ) {
     return menu(
         await requestJson(
@@ -66,4 +69,37 @@ export async function deleteMenu(value: Menu) {
         `/api/system/menu/${encodeURIComponent(value.id)}/delete`,
         {}
     )
+}
+
+export function menuOperation(value: unknown): MenuOperation {
+    const v = record(value)
+    return {
+        operationTypeId: string(v.operationTypeId),
+        operationCode: string(v.operationCode),
+        name: string(v.name),
+        permissionCode: string(v.permissionCode),
+        enabled: boolean(v.enabled),
+        sortOrder: integer(v.sortOrder),
+    }
+}
+
+export type MenuType = components['schemas']['MenuType']
+export type MenuTypeOption = components['schemas']['EnumOptionVOMenuType']
+
+/** 只接受契约中明确声明的导航类型，不按父级推断。 */
+export function parseMenuType(value: unknown): MenuType {
+    if (value === 'APPLICATION' || value === 'DIRECTORY' || value === 'PAGE')
+        return value
+    throw new Error('未知菜单类型')
+}
+
+export async function fetchMenuTypeOptions(): Promise<MenuTypeOption[]> {
+    return list(await requestJson('/api/system/menu/type-options'), (value) => {
+        const option = record(value)
+        return {
+            value: parseMenuType(option.value),
+            label: string(option.label),
+            description: string(option.description),
+        }
+    })
 }

@@ -16,14 +16,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ApiExceptionHandlerTest {
 
 	/**
-	 * 乐观版本冲突返回固定编码和禁止缓存标记。
+	 * 乐观版本冲突保留真实HTTP状态与业务响应状态；缓存由MVC配置测试覆盖。
 	 */
 	@Test
 	void exposesOnlyControlledBusinessErrors() {
 		var response = new ApiExceptionHandler().handleBusiness(new BusinessException(409, "VERSION_CONFLICT", "请刷新"));
 		assertThat(response.getStatusCode().value()).isEqualTo(409);
 		assertThat(response.getBody().getCode()).isEqualTo(409);
-		assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
 		var unavailable = new ApiExceptionHandler()
 			.handleBusiness(new BusinessException(503, "MENU_UNAVAILABLE", "请配置业务数据库"));
 		assertThat(unavailable.getStatusCode().value()).isEqualTo(503);

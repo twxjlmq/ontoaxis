@@ -15,7 +15,7 @@
 
 首次管理员用户名引导、初始化状态表及事务边界见[系统首次初始化](system-initialization.md)。
 
-功能权限编码、Service 注解、单资源/字段授权和数据范围查询的详细契约见[权限控制设计](authorization.md)。
+功能权限编码、Controller入口注解、单资源/字段授权和数据范围查询的详细契约见[权限控制设计](authorization.md)。
 
 菜单配置、当前用户导航、路由守卫和按钮能力见[菜单、路由与按钮权限](menu-authorization.md)。
 
@@ -40,3 +40,9 @@ jOOQ仓储的上下文、可用性、严格UUID及模块缺省行为复用见[jO
 资源前缀、list动作、公共分页VO及四类整数状态码响应见[API统一契约](api-response.md)。
 
 登录后的常驻应用栏、应用菜单及菜单类型映射见[应用工作台](application-workspace.md)。
+
+系统授权数据与访问执行的当前职责见[access/system边界](access-system-boundary.md)；统一操作类型CRUD、手填菜单路由及动态操作绑定见[操作类型与菜单配置](operation-type-menu-configuration.md)。
+
+HTTP入口访问控制与纯业务Service分离、目标事实及前置版本、可信审计元数据和非HTTP说明边界见[ADR-0029](../adr/0029-entry-authorization-business-services.md)与[后端规范](../standards/backend.md#入口授权与业务服务边界)。
+
+权限注解的四个参数、可选数据来源自动匹配及统一请求快照见[ADR-0031](../adr/0031-minimal-permission-annotation.md)。

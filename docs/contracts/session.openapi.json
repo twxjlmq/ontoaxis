@@ -1,192 +1,276 @@
 {
-    "openapi": "3.1.0",
-    "info": {
-        "title": "OntoAxis Session API",
-        "version": "0.1.0-SNAPSHOT"
+  "components" : {
+    "schemas" : {
+      "BaseResponse" : {
+        "description" : "基础响应，统一状态码与公开提示",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "msg" ]
+      },
+      "CsrfTokenView" : {
+        "description" : "定义浏览器提交写请求所需的 CSRF 信息。",
+        "properties" : {
+          "headerName" : {
+            "description" : "写请求需要附加的请求头",
+            "type" : "string"
+          },
+          "parameterName" : {
+            "description" : "表单提交使用的参数名",
+            "type" : "string"
+          },
+          "token" : {
+            "description" : "框架生成并按默认处理器编码的 CSRF 值",
+            "type" : "string"
+          }
+        },
+        "required" : [ "headerName", "parameterName", "token" ],
+        "type" : "object"
+      },
+      "CurrentUserView" : {
+        "description" : "提供给浏览器的最小当前用户信息，不包含认证令牌。",
+        "properties" : {
+          "administrator" : {
+            "description" : "当前稳定身份是否具有本枢管理员授权",
+            "type" : "boolean"
+          },
+          "displayName" : {
+            "description" : "展示名称",
+            "type" : "string"
+          },
+          "subject" : {
+            "description" : "身份源内稳定主体标识",
+            "type" : "string"
+          },
+          "username" : {
+            "description" : "展示用户名，不作为身份主键",
+            "type" : "string"
+          }
+        },
+        "required" : [ "administrator", "displayName", "subject", "username" ],
+        "type" : "object"
+      },
+      "DataResponseCsrfTokenView" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/CsrfTokenView",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "DataResponseCurrentUserView" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/CurrentUserView",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      }
     },
-    "paths": {
-        "/api/session/current": {
-            "get": {
-                "operationId": "getCurrentUser",
-                "security": [
-                    {
-                        "sessionCookie": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "成功",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiSessionCurrentResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "未登录"
-                    },
-                    "403": {
-                        "description": "准入被拒绝"
-                    }
-                }
-            }
-        },
-        "/api/session/csrf": {
-            "get": {
-                "operationId": "getCsrfToken",
-                "security": [],
-                "responses": {
-                    "200": {
-                        "description": "成功",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiSessionCsrfResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "未登录"
-                    },
-                    "403": {
-                        "description": "准入被拒绝"
-                    }
-                }
-            }
-        }
-    },
-    "components": {
-        "schemas": {
-            "CurrentUser": {
-                "type": "object",
-                "required": [
-                    "subject",
-                    "username",
-                    "displayName",
-                    "administrator"
-                ],
-                "properties": {
-                    "subject": {
-                        "type": "string"
-                    },
-                    "username": {
-                        "type": "string"
-                    },
-                    "displayName": {
-                        "type": "string"
-                    },
-                    "administrator": {
-                        "type": "boolean",
-                        "description": "本枢本地管理员授权，与 Keycloak 管理角色无关"
-                    }
-                }
-            },
-            "CsrfToken": {
-                "type": "object",
-                "required": [
-                    "token",
-                    "headerName",
-                    "parameterName"
-                ],
-                "properties": {
-                    "token": {
-                        "type": "string"
-                    },
-                    "headerName": {
-                        "type": "string"
-                    },
-                    "parameterName": {
-                        "type": "string"
-                    }
-                }
-            },
-            "BaseResponse": {
-                "type": "object",
-                "required": [
-                    "code",
-                    "msg"
-                ],
-                "properties": {
-                    "code": {
-                        "type": "integer"
-                    },
-                    "msg": {
-                        "type": "string"
-                    }
-                }
-            },
-            "ApiSessionCurrentResponse": {
-                "type": "object",
-                "required": [
-                    "code",
-                    "msg",
-                    "data"
-                ],
-                "properties": {
-                    "code": {
-                        "type": "integer",
-                        "const": 200
-                    },
-                    "msg": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/CurrentUser"
-                    }
-                }
-            },
-            "ApiSessionCsrfResponse": {
-                "type": "object",
-                "required": [
-                    "code",
-                    "msg",
-                    "data"
-                ],
-                "properties": {
-                    "code": {
-                        "type": "integer",
-                        "const": 200
-                    },
-                    "msg": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/CsrfToken"
-                    }
-                }
-            }
-        },
-        "securitySchemes": {
-            "sessionCookie": {
-                "type": "apiKey",
-                "in": "cookie",
-                "name": "JSESSIONID"
-            }
-        },
-        "parameters": {
-            "Page": {
-                "in": "query",
-                "name": "page",
-                "schema": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 100000,
-                    "default": 1
-                }
-            },
-            "PageSize": {
-                "in": "query",
-                "name": "pageSize",
-                "schema": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 100,
-                    "default": 20
-                }
-            }
-        }
+    "securitySchemes" : {
+      "csrfHeader" : {
+        "description" : "先调用 /api/session/csrf，复制 data.token 到此处；写请求必须提交同一会话的 token。",
+        "in" : "header",
+        "name" : "X-CSRF-TOKEN",
+        "type" : "apiKey"
+      },
+      "sessionCookie" : {
+        "in" : "cookie",
+        "name" : "JSESSIONID",
+        "type" : "apiKey"
+      }
     }
+  },
+  "info" : {
+    "description" : "浏览器使用 OAuth2 登录会话；写请求还需 /api/session/csrf 返回的 CSRF 请求头。文档安全声明不代替运行时权限检查。",
+    "title" : "OntoAxis API",
+    "version" : "0.1.0-SNAPSHOT"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/api/session/csrf" : {
+      "get" : {
+        "operationId" : "csrfCsrfToken",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseCsrfTokenView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ ],
+        "summary" : "触发框架生成 CSRF token。",
+        "tags" : [ "csrf" ]
+      }
+    },
+    "/api/session/current" : {
+      "get" : {
+        "operationId" : "sessionCurrentUser",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseCurrentUserView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "获取已通过请求准入检查的当前用户。",
+        "tags" : [ "session" ]
+      }
+    }
+  },
+  "security" : [ {
+    "sessionCookie" : [ ]
+  } ],
+  "servers" : [ {
+    "url" : "/"
+  } ],
+  "tags" : [ {
+    "description" : "通过受保护端点返回已准入用户的最小展示信息。",
+    "name" : "session"
+  }, {
+    "description" : "向同源浏览器提供会话关联的 CSRF token。",
+    "name" : "csrf"
+  } ]
 }

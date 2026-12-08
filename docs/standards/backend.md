@@ -25,7 +25,9 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 | 模块、包 | 保留 ont-*；Java 包全小写，按业务和职责组织 | ont-pipeline、io.ontoaxis.pipeline |
 | 类与接口 | UpperCamelCase，表达职责；接口不加 I 前缀 | PipelineService、ActionExecutor |
 | 实现 | 用能力或技术差异命名，不机械加 Impl | DefaultPipelineService、JooqPolicyRepository |
-| 请求/结果 | 用用途命名，避免含混的万能 DTO/VO | CreateObjectTypeRequest、ActionExecutionResult |
+| 服务传输对象 | 用业务用途命名，以 DTO 结尾 | MenuCommandDTO、WriteMetadataDTO |
+| 接口请求/展示 | 请求及展示视图以 VO 结尾 | CreateRoleVO、RoleVO |
+| 数据库映射对象 | 手写表/持久化聚合模型以 Model 结尾 | RoleModel、MenuModel |
 | 方法 | 动词 + 对象，查询/命令含义清楚 | findSnapshot、executeAction、publishWikiEntry |
 | 协作者 | 业务对象 + 角色，字段与构造参数同名 | wikiService、actionLogRepository |
 | 布尔 | 字段表达状态，方法表达判断 | enabled、isEnabled、hasPermission |
@@ -62,6 +64,26 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - Service 保持用例边界；DAO/Repository 管本模块持久化。接口用于公开契约与实际替换边界，不建立空转分层。
 - 包可按 api、application、domain、persistence、integration 等实际职责分组，不预建空目录或强制所有模块同深度。
 - 同模块非扩展点使用最小可见性；不得为跨模块方便将内部类全部 public。
+
+## 服务包与数据对象职责
+
+- Service 包只存业务服务契约、实现和必要的业务协作者；统一由 `service` 放接口，`service.impl` 放实现及内部协作类，不按角色、菜单等功能继续细分子包。不把 DTO、VO、Model、HTTP 请求或跨模块桥接实现混放在服务包根目录。
+- 所属模块的 `dto` 包存放对象/服务之间传输的数据，类型以 `DTO` 结尾。写入审计事实使用 `WriteMetadataDTO`，不能作为 HTTP 请求接收；不携带“已经鉴权”等可信状态供客户端指定。
+- 所属模块的 `vo` 包存放接口请求及展示对象，类型以 `VO` 结尾。请求从 Controller 绑定，在 VO 上定义形状校验，进入服务前转换为 DTO 或明确业务参数。禁止 Service、Repository 引用 VO；请求不再作为 Controller 内嵌 record 定义。
+- 所属模块的 `model` 包存放与数据库表或明确持久化聚合关联的手写模型，类型以 `Model` 结尾；仓储可以返回模型供本模块业务使用，Controller 通过 VO 显式选择展示字段，不直接序列化 Model。菜单模型可以包含已加载的操作关联，不要求字段和单表一一机械对应。
+- 数据对象包在所有后端模块统一采用扁平结构：`io.ontoaxis.<模块>.model`、`io.ontoaxis.<模块>.dto`、`io.ontoaxis.<模块>.vo`，不再按角色、菜单等业务细分子包；用 `RoleModel`、`OperationTypeModel`、`SaveMenuVO` 等类型名区分用途。同包出现重名时完善业务前缀，不为规避重名增加分类层级。当前没有数据对象的模块无需预建空包。Service 的业务分包与此规则独立。
+- DTO、VO、Model 不建立相互继承关系；只在真实边界转换，不为每一步复制一个完全相同的对象。简单转换可用具名工厂或 `toDTO()`；复杂或多处复用的转换归专门 Converter。
+- `integration.authorization` 放 system 对 platform 中立授权契约的事实提供实现；不借分包把授权判断重新混入业务。数据库实现统一在 `repository.impl`。
+- 枚举、异常、配置、规则与框架生成类型继续按职责命名，不机械加 DTO/VO/Model；jOOQ 生成的 Record/Table 不手改后缀。数据对象包的扁平结构适用于全部后端模块；已有类型已按当前源码全量检查，不为这次包结构调整更名无关框架契约。
+
+## 平台授权契约的分包
+
+- `platform.security.authorization` 只放授权服务与数据读取契约；不定义角色新增、授权、撤权等业务操作枚举或附加访问策略 SPI。
+- `security.context` 放授权执行上下文的初始化与可信结果访问接口。`security.policy` 当前仅保留有限的数据范围模式 DataScopeMode，不以该包枚举系统功能。
+- 授权快照、可信入口结果、单条资源事实、导航及数据范围传输对象直接放在扁平的 `platform.dto` 包，使用 DTO 后缀。PermissionResourceDTO 只承载可信事实，不是客户端请求。
+- PermissionResourceDataProvider 是资源拥有模块的只读数据获取接口，方法仅按 ID 返回资源事实。注解明确指定 Bean 名称，统一拦截器通过公共接口使用，兼容 JDK 与类代理；它不注册操作策略、不判定权限、不暴露仓储锁或事务控制。
+- 配置事实 platform.dto.RoleDataScopeDTO 与系统管理聚合 system.dto.RoleDataScopeDetailsDTO 区分；已解析 MenuOperationBindingDTO 与系统输入 MenuOperationDTO 区分。
+- InternalRoutePathUtils 归 platform.web，仅校验站内路径形状。
 
 ## Spring、事务与资源
 
@@ -102,7 +124,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - B-06：接口沿用项目 GET/POST 约束；GET 不产生业务变更，复杂查询/预检查可用 POST，语义体现在路径与契约中。
 - URL 用业务名词与必要动作，单词用短横线；协议字段采用 lowerCamelCase，路径/字段重命名须检查生成客户端。
 - 请求与响应明确必填、空值、分页、排序、枚举、错误码、幂等及版本。错误使用正确 HTTP 状态与稳定业务编码。
-- Bean Validation 处理输入形状，Service 校验业务不变量；权限与可信状态校验不能仅放 Controller。
+- Bean Validation 处理输入形状，Service 校验业务不变量；调用者访问策略由access在入口执行；业务数据的可信状态/版本与引用校验仍由Service负责。
 - 对外只返回必要字段，不返回堆栈、SQL、凭据或数据库内部异常；统一异常映射，保留 traceId。
 - 不吞异常、不返回假成功、不 printStackTrace；边界记录一次结构化错误，业务拒绝不当作系统崩溃。
 - B-07：所有手写类、接口、枚举、record 和注解类型的类头必须有中文 Javadoc：首句概要说明职责，作者固定为 `@author 乌草坡`，引入版本使用 `@since`。
@@ -151,14 +173,14 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 
 - 角色、菜单、字典及系统参数等普通管理操作统一使用system的ont_operation_audit，不按业务表逐一建立审计表。专业业务执行事实保持所属模块职责。
 - platform定义公共OperationAuditService契约，业务模块显式筛选快照；system负责通用Repository与SQL。业务适配服务不得跨模块直接访问审计表，也不能把审计塞回角色或菜单仓储。
-- 成功审计同步参加调用方已有事务，审计失败回滚业务；禁止空实现、异步、提交后写入或独立事务伪造成功。快照不含秘密，每份UTF-8最多131072字节，超限拒绝而非截断。
+- 成功审计同步参加调用方已有事务，审计失败回滚业务；禁止空实现、异步、提交后写入或通过REQUIRES_NEW拆开业务与成功审计。快照不含秘密，每份UTF-8最多131072字节，超限拒绝而非截断。
 - 稳定操作者来自可信认证上下文或初始化流程，禁止采用HTTP请求自报身份。详细字段与未实现范围见[统一管理操作审计](../design/operation-audit.md)。
 
 ## 初始脚本和管理服务职责
 
 - 初始建表一表一文件，采用V版本__create_完整表名.sql；字段、约束、索引及中文COMMENT归入同一文件，内置数据独立initialize脚本。模块汇总后的Flyway版本全局唯一，按外键和种子依赖安排执行顺序。首次发布后的变更脚本按完整变更组织，不强制一变更只改一表。
-- 角色定义、角色权限、角色成员、身份目录、实时鉴权和启动同步按变化原因拆分；Controller直接调用对应Service，不以Facade名称容纳无关业务规则，也不为保留旧类名增加纯转发包装。服务内部复用仓储、委派规则和审计，不复制SQL。
-- 拆分服务必须同步核对Spring代理事务、写锁顺序、执行时鉴权、CAS、幂等、最后管理员及审计失败回滚；直接Service调用也须受保护。
+- 角色定义、角色权限、角色成员、身份目录、实时鉴权和启动同步按变化原因拆分；Controller直接调用对应Service，不以Facade名称容纳无关业务规则，也不为保留旧类名增加纯转发包装。服务内部复用仓储、业务规则和审计；委派范围等调用者访问策略归access，不复制SQL。
+- 拆分服务必须同步核对Spring代理事务、写锁顺序、执行时鉴权、CAS、幂等、最后管理员及审计失败回滚；HTTP等入口须验证授权，直接业务Service调用验证业务规则及事务，不再把它当作权限入口。
 - 脚本规则与服务契约见[数据库脚本组织](../design/database-scripts.md)、[访问管理服务职责](../design/access-services.md)。
 
 ## jOOQ仓储基础能力复用
@@ -170,21 +192,22 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 
 ## 统一资源路由、分页与响应
 
-- Controller类使用@RequestMapping声明相同的资源前缀；接口采用资源单数及明确动作，例如/api/access/role/list，方法名list或getList；子资源权限、成员仍各自成类。GET/POST语义和Service门禁不变。
+- Controller类使用@RequestMapping声明相同的资源前缀；接口采用资源单数及明确动作，例如/api/system/role/list，方法名list或getList；子资源权限、成员仍各自成类。GET/POST语义保持，功能门禁声明在Controller入口。
 - 分页接口使用公共PageRequest VO及@Valid @ModelAttribute，默认值、页码/条数边界由公共类型维护，禁止各Controller重复写page/pageSize的@RequestParam默认值。资源筛选条件独立，不将无关字段集中进公共分页VO。
 - JSON业务响应显式选择BaseResponse、DataResponse、ListResponse或PageResponse；基础仅code/msg，数据包装增加data，分页data包含items/total/page/pageSize。删除等无数据操作只返回基础响应。
-- code只能是整型状态码，成功通常200，错误与真实HTTP状态一致；msg为字符串。禁止code="OK"、外部字符串业务码或用HTTP200掩盖失败。内部业务错误码保留在异常和日志；ResponseEntity仍管理真实HTTP状态和缓存头。
+- code只能是整型状态码，成功通常200，错误与真实HTTP状态一致；msg为字符串。禁止code="OK"、外部字符串业务码或用HTTP200掩盖失败。内部业务错误码保留在异常和日志；正常200接口直接返回统一响应对象；仅动态HTTP状态、下载、重定向或特殊响应头场景使用ResponseEntity。
 - 认证、准入、异常处理和生成契约一起遵循包装，前端platform统一校验解包。OIDC重定向、退出表单、静态资源不套JSON包装。细节及例子见[API统一契约](../design/api-response.md)。
 
 统一响应类使用稳定继承契约：BaseResponse唯一维护code/msg及默认成功值，DataResponse<T>唯一定义data，ListResponse<T>/PageResponse<T>分别特化列表/分页；不得在各子类重定义这些字段或默认值。响应类采用private final字段和只读getter，不使用无法继承自定义父类的record；PageData等独立值对象仍可用record。继承调整须验证实际JSON没有重复字段、额外包装或类型变化。
 
 ## 接口与实现包归属
 
+- 通用jOOQ仓储基类统一放在platform.repository.jooq，业务仓储接口及实现仍归所属模块repository/repository.impl；数据源、Flyway等配置设施不混入仓储基础包。
 - 仓储契约放所属模块repository包，Jooq等具体实现放repository.impl；服务契约放service包，Default等接口实现放service.impl，保留已有清晰类名，不统一改成含混Impl后缀。
 - 只有装配层和必要的实现级测试直接使用impl类型；Controller、跨模块调用和业务协作优先依赖公开接口。包迁移不能通过旧路径转发壳保留重复定义。
-- 没有接口的内部协作能力按明确职责放service.support等包，不为塞进impl而添加空接口。请求/结果契约不归impl，不与具体技术实现绑定。
+- 没有接口的内部协作类放service.impl，不再创建service.support等单类子包，也不为分包添加空接口。请求/结果契约不归impl，不与具体技术实现绑定。
 - ont-access当前已按以上规则整理；IdentityDirectoryService定义目录查询及身份观察契约，由service.impl.DefaultIdentityDirectoryService实现。装配仍放config，框架回调与事务注解保留在实际实现方法，需复验Bean识别和代理。
-- 现有其他模块的目录不在本次批量移动范围，后续触及同类结构时按规则整理；该约定不改变模块依赖与数据拥有者。
+- 各模块service均遵循以上两层结构；该约定不改变模块依赖与数据拥有者。
 
 ## 应用安全装配归属
 
@@ -192,9 +215,63 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - access保有准入与权限业务实现，app按公开契约装配；不能把业务授权规则搬入安全配置。模块自身的数据库、仓储、服务和属性配置仍在各自config，不将全部@Configuration集中到app。
 - 安全装配移动须同步Bean注册、测试包、Javadoc与文档，并复验默认拒绝、外部凭据隔离、Cookie/CSRF、OIDC和前端重定向，防止旧链残留或重复注册。
 
-## 声明式功能权限
+## 入口授权与业务服务边界
 
-- 敏感管理用例在受 Spring 代理的 Service 公共方法上标注 RequiresPermission；不在 Controller 或业务方法内主动调用 requirePermission/requirePermissionForWrite。权限编码引用模块常量，不根据 URL/方法名推导。
-- 写用例必须同时使用 Transactional 与 write=true；事务 advice order=0、权限 advice order=100，权限拦截在事务内取得授权锁后重新检查。不得改成事务外的单次预检，也不得删除业务委派、最后管理员、版本、资源状态与审计约束。
-- 注解只支持功能编码和 write，不支持类级声明或资源表达式。实现方法优先、接口回退；禁止同类自调用、private/final 方法或手工 new 对象作为受保护入口。可信初始化/观察/同步不能通过普通用户入口暴露。
-- 新增管理公共方法须增加权限覆盖与代理回归；前端菜单可见性不构成接口授权。缺少授权实现、权限未知、写入缺少事务时失败关闭。
+- HTTP Controller 公开入口声明 RequiresPermission，由 access 统一检查功能权限和可选单条数据权限；业务 Service、Repository 不声明权限注解，不读取调用者安全上下文。Controller 适配请求、可信入口结果和业务参数，不主动 check/authorize。
+- 功能权限依据注解 value、当前用户的有效角色、ont_role_permission、权限启用状态及当前代码能力声明判定。实际被调用方法已由拦截器取得；权限编码不是接口路由，也不用于反查、执行任意方法。
+- 不再维护 EntryPolicy、ROLE_GRANT 等全局操作枚举，也不注册逐操作解析器、执行器或分发策略。新增操作声明权限编码；需要单条数据范围时明确目标参数和只读数据来源。
+- system 及其他资源拥有模块只提供数据库真实归属、关联权限和版本；access 执行检查。中立契约在 platform，access 与 system 不互相依赖。不能从权限编码猜测表名或通过任意 SQL 查询资源。
+- 业务 Service 不依赖 AuthorizationService、PermissionEvaluator、CurrentIdentityProvider、CheckedEntryContext 或 SecurityContext/Session 判断调用者权限。内置资源不可修改、最后管理员保护、状态/版本/引用、审计与完整业务事务继续由业务用例负责。
+- 授权结果每次在 finally 清理或恢复，客户端不能提交审计身份、管理员状态或“已经授权”标志。审计 actor 由可信入口作为普通元数据传入业务，不是业务层重新鉴权的凭据。
+- 受保护写入使用读取时的资源版本作为服务端业务前置条件，Controller 传给业务，业务在自身事务或原子 SQL 内比较。归属或权限关联变化须推进相应版本，陈旧写入返回409；不加全局授权锁，不将版本一致性误作业务层鉴权。
+- 授权快照由访问层在每个认证请求开始时统一初始化，同一请求内复用，结束清理；撤权对下一请求生效。接口不能自行指定刷新策略，已通过的在途操作按版本与业务约束执行。
+- 非 HTTP 只规定职责；具体调用实现根据实际数据决定是否及如何鉴权，本项目不因此建设通用任务身份或执行策略框架。
+
+## RequiresPermission 的目标参数与数据范围
+
+- 注解仅保留四个参数：value（稳定操作编码）、label（目录名称）、resourceId（可选目标路径）、dataProvider（可选只读 Bean 名称）。不增加每个接口独立的刷新、写入、范围开关或管理策略参数。
+- 仅声明 value、label 时只检查功能权限。声明 resourceId 后必须读取可信目标并检查适用的数据范围；单独声明 dataProvider 而不提供 resourceId 属于配置错误，明确拒绝。
+- dataProvider 显式指定时优先按 Bean 名称及 PermissionResourceDataProvider 类型查找；缺失或类型错误直接失败，不退回自动匹配。未指定时按权限编码前两段匹配提供者 resourceTypes，例如 dataset:dataset:delete 匹配 dataset:dataset；必须唯一，零个或多个均拒绝，不按方法名、类名或表名猜测。
+- resourceId 从 Spring MVC 已绑定的方法参数读取：path/query 的 #id、body 的 #request.id，以及明确的嵌套属性。支持具名 Java 参数和显式 Web 参数别名，不需要再配置来源枚举；禁止任意 SpEL、Bean 调用、类型访问、SQL、固定参数下标。缺失、歧义、空值、类型错误或属性读取失败均拒绝。路径长度256、深度8、集合展开500，单条目标只允许唯一非空字符串。
+- 普通资源 PermissionResourceDTO 默认 dataScoped=true：按实际授予该操作的有效角色合并 SELF、DEPARTMENT、DEPARTMENT_AND_DESCENDANTS、ALL、CUSTOM，使用数据库真实 ownerIssuer、ownerSubject、departmentId 判定；ALL 不绕过身份源隔离和归属完整性。不能采用客户端自报归属。
+- 角色、菜单等无所属人/部门的全局配置，由可信提供者显式返回 dataScoped=false，不编造归属；这是资源性质，不是接口开关。普通业务资源不得因此默认关闭行范围。返回目标必须与请求一致，不存在时明确拒绝。
+- 角色委派、目标权限覆盖、管理员及可信身份源限制独立于通用注解：当前在 Controller 使用 Spring Security 原生 PreAuthorize，由 access 的 RoleManagementAuthorization 执行，不回到 Service，不建立全局操作枚举或逐操作 SPI。菜单绑定描述页面能力，不要求配置者持有被绑定的全部权限，也不会自动给配置者或角色授予权限。
+- 业务版本是否必需由完整业务用例决定。需要防止检查后陈旧写入时，提供者返回版本，Controller 传入业务并在事务或原子 SQL 中比较；通用权限拦截不因写操作强制版本或事务。
+- 列表/分页/统计须在数据库查询前接入可信范围，不能逐条加载或在内存分页后过滤；单条注解不自动生成业务查询。
+
+## 业务事务与并发控制
+
+- 授权数据提供者只返回数据；权限控制只做身份、权限及数据范围判定，不获取全局锁，不要求或检查业务事务是否存在，不给所有写操作串行化。
+- 事务由组织完整业务流程的公开用例负责；需要原子性的流程使用@Transactional，默认REQUIRED，不需要事务的流程不机械添加。内部读取、校验、计算和持久化步骤不重复判断有没有锁或事务，也不逐步骤增加事务注解。
+- 并发控制由拥有业务不变量的完整用例统一管理。先选原子SQL、数据库唯一/外键/检查约束及必要的乐观版本；普通按ID修改/删除不额外叠加程序锁，检查实际影响行数并返回明确冲突或不存在结果。
+- 仅在先读后写、跨记录规则等确有需要时加显式锁，范围限定到目标记录或业务资源；获取锁、受保护流程及释放边界必须清晰完整，不在辅助步骤散落加锁/查锁逻辑。数据库锁随业务事务结束释放；程序锁必须覆盖其实际保护的业务提交范围。
+- 禁止为全部受保护写入提供通用全局授权锁，也不把数据库锁换成全局程序锁或Redis锁继续套用。引入额外锁须说明保护的不变量、资源粒度、生命周期及并发测试。
+- 不在业务/授权代码中手工检查TransactionSynchronizationManager来决定是否执行业务、加锁或补开事务；不得仅为断言调用环境而引入MANDATORY或新事务包装层。基础设施用于提交后回调的事务同步不属于业务事务存在性判断，但必须封装并有明确用途。
+- HTTP入口统一进行授权判定，所有读写入口使用同一请求快照，不获取锁或强制开启事务。已完成检查的在途操作允许完成，撤权对后续请求生效，不默认承诺中断在途事务。
+- 最后管理员保护、角色关联变更、菜单树无环/深度和初始化一次性等真实业务规则，分别在其完整用例中采用必要的目标行/树/状态行保护；不得因移除全局锁而移除这些约束。
+- 通过真实业务并发及回滚测试验证规则，不用手工设置线程事务标志或只检查注解来代替实际验证。
+
+## HTTP 权限目录声明
+
+- 新增受保护 HTTP 入口时，在 Controller 映射方法的 RequiresPermission 中同时填写稳定 value 和必填 label，例如 `@RequiresPermission(value = MenuPermissions.CREATE_PERMISSION, label = "新增菜单")`。label 是规范显示名称，不能空白、超过128字符或含首尾空白；不作为授权依据。
+- 同一编码用于多个端点时，名称必须完全一致。CapabilityRegistry 在所有单例装配后扫描当前应用实际注册 Controller 的映射方法，兼容组合、接口注解及代理原始类型，不提前实例化 Controller；普通辅助方法、未装配模块不进入目录。冲突或非法定义阻止启动，不发布不完整目录。
+- 不再在模块 Configuration 中重复维护 permissions() 清单；权限归属元数据使用三段式编码第一段，不从 URL、方法名或前端路由生成权限。菜单路由及操作绑定仍由管理页面保存。
+- 启动同步仅新增定义及刷新名称，保留 ID、停用状态、普通角色授权和历史记录。内置 system_admin 按既有规则补齐当前声明且启用的权限；禁止顺带扩权普通角色或重新启用已停用权限。移除代码声明后，运行时目录交集必须使旧授权失效。
+
+## OpenAPI 与 Swagger 注解
+
+- 所有实际 HTTP 请求/响应 VO 的类及字段必须有 Schema 说明；公共响应、分页及对外嵌套类型同样覆盖。内部 DTO、Model 不一律添加；Controller 不直接导出持久化 Model。
+- Schema 说明含义、必填/可选、可空、枚举、读写属性和必要示例，与 Bean Validation、业务校验及真实 JSON 一致。禁止放入真实密码、token、用户隐私或仅开发者理解的章节编号。required 和 nullable 分别设置，不用可选掩盖固定输出的 null 字段。
+- Controller 使用 Tag；每个映射方法使用 Operation，显式提供全局唯一且稳定的 operationId 和概要；路径/查询参数使用 Parameter。隐藏框架参数，分页按公共 PageRequest 展开，不复制默认值。文档元数据不参与实际鉴权。
+- app 通过 springdoc 汇总实际接口；不手工维护 OpenAPI Schema/paths 副本。接口变更运行 generate:contract，同时审查快照和前端类型；check:contract 与普通后端 verify 校验一致性，禁止跳过失败或手改生成文件。
+- 在线文档默认需要现有登录与准入；只读文档不开放业务调用权限，写入保持原 CSRF。MCP/CLI 需另行完成身份、安全边界及真实调用验收，不能直接将全部管理接口开放为 Agent 工具。见[文档与 Agent 接入](../design/openapi-agent-integration.md)。
+
+## 枚举值与范围验证
+
+- 固定类型使用稳定枚举定义，跨模块必要契约放platform；枚举不持久化ordinal。复用既有SupportValue/SupportLabelValue，避免再造同义接口；对外自定义值明确JsonValue及OpenAPI编码。
+- String/数字请求字段需要范围验证时使用 `@EnumValue(enumClass = XxxEnum.class)`，普通枚举按name，实现SupportValue时按getValue；必填使用NotNull/NotBlank，集合值在元素类型上标注。禁止复制正则或允许值数组作为第二份枚举来源。
+- 不自动修正大小写、空白或数字类型，不跨枚举类接受同名值。自定义枚举值稳定、非空、唯一；程序员配置错误不能转成合法值。
+- 枚举元数据需要给前端展示时通过受保护的选项接口返回value、label、description，范围仍由生成契约定义。业务状态组合、父子关系、权限校验由各自用例负责，不混入通用字段验证器。
+- 字段注释、Schema及实际校验要区分“省略、null、空字符串、清空、保留旧值”，明确条件必填和更新替换语义。参见[菜单枚举设计](../design/menu-types-and-enum-validation.md)。
+
+管理、权限、会话API禁止缓存由app的ApiCachingConfiguration按路径注册platform.NoStoreInterceptor，在MVC执行前设置，覆盖正常及异常响应；Controller不重复写cacheControl。安全链提前返回保持Spring Security缓存头策略，静态资源及其他API不统一禁用缓存。拦截器不承担授权。

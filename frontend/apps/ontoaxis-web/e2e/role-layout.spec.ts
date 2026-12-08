@@ -3,7 +3,7 @@ import { mockWorkspace } from './fixtures/workspace'
 
 test('角色筛选控件对齐，侧栏无冗余标题，列表在窄屏内滚动', async ({ page }) => {
     await mockWorkspace(page)
-    await page.route('**/api/access/role/list?**', (route) =>
+    await page.route('**/api/system/role/list?**', (route) =>
         route.fulfill({
             json: {
                 code: 200,
@@ -27,7 +27,7 @@ test('角色筛选控件对齐，侧栏无冗余标题，列表在窄屏内滚�
         })
     )
     await page.setViewportSize({ width: 1440, height: 960 })
-    await page.goto('/access/roles?application=system')
+    await page.goto('/system/roles?application=system')
     await expect(
         page.getByRole('row').filter({ hasText: 'system_admin' })
     ).toBeVisible()

@@ -4,7 +4,7 @@
 
 ## 目标与边界
 
-AbstractJooqRepository归属ont-platform的io.ontoaxis.platform.persistence.jooq包，仅统一数据库上下文、可用性与规范UUID转换。现有8个仓储及授权事务锁设施直接继承同一个父类，不增加第二层模块基类。
+AbstractJooqRepository归属ont-platform的io.ontoaxis.platform.repository.jooq包，仅统一数据库上下文、可用性与规范UUID转换。现有仓储复用同一个父类，不增加第二层模块基类。
 
 各模块仍拥有自己的表、SQL、记录映射、业务引用检查和状态约束。父类不提供通用CRUD、默认表、角色或菜单规则，不引用业务模块，不统一业务事务。这里提取的是已经重复的技术能力，不按未来假设搭建持久化框架。
 
@@ -24,11 +24,10 @@ AbstractJooqRepository归属ont-platform的io.ontoaxis.platform.persistence.jooq
 
 | 设施/场景 | 数据库缺失时的现有行为 |
 |---|---|
-| access管理仓储与授权写锁 | 403 / DATABASE_REQUIRED |
+| system授权管理仓储 | 403 / DATABASE_REQUIRED |
 | system菜单仓储 | 503 / MENU_UNAVAILABLE |
 | 统一操作审计仓储 | 503 / AUDIT_UNAVAILABLE |
 | 有效角色、有效权限准入查询 | 返回空集合，不据此放行 |
-| 授权锁hasDataSource | 返回false；具体加锁操作仍拒绝 |
 | 系统初始化仓储 | 构造要求非空上下文；状态行缺失仍拒绝初始化，不补种或重新授权 |
 
 这些状态与编码是本次重构保留的契约，不表示统一推荐数据库缺失一律403。若以后调整错误规范，需要独立更新API行为与验收，不能借提取父类悄然改变。
@@ -37,6 +36,12 @@ AbstractJooqRepository归属ont-platform的io.ontoaxis.platform.persistence.jooq
 
 ## 使用与验证
 
-现有仓储构造器参数保持，配置无需重接；子类不再重复声明DSLContext字段、database/requireDslContext方法或UUID解析。授权锁设施公开hasDataSource与advisory事务锁的契约不变。业务服务仍负责完整事务及执行时鉴权，成功审计仍参加同一事务。
+当前公共父类只提供上下文和标识转换等持久化基础能力，不提供通用授权锁；完整业务用例通过各自仓储处理必要的目标记录并发保护。
 
 JooqRepositorySupportTest验证上下文复用且无交互、异常按需创建、严格UUID、无数据库空结果、各模块错误码及必需上下文；既有PG18测试负责真实查询、初始化、并发撤权、角色版本与审计失败回滚。单元测试不模拟SQL证明业务成功。
+
+## 授权、事务及并发职责（当前决定）
+
+AuthorizationDataProvider只提供授权快照，NavigationDataProvider只提供菜单数据；access只执行授权判断，不获取全局授权锁、不检查或管理业务事务。所有读写入口统一使用请求级授权快照，撤权对下一请求生效。各完整业务用例用@Transactional默认REQUIRED管理必要事务，以原子SQL、约束、版本或限定资源的锁保护自身不变量，内部步骤不重复检查事务或锁。
+
+撤权后新请求拒绝；已经通过检查的在途操作允许完成，不承诺中断正在执行的事务。不得用全局程序锁或Redis锁替代原全局数据库授权锁。当前决定见[ADR-0028](../adr/0028-business-owned-transactions-concurrency.md)。

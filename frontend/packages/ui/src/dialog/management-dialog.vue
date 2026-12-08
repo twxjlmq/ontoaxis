@@ -5,7 +5,7 @@
         :width="width"
         append-to-body
         align-center
-        :close-on-click-modal="!busy"
+        :close-on-click-modal="false"
         :close-on-press-escape="!busy"
         :show-close="!busy"
         header-class="ont-dialog-header"

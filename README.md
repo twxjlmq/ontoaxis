@@ -51,8 +51,8 @@ flowchart LR
 |---|---|
 | ont-core | 纯 Java 领域基元 |
 | ont-platform | 技术设施、安全、存储与任务扩展点 |
-| ont-access | 身份引用、业务角色、权限与凭据 |
-| ont-system | 菜单、字典、参数、偏好与通知 |
+| ont-access | 登录接入、权限上下文、请求拦截与数据范围执行 |
+| ont-system | 角色、授权配置、身份显示映射、菜单、字典、参数与通知 |
 | ont-dataconnection | 数据连接、采集与受控执行 |
 | ont-pipeline | 清洗规则、转换与质量 |
 | ont-dataset | 数据契约、构建与快照发布 |
@@ -71,7 +71,7 @@ app 是唯一启动装配模块，后端共 14 个模块，不含父聚合工程
 
 ### 后端依赖图
 
-箭头表示 Maven 直接依赖。为避免重复连线，所有业务模块对 `ont-core`、`ont-platform`、`ont-access` 的共同依赖在此统一说明，图中业务模块之间仅画其余直接依赖；`app` 依赖并装配全部 13 个模块。
+箭头表示 Maven 直接依赖。为避免重复连线，所有业务模块对 `ont-core`、`ont-platform` 的共同依赖在此统一说明，图中业务模块之间仅画其余直接依赖；`app` 依赖并装配全部 13 个模块。
 这些是当前 POM 声明，不表示对应业务已实现，也不允许跨模块访问私有实现或数据表。
 
 ```mermaid
@@ -136,8 +136,8 @@ flowchart TB
 
 | 业务包 | 职责 |
 |---|---|
-| `@ontoaxis/access` | 身份与访问管理；登录、当前用户、退出、角色、权限及成员页面 |
-| `@ontoaxis/system` | 菜单、字典、参数与通知 |
+| `@ontoaxis/access` | 登录、当前用户、退出及本人有效权限查询 |
+| `@ontoaxis/system` | 角色、授权、成员、数据范围配置、菜单、字典、参数与通知 |
 | `@ontoaxis/dataconnection` | 数据连接与接入 |
 | `@ontoaxis/pipeline` | 清洗规则、转换与质量 |
 | `@ontoaxis/dataset` | 数据集定义、构建与发布 |
@@ -148,7 +148,7 @@ flowchart TB
 | `@ontoaxis/workshop` | 业务页面与应用配置 |
 | `@ontoaxis/aip` | AI 交互与工具协作 |
 
-access 已提供登录、角色/成员/功能授权页面，system 已提供菜单管理；app 组合工作台与受控路由。其他业务包仍为模块骨架，表中职责表示后续功能归属；实例、字段和数据范围授权仍按设计逐模块实现。
+access提供登录及本人权限查询，system提供角色/成员/授权、数据范围配置和菜单管理；app 组合工作台与受控路由。其他业务包仍为模块骨架，表中职责表示后续功能归属；实例、字段和数据范围授权仍按设计逐模块实现。
 
 ### 前端依赖图
 
@@ -224,8 +224,8 @@ java -jar backend/app/target/ontoaxis-app.jar
 
 ## 前后端分开开发
 
-运行 `pnpm --dir frontend dev`，浏览器使用 Vite 终端显示的地址。
-在 `.local/application-login.properties` 设置 `ontoaxis.security.login.success-url=http://localhost:5175/`（按实际端口修改），重启后端后，登录成功会返回 Vite 页面，前端修改实时生效。
+运行 `pnpm --dir frontend dev`，浏览器统一使用固定开发地址 `http://localhost:5175`，登录发起地址与后端回调均使用 `localhost`，不要混用 `127.0.0.1`，否则会丢失登录会话 Cookie。
+在 `.local/application-login.properties` 设置 `ontoaxis.security.login.success-url=http://localhost:5175/`（与前端固定端口保持一致），重启后端后，登录成功会返回 Vite 页面，前端修改实时生效。
 不配置该项时返回同源 `/`，适用于生产 Nginx 统一入口；开发时应配置 Vite 返回地址。完整步骤见[登录实现说明](docs/design/login-implementation.md)。
 
 ## 代码格式化
@@ -266,3 +266,15 @@ jCasbin、Flowable 仍是候选，不提前引入。完成构建不等于数据�
 - [交付验收](docs/requirements/delivery.md)
 
 详细边界和待确认事项以项目文档为准；新功能按需读取对应模块需求，不默认加载全部设计。
+
+前端开发端口固定为5175，并启用strictPort；占用时启动直接报错，不自动更换端口。修改端口时须同时修改登录成功返回地址和测试入口，不能仅按终端自动分配的端口访问。
+
+模块职责遵循[ADR-0026](docs/adr/0026-system-authorization-data-access-execution.md)：system拥有授权配置数据，access负责登录后上下文和访问执行，两者通过platform中立契约由app装配，不相互编译依赖。角色页面为`/system/roles`，管理API归`/api/system`。
+
+菜单配置采用站内前端路由与统一操作类型，角色按菜单及操作授权。配置数据归system，运行时拦截归access；具体规则见[菜单与操作类型设计](docs/design/operation-type-menu-configuration.md)。
+
+## 接口文档与契约
+
+登录后访问后端 `/swagger-ui/index.html`；OpenAPI 分组为 `/v3/api-docs/session` 和 `/v3/api-docs/management`。设置 `ONTOAXIS_API_DOCS_ENABLED=false` 可关闭在线文档和 UI。
+
+修改接口或 VO 注解后，在项目根目录执行 `pnpm --dir frontend generate:contract`；提交前执行 `pnpm --dir frontend check:contract` 验证 Controller、OpenAPI 快照及前端类型一致。命令不需要运行中的 Keycloak 或业务数据库。详细操作、Swagger UI 的 CSRF 提交及未来 MCP/CLI 接入见[接口文档设计](docs/design/openapi-agent-integration.md)。

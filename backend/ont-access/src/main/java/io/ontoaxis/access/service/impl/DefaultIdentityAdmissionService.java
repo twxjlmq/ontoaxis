@@ -1,7 +1,7 @@
 package io.ontoaxis.access.service.impl;
 
 import io.ontoaxis.access.IdentityAdmissionProperties;
-import io.ontoaxis.access.service.RoleService;
+import io.ontoaxis.platform.security.identity.RoleAdmissionLookup;
 import io.ontoaxis.platform.IdentityAdmissionService;
 
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -24,7 +24,7 @@ public class DefaultIdentityAdmissionService implements IdentityAdmissionService
 
 	private final IdentityAdmissionProperties identityAdmissionProperties;
 
-	private final RoleService roleService;
+	private final RoleAdmissionLookup roleService;
 
 	private final ClientRegistrationRepository clientRegistrationRepository;
 
@@ -35,7 +35,7 @@ public class DefaultIdentityAdmissionService implements IdentityAdmissionService
 	 * @param clientRegistrationRepository OAuth2 标准配置生成的可信 client 注册信息
 	 */
 	public DefaultIdentityAdmissionService(IdentityAdmissionProperties identityAdmissionProperties,
-			ClientRegistrationRepository clientRegistrationRepository, RoleService roleService) {
+			ClientRegistrationRepository clientRegistrationRepository, RoleAdmissionLookup roleService) {
 		this.identityAdmissionProperties = identityAdmissionProperties;
 		this.roleService = roleService;
 		this.clientRegistrationRepository = clientRegistrationRepository;

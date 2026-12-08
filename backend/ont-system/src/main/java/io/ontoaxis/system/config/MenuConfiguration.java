@@ -2,18 +2,19 @@ package io.ontoaxis.system.config;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
-import io.ontoaxis.access.service.AuthorizationService;
 import io.ontoaxis.platform.audit.OperationAuditService;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
-import io.ontoaxis.platform.capability.ModuleCapabilityProvider;
-import io.ontoaxis.platform.capability.NavigationEntry;
-import io.ontoaxis.platform.capability.PermissionDefinition;
-import io.ontoaxis.platform.config.PermissionInterceptionConfiguration;
-import io.ontoaxis.system.repository.JooqMenuRepository;
-import io.ontoaxis.system.service.DefaultMenuService;
+import io.ontoaxis.platform.dto.NavigationItemDTO;
+import io.ontoaxis.platform.security.authorization.NavigationDataProvider;
+import io.ontoaxis.system.integration.authorization.MenuPermissionDataProvider;
+import io.ontoaxis.system.repository.impl.JooqMenuRepository;
+import io.ontoaxis.system.repository.impl.JooqOperationTypeRepository;
+import io.ontoaxis.system.repository.impl.JooqPermissionRepository;
+import io.ontoaxis.system.service.MenuAuthorizationService;
 import io.ontoaxis.system.service.MenuService;
+import io.ontoaxis.system.service.impl.DefaultMenuAuthorizationService;
+import io.ontoaxis.system.service.impl.DefaultMenuService;
 import org.jooq.DSLContext;
 
 import org.springframework.context.annotation.Bean;
@@ -21,14 +22,25 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /**
- * 装配菜单服务与受控模块能力声明。
+ * 装配菜单服务及只读资源、导航数据来源；权限目录由 Controller 注解统一收集。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
-@Import(PermissionInterceptionConfiguration.class)
+@Import(OperationTypeConfiguration.class)
+
 public class MenuConfiguration {
+
+	/**
+	 * 提供菜单真实版本与权限绑定，不依赖角色业务装配。
+	 * @param dslContext 可选业务数据库
+	 * @return 菜单资源数据来源
+	 */
+	@Bean
+	MenuPermissionDataProvider menuPermissionDataProvider(Optional<DSLContext> dslContext) {
+		return new MenuPermissionDataProvider(new JooqMenuRepository(dslContext));
+	}
 
 	/**
 	 * 创建菜单服务。
@@ -39,40 +51,38 @@ public class MenuConfiguration {
 	 * @return 菜单用例
 	 */
 	@Bean
-	MenuService menuService(Optional<DSLContext> dslContext, AuthorizationService authorizationService,
-			CapabilityRegistry capabilityRegistry, OperationAuditService operationAuditService) {
-		return new DefaultMenuService(new JooqMenuRepository(dslContext), authorizationService, capabilityRegistry,
-				operationAuditService);
+	MenuService menuService(Optional<DSLContext> dslContext, CapabilityRegistry capabilityRegistry,
+			OperationAuditService operationAuditService) {
+		return new DefaultMenuService(new JooqMenuRepository(dslContext), capabilityRegistry, operationAuditService,
+				new JooqOperationTypeRepository(dslContext), new JooqPermissionRepository(dslContext));
 	}
 
 	/**
-	 * 注册菜单管理能力。
-	 * @return 可信模块声明
+	 * 创建供角色管理使用的完整菜单权限目录。
+	 * @param dslContext 本模块数据源
+	 * @return 只读授权目录用例
 	 */
 	@Bean
-	ModuleCapabilityProvider systemMenuCapabilityProvider() {
-		return new SystemMenuCapabilities();
+	MenuAuthorizationService menuAuthorizationService(Optional<DSLContext> dslContext) {
+		return new DefaultMenuAuthorizationService(new JooqMenuRepository(dslContext));
 	}
 
-	/**
-	 * 声明系统菜单管理权限和固定页面入口。
-	 *
-	 * @author 乌草坡
-	 * @since 0.1.0
-	 */
-	static class SystemMenuCapabilities implements ModuleCapabilityProvider {
+	/** 提供只读导航配置，不计算当前主体可见范围。 */
+	@Bean
+	NavigationDataProvider navigationDataProvider(Optional<DSLContext> dslContext) {
+		JooqMenuRepository repository = new JooqMenuRepository(dslContext);
+		return new NavigationDataProvider() {
+			@Override
+			public List<NavigationItemDTO> findMenus() {
+				return repository.findAll()
+					.stream()
+					.map(menu -> new NavigationItemDTO(menu.id(), menu.parentId(), menu.menuType(), menu.name(),
+							menu.icon(), menu.sortOrder(), menu.enabled(), menu.entryCode(), menu.version(),
+							menu.routePath(), menu.accessPermissionCode(), menu.operations()))
+					.toList();
+			}
 
-		@Override
-		public List<PermissionDefinition> permissions() {
-			return List.of(new PermissionDefinition(MenuService.MANAGE_PERMISSION, "管理菜单", "system"));
-		}
-
-		@Override
-		public List<NavigationEntry> entries() {
-			return List
-				.of(new NavigationEntry("system.menus", "菜单管理", "Setting", Set.of(MenuService.MANAGE_PERMISSION)));
-		}
-
+		};
 	}
 
 }

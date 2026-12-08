@@ -9,6 +9,10 @@
   <artifactId>ontoaxis-app</artifactId>
   <dependencies>
     <dependency>
+      <groupId>org.springdoc</groupId>
+      <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+    </dependency>
+    <dependency>
       <groupId>io.ontoaxis</groupId>
       <artifactId>ont-core</artifactId>
     </dependency>

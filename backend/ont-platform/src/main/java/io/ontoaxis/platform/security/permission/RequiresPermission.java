@@ -6,9 +6,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 声明 Service 公共方法执行所需的稳定功能权限编码。
+ * 声明 HTTP 方法的功能权限、目标参数及可选数据范围检查，不枚举业务操作策略。
  * <p>
- * 仅作用于 Spring 代理调用；写入口必须同时声明事务，拦截器在事务内加锁后重新鉴权。 不用于资源实例、字段或查询范围授权，不支持表达式。禁止依赖同类内部调用触发拦截。
+ * 参数仅支持具名参数与属性路径，不支持任意SpEL、Bean调用或SQL。指定resourceId后必须取得目标事实并完成数据检查，缺失或歧义不得降级。授权读取策略统一由访问层负责，业务事务及版本由业务用例负责。
  * </p>
  *
  * @author 乌草坡
@@ -19,15 +19,23 @@ import java.lang.annotation.Target;
 public @interface RequiresPermission {
 
 	/**
-	 * 获取代码注册的权限编码。
-	 * @return 单个稳定权限编码
+	 * @return 稳定操作权限编码，由所属模块声明并与角色权限关联
 	 */
 	String value();
 
 	/**
-	 * 是否要求在已有事务内取得授权写锁后检查权限。
-	 * @return 写入入口为 true，普通查询为 false
+	 * @return 权限目录显示名称；同一编码的所有接口必须一致，不能留空
 	 */
-	boolean write() default false;
+	String label();
+
+	/**
+	 * @return 可选只读Bean名称；显式配置优先，未指定时按权限前两段唯一匹配
+	 */
+	String dataProvider() default "";
+
+	/**
+	 * @return 可选目标参数路径，例如#id或#request.id；未配置时只检查功能权限
+	 */
+	String resourceId() default "";
 
 }

@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 
 import io.ontoaxis.platform.audit.OperationAuditEvent;
 import io.ontoaxis.platform.audit.OperationAuditService;
+import io.ontoaxis.platform.web.BusinessException;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.system.config.OperationAuditConfiguration;
 import org.flywaydb.core.Flyway;
@@ -26,7 +27,6 @@ import org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
-import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -146,14 +146,16 @@ class OperationAuditIntegrationTest {
 		});
 	}
 
-	/** 从 Spring 获取的代理服务必须拒绝无事务调用，不能自行开启独立审计事务。 */
+	/** 完整审计用例可独立开启事务，业务调用时仍加入业务事务。 */
 	@Test
-	void rejectsRecordingWithoutExistingTransaction() {
+	void recordsStandaloneAuditAtomicallyWithoutRequiringCallerTransaction() {
 		withContext(context -> {
 			OperationAuditService audit = context.getBean(OperationAuditService.class);
 			OperationAuditEvent event = event("ROLE", UUID.randomUUID().toString(), "CREATE", null, null);
-			assertThatThrownBy(() -> audit.recordOperation(event)).isInstanceOf(IllegalTransactionStateException.class);
-			assertThat(auditCount(context.getBean(DSLContext.class))).isZero();
+			audit.recordOperation(event);
+			assertThat(auditCount(context.getBean(DSLContext.class))).isEqualTo(1);
+			assertThatThrownBy(() -> audit.recordOperation(null)).isInstanceOf(BusinessException.class);
+			assertThat(auditCount(context.getBean(DSLContext.class))).isEqualTo(1);
 		});
 	}
 

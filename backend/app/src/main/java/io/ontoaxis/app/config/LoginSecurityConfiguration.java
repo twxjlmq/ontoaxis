@@ -5,13 +5,16 @@ import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.ontoaxis.access.security.AuthorizationContextFilter;
+import io.ontoaxis.access.security.AuthorizationInitializingSuccessHandler;
 import io.ontoaxis.platform.AdmittedOidcUserService;
 import io.ontoaxis.platform.IdentityAdmissionFilter;
 import io.ontoaxis.platform.IdentityAdmissionService;
 import io.ontoaxis.platform.config.LoginRedirectProperties;
-import io.ontoaxis.platform.security.login.OidcLoginDiagnostics;
+import io.ontoaxis.platform.security.context.AuthorizationContextInitializer;
 import io.ontoaxis.platform.security.identity.IdentityInitializationService;
 import io.ontoaxis.platform.security.identity.IdentityObservationService;
+import io.ontoaxis.platform.security.login.OidcLoginDiagnostics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -116,6 +119,7 @@ public class LoginSecurityConfiguration {
 			IdentityAdmissionService identityAdmissionService,
 			Optional<IdentityInitializationService> identityInitializationService,
 			Optional<IdentityObservationService> identityObservationService,
+			AuthorizationContextInitializer authorizationContextInitializer,
 			LoginRedirectProperties loginRedirectProperties, OidcLoginDiagnostics oidcLoginDiagnostics,
 			SimpleUrlAuthenticationSuccessHandler loginAuthenticationSuccessHandler,
 			@Value("${ontoaxis.identity.max-authentication-age-seconds:1800}") long maxAuthenticationAgeSeconds)
@@ -136,7 +140,8 @@ public class LoginSecurityConfiguration {
 				.requestMatchers("/", "/api/session/csrf", "/oauth2/authorization/keycloak",
 						"/login/oauth2/code/keycloak")
 				.permitAll()
-				.requestMatchers("/api/session/current", "/api/access/**", "/api/system/**")
+				.requestMatchers("/api/session/current", "/api/access/**", "/api/system/**", "/v3/api-docs",
+						"/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**")
 				.authenticated()
 				.anyRequest()
 				.denyAll())
@@ -146,10 +151,12 @@ public class LoginSecurityConfiguration {
 				.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
 				.userInfoEndpoint(info -> info.oidcUserService(new AdmittedOidcUserService(identityAdmissionService,
 						identityInitializationService, identityObservationService)))
-				.successHandler((request, response, authentication) -> {
-					oidcLoginDiagnostics.logAuthenticationSuccess(request);
-					loginAuthenticationSuccessHandler.onAuthenticationSuccess(request, response, authentication);
-				})
+				.successHandler(new AuthorizationInitializingSuccessHandler(authorizationContextInitializer,
+						(request, response, authentication) -> {
+							oidcLoginDiagnostics.logAuthenticationSuccess(request);
+							loginAuthenticationSuccessHandler.onAuthenticationSuccess(request, response,
+									authentication);
+						}, loginRedirectProperties.successUrl() + "?loginError=authentication_failed"))
 				.failureHandler((request, response, exception) -> {
 					oidcLoginDiagnostics.logAuthenticationFailure(request, exception);
 					if (request.getSession(false) != null) {
@@ -163,6 +170,8 @@ public class LoginSecurityConfiguration {
 						(request, response, exception) -> writeError(response, 401, "UNAUTHENTICATED"))
 				.accessDeniedHandler((request, response, exception) -> writeError(response, 403, "ACCESS_DENIED")))
 			.addFilterBefore(new IdentityAdmissionFilter(identityAdmissionService, maxAuthenticationAgeSeconds),
+					AuthorizationFilter.class)
+			.addFilterBefore(new AuthorizationContextFilter(authorizationContextInitializer),
 					AuthorizationFilter.class);
 		return http.build();
 	}

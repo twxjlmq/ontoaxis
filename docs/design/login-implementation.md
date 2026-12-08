@@ -116,7 +116,7 @@ IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当
 
 前后端分开开发时：
 
-1. 启动 Vite，确认终端实际地址；端口被占用时会自动变化，当前为 `http://localhost:5175/`。
+1. 启动 Vite，开发地址固定为 `http://localhost:5175/`；strictPort=true使占用时直接启动失败，不自动递增到其它端口。
 2. 在被忽略的 `.local/application-login.properties` 中配置 `ontoaxis.security.login.success-url=http://localhost:5175/`，重启 IDE 后端。
 3. 从 Vite 地址打开页面并登录；认证经后端回调后返回 Vite，修改前端代码即可热更新。
 

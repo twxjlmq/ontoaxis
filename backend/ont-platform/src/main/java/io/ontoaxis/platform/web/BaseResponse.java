@@ -1,5 +1,7 @@
 package io.ontoaxis.platform.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * 集中维护响应状态、公开提示及默认成功值，供所有数据响应继承。
  * <p>
@@ -10,6 +12,7 @@ package io.ontoaxis.platform.web;
  * @author 乌草坡
  * @since 0.1.0
  */
+@Schema(description = "基础响应，统一状态码与公开提示")
 public class BaseResponse {
 
 	/** 默认成功HTTP状态码。 */
@@ -19,9 +22,11 @@ public class BaseResponse {
 	public static final String SUCCESS_MESSAGE = "成功";
 
 	/** 整型HTTP状态码。 */
+	@Schema(description = "HTTP 状态码", requiredMode = Schema.RequiredMode.REQUIRED)
 	private final int code;
 
 	/** 可公开的响应提示。 */
+	@Schema(description = "可公开的响应提示", requiredMode = Schema.RequiredMode.REQUIRED)
 	private final String msg;
 
 	/** 使用统一默认值创建成功响应。 */

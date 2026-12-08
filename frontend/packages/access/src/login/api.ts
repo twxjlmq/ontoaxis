@@ -3,7 +3,7 @@ import { requestJson } from '@ontoaxis/platform'
 
 /** 获取当前用户，并校验服务端响应的固定外层字段。 */
 export async function fetchCurrentUser(): Promise<
-    components['schemas']['CurrentUser']
+    components['schemas']['CurrentUserView']
 > {
     const data = await requestJson('/api/session/current')
     if (

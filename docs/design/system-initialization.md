@@ -36,15 +36,15 @@ Spring Boot 正常启动时自动运行 Flyway 迁移，生成唯一待初始化
 | 表 | 归属 | 内容 |
 |---|---|---|
 | public.ont_initialization_state | ont-system | 固定 id=1、initialized、initialization_version、completed_at |
-| public.ont_role | ont-access | 角色定义，预置 system_admin |
-| public.ont_subject_role | ont-access | 身份 issuer/sub 与角色的关联 |
-| public.ont_permission | ont-access | 功能权限定义 |
-| public.ont_role_permission | ont-access | 角色与权限的关联 |
+| public.ont_role | ont-system | 角色定义，预置 system_admin |
+| public.ont_subject_role | ont-system | 身份 issuer/sub 与角色的关联 |
+| public.ont_permission | ont-system | 功能权限定义 |
+| public.ont_role_permission | ont-system | 角色与权限的关联 |
 | public.ont_operation_audit | ont-system | 首次ROLE_ASSIGNED事件的稳定角色ID、操作者及目标身份、权限快照与时间 |
 
-system 仅通过 AdministratorService 调用 access，不读取 access 的表；access 不反向依赖 system。
+system通过本模块AdministratorService写入角色关联；access通过platform中立身份/授权数据契约读取结果，双方不相互编译依赖。
 系统状态行 SELECT FOR UPDATE、授权插入、审计插入、完成标记更新使用同一数据源事务。
-管理员授权方法要求已有事务，避免绕过协调服务独立提交。失败重试可再次竞争待初始化状态，成功后所有后续竞争均跳过。
+完整初始化入口声明@Transactional，状态行锁、管理员关联、审计与完成标记处于同一事务；管理员转发方法不重复声明事务，完整角色关联用例使用默认REQUIRED并参与外层事务。失败重试可再次竞争待初始化状态，成功后所有后续竞争均跳过。
 普通系统参数表以后由 system 按功能建设，初始化状态不放入可任意编辑的键值参数。
 
 ## 验证入口
@@ -64,7 +64,7 @@ pnpm --dir frontend build
 首次用户名匹配后，由 AdministratorService 委托 RoleService 建立 ont_subject_role 关联，审计ROLE_ASSIGNED以ROLE为资源类型、角色ID为资源ID，快照记录角色code与权限集合，随后提交初始化状态。
 管理员与普通角色共用 RoleRepository；新增角色只增加定义和关联数据，不增加专用表或专用 Repository。
 准入要求至少一个有效本枢角色或明确的旧调试白名单；功能权限通过有效角色、有效权限及两级关联查询。
-角色停用、权限停用或关联移除即时影响查询；重复角色关联不重复审计，角色分配要求已有事务。
+角色停用、权限停用或关联移除即时影响查询；重复角色关联不重复审计，角色关联及审计由其完整用例声明默认REQUIRED事务，不在内部检查调用方是否已有事务。
 当前角色、权限与成员管理接口和页面共用上述角色模型；对象/字段/动作和数据范围仍按对应策略单独校验。
 
 首次授权审计与角色、菜单共用同一表，不再额外写专用安全审计；同事务规则与快照限制见[统一管理操作审计](operation-audit.md)。

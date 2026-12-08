@@ -3,6 +3,8 @@ package io.ontoaxis.platform.controller;
 import java.net.URI;
 
 import io.ontoaxis.platform.config.LoginRedirectProperties;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author 乌草坡
  * @since 0.1.0
  */
+@Tag(name = "loginLanding", description = "将本机后端首页桥接到已配置的前端地址，支持既有 OIDC 退出回调。")
 @RestController
 public class LoginLandingController {
 
@@ -35,6 +38,7 @@ public class LoginLandingController {
 	 * 将直接访问后端根路径的浏览器带回明确配置的开发首页。
 	 * @return 开发配置返回 302；默认同源配置返回 404
 	 */
+	@Operation(operationId = "loginLandingFrontendLanding", summary = "将直接访问后端根路径的浏览器带回明确配置的开发首页。")
 	@GetMapping("/")
 	public ResponseEntity<Void> frontendLanding() {
 		if ("/".equals(this.loginRedirectProperties.successUrl())) {

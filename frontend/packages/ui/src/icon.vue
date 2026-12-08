@@ -30,6 +30,10 @@ import {
     ArrowDown,
     Expand,
     SwitchButton,
+    Monitor,
+    Sunny,
+    Moon,
+    QuestionFilled,
 } from '@element-plus/icons-vue'
 defineOptions({ name: 'OntIcon' })
 const props = defineProps<{ name: string }>()
@@ -66,5 +70,9 @@ const icons: Record<string, Component> = {
     ArrowDown,
     Expand,
     SwitchButton,
+    Monitor,
+    Sunny,
+    Moon,
+    QuestionFilled,
 }
 </script>

@@ -13,4 +13,5 @@ body,
 }
 body {
     background: var(--el-bg-color-page);
+    color: var(--el-text-color-primary);
 }

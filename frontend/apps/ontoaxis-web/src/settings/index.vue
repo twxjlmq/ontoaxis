@@ -13,8 +13,8 @@
             class="ont-settings-grid">
             <router-link
                 v-for="link in links"
-                :key="link.name"
-                :to="{ name: link.name }"
+                :key="link.title"
+                :to="{ name: link.name, query: link.query }"
                 class="ont-settings-card"
                 :aria-label="link.title">
                 <span class="ont-settings-icon">
@@ -37,7 +37,13 @@ import { ElAlert } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
 defineOptions({ name: 'OntSystemSettingsPage' })
 defineProps<{
-    links: { name: string; title: string; icon: string; description?: string }[]
+    links: {
+        name: string
+        title: string
+        icon: string
+        description?: string
+        query?: Record<string, string>
+    }[]
 }>()
 </script>
 <style scoped>

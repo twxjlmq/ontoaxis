@@ -8,17 +8,15 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.access.IdentityAdmissionProperties;
-import io.ontoaxis.access.config.AccessConfiguration;
-import io.ontoaxis.access.service.AdministratorService;
-import io.ontoaxis.access.service.RoleService;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.platform.security.identity.IdentityInitializationService;
-import io.ontoaxis.system.config.SystemInitializationConfiguration;
 import io.ontoaxis.system.config.OperationAuditConfiguration;
+import io.ontoaxis.system.config.SystemInitializationConfiguration;
+import io.ontoaxis.system.config.SystemRoleConfiguration;
+import io.ontoaxis.system.service.AdministratorService;
+import io.ontoaxis.system.service.RoleService;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +41,8 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -248,7 +248,7 @@ class SystemInitializationTest {
 			transaction.executeWithoutResult(status -> roles.assignRole(ISSUER, "reader", "data_reader"));
 			assertThat(roles.hasRole(ISSUER, "reader", "data_reader")).isTrue();
 			assertThat(roles.hasPermission(ISSUER, "reader", "dataset:read")).isTrue();
-			assertThat(roles.hasPermission(ISSUER, "reader", "system:authorization:manage")).isFalse();
+			assertThat(roles.hasPermission(ISSUER, "reader", "system:role:authorize")).isFalse();
 			assertThat(context.getBean(AdministratorService.class).isAdministrator(ISSUER, "reader")).isFalse();
 			var admission = new DefaultIdentityAdmissionService(new IdentityAdmissionProperties(Set.of()),
 					context.getBean(ClientRegistrationRepository.class), roles);
@@ -276,11 +276,22 @@ class SystemInitializationTest {
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
 			var roles = context.getBean(RoleService.class);
 			assertThat(roles.hasRole(ISSUER, "admin", "system_admin")).isTrue();
-			assertThat(roles.hasPermission(ISSUER, "admin", "system:authorization:manage")).isTrue();
+			// 此上下文只测试初始化，显式模拟模块目录同步后授予的功能权限。
+			var database = context.getBean(DSLContext.class);
+			database.execute(
+					"insert into public.ont_permission(code,name) values ('system:role:authorize','配置角色授权') on conflict (code) do nothing");
+			database.execute(
+					"insert into public.ont_role_permission(role_id,permission_id) select r.id,p.id from public.ont_role r cross join public.ont_permission p where r.code='system_admin' and p.code='system:role:authorize' on conflict do nothing");
+			assertThat(roles.hasPermission(ISSUER, "admin", "system:role:authorize")).isTrue();
 			assertThat(roles.hasPermission(ISSUER, "admin", "undeclared:permission")).isFalse();
 			assertThat(roles.hasRole("https://other.invalid", "admin", "system_admin")).isFalse();
-			assertThatThrownBy(() -> roles.assignRole(ISSUER, "other", "system_admin"))
-				.isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+			roles.assignRole(ISSUER, "other", "system_admin");
+			assertThat(roles.hasRole(ISSUER, "other", "system_admin")).isTrue();
+			database.execute(
+					"alter table public.ont_operation_audit add constraint reject_standalone_grant check(actor_subject <> 'standalone-failed')");
+			assertThatThrownBy(() -> roles.assignRole(ISSUER, "standalone-failed", "system_admin"))
+				.isInstanceOf(RuntimeException.class);
+			assertThat(roles.hasAnyRole(ISSUER, "standalone-failed")).isFalse();
 		});
 	}
 
@@ -377,7 +388,8 @@ class SystemInitializationTest {
 	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ AccessConfiguration.class, SystemInitializationConfiguration.class, OperationAuditConfiguration.class })
+	@Import({ SystemRoleConfiguration.class, SystemInitializationConfiguration.class,
+			OperationAuditConfiguration.class })
 	static class TestConfiguration {
 
 		/**

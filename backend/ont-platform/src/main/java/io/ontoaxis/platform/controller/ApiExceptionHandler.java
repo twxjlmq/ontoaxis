@@ -9,7 +9,6 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -146,9 +145,7 @@ public class ApiExceptionHandler {
 	 */
 	private ResponseEntity<BaseResponse> error(int status, String code, String message) {
 		logger.debug("API请求未完成 status={} businessCode={}", status, code);
-		return ResponseEntity.status(status)
-			.cacheControl(CacheControl.noStore())
-			.body(new BaseResponse(status, message));
+		return ResponseEntity.status(status).body(new BaseResponse(status, message));
 	}
 
 }

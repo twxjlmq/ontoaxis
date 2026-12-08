@@ -88,24 +88,29 @@ for package in (ROOT / "frontend/packages").iterdir():
         )
 print("PASS: 业务包未直接依赖Axios或调用fetch")
 
-# access的契约与实现分包；Controller/业务协作不能越过装配层依赖仓储实现。
-access_sources = ROOT / "backend/ont-access/src/main/java/io/ontoaxis/access"
-for source in access_sources.rglob("*.java"):
+# 授权配置数据与访问执行严格分离；两模块只能经中立契约由app装配。
+for module, forbidden in (("ont-access", "system"), ("ont-system", "access")):
+    pom = ET.parse(ROOT / "backend" / module / "pom.xml")
+    for dependency in pom.findall("m:dependencies/m:dependency", NS):
+        assert dependency.findtext("m:artifactId", namespaces=NS) != "ont-" + forbidden, (
+            f"{module}不得直接依赖ont-{forbidden}，应使用platform中立契约"
+        )
+    for source in (ROOT / "backend" / module / "src/main/java").rglob("*.java"):
+        text = source.read_text(encoding="utf-8")
+        assert not re.search(r"(?m)^import (?:static )?io\.ontoaxis\." + forbidden + r"\.", text), (
+            f"授权数据与执行模块不得互相导入: {source}"
+        )
+access_root = ROOT / "backend/ont-access/src/main"
+assert not list((access_root / "resources/db/migration").glob("*.sql")), "access不拥有业务授权表迁移"
+for source in (access_root / "java").rglob("*.java"):
     text = source.read_text(encoding="utf-8")
-    package = re.search(r"(?m)^package\s+([\w.]+);", text).group(1)
-    if source.stem.startswith("Jooq"):
-        assert package == "io.ontoaxis.access.repository.impl", f"Jooq实现须位于repository.impl: {source}"
-    if source.stem.startswith("Default") and "implements " in text:
-        assert package == "io.ontoaxis.access.service.impl", f"服务实现须位于service.impl: {source}"
-    if ".config" not in package and ".repository.impl" not in package:
-        assert not re.search(r"(?m)^import io\.ontoaxis\.access\.repository\.impl\.", text), (
-            f"非装配层必须使用仓储契约: {source}"
-        )
-    if ".controller" in package:
-        assert not re.search(r"(?m)^import io\.ontoaxis\.access\.service\.impl\.", text), (
-            f"Controller必须使用服务契约: {source}"
-        )
-print("PASS: access仓储/服务实现位于impl，Controller及业务层依赖契约")
+    assert "io.ontoaxis.access.jooq" not in text, f"access不得保留业务表访问: {source}"
+    assert not re.search(r"(?m)^package io\.ontoaxis\.access\.repository(?:\.|;)", text), (
+        f"角色授权仓储须归system，不能归access: {source}"
+    )
+assert not (ROOT / "frontend/packages/access/src/role").exists(), "角色配置页面应归system"
+assert (ROOT / "frontend/packages/system/src/role/index.vue").exists(), "system须提供角色配置页面"
+print("PASS: system拥有授权数据，access执行访问控制，双方无直接依赖")
 
 # 最终SecurityFilterChain Bean由app装配，基础模块只提供通用安全设施。
 for module in (ROOT / "backend").iterdir():
@@ -144,3 +149,111 @@ for group in ("apps", "packages"):
             f"业务列表须复用@ontoaxis/ui的OntDataTable: {source}"
         )
 print("PASS: 业务列表复用UI公共表格，未直接创建ElTable")
+
+# 权限判断不得承担事务/全局锁编排；具体业务用例拥有其并发控制。
+authorization_sources = [
+    ROOT / "backend/ont-access/src/main/java/io/ontoaxis/access/service/impl/DefaultAuthorizationService.java",
+    ROOT / "backend/ont-platform/src/main/java/io/ontoaxis/platform/security/authorization/AuthorizationDataProvider.java",
+]
+authorization_sources += list((ROOT / "backend/ont-access/src/main/java/io/ontoaxis/access/security/permission").glob("*.java"))
+for source in authorization_sources:
+    content = source.read_text(encoding="utf-8")
+    assert not re.search(r"TransactionSynchronizationManager|TransactionTemplate|Propagation\.MANDATORY|@Transactional|ReentrantLock|Redisson|pg_advisory|acquire\w*Lock\s*\(|\bsynchronized\s*\(", content), (
+        f"授权层仅做权限判定/提供数据，不得编排事务或全局锁: {source}"
+    )
+assert not (ROOT / "backend/ont-platform/src/main/java/io/ontoaxis/platform/persistence/jooq/AuthorizationTransactionSupport.java").exists(), (
+    "不得恢复给全部权限写入套用的全局事务锁设施"
+)
+print("PASS: 授权数据/权限层无事务判断或全局锁编排")
+
+# 公共jOOQ仓储基类按仓储职责命名，避免旧包及新旧兼容壳并存。
+assert (ROOT / "backend/ont-platform/src/main/java/io/ontoaxis/platform/repository/jooq/AbstractJooqRepository.java").exists(), "公共jOOQ仓储基类应归platform.repository.jooq"
+assert not (ROOT / "backend/ont-platform/src/main/java/io/ontoaxis/platform/persistence/jooq/AbstractJooqRepository.java").exists(), "不得保留旧persistence.jooq仓储基类"
+print("PASS: 公共jOOQ仓储基类统一归repository.jooq")
+
+# 调用者授权留在HTTP等入口及access，不混入各业务模块的Service。
+for module in (ROOT / "backend").iterdir():
+    if not module.is_dir() or module.name in {"ont-access", "ont-platform", "ont-core", "app"}:
+        continue
+    for source in (module / "src/main/java").glob("**/service/**/*.java"):
+        content = source.read_text(encoding="utf-8")
+        assert not re.search(r"@RequiresPermission\b|import .*\.(?:RequiresPermission|AuthorizationService|PermissionEvaluator|CurrentIdentityProvider|CheckedEntryContext|SecurityContextHolder|HttpSession);", content), (
+            f"业务Service不得声明权限或读取调用者安全上下文: {source}"
+        )
+        assert not re.search(r"String\s+\w*PERMISSION\s*=", content), (
+            f"权限编码应归模块capability元数据，不归业务Service接口: {source}"
+        )
+print("PASS: 业务Service无入口权限注解或调用者授权上下文依赖")
+
+# system 服务包按业务分层，数据对象与 HTTP 形状分离。
+system_java = ROOT / "backend/ont-system/src/main/java/io/ontoaxis/system"
+for module in (ROOT / "backend").iterdir():
+    for service in module.glob("src/main/java/**/service"):
+        for source in service.rglob("*.java"):
+            relative = source.relative_to(service)
+            assert relative.parts[:-1] in ((), ("impl",)), f"Service只保留service/service.impl两层: {source}"
+            if len(relative.parts) == 1 and source.name != "package-info.java":
+                assert re.search(r"public\s+interface\s+", source.read_text(encoding="utf-8")), f"service根包只放接口: {source}"
+for folder, suffix in (("dto", "DTO"), ("vo", "VO"), ("model", "Model")):
+    for source in (system_java / folder).rglob("*.java"):
+        if source.name == "package-info.java":
+            continue
+        assert source.stem.endswith(suffix), f"{folder}类型必须使用{suffix}后缀: {source}"
+for folder in ("service", "repository", "integration"):
+    for source in (system_java / folder).rglob("*.java"):
+        content = source.read_text(encoding="utf-8")
+        assert "import io.ontoaxis.system.vo." not in content, f"内部业务层不能依赖HTTP VO: {source}"
+for source in (system_java / "service").rglob("*.java"):
+    content = source.read_text(encoding="utf-8")
+    assert not re.search(r"public\s+record\s+", content), f"服务包不得混放传输/模型record: {source}"
+for source in (system_java / "controller").glob("*.java"):
+    content = source.read_text(encoding="utf-8")
+    assert not re.search(r"public\s+record\s+", content), f"请求对象应独立归属vo包: {source}"
+    assert not re.search(r"@RequestBody\s+\w+(?:DTO|Model)\b", content), f"HTTP请求须使用VO: {source}"
+    assert not re.search(r"ResponseEntity<[^\n{;]*\b\w+Model\b", content), f"Controller不可直接返回Model: {source}"
+assert not list((system_java / "repository").glob("Jooq*.java")), "jOOQ实现统一归repository.impl"
+print("PASS: system服务职责分包，DTO/VO/Model命名及依赖方向符合约束")
+
+# 所有后端模块的数据对象包统一扁平化，避免业务分类产生多余层级。
+flat_data_count = 0
+for module in (ROOT / "backend").iterdir():
+    if not module.is_dir():
+        continue
+    for source in (module / "src/main/java").rglob("*.java"):
+        content = source.read_text(encoding="utf-8")
+        match = re.search(r"^package (io\.ontoaxis\.\w+)\.(model|dto|vo)([^;]*);", content, re.MULTILINE)
+        if not match:
+            continue
+        assert not match.group(3), f"数据对象包不得再按业务细分子包: {source}"
+        if source.name != "package-info.java":
+            suffix = {"model": "Model", "dto": "DTO", "vo": "VO"}[match.group(2)]
+            assert source.stem.endswith(suffix), f"数据对象须采用{suffix}后缀: {source}"
+        flat_data_count += 1
+print(f"PASS: 全部后端模块的数据对象统一扁平包结构，已检查{flat_data_count}个类型")
+
+
+# 统一注解、可信资源事实与角色范围，不恢复逐业务操作枚举/注册策略。
+platform_java = ROOT / "backend/ont-platform/src/main/java/io/ontoaxis/platform"
+for source in (platform_java / "security/authorization").glob("*.java"):
+    content = source.read_text(encoding="utf-8")
+    assert re.search(r"public\s+interface\s+\w+(?:Service|Provider)\b", content), f"平台authorization只放服务或只读提供契约: {source}"
+assert not (platform_java / "security/policy/EntryPolicy.java").exists(), "不能恢复全局业务操作枚举"
+assert not (platform_java / "security/policy/EntryPolicyFactsResolver.java").exists(), "不能恢复逐操作事实解析SPI"
+for source in (ROOT / "backend").glob("*/src/main/java/**/*.java"):
+    content = source.read_text(encoding="utf-8")
+    assert not re.search(r"\bEntryPolicy(?:Dispatcher|Evaluator|FactsResolver)?\b|policy\s*=\s*EntryPolicy", content), f"不能恢复操作策略注册体系: {source}"
+assert (platform_java / "dto/PermissionResourceDTO.java").exists(), "共享资源事实应为扁平DTO"
+assert (platform_java / "security/authorization/PermissionResourceDataProvider.java").exists(), "资源拥有模块通过只读契约提供数据"
+annotation = (platform_java / "security/permission/RequiresPermission.java").read_text(encoding="utf-8")
+assert set(re.findall(r"String\s+(\w+)\(\)", annotation)) == {"value", "label", "resourceId", "dataProvider"}, "权限注解仅保留四个必要参数"
+assert "resourceTypes()" in (platform_java / "security/authorization/PermissionResourceDataProvider.java").read_text(encoding="utf-8"), "提供者声明自动匹配资源范围"
+access_permission = ROOT / "backend/ont-access/src/main/java/io/ontoaxis/access/security/permission"
+checker = (access_permission / "ResourcePermissionChecker.java").read_text(encoding="utf-8")
+assert "resolveCurrentScope(permission.value())" in checker and "scope.allows(" in checker, "统一入口须接入真实角色数据范围"
+assert "io.ontoaxis.system." not in checker and "org.jooq" not in checker, "access不能直接查询业务表"
+for source in (system_java / "integration/authorization").glob("*PermissionDataProvider.java"):
+    content = source.read_text(encoding="utf-8")
+    assert not re.search(r"AuthorizationService|CurrentIdentityProvider|SecurityContextHolder|@RequiresPermission", content), f"资源来源只返回事实、不自行鉴权: {source}"
+assert not (system_java / "config/SystemEntryFactsConfiguration.java").exists(), "不能恢复全量策略装配要求"
+assert (platform_java / "web/InternalRoutePathUtils.java").exists(), "路径工具保持归platform.web"
+print("PASS: 统一注解绑定只读资源事实及数据范围，无操作枚举或注册策略")

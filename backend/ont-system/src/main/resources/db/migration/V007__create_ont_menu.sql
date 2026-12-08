@@ -1,14 +1,14 @@
 CREATE TABLE public.ont_menu (
  id varchar(36) PRIMARY KEY,
  parent_id varchar(36) REFERENCES public.ont_menu(id),
- kind varchar(16) NOT NULL CHECK (kind IN ('DIRECTORY','ENTRY')),
+ menu_type varchar(16) NOT NULL CHECK (menu_type IN ('APPLICATION','DIRECTORY','PAGE')),
  name varchar(80) NOT NULL,
  icon varchar(40) NOT NULL,
  sort_order integer NOT NULL,
  enabled boolean NOT NULL,
  entry_code varchar(120),
  version integer NOT NULL DEFAULT 0 CHECK (version >= 0),
- CONSTRAINT ont_menu_kind_entry CHECK ((kind='DIRECTORY' AND entry_code IS NULL) OR (kind='ENTRY' AND entry_code IS NOT NULL)),
+ CONSTRAINT ont_menu_type_entry CHECK ((menu_type IN ('APPLICATION','DIRECTORY') AND entry_code IS NULL) OR (menu_type='PAGE' AND entry_code IS NOT NULL)),
  CONSTRAINT ont_menu_not_self CHECK (parent_id IS NULL OR parent_id <> id)
 );
 
@@ -20,7 +20,7 @@ COMMENT ON COLUMN public.ont_menu.id IS '菜单稳定标识';
 
 COMMENT ON COLUMN public.ont_menu.parent_id IS '父目录标识，根节点为空';
 
-COMMENT ON COLUMN public.ont_menu.kind IS '菜单类型稳定编码：DIRECTORY目录或ENTRY受控入口';
+COMMENT ON COLUMN public.ont_menu.menu_type IS '菜单类型稳定编码：APPLICATION应用、DIRECTORY目录、PAGE页面；按钮独立配置';
 
 COMMENT ON COLUMN public.ont_menu.name IS '菜单展示名称';
 

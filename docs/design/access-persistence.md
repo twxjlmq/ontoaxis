@@ -41,7 +41,7 @@ LEFT JOIN public.ont_identity AS i
     ON i.issuer = sr.issuer AND i.subject = sr.subject;
 ```
 
-必须同时匹配issuer与subject，不能只按subject或username连接。当前已实现的角色成员查询采用这种身份解析方式；其他模块需要显示操作人、创建人等身份时，应通过access公开服务批量解析，不能直接join其数据表。审计页面的身份解析属于后续查询功能，不代表当前已交付审计检索界面。
+必须同时匹配issuer与subject，不能只按subject或username连接。当前已实现的角色成员查询采用这种身份解析方式；其他模块需要显示操作人、创建人等身份时，应通过system公开服务批量解析，不能直接join其数据表。审计页面的身份解析属于后续查询功能，不代表当前已交付审计检索界面。
 
 身份信息缺失时应保留原记录，显示“未知身份”或已有用户名及只读稳定标识；不能因关联不到显示信息就丢弃成员或历史审计。映射是否存在、用户名是什么，都不能代替当前角色权限判定。
 
@@ -78,7 +78,7 @@ LEFT JOIN public.ont_identity AS i
 
 同code删除重建的角色由稳定ID区分。审计不设置资源外键，删除资源后仍保留历史。修改菜单只记录MENU事件，不改变角色授权，也不再同时写一份菜单专用审计。
 
-access的RoleAuditService通过复用本模块仓储读取当前角色与权限并组装业务白名单快照，通过platform的OperationAuditService接口调用统一设施；SQL由system的OperationAuditRepository负责。access不依赖system实现，不跨模块直接查写审计表。
+system的RoleAuditService通过复用本模块仓储读取当前角色与权限并组装业务白名单快照，通过platform的OperationAuditService接口调用统一设施；SQL由system的OperationAuditRepository负责。角色审计与通用审计同归system，执行层access只消费中立授权接口。
 
 成功审计与业务变更共享事务：审计写入失败，业务变更回滚；无实际变化的幂等增量命令不重复记录。技术日志不能替代该历史记录。
 
@@ -95,7 +95,7 @@ access的RoleAuditService通过复用本模块仓储读取当前角色与权限�
 | IdentityMappingRepository | 外部身份引用的新增/更新和目录查询 |
 | RoleAuditService（业务适配服务） | 组装角色白名单事件并委托公共OperationAuditService；不直接持久化 |
 
-Repository不强制一表一类；统一管理审计由system的OperationAuditRepository负责，业务适配服务不冒充仓储。本模块内部必要只读join允许，但不得把无关领域的持久化重新集中进一个管理仓储。授权事务锁设施独立，Service负责用例、鉴权、事务及跨仓储编排。
+Repository不强制一表一类；统一管理审计由system的OperationAuditRepository负责，业务适配服务不冒充仓储。本模块内部必要只读join允许，但不得把无关领域的持久化重新集中进一个管理仓储。无通用授权事务锁；access在HTTP入口执行访问策略，Service负责纯业务用例、事务及跨仓储编排，目标业务版本保护授权后变化。
 
 ## String ID与数据库UUID
 
@@ -110,7 +110,7 @@ Repository不强制一表一类；统一管理审计由system的OperationAuditRe
 
 前三种操作不要求客户端版本，真实权限变化会递增服务器角色版本，使旧replace不能覆盖增量结果；无实际变化不推进版本、不重复审计。角色成员增量不属于权限集合替换，不推进角色版本。角色属性编辑仍使用版本。
 
-change不允许同一权限同时出现在新增和撤销集合，所有操作都重新校验操作者权限、委派范围和内置角色保护。新增与撤销共享同一短事务和授权写锁，审计失败时整批回滚。页面没有变化时不发送写请求。
+change不允许同一权限同时出现在新增和撤销集合，所有操作都重新校验操作者权限、委派范围和内置角色保护。新增与撤销共享同一业务短事务，并按目标角色行保护并发关联变更，审计失败时整批回滚。页面没有变化时不发送写请求。
 
 服务按业务用例拆分，控制器不再依赖聚合AccessManagementService；具体契约及事务分工见[访问管理服务职责](access-services.md)。初始DDL按表组织，见[数据库脚本组织](database-scripts.md)。
 
@@ -125,6 +125,8 @@ access仓储契约位于repository，Jooq实现位于repository.impl；配置显
 
 姓名/昵称与用户名均限制255字符；姓名不要求唯一。目录分页在数据库按姓名/昵称、用户名和主体标识检索，角色成员保持左关联，名称缺失不丢失成员。名称缺失时界面依次回退username、未知用户；授权选择同时显示姓名及用户名，保留来源和稳定标识区分同名账号。右上账号、头像和首页问候沿用同一姓名优先规则，产品品牌仍为OntoAxis。
 
-变更姓名或用户名不改变issuer+subject、不迁移角色授权；未知签发者不能更新映射。普通关联查询展示最近登记名称，历史名称快照仍属独立审计需求，不能将当前名称当作事件时名称。其他模块仍通过access公开服务批量解析身份，不跨模块直接join身份表。
+变更姓名或用户名不改变issuer+subject、不迁移角色授权；未知签发者不能更新映射。普通关联查询展示最近登记名称，历史名称快照仍属独立审计需求，不能将当前名称当作事件时名称。其他模块仍通过system公开服务批量解析身份，不跨模块直接join身份表。
 
 开发阶段直接完善V005建表定义，不新增兼容升级脚本；已经执行过旧版V005的本地数据库不自动重置或修复，避免丢失现有角色与菜单数据。
+
+当前数据与脚本归属以[access/system边界](access-system-boundary.md)为准：角色及授权持久化统一迁入system，历史SQL保持字节一致。

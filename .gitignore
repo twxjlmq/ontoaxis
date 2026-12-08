@@ -20,3 +20,5 @@ frontend/playwright-report/
 /docs/article/
 
 .openidea/
+
+/test-results/

@@ -48,7 +48,7 @@ test('角色和菜单共用标题、描述、工具栏及表格风格，菜单�
 }) => {
     await mockWorkspace(page)
     await page.setViewportSize({ width: 1440, height: 960 })
-    await page.goto('/access/roles')
+    await page.goto('/system/roles')
     await expect(page.getByText('暂无角色', { exact: true })).toBeVisible()
     const roleStyles = await pageStyles(page)
     await page.goto('/system/menus')
@@ -113,7 +113,7 @@ test('统一搜索Enter只提交一次，分页保留搜索条件并加载正确
 }) => {
     await mockWorkspace(page)
     const requests: { q: string | null; page: string | null }[] = []
-    await page.route('**/api/access/role/list?**', (route) => {
+    await page.route('**/api/system/role/list?**', (route) => {
         const url = new URL(route.request().url())
         requests.push({
             q: url.searchParams.get('q'),
@@ -132,7 +132,7 @@ test('统一搜索Enter只提交一次，分页保留搜索条件并加载正确
             },
         })
     })
-    await page.goto('/access/roles')
+    await page.goto('/system/roles')
     await expect(page.getByText('暂无角色', { exact: true })).toBeVisible()
     requests.length = 0
     await page

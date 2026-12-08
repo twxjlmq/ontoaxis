@@ -16,10 +16,6 @@
       <groupId>io.ontoaxis</groupId>
       <artifactId>ont-platform</artifactId>
     </dependency>
-    <dependency>
-      <groupId>io.ontoaxis</groupId>
-      <artifactId>ont-access</artifactId>
-    </dependency>
   </dependencies>
   <build>
     <plugins>
@@ -46,7 +42,7 @@
             <database>
               <name>org.jooq.meta.extensions.ddl.DDLDatabase</name>
               <inputSchema>public</inputSchema>
-              <includes>ont_initialization_state|ont_menu|ont_menu_write_lock|ont_operation_audit</includes>
+              <includes>ont_.*</includes>
               <!-- DDLDatabase uses H2 metadata; keep PostgreSQL JSONB types explicit. -->
               <forcedTypes>
                 <forcedType>

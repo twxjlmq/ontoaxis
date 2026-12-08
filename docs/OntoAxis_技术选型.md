@@ -123,17 +123,17 @@ flowchart TB
 |---|---|---|---|
 | `ont-core` | **领域基元**：标识与值对象（ObjectId / TypeKey / OrgId / BatchId）、元模型不可变记录（类型 / 属性 / 关联 / 动作契约）、事件信封、错误码 | 一组 record 与接口 | **仅依赖 JDK**，第三方依赖须 ADR；不依赖 Spring 或其他模块 |
 | `ont-platform` | **技术设施**：两个 DSLContext 装配、Flyway、事务、OAuth2/OIDC通用技术适配、会话/CSRF基础能力、资源服务器与 claims 映射（最终安全链与URL策略由app装配）、Jackson 配置、健康检查与指标、outbox 投递、持久任务元数据/租约与受控执行设施 | Spring 配置、技术端口与执行设施 | core + 第三方库，不依赖任何业务模块 |
-| `ont-access` | 身份接入与访问管理：用户映射、业务角色、访问令牌、机器身份、权限与安全审计 | 身份管理、凭据生命周期及 `AuthorizationService` / `AccessScopeService` 公开接口 | core、platform；不依赖业务模块 |
-| `ont-system` | 系统管理：菜单、通用字典、系统参数、个人偏好、站内通知与运行摘要入口 | 按职责划分的菜单、字典、参数、偏好及通知服务接口 | core、platform、access 公开接口；不依赖业务模块实现 |
-| `ont-dataconnection` | Data Connection 数据连接与接入：Trino 查询、连接器、抽取批次、来源与时间 | `DataConnectionService` | core、platform、access 接口 |
-| `ont-pipeline` | Pipeline 数据管道：清洗与转换、识别规则、状态映射、去重与合并、规则版本 | `PipelineService` | core、platform、access、system、dataconnection 接口 |
-| `ont-dataset` | 数据集：一行代表什么、字段口径、快照与版本 | `DatasetService` | core、platform、access、dataconnection、pipeline 接口 |
-| `ont-object` | 本体对象：类型定义、对象与关联、投影器、动作执行 | `ObjectService` / `ActionService` | core、platform、access、system、dataset 接口 |
-| `ont-logic` | Logic 函数：注册、入参校验、沙箱执行、结果缓存 | `FunctionRegistry` | core、platform、access、object 接口 |
-| `ont-automation` | 自动化及审批子域：规则、事件、效果、审批请求/待办、流程适配与恢复 | `AutomationService` / `ApprovalService`；object 审批门禁端口的适配 | core、platform、access、system、object、logic 公开接口 |
-| `ont-wiki` | LLM Wiki：语义知识、候选提炼、审核发布、版本、检索与引用 | `WikiService` / `KnowledgeSearchService`；模型能力扩展接口 | core、platform、access、object/logic 公开接口；不依赖 aip |
+| `ont-access` | 身份接入与访问执行：登录准入、权限上下文、请求/方法拦截与数据范围执行 | 实现platform的权限执行及身份目录端口 | core、platform；不依赖system或其它业务模块 |
+| `ont-system` | 系统数据：角色、授权关系、身份映射、数据范围配置、菜单、字典、参数、偏好与通知 | 管理用例及platform授权数据提供端口实现 | core、platform；不依赖access或业务实现 |
+| `ont-dataconnection` | Data Connection 数据连接与接入：Trino 查询、连接器、抽取批次、来源与时间 | `DataConnectionService` | core、platform 中立契约 |
+| `ont-pipeline` | Pipeline 数据管道：清洗与转换、识别规则、状态映射、去重与合并、规则版本 | `PipelineService` | core、platform、system、dataconnection 接口 |
+| `ont-dataset` | 数据集：一行代表什么、字段口径、快照与版本 | `DatasetService` | core、platform、dataconnection、pipeline 接口 |
+| `ont-object` | 本体对象：类型定义、对象与关联、投影器、动作执行 | `ObjectService` / `ActionService` | core、platform、system、dataset 接口 |
+| `ont-logic` | Logic 函数：注册、入参校验、沙箱执行、结果缓存 | `FunctionRegistry` | core、platform、object 接口 |
+| `ont-automation` | 自动化及审批子域：规则、事件、效果、审批请求/待办、流程适配与恢复 | `AutomationService` / `ApprovalService`；object 审批门禁端口的适配 | core、platform、system、object、logic 公开接口 |
+| `ont-wiki` | LLM Wiki：语义知识、候选提炼、审核发布、版本、检索与引用 | `WikiService` / `KnowledgeSearchService`；模型能力扩展接口 | core、platform、object/logic 公开接口；不依赖 aip |
 | `ont-workshop` | 业务应用后端：页面配置、视图聚合 | 页面/应用公开服务及本模块 HTTP 适配 | core、platform、前序模块公开接口；不依赖 aip |
-| `ont-aip` | AI 产品：模型连接、会话/编排、工具/MCP；通过 Wiki 服务使用知识 | 自身 HTTP 接口、MCP 及模型端口适配，不拥有全局管理 API | core、platform、access、wiki 及所需前序模块公开接口 |
+| `ont-aip` | AI 产品：模型连接、会话/编排、工具/MCP；通过 Wiki 服务使用知识 | 自身 HTTP 接口、MCP 及模型端口适配，不拥有全局管理 API | core、platform、wiki 及所需前序模块公开接口 |
 | `app` | 唯一启动与装配：注册模块、最终安全链与URL策略、适配器及跨模块入口，不承载业务规则 | 唯一 main()、汇总 OpenAPI 与部署产物 | 各功能与基础模块的公开接口 |
 
 命名对照：ont-dataconnection / packages/dataconnection 对标 Data Connection，
@@ -149,11 +149,11 @@ Pipeline 首期覆盖清洗、转换、关联、去重、质量检查与发布�
 
 `app` 是唯一启动与装配模块，依赖各功能模块，不承载业务实现；总计 14 个 Maven 模块，不含父聚合工程。
 
-`ont-access` 是横向授权能力，不属于接入到 AIP 的数据加工链。业务模块依赖其公开接口；
-access 接收业务模块提供的可信资源属性，不回调业务 DAO 或依赖业务实现。
-platform 声明安全接入扩展点，access 实现授权适配，app 完成装配；platform 不反向依赖 access。
-ont-system 是横向系统管理能力，access/platform 不反向依赖 system。业务模块引用其公开服务前需在本表登记依赖；
-运行聚合等跨模块适配由 app 装配，不让 system 依赖各业务实现。
+`ont-access`是访问执行模块，`ont-system`是系统授权数据及配置拥有模块，两者不相互依赖。
+platform仅声明中立授权数据、身份与执行契约，app完成两端装配；业务模块以中立注解声明权限，不调用access具体类或跨模块查表。
+登录后初始化权限上下文，请求级刷新并复用有效快照，写事务内锁后重新校验；不能永久缓存登录时权限而忽略撤权。
+细节与已替代旧职责见[ADR-0026](adr/0026-system-authorization-data-access-execution.md)。
+
 dataset → pipeline → dataconnection 按[数据构建契约](requirements/data-build.md)交接，禁止反向依赖 dataset。
 automation 拥有审批并实现 object 声明的门禁端口，由 app 装配；object 不导入 automation。
 platform 定义任务处理器端口，业务模块注册实现；任务元数据/设施与业务结果分权，见[运行与产物](requirements/runtime-artifacts.md)。
@@ -224,8 +224,8 @@ frontend/
 | `packages/platform`<br>`@ontoaxis/platform` | ont-platform（技术职责相近） | 模块注册表（`Module` 接口）、权限码表、错误码到提示的映射、同源 HTTP 调用器、CSRF 与会话失效处理、i18n。业务语义不进。 |
 | `packages/ui`<br>`@ontoaxis/ui` | — | design tokens、原子组件、表格 / 表单 / 图表封装。**不知道"采购订单"是什么**，只认 props。 |
 | `packages/renderer`<br>`@ontoaxis/renderer` | object + workshop | JSON Schema → 表单 / 表格 / 详情 / 关系图。**前端核心资产**，也是"加一个类型不发版"的唯一兑现处。 |
-| `packages/access`<br>`@ontoaxis/access` | ont-access | 访问管理及个人安全入口：用户映射、业务角色、权限、访问令牌、应用身份及安全审计；身份目录以 Keycloak 为准。 |
-| `packages/system`<br>`@ontoaxis/system` | ont-system | 菜单、字典、系统参数、个人偏好、站内通知与运行摘要；app 组合系统管理和个人中心，不导入其他业务包。 |
+| `packages/access`<br>`@ontoaxis/access` | ont-access | 登录、当前有效权限与个人安全运行入口；角色、身份显示映射和授权配置页面归 system，身份主数据以 Keycloak 为准。 |
+| `packages/system`<br>`@ontoaxis/system` | ont-system | 角色、授权、身份引用、菜单及操作类型、字典、系统参数、个人偏好、站内通知与运行摘要；app组合系统管理和个人中心，不导入其他业务包。 |
 | `packages/dataconnection`<br>`@ontoaxis/dataconnection` | ont-dataconnection | 源与连接配置、抽取批次、失败明细与重试。 |
 | `packages/pipeline`<br>`@ontoaxis/pipeline` | ont-pipeline | 规则编辑、试跑与结果对照、规则版本差异。 |
 | `packages/dataset`<br>`@ontoaxis/dataset` | ont-dataset | 一行代表什么、字段口径、快照列表与预览。 |
@@ -259,6 +259,8 @@ frontend/
 **`contract` 不按业务模块分别拆包**：统一生成入口与后端契约快照，避免维护多个生成流程。用 `exports` 子路径实现模块级取用——**包的粒度留给边界，目录的粒度留给分类**。
 
 **生成链路**：各业务模块拥有自己的 HTTP 契约，`app` 装配后使用 springdoc 汇总导出 `openapi.json`（快照提交入库）→ `openapi-typescript` 出类型 → `contract` 更新并提交 → **CI 校验"重新生成无 diff"，不一致即失败**。
+
+当前已落地为 session/management 两份分组快照；Controller 的 Operation/Tag 和 VO 的 Schema 是描述来源。`pnpm --dir frontend generate:contract` 从真实 MVC 装配生成并更新类型，`check:contract` 只检查；普通后端 verify 比较 OpenAPI 快照。无外部服务的生成配置及后续 MCP/CLI 方案见[接口文档设计](design/openapi-agent-integration.md)。
 
 ### 3.5 三条不随结构变化的硬线
 
@@ -384,7 +386,7 @@ ont_wiki_entry        词条：正文、向量、责任人、变更记录，由 
 - **版本**：选择验证通过的稳定版本，精确锁定镜像；接入使用 OIDC 标准与受支持的管理 API。
 - **身份归属**：账号、密码、MFA、身份组与身份域角色由 Keycloak 或其上游身份源管理。
   组织属性按明确的 claim/映射接入，不将用户组自动等同于完整组织模型。
-- **应用管理**：ont-access 提供用户身份映射、业务角色、应用访问状态与安全审计；
+- **应用管理**：ont-system 管理身份显示映射、业务角色与应用访问配置；ont-access执行可信身份准入、权限校验及安全诊断；
   查询或维护上游账号时经受控适配器调用 Admin REST API 或跳转控制台，不读写 Keycloak 数据库。
   管理凭据仅在后端使用并最小授权，不能暴露给浏览器。
 - **浏览器接线**：后端 Spring Security OAuth2 Client 通过 oauth2Login 作为 confidential client 接入，使用授权码 + 显式 PKCE S256。
@@ -592,19 +594,19 @@ Neo4j、Trino、Keycloak、Node 与 pnpm；jCasbin 候选验证另记录精确�
 
 ### 5.13 身份接入与访问管理模块及策略引擎
 
-**职责分工**：Keycloak 管身份与身份属性；Spring Security 承担请求/方法拦截；ont-access 管身份映射、业务角色、访问凭据与业务授权；
+**职责分工**：Keycloak 管身份与身份属性；Spring Security 承担请求/方法拦截；ont-system 管理身份映射、业务角色与授权数据，ont-access执行身份准入、功能/数据范围判定；
 对象模块校验业务状态与动作前置条件；automation 的审批子域处理审批流转。审批通过不自动获得业务执行权限。
 jOOQ 保留为业务持久层；引入授权能力不要求更换持久层或增加常驻服务。
 
-| 能力 | ont-access 的职责 |
+| 能力 | system配置与access执行的职责 |
 |---|---|
-| 用户与角色 | 身份引用、应用访问状态、业务角色及成员/组映射；上游身份来源仍归 Keycloak |
+| 用户与角色 | system拥有身份引用、访问配置、角色及成员/组映射；access接入可信身份并执行准入；上游来源归Keycloak |
 | 访问凭据 | 个人令牌生命周期、机器应用映射与凭据管理入口，详见 §5.15 |
 | 功能权限 | 模块、接口、菜单所对应的后端能力与动作访问 |
 | 对象权限 | 对象类型与实例的读写、管理及动作执行授权 |
 | 数据范围 | 列表、搜索、统计、导出、关系查询的可访问集合 |
 | 字段权限 | 字段读取、修改、敏感信息展示；校验请求字段并控制响应投影 |
-| 策略管理 | 策略配置、版本、发布、撤销、资源注册与判定审计 |
+| 策略管理 | system管理配置、版本、资源注册和变更审计；access执行判定、撤权刷新和安全诊断 |
 
 **候选框架**：优先验证嵌入式 jCasbin 的策略求值；它不是权限管理产品，不替代身份平台，
 也不自动提供策略管理页面或任意查询过滤。Spring Security 保留为入口与方法授权基础。
@@ -615,15 +617,15 @@ jCasbin 的具体版本、模型、持久化适配器、维护状态和许可证
 
 **模块与数据边界**：
 
-1. 业务模块加载可信资源描述，再调用授权接口；客户端提交的部门、所有者或资源属性不能直接作为授权依据。
-   access 不查询其他模块的表；权限策略与判定审计由 access 管理并存 PG，身份目录仍归 Keycloak。
+1. 入口适配器提供安全事实，access读取业务模块提供的可信资源描述并执行授权；客户端提交的部门、所有者或资源属性不能直接作为授权依据。
+   access不查询其它模块表，通过platform中立provider读取system授权配置；HTTP Controller声明功能权限和目标policy，由access入口拦截执行，业务Service只处理业务，身份目录仍归Keycloak。
 2. Keycloak 的用户、组、身份域角色映射到本地授权主体与策略，映射保持单一来源。
-   应用业务角色由 access 拥有，明确其与身份角色的映射，不在两边维护同义角色关系。
+   应用业务角色由 system 拥有，明确其与身份角色的映射，不在两边维护同义角色关系。
 3. 授权输出为明确的允许/拒绝、原因码、策略版本和受支持的数据范围描述；业务层不依赖 jCasbin 类型。
    拒绝原因按调用方权限裁剪，不能暴露隐藏对象或敏感属性；默认拒绝，未知资源或不支持规则不可放行。
 4. REST、MCP、预检查、直接 Service 调用、审批回调和自动化执行共用授权入口；
    自动化与模型工具明确服务身份、原始发起人和可执行范围，不隐式以管理员运行。
-5. 前端 access 包提供访问管理及个人安全入口，由 app 与 system 包组合统一导航，覆盖用户映射、业务角色、权限、访问令牌、应用身份与安全审计；
+5. 前端system包提供角色、授权、身份引用和菜单配置页面，access包提供登录、当前有效权限及个人安全运行入口，由app组合导航；
    其他业务包通过 platform 获取有效权限，业务包间不互相 import。
    platform 负责权限结果的获取与缓存机制，不内置业务策略；动态对象页由后端授权结果控制字段显示。
 
@@ -671,7 +673,7 @@ LLM Wiki 使用 ont-wiki 与 packages/wiki 独立开发，拥有知识目录、�
 具体功能与验收见 [LLM Wiki 需求](requirements/wiki.md#llm-wiki-独立模块语义补充与知识沉淀)，
 架构决定见 [ADR-0002](adr/0002-independent-llm-wiki.md) 与 [ADR-0008](adr/0008-review-boundary-alignment.md)。
 
-- ont-wiki 依赖 core/platform/access，可通过 object/logic 公开接口校验业务引用，不依赖 ont-aip。
+- ont-wiki 依赖 core/platform，可通过 object/logic 公开接口校验业务引用，不依赖 ont-aip。
   aip 调用 Wiki 的检索与候选服务，不能直接读取或更新 wiki 表、索引或缓存。
 - Wiki 声明候选提炼与嵌入能力接口，AIP 或其他模型适配器实现，由 app 装配；
   适配器只返回结果，不负责 Wiki 持久化。未知或不可用模型能力返回明确状态，不影响人工知识管理。
@@ -697,7 +699,7 @@ LLM Wiki 使用 ont-wiki 与 packages/wiki 独立开发，拥有知识目录、�
 |---|---|---|
 | 菜单、通用字典、参数、偏好、站内通知 | ont-system 的 PG 数据 | 业务规则及任务仍归原模块；system 不跨模块读表 |
 | 用户密码、MFA、身份源账号/组 | Keycloak 或其上游 | 受支持 API/账号控制台；本系统不复制密码 |
-| 身份映射、业务角色、应用访问状态 | ont-access 的 PG 数据 | 管理入口鉴权；issuer + sub 稳定标识；组/身份角色映射有单一来源 |
+| 身份映射、业务角色、应用访问状态 | ont-system 的 PG 数据 | 管理入口鉴权；issuer + sub 稳定标识；组/身份角色映射有单一来源 |
 | 个人访问令牌 | ont-access 的 PG 数据 | 保存摘要及元数据，原文只在创建/轮换时展示一次 |
 | 机器应用与服务账号映射 | ont-access；Keycloak 管机器认证凭据 | 不共享高权限 secret；管理与业务授权分别限制 |
 | 外部源与模型 secret | dataconnection / aip 分别拥有使用契约 | platform 提供加密/秘密引用，不能作本系统访问凭据 |
@@ -749,7 +751,7 @@ wiki_entry(id PK, term, body, embedding vector(dimension), owner, tags,
            created_at, updated_at)
 ```
 
-身份映射、应用访问状态、业务角色、个人令牌摘要与元数据、授权策略及安全审计由 ont-access 在 PG 管理；表结构随授权模型定稿。
+身份映射、应用访问配置、业务角色、授权策略及管理变更审计由ont-system在PG管理；ont-access执行授权与安全诊断。尚未交付的个人令牌摘要、应用凭据元数据按数据/执行边界另行设计，不恢复双向依赖。
 菜单、通用字典、系统参数、个人偏好、站内通知和投递记录由 ont-system 在 PG 管理；不跨模块读写表。
 不将策略定义写入 Neo4j，也不跨模块关联对象表；凭可信资源描述进行判定。
 
@@ -978,8 +980,8 @@ M0 的完成顺序（相关业务决策未确认时只做可丢弃 spike，不�
 | 词 | 本文档中的含义 |
 |---|---|
 | 类型 / 实例 | 类型是模板（声明字段与约束），实例是具体一条（可被单独指向、单独授权） |
-| 系统管理 | ont-system：菜单、通用字典、参数、偏好与通知；统一入口不改变各模块数据所有权 |
-| 身份接入与访问管理 | ont-access：用户映射、业务角色、访问凭据与权限；认证凭据来源遵循 Keycloak/个人令牌契约 |
+| 系统管理 | ont-system：角色及授权配置、身份映射、菜单、通用字典、参数、偏好与通知；统一入口不改变各模块数据所有权 |
+| 身份接入与访问管理 | ont-access：身份接入、权限上下文、拦截判定与访问凭据执行；认证凭据来源遵循 Keycloak/个人令牌契约 |
 | 动作类型 | 能对对象做的事，带前置条件与契约；不是随便调接口 |
 | 投影器 | 对象与关联业务数据的统一写入方，将 PG 事件转换为图投影；管理操作按 §5.3 受控执行 |
 | 快照（`ds_snapshot`） | Trino 跨源关联结果的物化，带 `batch_id` 与 `rule_version` |

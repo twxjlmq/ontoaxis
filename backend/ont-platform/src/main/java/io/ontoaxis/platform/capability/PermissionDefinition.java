@@ -1,5 +1,7 @@
 package io.ontoaxis.platform.capability;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * 声明模块拥有的稳定功能权限元数据，不接受管理页面创建任意权限。
  *
@@ -9,7 +11,11 @@ package io.ontoaxis.platform.capability;
  * @author 乌草坡
  * @since 0.1.0
  */
-public record PermissionDefinition(String code, String name, String module) {
+@Schema(description = "声明模块拥有的稳定功能权限元数据，不接受管理页面创建任意权限。")
+public record PermissionDefinition(
+		@Schema(description = "三段式功能权限编码", requiredMode = Schema.RequiredMode.REQUIRED) String code,
+		@Schema(description = "中文显示名称", requiredMode = Schema.RequiredMode.REQUIRED) String name,
+		@Schema(description = "业务模块标识", requiredMode = Schema.RequiredMode.REQUIRED) String module) {
 	/**
 	 * 校验可信模块声明，防止空定义进入权限目录。
 	 */

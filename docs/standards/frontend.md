@@ -96,7 +96,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 
 ## 页面路由与动态菜单
 
-只维护标准 Vue Router 路由配置；name 为后端菜单引用的稳定 entryCode，path/component/meta.requiredPermissions 在同一路由记录声明，禁止另建 page-entries 或在导航组件复制 path。菜单编辑配置展示属性及已发布入口绑定，导航按服务端实时授权过滤结果动态渲染，使用 route name 跳转。前端权限只用于体验，不能替代后端 Service 拦截。
+实际页面只在标准Vue Router中声明path/component；菜单管理填写routePath并保存到system，不维护后端前端页面目录，也不建立第二份page-entries。导航使用服务端过滤后的routePath，并通过Router确认页面存在；未知路由明确提示。菜单访问权限、菜单操作绑定及角色授权由服务端管理。业务按钮用统一canOperate(routePath,operationCode)匹配稳定操作标识、启停及当前有效权限；缺少配置默认不显示。菜单配置不会生成业务按钮或覆盖后端接口的固定权限语义。前端控制用于体验，后端仍以RequiresPermission拦截及数据范围执行保护。
 
 固定系统设置入口独立于动态菜单；只有只读设置壳可声明authenticatedOnly，业务管理页仍必须声明requiredPermissions，且功能权限声明优先。设置卡片按已有能力过滤，不以管理员展示标志或Keycloak管理角色放行。产品品牌显示统一使用OntoAxis，不自动翻译用户昵称或业务配置名称。
 
@@ -118,3 +118,17 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 - 管理弹窗使用OntManagementDialog统一标题、说明、间距、滚动内容和footer；输入框及选择器提供清晰placeholder，仍有可关联标签。必填、只读、校验及错误重试不得仅靠提示文字替代。
 - 菜单图标使用OntIconPicker弹窗选择，界面图标通过OntIcon渲染；不手写另一套图标选项，不在业务包请求外部图标API或接收任意SVG/URL。图标目录更新同时运行scripts/sync-menu-icons.py及--check，保持后端白名单一致。
 - 公共弹窗布局改动须复核编辑、授权、成员及嵌套图标弹窗的桌面/窄屏行为；设计和依赖审查见[管理弹窗与图标选择](../design/management-dialogs.md)。
+
+## 外观主题
+
+- 默认跟随系统，允许用户切换浅色、深色或恢复系统模式；状态由应用层统一管理，不在业务组件中各自读取存储或监听系统主题。
+- 使用 Element Plus 官方深色变量和 `html.dark`；页面背景、文字、边框及浮层使用语义变量，新增页面须验证两种外观及弹窗、禁用状态的可读性。
+- 设备偏好不混入身份、权限或系统配置；实现和验收见[前端外观主题](../design/theme.md)。
+
+## 表单说明与弹窗关闭
+
+- 字段解释复用 `OntFormLabel`，通过 `ElFormItem` 的标签插槽显示字段名及问号提示；保留必填标记和控件可访问名称。鼠标悬停、键盘聚焦均须可读，不为每个页面重复实现说明浮层。
+- 输入错误和业务状态直接展示，不能只藏在提示中；字段解释不在标签提示和输入框下重复显示。
+- 管理编辑弹窗、嵌套选择弹窗及删除确认禁止点击遮罩自动关闭；使用统一管理弹窗组件，确认框显式设置 `closeOnClickModal=false`。保留明确取消/关闭操作，提交期间不允许关闭。组件契约见[管理弹窗](../design/management-dialogs.md)。
+
+菜单配置恢复是显式且有限的管理例外：系统设置仅向持有菜单read及实际写权限的主体开放恢复模式，分别按真实菜单CRUD编码显示恢复操作，后台权限拦截不变。禁止将该例外变成全局administrator放行或所有页面的缺配置回退。

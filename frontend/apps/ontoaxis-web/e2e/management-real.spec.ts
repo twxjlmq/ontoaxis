@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import type { components } from '@ontoaxis/contract/management'
 
-type Role = components['schemas']['Role']
-type Menu = components['schemas']['Menu']
+type Role = components['schemas']['RoleVO']
+type Menu = components['schemas']['MenuVO']
 
 // 仅在显式指定的独立测试部署执行，创建的数据在 finally 中清理。
 test('真实服务：登录后角色授权、成员、菜单及隐藏后的深链访问', async ({
@@ -65,8 +65,9 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
     const code = `e2e_${suffix}`
     const menuIds: string[] = []
     let createdRole: Role | null = null
+    let createdOperation: components['schemas']['OperationTypeVO'] | null = null
     let assigned = false
-    let identity: components['schemas']['Identity'] | undefined
+    let identity: components['schemas']['IdentityVO'] | undefined
     async function post(
         request: APIRequestContext,
         path: string,
@@ -104,7 +105,7 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
             .json()
             .then((response) => response.data)
         const directoryResponse = await context.request.get(
-            '/api/access/identity/list',
+            '/api/system/identity/list',
             { params: { q: current.username } }
         )
         expect(directoryResponse.status()).toBe(200)
@@ -121,9 +122,9 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
             current.displayName || current.username || '未知用户'
         )
         await page.keyboard.press('Escape')
-        expect(capabilities).toContain('system:authorization:manage')
-        expect(capabilities).toContain('system:menu:manage')
-        const created = await post(context.request, '/api/access/role/create', {
+        expect(capabilities).toContain('system:role:read')
+        expect(capabilities).toContain('system:menu:read')
+        const created = await post(context.request, '/api/system/role/create', {
             code,
             name: '端到端测试角色',
             enabled: true,
@@ -133,7 +134,7 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         expect(createdRole).not.toBeNull()
         const initialCodes: string[] = await (
             await context.request.get(
-                `/api/access/role/${createdRole!.id}/permission/list`
+                `/api/system/role/${createdRole!.id}/permission/list`
             )
         )
             .json()
@@ -142,15 +143,15 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         // 页面快照之后另一位操作者新增权限，页面差量不能将其覆盖。
         const concurrentGrant = await post(
             context.request,
-            `/api/access/role/${createdRole!.id}/permission/grant`,
-            { permissionCodes: ['system:authorization:manage'] }
+            `/api/system/role/${createdRole!.id}/permission/grant`,
+            { permissionCodes: ['system:role:read'] }
         )
         expect(concurrentGrant.status()).toBe(200)
         const permissions = await post(
             context.request,
-            `/api/access/role/${createdRole!.id}/permission/change`,
+            `/api/system/role/${createdRole!.id}/permission/change`,
             {
-                grantedPermissionCodes: ['system:menu:manage'],
+                grantedPermissionCodes: ['system:menu:read'],
                 revokedPermissionCodes: [],
             }
         )
@@ -158,18 +159,18 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         createdRole = await permissions.json().then((response) => response.data)
         const actualCodes: string[] = await (
             await context.request.get(
-                `/api/access/role/${createdRole!.id}/permission/list`
+                `/api/system/role/${createdRole!.id}/permission/list`
             )
         )
             .json()
             .then((response) => response.data)
         expect(actualCodes.sort()).toEqual([
-            'system:authorization:manage',
-            'system:menu:manage',
+            'system:menu:read',
+            'system:role:read',
         ])
-        const identities: components['schemas']['IdentityPage'] = await (
+        const identities: components['schemas']['PageDataIdentityVO'] = await (
             await context.request.get(
-                `/api/access/identity/list?q=${encodeURIComponent(username!)}&page=1&pageSize=20`
+                `/api/system/identity/list?q=${encodeURIComponent(username!)}&page=1&pageSize=20`
             )
         )
             .json()
@@ -180,7 +181,7 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         expect(identity).toBeDefined()
         const member = await post(
             context.request,
-            `/api/access/role/${createdRole!.id}/member/assign`,
+            `/api/system/role/${createdRole!.id}/member/assign`,
             { issuer: identity!.issuer, subject: identity!.subject }
         )
         expect(member.status()).toBe(200)
@@ -188,21 +189,48 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         assigned = true
         const stale = await post(
             context.request,
-            `/api/access/role/${createdRole!.id}/update`,
+            `/api/system/role/${createdRole!.id}/update`,
             { name: '过期请求', enabled: true, version: 0 }
         )
         expect(stale.status()).toBe(409)
+        const operationResponse = await post(
+            context.request,
+            '/api/system/operation-type/create',
+            {
+                code: `e2e_${suffix}`,
+                name: '端到端导出',
+                description: '隔离管理验收',
+                enabled: true,
+                sortOrder: 999,
+            }
+        )
+        expect(operationResponse.status()).toBe(200)
+        createdOperation = await operationResponse
+            .json()
+            .then((response) => response.data)
+        const operationUpdate = await post(
+            context.request,
+            `/api/system/operation-type/${createdOperation!.id}/update`,
+            { ...createdOperation, name: '端到端操作' }
+        )
+        expect(operationUpdate.status()).toBe(200)
+        createdOperation = await operationUpdate
+            .json()
+            .then((response) => response.data)
         const parentResponse = await post(
             context.request,
             '/api/system/menu/create',
             {
                 parentId: null,
-                kind: 'DIRECTORY',
+                menuType: 'APPLICATION',
                 name: `端到端目录${suffix}`,
                 icon: 'lucide:database',
                 sortOrder: 999,
                 enabled: true,
                 entryCode: null,
+                routePath: null,
+                accessPermissionCode: null,
+                operations: [],
             }
         )
         expect(parentResponse.status()).toBe(200)
@@ -216,12 +244,23 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
             '/api/system/menu/create',
             {
                 parentId: parent.id,
-                kind: 'ENTRY',
+                menuType: 'PAGE',
                 name: '角色测试入口',
                 icon: 'User',
                 sortOrder: 1,
                 enabled: true,
-                entryCode: 'access.roles',
+                entryCode: null,
+                routePath: `/e2e/${suffix}`,
+                accessPermissionCode: 'system:role:read',
+                operations: [
+                    {
+                        operationTypeId: createdOperation!.id,
+                        name: '执行测试操作',
+                        permissionCode: 'system:role:create',
+                        enabled: true,
+                        sortOrder: 0,
+                    },
+                ],
             }
         )
         expect(childResponse.status()).toBe(200)
@@ -229,6 +268,48 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
             .json()
             .then((response) => response.data)
         menuIds.push(child.id)
+        expect(child.operations[0].operationCode).toBe(`e2e_${suffix}`)
+        const referencedDelete = await post(
+            context.request,
+            `/api/system/operation-type/${createdOperation!.id}/delete`,
+            {}
+        )
+        expect(referencedDelete.status()).toBe(409)
+        const disableOperation = await post(
+            context.request,
+            `/api/system/operation-type/${createdOperation!.id}/update`,
+            { ...createdOperation, enabled: false }
+        )
+        expect(disableOperation.status()).toBe(200)
+        createdOperation = await disableOperation
+            .json()
+            .then((response) => response.data)
+        const disabledReference = await post(
+            context.request,
+            '/api/system/menu/create',
+            {
+                parentId: parent.id,
+                menuType: 'PAGE',
+                name: '禁止新增停用引用',
+                icon: 'Menu',
+                sortOrder: 999,
+                enabled: true,
+                entryCode: null,
+                routePath: `/e2e/${suffix}/disabled`,
+                accessPermissionCode: 'system:role:read',
+                operations: [
+                    {
+                        operationTypeId: createdOperation!.id,
+                        name: '停用操作',
+                        permissionCode: 'system:role:create',
+                        enabled: true,
+                        sortOrder: 0,
+                    },
+                ],
+            }
+        )
+        expect(disabledReference.status()).toBe(400)
+
         const disabled = await post(
             context.request,
             `/api/system/menu/${parent.id}/update`,
@@ -241,7 +322,7 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
             .json()
             .then((response) => response.data)
         expect(navigation.some((item) => item.id === child.id)).toBe(false)
-        await page.goto('/access/roles')
+        await page.goto('/system/roles')
         await expect(
             page.getByRole('heading', { name: '角色管理', exact: true })
         ).toBeVisible()
@@ -274,11 +355,21 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
                     ).status()
                 ).toBe(200)
         }
+        if (createdOperation)
+            expect(
+                (
+                    await post(
+                        context.request,
+                        `/api/system/operation-type/${createdOperation.id}/delete`,
+                        {}
+                    )
+                ).status()
+            ).toBe(200)
         if (createdRole) {
             if (assigned && identity) {
                 const revoked = await post(
                     context.request,
-                    `/api/access/role/${createdRole!.id}/member/revoke`,
+                    `/api/system/role/${createdRole!.id}/member/revoke`,
                     { issuer: identity.issuer, subject: identity.subject }
                 )
                 expect(revoked.status()).toBe(200)
@@ -290,7 +381,7 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
                 (
                     await post(
                         context.request,
-                        `/api/access/role/${createdRole!.id}/delete`,
+                        `/api/system/role/${createdRole!.id}/delete`,
                         {}
                     )
                 ).status()

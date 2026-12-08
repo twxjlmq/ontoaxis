@@ -88,12 +88,12 @@ test('新增角色与菜单使用同一弹窗排版和输入提示，窄屏内�
     page,
 }) => {
     await mockWorkspace(page)
-    await page.goto('/access/roles')
+    await page.goto('/system/roles')
     await page.getByRole('button', { name: '新增角色', exact: true }).click()
     const role = page.getByRole('dialog', { name: '新增角色', exact: true })
     await expect(
         role.getByRole('textbox', { name: '角色编码', exact: true })
-    ).toHaveAttribute('placeholder', /例如/)
+    ).toHaveAttribute('placeholder', /留空.*自动生成/)
     await expect(
         role.getByRole('textbox', { name: '角色名称', exact: true })
     ).toHaveAttribute('placeholder', /请输入/)

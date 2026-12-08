@@ -17,7 +17,7 @@ test('英文品牌及固定系统设置入口不依赖动态菜单', async ({ pa
     await expect(
         page.getByRole('textbox', { name: '搜索应用', exact: true })
     ).toHaveCount(0)
-    await page.getByRole('link', { name: '菜单管理', exact: true }).click()
+    await page.getByRole('link', { name: '恢复菜单配置', exact: true }).click()
     await expect(
         page.getByRole('heading', { name: '菜单管理', exact: true })
     ).toBeVisible()
@@ -60,7 +60,7 @@ test('设置项按功能权限显示，角色权限不隐式开放菜单管理',
             json: {
                 code: 200,
                 msg: '成功',
-                data: ['system:authorization:manage'],
+                data: ['system:role:read'],
             },
         })
     )

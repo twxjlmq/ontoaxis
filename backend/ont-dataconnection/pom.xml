@@ -16,9 +16,5 @@
       <groupId>io.ontoaxis</groupId>
       <artifactId>ont-platform</artifactId>
     </dependency>
-    <dependency>
-      <groupId>io.ontoaxis</groupId>
-      <artifactId>ont-access</artifactId>
-    </dependency>
   </dependencies>
 </project>

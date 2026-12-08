@@ -1,6 +1,6 @@
 package io.ontoaxis.app;
 
-import io.ontoaxis.access.config.AccessConfiguration;
+import io.ontoaxis.system.config.SystemRoleConfiguration;
 import io.ontoaxis.system.config.SystemInitializationConfiguration;
 import io.ontoaxis.system.config.SystemInitializationProperties;
 import org.junit.jupiter.api.Test;
@@ -36,7 +36,7 @@ class SystemInitializationConfigurationTest {
 	@Test
 	void rejectsEnabledBootstrapWithoutDatabase() {
 		new ApplicationContextRunner()
-			.withUserConfiguration(AccessConfiguration.class, SystemInitializationConfiguration.class)
+			.withUserConfiguration(SystemRoleConfiguration.class, SystemInitializationConfiguration.class)
 			.withBean(ClientRegistrationRepository.class, () -> mock(ClientRegistrationRepository.class))
 			.withPropertyValues("ontoaxis.system.initialization.enabled=true",
 					"ontoaxis.system.initialization.admin-username=ontoaxis")

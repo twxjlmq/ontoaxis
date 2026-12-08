@@ -22,7 +22,7 @@ test('应用栏常驻，切换应用仅展示所属菜单并保留深链上下�
     await applications
         .getByRole('link', { name: '系统管理', exact: true })
         .click()
-    await expect(page).toHaveURL(/\/access\/roles\?application=system$/)
+    await expect(page).toHaveURL(/\/system\/roles\?application=system$/)
     const menu = page.getByRole('navigation', { name: '工作台导航' })
     await expect(
         menu.getByRole('link', { name: '角色管理', exact: true })
@@ -35,7 +35,9 @@ test('应用栏常驻，切换应用仅展示所属菜单并保留深链上下�
     await applications
         .getByRole('link', { name: '业务工作台', exact: true })
         .click()
-    await expect(page).toHaveURL(/\/system\/menus\?application=business$/)
+    await expect(page).toHaveURL(
+        /\/system\/operation-types\?application=business$/
+    )
     await expect(menu.getByRole('link', { name: '业务设置' })).toBeVisible()
     await expect(menu.getByRole('link', { name: '角色管理' })).toHaveCount(0)
     await page.reload()
@@ -70,9 +72,7 @@ test('窄屏应用栏保留，菜单抽屉可用，撤权后入口与页面关�
     await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390)
 })
 
-test('菜单配置明确区分应用、分组、页面，并按现有树结构提交', async ({
-    page,
-}) => {
+test('菜单配置明确区分应用、目录、页面，并按显式类型提交', async ({ page }) => {
     const state = await mockWorkspace(page)
     await page.goto('/system/menus')
     const create = async (name: string) => {
@@ -84,13 +84,14 @@ test('菜单配置明确区分应用、分组、页面，并按现有树结构�
         return dialog
     }
     let dialog = await create('数据工作台')
+    await dialog.getByRole('button', { name: '类型说明', exact: true }).focus()
     await expect(
-        dialog.getByText('应用显示在最左侧应用栏，内部配置分组和页面。')
+        page.getByRole('tooltip').getByText('根节点应用')
     ).toBeVisible()
     await dialog.getByRole('button', { name: '保存菜单' }).click()
     await expect(dialog).not.toBeVisible()
     expect(state.writes[0]).toMatchObject({
-        kind: 'DIRECTORY',
+        menuType: 'APPLICATION',
         parentId: null,
         entryCode: null,
     })
@@ -99,15 +100,15 @@ test('菜单配置明确区分应用、分组、页面，并按现有树结构�
             .getByRole('navigation', { name: '应用导航' })
             .getByRole('link', { name: '数据工作台' })
     ).toHaveCount(0)
-    dialog = await create('业务分组')
+    dialog = await create('业务目录')
     await dialog.locator('.el-select').nth(0).click()
-    await page.getByRole('option', { name: '分组', exact: true }).click()
+    await page.getByRole('option', { name: '目录', exact: true }).click()
     await dialog.locator('.el-select').nth(1).click()
     await page.getByRole('option', { name: '数据工作台', exact: true }).click()
     await dialog.getByRole('button', { name: '保存菜单' }).click()
     await expect(dialog).not.toBeVisible()
     expect(state.writes[1]).toMatchObject({
-        kind: 'DIRECTORY',
+        menuType: 'DIRECTORY',
         parentId: 'created-1',
         entryCode: null,
     })
@@ -115,19 +116,32 @@ test('菜单配置明确区分应用、分组、页面，并按现有树结构�
     await dialog.locator('.el-select').nth(0).click()
     await page.getByRole('option', { name: '页面', exact: true }).click()
     await dialog.locator('.el-select').nth(1).click()
-    await page.getByRole('option', { name: '业务分组', exact: true }).click()
-    await dialog.locator('.el-select').nth(2).click()
-    await page.getByRole('option', { name: '菜单管理', exact: true }).click()
+    await page.getByRole('option', { name: '业务目录', exact: true }).click()
+    await dialog
+        .getByRole('textbox', { name: '页面路径', exact: true })
+        .fill('/example/workspace')
+    await dialog
+        .getByRole('combobox', { name: '页面访问权限', exact: true })
+        .fill('system:menu:read')
+    await page
+        .getByRole('option', {
+            name: 'system:menu:read（system:menu:read）',
+            exact: true,
+        })
+        .click()
     await dialog.getByRole('button', { name: '保存菜单' }).click()
     await expect(dialog).not.toBeVisible()
     expect(state.writes[2]).toMatchObject({
-        kind: 'ENTRY',
+        menuType: 'PAGE',
         parentId: 'created-2',
-        entryCode: 'system.menus',
+        entryCode: null,
+        routePath: '/example/workspace',
+        accessPermissionCode: 'system:menu:read',
+        operations: [],
     })
     await expect(
         page
             .getByRole('navigation', { name: '应用导航' })
             .getByRole('link', { name: '数据工作台', exact: true })
-    ).toBeVisible()
+    ).toHaveCount(0)
 })

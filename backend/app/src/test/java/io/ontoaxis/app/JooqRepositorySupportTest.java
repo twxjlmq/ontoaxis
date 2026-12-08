@@ -5,18 +5,17 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import io.ontoaxis.access.repository.impl.JooqAuthorizationWriteLock;
-import io.ontoaxis.access.repository.impl.JooqIdentityMappingRepository;
-import io.ontoaxis.access.repository.impl.JooqPermissionRepository;
-import io.ontoaxis.access.repository.impl.JooqRolePermissionRepository;
-import io.ontoaxis.access.repository.impl.JooqRoleRepository;
-import io.ontoaxis.access.repository.impl.JooqSubjectRoleRepository;
 import io.ontoaxis.platform.audit.OperationAuditEvent;
-import io.ontoaxis.platform.persistence.jooq.AbstractJooqRepository;
+import io.ontoaxis.platform.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.platform.web.BusinessException;
-import io.ontoaxis.system.repository.JooqMenuRepository;
-import io.ontoaxis.system.repository.JooqOperationAuditRepository;
+import io.ontoaxis.system.repository.impl.JooqIdentityMappingRepository;
+import io.ontoaxis.system.repository.impl.JooqMenuRepository;
+import io.ontoaxis.system.repository.impl.JooqOperationAuditRepository;
+import io.ontoaxis.system.repository.impl.JooqPermissionRepository;
+import io.ontoaxis.system.repository.impl.JooqRolePermissionRepository;
+import io.ontoaxis.system.repository.impl.JooqRoleRepository;
+import io.ontoaxis.system.repository.impl.JooqSubjectRoleRepository;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
@@ -87,7 +86,6 @@ class JooqRepositorySupportTest {
 			.isEmpty();
 		assertThat(new JooqRolePermissionRepository(Optional.empty())
 			.findEffectivePermissionCodes(new AuthenticatedIdentity("issuer", "subject", null))).isEmpty();
-		assertThat(new JooqAuthorizationWriteLock(Optional.empty()).hasDataSource()).isFalse();
 	}
 
 	/** 管理查询、菜单、审计和授权锁缺少数据库时仍使用各自原有状态与编码。 */
@@ -111,8 +109,6 @@ class JooqRepositorySupportTest {
 		assertDatabaseFailure(
 				() -> new JooqOperationAuditRepository(Optional.empty()).insertOperation(event, null, null), 503,
 				"AUDIT_UNAVAILABLE");
-		assertDatabaseFailure(() -> new JooqAuthorizationWriteLock(Optional.empty()).acquireAuthorizationWriteLock(),
-				403, "DATABASE_REQUIRED");
 	}
 
 	/** 必需上下文模式构造时拒绝null，正常上下文保持同一实例。 */

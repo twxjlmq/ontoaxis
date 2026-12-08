@@ -1,4 +1,5 @@
 # 角色授权、菜单管理与工作台实施计划
+> 历史方案说明：当前权限目录已改为扫描 Controller 的 RequiresPermission(value, label)，ModuleCapabilityProvider/NavigationEntry 已移除；以[现行权限设计](../design/authorization.md)为准。
 
 依据：已确认的 docs/design/authorization.md 与 menu-authorization.md；用户已批准按建议实现。
 

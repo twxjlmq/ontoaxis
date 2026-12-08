@@ -2,9 +2,9 @@
 
 ## 资源与动作
 
-Controller按资源划分，在类上声明@RequestMapping公共前缀，方法使用相对路径及明确动作名。角色示例：类前缀/api/access/role，GET /list对应list，POST /create、/{roleId}/update、/{roleId}/delete分别对应create/update/delete。只读接口使用GET；写入仍使用POST，不以方法名自动推导业务权限。
+Controller按资源划分，在类上声明@RequestMapping公共前缀，方法使用相对路径及明确动作名。角色示例：类前缀/api/system/role，GET /list对应list，POST /create、/{roleId}/update、/{roleId}/delete分别对应create/update/delete。只读接口使用GET；写入仍使用POST，不以方法名自动推导业务权限。
 
-角色权限前缀/api/access/role/{roleId}/permission，成员前缀/api/access/role/{roleId}/member。目录读取为/api/access/permission/list、/api/access/identity/list、/api/access/current-permission/list。菜单、入口、导航分别为/api/system/menu、/api/system/entry、/api/system/navigation，集合读取为/list。各资源有自己的控制器，不将目录查询重新聚合进菜单管理。
+角色权限前缀/api/system/role/{roleId}/permission，成员前缀/api/system/role/{roleId}/member。目录读取为/api/system/permission/list、/api/system/identity/list、/api/access/current-permission/list。菜单、入口、导航分别为/api/system/menu、/api/system/entry、/api/system/navigation，集合读取为/list。各资源有自己的控制器，不将目录查询重新聚合进菜单管理。
 
 会话/current和CSRF仍分别在/api/session/current、/api/session/csrf，类级前缀同为/api/session；OIDC登录回调、顶层重定向、退出表单及静态资源不是普通JSON业务接口，不套业务数据响应。
 
@@ -33,7 +33,7 @@ code必须是整型HTTP状态码，msg为公开字符串。当前成功HTTP200�
 
 分页响应示例：{"code":200,"msg":"成功","data":{"items":[],"total":0,"page":1,"pageSize":20}}。
 
-错误示例：HTTP403，{"code":403,"msg":"当前请求未获授权或安全校验未通过。"}。错误不含data、SQL、完整异常或身份令牌。四种响应使用只读普通类继承：BaseResponse集中维护code/msg及默认值；DataResponse<T>继承BaseResponse并定义一次data；ListResponse<T>继承DataResponse<List<T>>，PageResponse<T>继承DataResponse<PageData<T>>。PageData仍为record。具体类型由Controller显式声明，不依靠全局自动包装猜测返回值。ResponseEntity继续负责HTTP状态及no-store等头，不能用自定义JSON包装替代HTTP语义。
+错误示例：HTTP403，{"code":403,"msg":"当前请求未获授权或安全校验未通过。"}。错误不含data、SQL、完整异常或身份令牌。四种响应使用只读普通类继承：BaseResponse集中维护code/msg及默认值；DataResponse<T>继承BaseResponse并定义一次data；ListResponse<T>继承DataResponse<List<T>>，PageResponse<T>继承DataResponse<PageData<T>>。PageData仍为record。具体类型由Controller显式声明，不依靠全局自动包装猜测返回值。普通成功接口直接返回四种响应对象；动态状态、下载、重定向及特殊头才使用ResponseEntity，不能用自定义JSON包装替代HTTP语义。会话、访问控制和管理API的no-store由app按路径装配platform.NoStoreInterceptor统一设置，安全过滤链提前返回仍由安全链设置；Controller不重复维护缓存头。
 
 ## 错误与前端
 

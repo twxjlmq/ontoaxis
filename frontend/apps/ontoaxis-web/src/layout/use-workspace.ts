@@ -33,7 +33,7 @@ export function useWorkspace() {
     const recoveryLinks = computed(() =>
         [
             {
-                name: 'access.roles',
+                name: 'system.roles',
                 title: '角色管理',
                 icon: 'User',
                 description: '管理角色、成员及功能权限。',
@@ -43,6 +43,27 @@ export function useWorkspace() {
                 title: '菜单管理',
                 icon: 'Setting',
                 description: '配置应用、分组、页面和导航图标。',
+            },
+            ...(canOpen(['system:menu:read']) &&
+            ['create', 'update', 'delete'].some((operation) =>
+                capabilities.value.includes(`system:menu:${operation}`)
+            )
+                ? [
+                      {
+                          name: 'system.menus',
+                          title: '恢复菜单配置',
+                          icon: 'Setting',
+                          description:
+                              '在菜单或操作绑定不可用时，按实际菜单权限修复配置。',
+                          query: { recovery: 'true' },
+                      },
+                  ]
+                : []),
+            {
+                name: 'system.operation-types',
+                title: '操作类型',
+                icon: 'Setting',
+                description: '维护可配置的操作类型目录。',
             },
         ].filter(
             (link) =>
@@ -56,11 +77,11 @@ export function useWorkspace() {
         buildApplications(
             navigation.value.filter(
                 (menu) =>
-                    menu.kind === 'DIRECTORY' ||
-                    (menu.entryCode &&
-                        router.hasRoute(menu.entryCode) &&
+                    menu.menuType !== 'PAGE' ||
+                    (menu.routePath &&
+                        router.resolve(menu.routePath).name !== 'not-found' &&
                         canOpen(
-                            router.resolve({ name: menu.entryCode }).meta
+                            router.resolve(menu.routePath).meta
                                 .requiredPermissions
                         ))
             ),
@@ -70,7 +91,7 @@ export function useWorkspace() {
     const activeApplication = computed(() => {
         if (route.path === '/') return undefined
         const candidates = applications.value.filter((application) =>
-            application.pages.some((menu) => menu.entryCode === route.name)
+            application.pages.some((menu) => menu.routePath === route.path)
         )
         return (
             candidates.find(
@@ -81,7 +102,7 @@ export function useWorkspace() {
     const pageTitle = computed(
         () =>
             activeApplication.value?.pages.find(
-                (menu) => menu.entryCode === route.name
+                (menu) => menu.routePath === route.path
             )?.name ||
             (typeof route.meta.title === 'string' ? route.meta.title : '页面')
     )
@@ -174,6 +195,8 @@ export function useWorkspace() {
         window.removeEventListener('ont-session-invalid', invalid)
     })
     return {
+        permissions: computed(() => capabilities.value),
+        operationBindings: computed(() => navigation.value),
         route,
         pageTitle,
         loading,

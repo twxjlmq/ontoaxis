@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: ontoaxis-contract-test
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+springdoc:
+  default-flat-param-object: true
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+  override-with-generic-response: false
+  writer-with-order-by-keys: true
+info:
+  app:
+    version: 0.1.0-SNAPSHOT

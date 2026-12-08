@@ -1,7 +1,7 @@
 import axios from 'axios'
 import type { components } from '@ontoaxis/contract/session'
 
-type CsrfToken = components['schemas']['CsrfToken']
+type CsrfToken = components['schemas']['CsrfTokenView']
 
 /** 调用方只可控制取消与超时，不覆盖认证、地址和适配器策略。 */
 export interface RequestOptions {

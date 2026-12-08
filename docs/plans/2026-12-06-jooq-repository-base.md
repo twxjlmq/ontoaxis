@@ -2,7 +2,7 @@
 
 **目标：** 按已确认建议提取ont-platform的AbstractJooqRepository，统一技术共性，业务SQL和数据拥有者保持。
 
-**公共契约：** io.ontoaxis.platform.persistence.jooq.AbstractJooqRepository，单层抽象基类。protected构造器接收Optional<DSLContext>与Supplier<? extends RuntimeException>，另提供必需DSLContext构造器；private final保存依赖。protected final requireDslContext()/hasDslContext()/parseUuid(String)分别处理上下文取得、可用性及严格规范UUID转换。上下文必须来自Spring配置，不建连接、不关闭连接、不启动事务、不引用模块表，不实现通用CRUD。
+**公共契约：** io.ontoaxis.platform.repository.jooq.AbstractJooqRepository，单层抽象基类。protected构造器接收Optional<DSLContext>与Supplier<? extends RuntimeException>，另提供必需DSLContext构造器；private final保存依赖。protected final requireDslContext()/hasDslContext()/parseUuid(String)分别处理上下文取得、可用性及严格规范UUID转换。上下文必须来自Spring配置，不建连接、不关闭连接、不启动事务、不引用模块表，不实现通用CRUD。
 
 **行为边界：** access管理仍为403/DATABASE_REQUIRED；system菜单503/MENU_UNAVAILABLE；审计503/AUDIT_UNAVAILABLE。无DB的角色/有效权限查询仍返回空集合。初始化仓储构造时要求DSLContext，状态行缺失仍拒绝初始化。授权锁设施复用同一技术基类，advisory事务锁及hasDataSource公开契约不变。UUID接受规范大小写，不接受宽松短格式，非法值400/INVALID_ID。
 

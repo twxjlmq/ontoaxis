@@ -2,10 +2,10 @@ package io.ontoaxis.system.config;
 
 import java.util.Optional;
 
-import io.ontoaxis.access.service.AdministratorService;
 import io.ontoaxis.platform.security.identity.IdentityInitializationService;
-import io.ontoaxis.system.repository.JooqSystemInitializationRepository;
-import io.ontoaxis.system.service.DefaultSystemInitializationService;
+import io.ontoaxis.system.repository.impl.JooqSystemInitializationRepository;
+import io.ontoaxis.system.service.AdministratorService;
+import io.ontoaxis.system.service.impl.DefaultSystemInitializationService;
 import org.jooq.DSLContext;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

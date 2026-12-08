@@ -1,10 +1,10 @@
 package io.ontoaxis.access.controller;
 
-import io.ontoaxis.access.service.AuthorizationService;
+import io.ontoaxis.platform.security.authorization.AuthorizationService;
 import io.ontoaxis.platform.web.ListResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
-import org.springframework.http.CacheControl;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author 乌草坡
  * @since 0.1.0
  */
+@Tag(name = "currentPermission", description = "适配当前会话有效权限的查询的HTTP请求，响应禁止缓存。")
 @RestController
 @RequestMapping("/api/access/current-permission")
 public class CurrentPermissionController {
@@ -36,11 +37,10 @@ public class CurrentPermissionController {
 	 * 查询当前会话实时有效的权限编码。
 	 * @return 用例执行结果
 	 */
+	@Operation(operationId = "currentPermissionList", summary = "查询当前会话实时有效的权限编码。")
 	@GetMapping("/list")
-	public ResponseEntity<ListResponse<String>> list() {
-		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore())
-			.body(ListResponse.success(this.authorizationService.currentPermissions().stream().sorted().toList()));
+	public ListResponse<String> list() {
+		return ListResponse.success(this.authorizationService.currentPermissions().stream().sorted().toList());
 	}
 
 }

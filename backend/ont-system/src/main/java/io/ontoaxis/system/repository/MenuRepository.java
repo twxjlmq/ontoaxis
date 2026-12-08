@@ -2,7 +2,7 @@ package io.ontoaxis.system.repository;
 
 import java.util.List;
 
-import io.ontoaxis.system.service.Menu;
+import io.ontoaxis.system.model.MenuModel;
 
 /**
  * 菜单树事务持久化和审计契约。
@@ -21,13 +21,20 @@ public interface MenuRepository {
 	 * 按稳定顺序读取配置。
 	 * @return 全部菜单
 	 */
-	List<Menu> findAll();
+	List<MenuModel> findAll();
+
+	/**
+	 * 按标识读取单个菜单及其绑定。
+	 * @param id 菜单标识
+	 * @return 菜单配置，不存在时为空
+	 */
+	java.util.Optional<MenuModel> findById(String id);
 
 	/**
 	 * 新增配置。
 	 * @param menu 菜单
 	 */
-	void insert(Menu menu);
+	void insert(MenuModel menu);
 
 	/**
 	 * 按版本更新。
@@ -35,7 +42,7 @@ public interface MenuRepository {
 	 * @param expectedVersion 预期版本
 	 * @return 是否成功
 	 */
-	boolean update(Menu menu, int expectedVersion);
+	boolean update(MenuModel menu, int expectedVersion);
 
 	/**
 	 * 按标识删除。

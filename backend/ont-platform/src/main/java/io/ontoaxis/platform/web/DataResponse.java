@@ -1,5 +1,7 @@
 package io.ontoaxis.platform.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * 在基础状态上统一增加data字段，供对象、列表和分页响应复用。
  * <p>
@@ -12,9 +14,11 @@ package io.ontoaxis.platform.web;
  * @author 乌草坡
  * @since 0.1.0
  */
+@Schema(description = "包含单个数据对象的响应")
 public class DataResponse<T> extends BaseResponse {
 
 	/** 响应数据引用。 */
+	@Schema(description = "响应数据", requiredMode = Schema.RequiredMode.REQUIRED)
 	private final T data;
 
 	/**

@@ -9,6 +9,10 @@
   <artifactId>ont-platform</artifactId>
   <dependencies>
     <dependency>
+      <groupId>io.swagger.core.v3</groupId>
+      <artifactId>swagger-annotations</artifactId>
+    </dependency>
+    <dependency>
       <groupId>io.ontoaxis</groupId>
       <artifactId>ont-core</artifactId>
     </dependency>

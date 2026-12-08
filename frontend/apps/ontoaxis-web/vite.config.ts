@@ -8,6 +8,9 @@ export default defineConfig({
         emptyOutDir: true,
     },
     server: {
+        host: 'localhost',
+        port: 5175,
+        strictPort: true,
         proxy: Object.fromEntries(
             ['/api', '/oauth2', '/login/oauth2', '/logout'].map((path) => [
                 path,

@@ -3,7 +3,7 @@
         <li
             v-for="menu in children"
             :key="menu.id">
-            <template v-if="menu.kind === 'DIRECTORY'">
+            <template v-if="menu.menuType === 'DIRECTORY'">
                 <div class="ont-navigation-group">
                     <ont-icon :name="menu.icon" />
                     <span>{{ menu.name }}</span>
@@ -15,10 +15,13 @@
                     :depth="depth + 1" />
             </template>
             <router-link
-                v-else-if="menu.entryCode && router.hasRoute(menu.entryCode)"
+                v-else-if="
+                    menu.routePath &&
+                    router.resolve(menu.routePath).name !== 'not-found'
+                "
                 :to="pageTarget(menu, applicationId)"
                 class="ont-navigation-link"
-                :class="{ 'is-selected': route.name === menu.entryCode }">
+                :class="{ 'is-selected': route.path === menu.routePath }">
                 <ont-icon :name="menu.icon" />
                 <span>{{ menu.name }}</span>
             </router-link>

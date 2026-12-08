@@ -1,7 +1,7 @@
 import type { RouteLocationRaw, Router } from 'vue-router'
 import type { components } from '@ontoaxis/contract/management'
 
-export type NavigationMenu = components['schemas']['Menu']
+export type NavigationMenu = components['schemas']['MenuVO']
 export interface WorkspaceApplication {
     menu: NavigationMenu
     pages: NavigationMenu[]
@@ -23,15 +23,18 @@ export function buildApplications(
         if (seen.size >= 8 || seen.has(parentId)) return []
         const visited = new Set([...seen, parentId])
         return children(parentId).flatMap((menu) =>
-            menu.kind === 'DIRECTORY'
+            menu.menuType === 'DIRECTORY'
                 ? pages(menu.id, visited)
-                : menu.entryCode && router.hasRoute(menu.entryCode)
+                : menu.menuType === 'PAGE' &&
+                    menu.routePath &&
+                    router.resolve(menu.routePath).name !== 'not-found' &&
+                    router.resolve(menu.routePath).matched.length > 0
                   ? [menu]
                   : []
         )
     }
     return children(null)
-        .filter((menu) => menu.kind === 'DIRECTORY')
+        .filter((menu) => menu.menuType === 'APPLICATION')
         .flatMap((menu) => {
             const entries = pages(menu.id, new Set())
             return entries.length
@@ -52,7 +55,7 @@ export function pageTarget(
     applicationId: string
 ): RouteLocationRaw {
     return {
-        name: menu.entryCode || undefined,
+        path: menu.routePath || '/',
         query: { application: applicationId },
     }
 }

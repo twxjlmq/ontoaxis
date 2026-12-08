@@ -7,6 +7,20 @@
         :error="error"
         @retry="load">
         <template #filters>
+            <el-alert
+                v-if="recovery"
+                :type="canRecover ? 'warning' : 'error'"
+                :closable="false"
+                :title="
+                    canRecover
+                        ? '菜单配置恢复模式：新增、编辑和删除分别检查当前实际菜单权限，用于修复缺失或不可用的菜单配置。'
+                        : '恢复菜单配置需要菜单查看权限和至少一项菜单写入权限。'
+                " />
+            <a
+                v-if="recovery"
+                href="/system/menus">
+                退出恢复模式
+            </a>
             <el-button
                 :loading="loading"
                 @click="load">
@@ -16,6 +30,7 @@
         </template>
         <template #actions>
             <el-button
+                v-if="canManageMenu('create')"
                 type="primary"
                 :disabled="loading || failed"
                 @click="
@@ -35,12 +50,30 @@
             <el-table-column
                 prop="name"
                 label="名称"
-                min-width="180" />
+                min-width="180">
+                <template #default="scope">
+                    <span>{{ menu(scope.row).name }}</span>
+                    <el-tag
+                        v-if="
+                            menu(scope.row).menuType === 'PAGE' &&
+                            !menu(scope.row).routePath
+                        "
+                        type="warning"
+                        effect="plain">
+                        待配置路由
+                    </el-tag>
+                </template>
+            </el-table-column>
             <el-table-column
                 label="类型"
                 width="100">
                 <template #default="scope">
-                    {{ menuNodeLabels[getMenuNodeType(menu(scope.row))] }}
+                    {{
+                        typeOptions.find(
+                            (option) =>
+                                option.value === menu(scope.row).menuType
+                        )?.label ?? menu(scope.row).menuType
+                    }}
                 </template>
             </el-table-column>
             <el-table-column
@@ -68,6 +101,7 @@
                 <template #default="scope">
                     <ont-row-actions>
                         <el-button
+                            v-if="canManageMenu('update')"
                             link
                             type="primary"
                             :disabled="busy || failed"
@@ -80,6 +114,7 @@
                             编辑
                         </el-button>
                         <el-button
+                            v-if="canManageMenu('delete')"
                             link
                             type="danger"
                             :disabled="busy || failed"
@@ -93,10 +128,15 @@
         <template #footer>共 {{ menus.length }} 项菜单</template>
         <template #overlays>
             <menu-editor
-                v-if="showEditor"
+                v-if="
+                    showEditor &&
+                    (editing
+                        ? canManageMenu('update')
+                        : canManageMenu('create'))
+                "
                 :menu="editing"
                 :menus="menus"
-                :entries="entries"
+                :recovery="recovery"
                 @close="showEditor = false"
                 @saved="
                     () => {
@@ -117,24 +157,34 @@ import {
     OntRowActions,
     OntStatusTag,
 } from '@ontoaxis/ui'
-import { getMenuNodeType, menuNodeLabels } from './node-type'
 import { ref, computed, onMounted } from 'vue'
-import { ElButton, ElTableColumn, ElMessageBox } from 'element-plus'
+import {
+    ElButton,
+    ElTag,
+    ElAlert,
+    ElTableColumn,
+    ElMessageBox,
+} from 'element-plus'
 import { failureMessage } from '@ontoaxis/platform'
 import {
     fetchMenus,
-    fetchEntries,
+    fetchMenuTypeOptions,
     deleteMenu,
     type Menu,
-    type Entry,
+    type MenuTypeOption,
 } from './api'
 import MenuEditor from './edit.vue'
+import { useMenuCapabilities } from './use-menu-capabilities'
 
 defineOptions({ name: 'OntMenuPage' })
 
+const props = withDefaults(defineProps<{ recovery?: boolean }>(), {
+    recovery: false,
+})
+const { canRecover, canManageMenu } = useMenuCapabilities(() => props.recovery)
 const emit = defineEmits<{ 'navigation-changed': [] }>()
+const typeOptions = ref<MenuTypeOption[]>([])
 const menus = ref<Menu[]>([]),
-    entries = ref<Entry[]>([]),
     loading = ref(false),
     busy = ref(false),
     failed = ref(false),
@@ -161,9 +211,9 @@ async function load() {
     failed.value = false
     error.value = ''
     try {
-        ;[menus.value, entries.value] = await Promise.all([
+        ;[menus.value, typeOptions.value] = await Promise.all([
             fetchMenus(),
-            fetchEntries(),
+            fetchMenuTypeOptions(),
         ])
     } catch (e) {
         failed.value = true
@@ -174,15 +224,18 @@ async function load() {
     }
 }
 async function remove(menu: Menu) {
+    if (!canManageMenu('delete')) return
     try {
         await ElMessageBox.confirm(`确认删除菜单“${menu.name}”？`, '删除菜单', {
             type: 'warning',
+            closeOnClickModal: false,
             confirmButtonText: '确定',
             cancelButtonText: '取消',
         })
     } catch {
         return
     }
+    if (!canManageMenu('delete')) return
     busy.value = true
     try {
         await deleteMenu(menu)

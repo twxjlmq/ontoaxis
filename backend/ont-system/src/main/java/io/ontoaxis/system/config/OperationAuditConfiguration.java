@@ -3,8 +3,8 @@ package io.ontoaxis.system.config;
 import java.util.Optional;
 
 import io.ontoaxis.platform.audit.OperationAuditService;
-import io.ontoaxis.system.repository.JooqOperationAuditRepository;
-import io.ontoaxis.system.service.DefaultOperationAuditService;
+import io.ontoaxis.system.repository.impl.JooqOperationAuditRepository;
+import io.ontoaxis.system.service.impl.DefaultOperationAuditService;
 import org.jooq.DSLContext;
 
 import org.springframework.context.annotation.Bean;

@@ -1,5 +1,7 @@
 # ADR-0024：功能权限方法拦截与单一前端路由配置
 
+> 历史决定：Service权限声明及授权事务锁部分已被[ADR-0029](0029-entry-authorization-business-services.md)和[ADR-0028](0028-business-owned-transactions-concurrency.md)替代；以当前规范为准。
+
 - 日期：2026-12-06
 - 状态：按用户要求实现。
 
