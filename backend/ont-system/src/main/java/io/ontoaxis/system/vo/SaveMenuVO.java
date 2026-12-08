@@ -63,7 +63,20 @@ public record SaveMenuVO(
 		operations = operations == null ? List.of() : List.copyOf(operations);
 	}
 
-	/** 兼容旧Java调用方，页面命令仍需在服务端提供合法路由。 */
+	/**
+	 * 创建未携带页面路由和操作配置的菜单请求，供已有 Java 调用方使用。
+	 * <p>
+	 * 页面类型仍须通过完整构造器提供合法路由和访问权限，不能使用本构造器绕过服务端校验。
+	 * </p>
+	 * @param parentId 父菜单标识；应用为空，目录和页面指定所属父节点
+	 * @param menuType 菜单类型编码：APPLICATION、DIRECTORY 或 PAGE
+	 * @param name 菜单显示名称
+	 * @param icon 已支持图标的稳定标识
+	 * @param sortOrder 同级菜单显示顺序，数值越小越靠前
+	 * @param enabled 是否启用当前菜单节点
+	 * @param entryCode 已废弃的保留入口编码，新配置留空
+	 * @param version 更新时的当前菜单版本，创建时可省略
+	 */
 	public SaveMenuVO(String parentId, String menuType, String name, String icon, Integer sortOrder, Boolean enabled,
 			String entryCode, Integer version) {
 		this(parentId, menuType, name, icon, sortOrder, enabled, entryCode, version, null, null, List.of());
