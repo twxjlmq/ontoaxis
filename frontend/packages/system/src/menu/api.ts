@@ -84,7 +84,8 @@ export function menuOperation(value: unknown): MenuOperation {
 }
 
 export type MenuType = components['schemas']['MenuType']
-export type MenuTypeOption = components['schemas']['EnumOptionVOMenuType']
+export type MenuTypeOption =
+    components['schemas']['ValueLabelDescriptionVOString']
 
 /** 只接受契约中明确声明的导航类型，不按父级推断。 */
 export function parseMenuType(value: unknown): MenuType {

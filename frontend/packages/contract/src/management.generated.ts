@@ -669,15 +669,6 @@ export interface components {
             /** @description 登录名 */
             username: string;
         };
-        /** @description 枚举候选值及其统一展示说明 */
-        EnumOptionVOMenuType: {
-            /** @description 配置说明 */
-            description: string;
-            /** @description 显示名称 */
-            label: string;
-            /** @description 稳定枚举值 */
-            value: components["schemas"]["MenuType"];
-        };
         /** @description 提供已验证身份的最小目录投影，不保存凭据。 */
         IdentityVO: {
             /** @description 最近登录时登记的姓名或昵称，缺失时为空字符串 */
@@ -710,18 +701,6 @@ export interface components {
             code: number;
             /** @description 响应数据 */
             data: components["schemas"]["DirectoryDepartment"][];
-            /** @description 可公开的响应提示 */
-            msg: string;
-        };
-        /** @description 包含列表数据的响应 */
-        ListResponseEnumOptionVOMenuType: {
-            /**
-             * Format: int32
-             * @description HTTP 状态码
-             */
-            code: number;
-            /** @description 响应数据 */
-            data: components["schemas"]["EnumOptionVOMenuType"][];
             /** @description 可公开的响应提示 */
             msg: string;
         };
@@ -794,6 +773,18 @@ export interface components {
             code: number;
             /** @description 响应数据 */
             data: string[];
+            /** @description 可公开的响应提示 */
+            msg: string;
+        };
+        /** @description 包含列表数据的响应 */
+        ListResponseValueLabelDescriptionVOString: {
+            /**
+             * Format: int32
+             * @description HTTP 状态码
+             */
+            code: number;
+            /** @description 响应数据 */
+            data: components["schemas"]["ValueLabelDescriptionVOString"][];
             /** @description 可公开的响应提示 */
             msg: string;
         };
@@ -1219,6 +1210,15 @@ export interface components {
              * @description 客户端读取的角色版本
              */
             version: number;
+        };
+        /** @description 通用选择组件选项及说明 */
+        ValueLabelDescriptionVOString: {
+            /** @description 选项说明 */
+            description: string;
+            /** @description 显示名称 */
+            label: string;
+            /** @description 选项值 */
+            value: string;
         };
     };
     responses: never;
@@ -1785,7 +1785,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListResponseEnumOptionVOMenuType"];
+                    "application/json": components["schemas"]["ListResponseValueLabelDescriptionVOString"];
                 };
             };
             /** @description 参数或业务规则不满足 */

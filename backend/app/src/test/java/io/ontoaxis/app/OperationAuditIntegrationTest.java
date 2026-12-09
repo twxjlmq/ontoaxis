@@ -5,10 +5,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-import io.ontoaxis.platform.audit.OperationAuditEvent;
 import io.ontoaxis.platform.audit.OperationAuditService;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.platform.dto.OperationAuditDTO;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.platform.web.BusinessException;
 import io.ontoaxis.system.config.OperationAuditConfiguration;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 使用真实隔离 PostgreSQL 18 验证统一普通操作审计、JSON 快照和业务同事务约束。
+ * 使用真实隔离 PostgreSQL 18 验证统一普通操作审计、JSON 快照、提交后通知与消费者隔离。
  *
  * <p>
  * 字典仅为临时测试资源，不代表字典业务功能已实现；不读取本机部署凭据。
@@ -81,7 +81,7 @@ class OperationAuditIntegrationTest {
 			String id = UUID.randomUUID().toString();
 			transaction.executeWithoutResult(status -> {
 				for (String type : new String[] { "ROLE", "MENU", "DICTIONARY" }) {
-					audit.recordOperation(event(type, id, "CREATE", null, Map.of("name", type)));
+					audit.recordOperation(audit(type, id, "CREATE", null, Map.of("name", type)));
 				}
 			});
 			assertThat(auditCount(dsl)).isEqualTo(3);
@@ -115,7 +115,7 @@ class OperationAuditIntegrationTest {
 			transaction(context).executeWithoutResult(status -> {
 				dsl.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id, "资源");
 				audit.recordOperation(
-						new OperationAuditEvent("MENU", id, "DELETE", ACTOR, "删除测试资源", before, null, TARGET, 7L));
+						new OperationAuditDTO("MENU", id, "DELETE", ACTOR, "删除测试资源", before, null, TARGET, 7L));
 				dsl.execute("delete from public.ont_audit_test_resource where id=?::uuid", id);
 			});
 			var row = dsl.fetchOne("""
@@ -146,22 +146,22 @@ class OperationAuditIntegrationTest {
 		});
 	}
 
-	/** 完整审计用例可独立开启事务，业务调用时仍加入业务事务。 */
+	/** 底层审计持久化独立开启事务，业务通过事件消费者间接使用。 */
 	@Test
 	void recordsStandaloneAuditAtomicallyWithoutRequiringCallerTransaction() {
 		withContext(context -> {
 			OperationAuditService audit = context.getBean(OperationAuditService.class);
-			OperationAuditEvent event = event("ROLE", UUID.randomUUID().toString(), "CREATE", null, null);
-			audit.recordOperation(event);
+			OperationAuditDTO auditData = audit("ROLE", UUID.randomUUID().toString(), "CREATE", null, null);
+			audit.recordOperation(auditData);
 			assertThat(auditCount(context.getBean(DSLContext.class))).isEqualTo(1);
 			assertThatThrownBy(() -> audit.recordOperation(null)).isInstanceOf(BusinessException.class);
 			assertThat(auditCount(context.getBean(DSLContext.class))).isEqualTo(1);
 		});
 	}
 
-	/** 提交与主动回滚均同时作用于业务写入和审计，不得遗留独立成功审计。 */
+	/** 底层审计用例独立提交；业务应经提交后通知调用，不能提前直接写审计。 */
 	@Test
-	void commitsAndRollsBackBusinessAndAuditTogether() {
+	void directAuditUsesIndependentTransaction() {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			OperationAuditService audit = context.getBean(OperationAuditService.class);
@@ -174,11 +174,11 @@ class OperationAuditIntegrationTest {
 				status.setRollbackOnly();
 			});
 			assertThat(businessCount(dsl)).isEqualTo(1);
-			assertThat(auditCount(dsl)).isEqualTo(1);
+			assertThat(auditCount(dsl)).isEqualTo(2);
 		});
 	}
 
-	/** 数据库审计约束故障必须回滚前面的业务变更。 */
+	/** 底层审计直接调用仍抛出存储异常，事件消费者须在边界隔离该异常。 */
 	@Test
 	void rollsBackBusinessWhenAuditConstraintFails() {
 		withContext(context -> {
@@ -205,7 +205,7 @@ class OperationAuditIntegrationTest {
 				assertThatThrownBy(() -> transaction(context).executeWithoutResult(status -> {
 					String id = UUID.randomUUID().toString();
 					dsl.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id, "资源");
-					audit.recordOperation(event("DICTIONARY", id, "CREATE", previous ? oversized : null,
+					audit.recordOperation(audit("DICTIONARY", id, "CREATE", previous ? oversized : null,
 							previous ? null : oversized));
 				})).isInstanceOf(RuntimeException.class);
 				assertThat(businessCount(dsl)).isZero();
@@ -213,11 +213,158 @@ class OperationAuditIntegrationTest {
 			}
 			Map<String, Object> allowed = Map.of("name", "汉".repeat(43000));
 			transaction(context).executeWithoutResult(status -> audit
-				.recordOperation(event("DICTIONARY", UUID.randomUUID().toString(), "CREATE", null, allowed)));
+				.recordOperation(audit("DICTIONARY", UUID.randomUUID().toString(), "CREATE", null, allowed)));
 			assertThat(dsl.fetchOne("""
 					select length(resulting_state ->> 'name') from public.ont_operation_audit
 					""").get(0, Integer.class)).isEqualTo(43000);
 		});
+	}
+
+	/** 提交前无通知，回滚不通知，新增修改删除自动携带对应快照。 */
+	@Test
+	void crudTemplatesNotifyOnlyAfterSuccessfulCommit() {
+		withContext(context -> {
+			var dsl = context.getBean(DSLContext.class);
+			var crud = new ChangeFixture(context.getBean(io.ontoaxis.platform.event.DataChangePublisher.class));
+			String id = UUID.randomUUID().toString();
+			var before = new io.ontoaxis.system.model.RoleModel(id, "fixture", "修改前", true, false, 0);
+			transaction(context).executeWithoutResult(status -> {
+				crud.create(before,
+						() -> dsl.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id,
+								before.name()));
+				assertThat(auditCount(dsl)).isZero();
+			});
+			assertThat(auditCount(dsl)).isEqualTo(1);
+			var after = new io.ontoaxis.system.model.RoleModel(id, "fixture", "修改后", true, false, 1);
+			transaction(context).executeWithoutResult(status -> crud.modify(before, after, () -> dsl
+				.execute("update public.ont_audit_test_resource set name=? where id=?::uuid", after.name(), id)));
+			assertThat(dsl.fetchOne(
+					"select previous_state->>'name', resulting_state->>'name' from public.ont_operation_audit where operation='UPDATE'")
+				.intoArray()).containsExactly("修改前", "修改后");
+			transaction(context).executeWithoutResult(status -> crud.remove(after,
+					() -> dsl.execute("delete from public.ont_audit_test_resource where id=?::uuid", id)));
+			assertThat(businessCount(dsl)).isZero();
+			assertThat(dsl.fetchOne(
+					"select previous_state->>'name', resulting_state is null from public.ont_operation_audit where operation='DELETE'")
+				.intoArray()).containsExactly("修改后", true);
+			transaction(context).executeWithoutResult(status -> {
+				crud.create(before,
+						() -> dsl.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id,
+								before.name()));
+				status.setRollbackOnly();
+			});
+			assertThat(businessCount(dsl)).isZero();
+			assertThat(auditCount(dsl)).isEqualTo(3);
+		});
+	}
+
+	/** 未标记的数据仍通知其他消费者；数据库审计故障与其他消费者故障不影响业务或后续消费者。 */
+	@Test
+	void markerAndConsumerFailuresDoNotAffectBusinessOrOtherConsumers() {
+		withContext(context -> {
+			var dsl = context.getBean(DSLContext.class);
+			var notified = new java.util.concurrent.atomic.AtomicInteger();
+			var auditConsumer = context.getBean("systemOperationAuditConsumer",
+					io.ontoaxis.platform.event.DataChangeConsumer.class);
+			io.ontoaxis.platform.event.DataChangeConsumer failing = change -> {
+				throw new IllegalStateException("private-message");
+			};
+			var publisher = new io.ontoaxis.platform.event.DefaultDataChangePublisher(
+					() -> java.util.List.of(failing, auditConsumer, change -> notified.incrementAndGet()));
+			var crud = new ChangeFixture(publisher);
+			transaction(context).executeWithoutResult(status -> crud.create("未标记对象", () -> {
+			}));
+			assertThat(notified.get()).isEqualTo(1);
+			assertThat(auditCount(dsl)).isZero();
+			dsl.execute(
+					"alter table public.ont_operation_audit add constraint reject_consumer check(operation <> 'CREATE')");
+			String id = UUID.randomUUID().toString();
+			var model = new io.ontoaxis.system.model.RoleModel(id, "fixture", "业务保存成功", true, false, 0);
+			transaction(context).executeWithoutResult(status -> crud.create(model, () -> dsl
+				.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id, model.name())));
+			assertThat(businessCount(dsl)).isEqualTo(1);
+			assertThat(notified.get()).isEqualTo(2);
+			assertThat(auditCount(dsl)).isZero();
+			dsl.execute("alter table public.ont_operation_audit drop constraint reject_consumer");
+			publisher.publish(new io.ontoaxis.platform.event.DataChangeEvent(null, model,
+					ChangeFixture.metadata("CREATE", model)));
+			assertThat(auditCount(dsl)).isEqualTo(1);
+			assertThat(notified.get()).isEqualTo(3);
+		});
+	}
+
+	/** 实际写入失败不发布事件；发布辅助能力失败不能改变成功写入的返回结果。 */
+	@Test
+	void failedWritesDoNotNotifyAndNotificationFailureKeepsResult() {
+		var changes = new java.util.ArrayList<io.ontoaxis.platform.event.DataChangeEvent>();
+		var crud = new ChangeFixture(changes::add);
+		assertThatThrownBy(() -> crud.create("数据", () -> {
+			throw new IllegalArgumentException("write failed");
+		})).isInstanceOf(IllegalArgumentException.class);
+		assertThat(changes).isEmpty();
+		var broken = new ChangeFixture(change -> {
+			throw new IllegalStateException("notify failed");
+		});
+		assertThat(broken.create("业务结果", () -> {
+		})).isEqualTo("业务结果");
+	}
+
+	/**
+	 * 通过真实模板调用持久化动作，不需要审计标识即可发布变更。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	static class ChangeFixture extends io.ontoaxis.platform.service.impl.AbstractCrudService<Object> {
+
+		/**
+		 * @param publisher 测试发布能力
+		 */
+		ChangeFixture(io.ontoaxis.platform.event.DataChangePublisher publisher) {
+			super(publisher);
+		}
+
+		/**
+		 * @param model 业务快照
+		 * @param writer 实际写入
+		 * @return 业务结果
+		 */
+		Object create(Object model, Runnable writer) {
+			return insert(model, ignored -> writer.run(), metadata("CREATE", model));
+		}
+
+		/**
+		 * @param before 旧值
+		 * @param after 新值
+		 * @param writer 实际更新
+		 * @return 新值
+		 */
+		Object modify(Object before, Object after, Runnable writer) {
+			return update(before, () -> {
+				writer.run();
+				return after;
+			}, ignored -> metadata("UPDATE", after));
+		}
+
+		/**
+		 * @param before 删除前快照
+		 * @param writer 实际删除
+		 */
+		void remove(Object before, Runnable writer) {
+			delete(before, writer, metadata("DELETE", before));
+		}
+
+		/**
+		 * @param operation 操作编码
+		 * @param model 业务快照
+		 * @return 变更上下文
+		 */
+		static io.ontoaxis.platform.dto.DataChangeMetadataDTO metadata(String operation, Object model) {
+			String id = model instanceof io.ontoaxis.system.model.RoleModel role ? role.id() : "unmarked";
+			return new io.ontoaxis.platform.dto.DataChangeMetadataDTO("ROLE", id, operation, ACTOR, null, null,
+					Map.of());
+		}
+
 	}
 
 	/**
@@ -229,7 +376,8 @@ class OperationAuditIntegrationTest {
 			.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
 					DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 					JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
-			.withUserConfiguration(OperationAuditConfiguration.class)
+			.withUserConfiguration(OperationAuditConfiguration.class,
+					io.ontoaxis.platform.config.DataChangeConfiguration.class)
 			.withPropertyValues("spring.datasource.url=" + postgres.getJdbcUrl(),
 					"spring.datasource.username=" + postgres.getUsername(),
 					"spring.datasource.password=" + postgres.getPassword())
@@ -260,13 +408,13 @@ class OperationAuditIntegrationTest {
 	 * @param resulting 变更后快照
 	 * @return 测试事件
 	 */
-	private OperationAuditEvent event(String type, String id, String operation, Map<String, Object> previous,
+	private OperationAuditDTO audit(String type, String id, String operation, Map<String, Object> previous,
 			Map<String, Object> resulting) {
-		return new OperationAuditEvent(type, id, operation, ACTOR, "测试普通操作", previous, resulting, null, null);
+		return new OperationAuditDTO(type, id, operation, ACTOR, "测试普通操作", previous, resulting, null, null);
 	}
 
 	/**
-	 * 在同一调用方事务内先写业务资源，再调用代理审计服务。
+	 * 底层契约测试专用：先写业务资源，再直接调用代理审计服务；不代表业务接入方式。
 	 * @param dsl 隔离数据库上下文
 	 * @param audit 代理审计服务
 	 * @param operation 操作编码
@@ -274,7 +422,7 @@ class OperationAuditIntegrationTest {
 	private void insertBusinessAndAudit(DSLContext dsl, OperationAuditService audit, String operation) {
 		String id = UUID.randomUUID().toString();
 		dsl.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id, "测试资源");
-		audit.recordOperation(event("DICTIONARY", id, operation, null, Map.of("name", "测试资源")));
+		audit.recordOperation(audit("DICTIONARY", id, operation, null, Map.of("name", "测试资源")));
 	}
 
 	/**

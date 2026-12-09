@@ -18,7 +18,7 @@ system管理ont_menu树，menuType明确区分APPLICATION应用、DIRECTORY目�
 
 system管理ont_operation_type统一动作标识。code稳定，name可调整，内置及已引用类型不可删除。停用禁止新增引用，允许已引用配置保留。新建类型不会生成按钮、接口或新的实际业务权限。
 
-菜单的ont_menu_operation关联操作类型、显示名称、已注册permissionCode、排序和启停。同一菜单不能重复操作类型。类型ID用于引用，operationCode由服务端派生；前端不会根据“删除”等显示名称猜测行为。菜单编辑以主表version保护整次树/路由/操作修改，并与审计同事务。
+菜单的ont_menu_operation关联操作类型、显示名称、已注册permissionCode、排序和启停。同一菜单不能重复操作类型。类型ID用于引用，operationCode由服务端派生；前端不会根据“删除”等显示名称猜测行为。菜单编辑以主表version保护整次树/路由/操作修改，并在业务提交成功后通知辅助审计消费者。
 
 例如菜单/system/menus绑定read编码system:menu:read，其create操作绑定system:menu:create，update绑定system:menu:update，delete绑定system:menu:delete。管理员可调整显示、布局、操作组合和已注册能力绑定，但不会改变接口上RequiresPermission声明的保护语义，也不会因编辑菜单自行获得权限。
 
@@ -65,7 +65,7 @@ GET /api/system/navigation/list由access执行，主体取自可信会话，不�
 - 并发版本冲突、类型删除引用保护、停用保留旧引用、事务/审计回滚和迁移关联保留有测试。
 - 明暗主题、窄屏、弹窗重开、错误重试、深链刷新可用；授权故障不返回全部菜单。
 
-所有管理变更通过OperationAuditService写ont_operation_audit，按资源类型区分ROLE、MENU及OPERATION_TYPE，避免每个表单建审计表。审计失败与变更同事务回滚。
+普通管理变更通过通用 CRUD 模板或完整用例发布事件；审计消费者检查 Auditable 后按白名单写 ont_operation_audit，按资源类型区分 ROLE、MENU、OPERATION_TYPE，不为每个表单建立审计表。审计失败不影响业务结果，详见 operation-audit.md。
 
 授权维护须保留撤销通道：停用操作仍已被角色授予时允许取消；菜单或操作绑定被删除后，已有真实权限不会自动撤销，角色授权页单独列出未绑定的已有授权，允许管理员撤销但不在该区新增授权。不能因隐藏菜单配置而使仍有效的权限无法管理。
 

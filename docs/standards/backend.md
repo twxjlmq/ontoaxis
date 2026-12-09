@@ -39,7 +39,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 不默认以 Port 或 Adapter 等架构角色词替代业务职责；存在明确适配职责时 Adapter 可用，但须说明适配双方。确需 Port 风格的架构例外须说明边界和依据，不能把它当作 Spring 的强制规则。
 - B-02：命名必须让读者不跳转实现也能理解用途；方法采用业务动词 + 对象/结果，例如 findUserById、publishDatasetSnapshot，避免无上下文的 handle、process、doWork。
 - 仓储方法按实际持久化语义命名：集合查询使用 findRoles / findRoleMembers，存在性判断使用 existsIdentity，状态判断使用 hasDataSource / isAdministrator；单对象查询须注明不存在时返回空值还是抛错，getRoleByCode 表示必须存在。
-- 写入明确区分 insert、update、delete、replace；save 仅用于明确说明新增或更新语义的场景。禁止用 observe、audit、bump、known 等孤立词掩盖具体职责。审计持久化使用 insertOperation 等名称，注释须说明记录的是审计事件、包含哪些快照及同事务要求，不能只写“保存快照”或将其混同技术日志。
+- 写入明确区分 insert、update、delete、replace；save 仅用于明确说明新增或更新语义的场景。禁止用 observe、audit、bump、known 等孤立词掩盖具体职责。审计持久化使用 insertOperation 等名称，注释须说明记录的是审计事件、包含哪些快照及故障隔离方式，不能只写“保存快照”或将其混同技术日志。
 - 上述是本项目参考 Spring 习惯制定的语义规范，不要求 jOOQ 仓储遵循 Spring Data 方法名派生查询机制。实现框架观察回调时可沿用 observe 等既定接口名，持久层调用仍使用明确的业务命名。
 - 自定义类型的协作者成员变量默认使用类型的完整 lowerCamelCase 职责名，构造参数与字段同名，例如 UserRepository → userRepository、IdentityAdmissionService → identityAdmissionService。
   不把 UserRepository 缩写为 store、user 或 repo；同类多个依赖增加明确限定，如 sourceUserRepository、targetUserRepository。
@@ -174,14 +174,14 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 
 - 角色、菜单、字典及系统参数等普通管理操作统一使用system的ont_operation_audit，不按业务表逐一建立审计表。专业业务执行事实保持所属模块职责。
 - platform定义公共OperationAuditService契约，业务模块显式筛选快照；system负责通用Repository与SQL。业务适配服务不得跨模块直接访问审计表，也不能把审计塞回角色或菜单仓储。
-- 成功审计同步参加调用方已有事务，审计失败回滚业务；禁止空实现、异步、提交后写入或通过REQUIRES_NEW拆开业务与成功审计。快照不含秘密，每份UTF-8最多131072字节，超限拒绝而非截断。
+- 普通管理审计为辅助能力，业务正确性与可用性优先。审计消费失败记录运行日志，不得导致业务失败或回滚。业务发布变更事实，各消费者独立决定记录到运行日志、数据库或其他位置；成功变更在业务提交成功后交付，不强制与审计强一致，不默认建设可靠消息或补偿机制。快照不含秘密，限制容量，消费失败不反向影响业务。
 - 稳定操作者来自可信认证上下文或初始化流程，禁止采用HTTP请求自报身份。详细字段与未实现范围见[统一管理操作审计](../design/operation-audit.md)。
 
 ## 初始脚本和管理服务职责
 
 - 初始建表一表一文件，采用V版本__create_完整表名.sql；字段、约束、索引及中文COMMENT归入同一文件，内置数据独立initialize脚本。模块汇总后的Flyway版本全局唯一，按外键和种子依赖安排执行顺序。首次发布后的变更脚本按完整变更组织，不强制一变更只改一表。
 - 角色定义、角色权限、角色成员、身份目录、实时鉴权和启动同步按变化原因拆分；Controller直接调用对应Service，不以Facade名称容纳无关业务规则，也不为保留旧类名增加纯转发包装。服务内部复用仓储、业务规则和审计；委派范围等调用者访问策略归access，不复制SQL。
-- 拆分服务必须同步核对Spring代理事务、写锁顺序、执行时鉴权、CAS、幂等、最后管理员及审计失败回滚；HTTP等入口须验证授权，直接业务Service调用验证业务规则及事务，不再把它当作权限入口。
+- 拆分服务必须同步核对Spring代理事务、写锁顺序、执行时鉴权、CAS、幂等、最后管理员及审计消费者故障隔离；HTTP等入口须验证授权，直接业务Service调用验证业务规则及事务，不再把它当作权限入口。
 - 脚本规则与服务契约见[数据库脚本组织](../design/database-scripts.md)、[访问管理服务职责](../design/access-services.md)。
 
 ## jOOQ仓储基础能力复用
@@ -189,7 +189,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - jOOQ仓储统一复用platform的AbstractJooqRepository，使用requireDslContext、hasDslContext及适用的parseUuid；不在子类重复保存相同上下文或复制相同获取/校验逻辑。
 - 父类保持单层技术职责，不持有业务表、不做通用CRUD、不创建或关闭连接、不开启事务。业务SQL、记录映射、约束与锁仍由所属模块维护；实际数据库资源由Spring管理。
 - 缺少数据库的异常策略由具体模块显式声明。保留准入查询的空结果、管理操作失败关闭及各模块错误码；可用性检查只表示是否装配上下文，不能作为连接健康检查或授权通过的依据。
-- 提取父类后必须复验构造注入、严格ID、无数据库分支、事务绑定及审计回滚。细节见[jOOQ仓储公共基础能力](../design/jooq-repository.md)。
+- 提取父类后必须复验构造注入、严格ID、无数据库分支、事务绑定及审计故障不影响业务。细节见[jOOQ仓储公共基础能力](../design/jooq-repository.md)。
 
 ## 统一资源路由、分页与响应
 
@@ -276,3 +276,14 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 字段注释、Schema及实际校验要区分“省略、null、空字符串、清空、保留旧值”，明确条件必填和更新替换语义。参见[菜单枚举设计](../design/menu-types-and-enum-validation.md)。
 
 管理、权限、会话API禁止缓存由app的ApiCachingConfiguration按路径注册platform.NoStoreInterceptor，在MVC执行前设置，覆盖正常及异常响应；Controller不重复写cacheControl。安全链提前返回保持Spring Security缓存头策略，静态资源及其他API不统一禁用缓存。拦截器不承担授权。
+
+## 通用 CRUD、变更通知与可选审计
+
+- 支持变更通知的常规写服务继承 platform.service.impl.AbstractCrudService<T>，通过父类 insert/update/delete 模板执行实际持久化，统一通知；禁止各业务服务重复调用审计服务或复制提交后通知代码。该基类是公共扩展契约，不能据此跨模块使用其他私有实现。
+- 父类只组织写入及通知，不包含审计标识判断、业务 SQL、业务事务或全局锁。子类用完整用例的 @Transactional 管理原子性、版本和引用约束；子步骤不检查锁/事务是否存在。
+- 业务 Model 实现 core.Auditable 表示允许审计；标识没有方法，不放在请求 VO、变更事件或审计 DTO 上。未标记的变更仍发布并供日志等其他消费者处理。
+- DataChangeEvent 携带不可变的前后资源快照和 DataChangeMetadataDTO；新增 before 为空，删除 after 为空，删除前采集旧值；消费者不得重查当前数据替代本次变更事实，不传完整请求、凭据或可变实体。
+- 提交后通知由 DefaultDataChangePublisher 统一安排；无事务在写入成功后立即通知，业务失败或事务回滚不发布成功事件。仅通知基础设施可为选择投递时机读取事务状态，不得扩散到业务 Service、权限判断或数据提供者。
+- 各 DataChangeConsumer 自行选择用途并隔离故障。审计消费者检查标识并显式提取受支持 Model 白名单；未知 Model 不自动反射。运行日志独立于数据库审计，单消费者失败不阻断其他消费者或业务结果，异常日志不泄漏原始载荷。
+- 数据库审计在提交后使用独立 REQUIRES_NEW 事务保存，异常只回滚自身并在消费边界隔离；这是辅助消费者的持久化边界，不是业务用例的事务要求。业务不直接调用底层 OperationAuditService。
+- 授权、成员等特殊操作按完整业务语义使用通用通知入口，幂等无变化不通知；不为每条关联表写入机械发布 CRUD 事件。不默认建设 outbox、可靠队列、补偿、重试或跨进程事件广播。

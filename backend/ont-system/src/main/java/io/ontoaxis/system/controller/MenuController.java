@@ -1,14 +1,13 @@
 package io.ontoaxis.system.controller;
 
-import java.util.Arrays;
-
 import jakarta.validation.Valid;
 
 import io.ontoaxis.platform.dto.CheckedEntryDTO;
 import io.ontoaxis.platform.enums.MenuType;
+import io.ontoaxis.platform.enums.EnumUtils;
 import io.ontoaxis.platform.security.context.CheckedEntryContext;
 import io.ontoaxis.platform.security.permission.RequiresPermission;
-import io.ontoaxis.platform.vo.EnumOptionVO;
+import io.ontoaxis.platform.vo.ValueLabelDescriptionVO;
 import io.ontoaxis.platform.web.BaseResponse;
 import io.ontoaxis.platform.web.DataResponse;
 import io.ontoaxis.platform.web.ListResponse;
@@ -71,10 +70,8 @@ public class MenuController {
 	@Operation(operationId = "menuTypeOptions", summary = "查询菜单类型选项")
 	@GetMapping("/type-options")
 	@RequiresPermission(value = MenuPermissions.READ_PERMISSION, label = "查看菜单")
-	public ListResponse<EnumOptionVO<MenuType>> typeOptions() {
-		return ListResponse.success(Arrays.stream(MenuType.values())
-			.map(type -> new EnumOptionVO<>(type, type.getLabel(), type.getDescription()))
-			.toList());
+	public ListResponse<ValueLabelDescriptionVO<String>> typeOptions() {
+		return ListResponse.success(EnumUtils.toValueLabelDescriptionList(MenuType.class));
 	}
 
 	/**

@@ -20,7 +20,7 @@ Controller公开入口声明权限编码、可选目标参数及数据来源。a
 | OperationTypeService | 类型目录、稳定编码、引用和内置保护 |
 | IdentityDirectoryService | 身份显示数据映射及查询，不提供调用者授权门禁 |
 | SystemAuthorizationDataProvider及目标事实提供者 | 只读取授权/目标事实，不自行鉴权 |
-| RoleAuditService / OperationAuditService | 消费显式可信actor元数据，审计与业务同事务 |
+| RoleChangeService / OperationAuditService | 采集可信业务变更事实，提交后由独立消费者按需审计 |
 
 完整写用例自行声明@Transactional默认REQUIRED，保留目标角色行、树或初始化状态等必要业务保护。不声明RequiresPermission，不依赖当前登录身份或access策略上下文，不以调用者的角色/管理员标志决定是否执行业务。
 
@@ -30,7 +30,7 @@ Controller公开入口声明权限编码、可选目标参数及数据来源。a
 
 不实现通用任务身份或执行授权框架。具体调用实现根据实际数据决定是否及如何鉴权；业务Service不自动知道调用者是谁，审计主体等必要业务元数据由调用入口明确提供。
 
-验证实际HTTP越权、目标变化409、直接Service无SecurityContext的业务测试、业务并发与审计回滚，不再以Service直接调用拒绝代表入口授权正确。
+验证实际HTTP越权、目标变化409、直接Service无SecurityContext的业务测试、业务并发与审计消费者故障隔离，不再以Service直接调用拒绝代表入口授权正确。
 
 ## system 包结构与数据流
 

@@ -3,9 +3,10 @@ package io.ontoaxis.system.config;
 import java.util.List;
 import java.util.Optional;
 
-import io.ontoaxis.platform.audit.OperationAuditService;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
+import io.ontoaxis.platform.config.DataChangeConfiguration;
 import io.ontoaxis.platform.dto.NavigationItemDTO;
+import io.ontoaxis.platform.event.DataChangePublisher;
 import io.ontoaxis.platform.security.authorization.NavigationDataProvider;
 import io.ontoaxis.system.integration.authorization.MenuPermissionDataProvider;
 import io.ontoaxis.system.repository.impl.JooqMenuRepository;
@@ -28,7 +29,7 @@ import org.springframework.context.annotation.Import;
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
-@Import(OperationTypeConfiguration.class)
+@Import({ DataChangeConfiguration.class, OperationTypeConfiguration.class })
 
 public class MenuConfiguration {
 
@@ -45,15 +46,14 @@ public class MenuConfiguration {
 	/**
 	 * 创建菜单服务。
 	 * @param dslContext 数据库上下文
-	 * @param authorizationService 权限服务
 	 * @param capabilityRegistry 能力目录
-	 * @param operationAuditService 同事务审计服务
+	 * @param dataChangePublisher 提交后变更通知
 	 * @return 菜单用例
 	 */
 	@Bean
 	MenuService menuService(Optional<DSLContext> dslContext, CapabilityRegistry capabilityRegistry,
-			OperationAuditService operationAuditService) {
-		return new DefaultMenuService(new JooqMenuRepository(dslContext), capabilityRegistry, operationAuditService,
+			DataChangePublisher dataChangePublisher) {
+		return new DefaultMenuService(new JooqMenuRepository(dslContext), capabilityRegistry, dataChangePublisher,
 				new JooqOperationTypeRepository(dslContext), new JooqPermissionRepository(dslContext));
 	}
 

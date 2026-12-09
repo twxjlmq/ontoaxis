@@ -138,8 +138,9 @@ class AccessManagementTest {
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
 			login("admin");
 			var controller = context.getBean(io.ontoaxis.system.controller.MenuController.class);
-			assertThat(controller.typeOptions().getData()).extracting(io.ontoaxis.platform.vo.EnumOptionVO::value)
-				.containsExactly(MenuType.APPLICATION, MenuType.DIRECTORY, MenuType.PAGE);
+			assertThat(controller.typeOptions().getData())
+				.extracting(io.ontoaxis.platform.vo.ValueLabelDescriptionVO::value)
+				.containsExactly("APPLICATION", "DIRECTORY", "PAGE");
 			http(context, "/api/system/menu/create",
 					"{\"menuType\":\"BUTTON\",\"name\":\"错误类型\",\"icon\":\"Menu\",\"sortOrder\":0,\"enabled\":true}",
 					400);
@@ -664,10 +665,9 @@ class AccessManagementTest {
 			database.execute(
 					"alter table public.ont_operation_audit add constraint reject_test_audit check (operation <> 'ROLE_UPDATED')");
 			long version = role.version();
-			assertThatThrownBy(() -> roleManagementService.updateRole(roleId(context, "reader"), "不能提交", false, version,
-					BusinessWriteFixtures.metadata()))
-				.isInstanceOf(RuntimeException.class);
-			assertThat(roleManagementService.findRoles("reader", 1, 20).items().getFirst().name()).isEqualTo("读取者");
+			roleManagementService.updateRole(roleId(context, "reader"), "业务保存成功", false, version,
+					BusinessWriteFixtures.metadata());
+			assertThat(roleManagementService.findRoles("reader", 1, 20).items().getFirst().name()).isEqualTo("业务保存成功");
 			assertThat(database.fetchOne(
 					"select resulting_state -> 'permissionCodes' from public.ont_operation_audit where resource_type='ROLE' and resource_id=? and operation='ROLE_PERMISSIONS_UPDATED'",
 					roleId(context, "reader"))
@@ -858,13 +858,11 @@ class AccessManagementTest {
 					List.of(), 1, BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata());
 			database.execute(
 					"alter table public.ont_operation_audit add constraint reject_scope_update check (operation <> 'ROLE_DATA_SCOPE_UPDATED' or resource_version < 3)");
-			assertThatThrownBy(() -> scopes.saveRoleDataScope(role.id(),
-					io.ontoaxis.platform.security.policy.DataScopeMode.SELF, List.of(), List.of(), 2,
-					BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata()))
-				.isInstanceOf(RuntimeException.class);
-			assertThat(scopes.getRoleDataScope(role.id()).version()).isEqualTo(2);
+			scopes.saveRoleDataScope(role.id(), io.ontoaxis.platform.security.policy.DataScopeMode.SELF, List.of(),
+					List.of(), 2, BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata());
+			assertThat(scopes.getRoleDataScope(role.id()).version()).isEqualTo(3);
 			assertThat(scopes.getRoleDataScope(role.id()).mode())
-				.isEqualTo(io.ontoaxis.platform.security.policy.DataScopeMode.ALL);
+				.isEqualTo(io.ontoaxis.platform.security.policy.DataScopeMode.SELF);
 			assertThat(database
 				.fetchOne("select count(*) from public.ont_operation_audit where operation='ROLE_DATA_SCOPE_UPDATED'")
 				.get(0, Integer.class)).isEqualTo(2);

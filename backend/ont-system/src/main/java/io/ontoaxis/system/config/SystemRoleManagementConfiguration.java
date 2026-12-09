@@ -3,6 +3,8 @@ package io.ontoaxis.system.config;
 import java.util.Optional;
 
 import io.ontoaxis.platform.capability.CapabilityRegistry;
+import io.ontoaxis.platform.config.DataChangeConfiguration;
+import io.ontoaxis.platform.event.DataChangePublisher;
 import io.ontoaxis.platform.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.platform.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.system.integration.authorization.RolePermissionDataProvider;
@@ -17,7 +19,7 @@ import io.ontoaxis.system.repository.SubjectRoleRepository;
 import io.ontoaxis.system.service.IdentityDirectoryService;
 import io.ontoaxis.system.service.IdentityPlatformManagementService;
 import io.ontoaxis.system.service.PermissionCatalogService;
-import io.ontoaxis.system.service.RoleAuditService;
+import io.ontoaxis.system.service.RoleChangeService;
 import io.ontoaxis.system.service.RoleManagementService;
 import io.ontoaxis.system.service.RoleMemberService;
 import io.ontoaxis.system.service.RolePermissionService;
@@ -44,7 +46,7 @@ import org.springframework.context.annotation.Import;
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
-@Import(RoleDataScopeConfiguration.class)
+@Import({ DataChangeConfiguration.class, RoleDataScopeConfiguration.class })
 public class SystemRoleManagementConfiguration {
 
 	/**
@@ -69,17 +71,16 @@ public class SystemRoleManagementConfiguration {
 	 * @param roleRepository 角色定义持久化
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param subjectRoleRepository 身份角色关联
-	 * @param roleDelegationPolicy 统一角色权限委派规则
-	 * @param roleAuditService 角色白名单审计与提交后日志
+	 * @param dataChangePublisher 通用变更通知
 	 * @return RoleManagementService业务能力
 	 */
 	@Bean
 	RoleManagementService roleManagementService(RoleRepository roleRepository,
 			RolePermissionRepository rolePermissionRepository, SubjectRoleRepository subjectRoleRepository,
 
-			RoleAuditService roleAuditService) {
+			DataChangePublisher dataChangePublisher) {
 		return new DefaultRoleManagementService(roleRepository, rolePermissionRepository, subjectRoleRepository,
-				roleAuditService);
+				dataChangePublisher);
 	}
 
 	/**
@@ -87,17 +88,16 @@ public class SystemRoleManagementConfiguration {
 	 * @param roleRepository 角色定义持久化
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param permissionCatalogService 代码声明权限目录
-	 * @param roleDelegationPolicy 统一角色权限委派规则
-	 * @param roleAuditService 角色白名单审计与提交后日志
+	 * @param roleChangeService 角色业务变更通知
 	 * @return RolePermissionService业务能力
 	 */
 	@Bean
 	RolePermissionService rolePermissionService(RoleRepository roleRepository,
 			RolePermissionRepository rolePermissionRepository, PermissionCatalogService permissionCatalogService,
 
-			RoleAuditService roleAuditService) {
+			RoleChangeService roleChangeService) {
 		return new DefaultRolePermissionService(roleRepository, rolePermissionRepository, permissionCatalogService,
-				roleAuditService);
+				roleChangeService);
 	}
 
 	/**
@@ -106,16 +106,15 @@ public class SystemRoleManagementConfiguration {
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param subjectRoleRepository 身份角色关联
 	 * @param identityMappingRepository 已登记身份查询
-	 * @param roleDelegationPolicy 统一角色权限委派规则
-	 * @param roleAuditService 角色白名单审计与提交后日志
+	 * @param roleChangeService 角色业务变更通知
 	 * @return RoleMemberService业务能力
 	 */
 	@Bean
 	RoleMemberService roleMemberService(RoleRepository roleRepository,
 			RolePermissionRepository rolePermissionRepository, SubjectRoleRepository subjectRoleRepository,
-			IdentityMappingRepository identityMappingRepository, RoleAuditService roleAuditService) {
+			IdentityMappingRepository identityMappingRepository, RoleChangeService roleChangeService) {
 		return new DefaultRoleMemberService(roleRepository, rolePermissionRepository, subjectRoleRepository,
-				identityMappingRepository, roleAuditService);
+				identityMappingRepository, roleChangeService);
 	}
 
 	/**

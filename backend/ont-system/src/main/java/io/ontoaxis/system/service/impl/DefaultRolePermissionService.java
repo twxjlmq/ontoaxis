@@ -11,15 +11,15 @@ import io.ontoaxis.system.model.RoleModel;
 import io.ontoaxis.system.repository.RolePermissionRepository;
 import io.ontoaxis.system.repository.RoleRepository;
 import io.ontoaxis.system.service.PermissionCatalogService;
-import io.ontoaxis.system.service.RoleAuditService;
+import io.ontoaxis.system.service.RoleChangeService;
 import io.ontoaxis.system.service.RolePermissionService;
 
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 执行角色权限查询、增量变更和显式整批替换；真实变化才推进版本和审计。
+ * 执行角色权限查询、增量变更和显式整批替换；真实变化才推进版本并发布变更。
  * <p>
- * 权限差量与显式替换校验数据和版本，成功事件由{@link RoleAuditService}记录。
+ * 权限差量与显式替换校验数据和版本，成功变更由{@link RoleChangeService}发布。
  * </p>
  *
  * @author 乌草坡
@@ -33,22 +33,22 @@ public class DefaultRolePermissionService implements RolePermissionService {
 
 	private final PermissionCatalogService permissionCatalogService;
 
-	private final RoleAuditService roleAuditService;
+	private final RoleChangeService roleChangeService;
 
 	/**
 	 * 装配此服务的明确协作者。
 	 * @param roleRepository 角色定义持久化
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param permissionCatalogService 代码声明权限目录
-	 * @param roleAuditService 角色白名单审计与提交后日志
+	 * @param roleChangeService 角色业务变更通知
 	 */
 	public DefaultRolePermissionService(RoleRepository roleRepository,
 			RolePermissionRepository rolePermissionRepository, PermissionCatalogService permissionCatalogService,
-			RoleAuditService roleAuditService) {
+			RoleChangeService roleChangeService) {
 		this.roleRepository = roleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
 		this.permissionCatalogService = permissionCatalogService;
-		this.roleAuditService = roleAuditService;
+		this.roleChangeService = roleChangeService;
 	}
 
 	/**
@@ -96,12 +96,12 @@ public class DefaultRolePermissionService implements RolePermissionService {
 		}
 		this.rolePermissionRepository.replaceRolePermissions(roleId, new HashSet<>(permissionCodes));
 		this.roleRepository.incrementRoleVersion(roleId, version);
-		return this.roleAuditService.recordCurrentRoleChange(metadata.actor(), "ROLE_PERMISSIONS_UPDATED", roleId, null,
-				null);
+		return this.roleChangeService.publishCurrentRoleChange(metadata.actor(), "ROLE_PERMISSIONS_UPDATED", roleId,
+				null, null);
 	}
 
 	/**
-	 * 增量新增权限，不重复推进版本或审计。
+	 * 增量新增权限，不重复推进版本或发布通知。
 	 * @param roleId 角色标识
 	 * @param permissionCodes 新增编码
 	 * @param metadata 服务端审计身份及目标版本前置条件
@@ -186,7 +186,7 @@ public class DefaultRolePermissionService implements RolePermissionService {
 		this.roleRepository.incrementRoleVersion(roleId, role.version());
 		String operation = actualRevoked.isEmpty() ? "ROLE_PERMISSIONS_GRANTED"
 				: actualGranted.isEmpty() ? "ROLE_PERMISSIONS_REVOKED" : "ROLE_PERMISSIONS_CHANGED";
-		return this.roleAuditService.recordCurrentRoleChange(metadata.actor(), operation, roleId, null, null);
+		return this.roleChangeService.publishCurrentRoleChange(metadata.actor(), operation, roleId, null, null);
 	}
 
 	/**

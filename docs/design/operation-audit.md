@@ -1,58 +1,77 @@
-# 统一管理操作审计
+# 业务变更通知与可选操作审计
 
-[详细设计索引](README.md) · [访问管理持久化](access-persistence.md) · [ADR-0018](../adr/0018-unified-operation-audit.md)
+[设计索引](README.md) · [后端规范](../standards/backend.md) · [ADR-0032](../adr/0032-crud-change-notification.md)
 
-## 解决的问题与范围
+## 职责与主次
 
-角色、菜单、字典和系统参数等普通管理操作共用public.ont_operation_audit。每增加一个业务表，无需再新增一张结构类似的审计表。当前已接入角色、权限及成员变更、首次管理员授权和菜单增删改；字典与参数尚未实现，后续复用此能力。
+业务正确性和可用性优先。操作审计是辅助能力，运行日志、数据库历史及其他用途是相互独立的消费者。业务只发布实际发生的变更，不选择消费者或审计存储；审计异常不得回滚业务或改变成功结果。
 
-对象动作执行、数据管道运行等具有独立生命周期的业务事实仍由所属模块保存；Keycloak保留身份平台认证和账户管理事件。统一管理审计不能代替这些记录，也不是用户登录日志。
+不要求业务与审计强一致，不默认引入可靠队列、outbox、补偿或重试，不承诺每次变更都有数据库审计。当前通知在提交后同步逐个执行，进程退出可能丢失通知，消费者处理时间仍可能影响请求返回时间；后续确有需求再单独评估异步投递。
 
-## 职责与依赖
+## 公共能力与模块归属
 
-- platform定义OperationAuditEvent与OperationAuditService公共契约，不依赖业务模块。
-- system提供DefaultOperationAuditService、OperationAuditRepository和jOOQ实现，拥有审计表及生成类型。
-- access的RoleAuditService通过本模块仓储读取当前角色/权限并生成白名单快照，只调用platform接口；菜单服务通过同一接口提交菜单事件。业务模块不直接查询或写入system审计表。
-- 独立OperationAuditConfiguration只依赖数据库与框架，不依赖角色或菜单服务，避免循环装配。独立只读配置可缺省审计提供者，实际写操作必须失败关闭，不得静默丢弃审计。
-
-## 统一字段
-
-| 字段 | 含义 |
+| 类型 | 职责 |
 |---|---|
-| id | 审计事件UUID，与资源ID独立 |
-| resource_type、resource_id | 稳定资源类型与目标ID，例如ROLE及角色ID、MENU及菜单ID |
-| operation | 模块声明的操作编码，不能直接使用Controller方法名作为权限或审计编码 |
-| actor_issuer、actor_subject | 经过认证的操作者稳定身份，不使用用户名作为关联主键 |
-| target_issuer、target_subject | 成员分配等操作涉及的目标身份，两者同时存在或同时为空 |
-| summary | 不含秘密信息的有限摘要 |
-| resource_version | 资源版本快照，可为空；不是写审计时的客户端版本条件 |
-| previous_state、resulting_state | 可为空的JSONB根对象，保留经过筛选的业务字段 |
-| occurred_at | UTC时间点，界面按用户时区展示 |
+| core.Auditable | 无方法的标识接口，由允许记录审计的业务 Model 实现 |
+| platform.service.impl.AbstractCrudService<T> | 通用 insert、update、delete 模板，统一执行实际写入并安排变更通知；也提供特殊用例的受保护通知入口 |
+| platform.dto.DataChangeMetadataDTO | 来源类型、资源 ID、操作、可信操作者、目标身份、版本及有界补充事实 |
+| platform.event.DataChangeEvent | 不可变变更前后快照与元数据，不是审计 DTO |
+| DataChangePublisher / DefaultDataChangePublisher | 提交后投递与逐消费者故障隔离；不选择审计对象 |
+| DataChangeConsumer | 消费者公共契约，由实现决定是否处理及处理用途 |
+| LoggingDataChangeConsumer | 输出有限运行日志，不依赖 Auditable，不输出完整载荷 |
+| system.SystemOperationAuditConsumer | 检查审计标识，对本模块支持的 Model 显式提取白名单字段，再调用持久化用例 |
+| platform.dto.OperationAuditDTO | 消费者生成的审计持久化输入，不实现 Auditable，也不冒充变更事件 |
+| OperationAuditService / DefaultOperationAuditService | 独立事务保存数据库审计，由消费者调用，不由普通业务服务调用 |
 
-不设置指向资源或身份表的外键，防止资源删除或身份映射缺失导致历史丢失。资源查询使用resource_type、resource_id、occurred_at索引；操作者查询使用issuer、subject、occurred_at索引。普通业务入口不提供审计修改或删除功能。
+AbstractCrudService 是公共扩展基类，虽位于 service.impl，业务模块可以继承其公开模板契约；不因此允许跨模块依赖其他业务服务私有实现。core 保持纯 Java，不依赖 Spring、system 或审计数据库。
 
-## 当前事件与快照
+## 通用 CRUD 模板接入
 
-角色事件resource_type固定为ROLE，覆盖ROLE_CREATED、ROLE_UPDATED、ROLE_DELETED、ROLE_PERMISSIONS_GRANTED、ROLE_PERMISSIONS_REVOKED、ROLE_PERMISSIONS_CHANGED、ROLE_PERMISSIONS_UPDATED、ROLE_MEMBER_ASSIGNED、ROLE_MEMBER_REVOKED及首次ROLE_ASSIGNED。资源ID是角色ID。白名单包含roleId、code、name、enabled、builtin、version、permissionCodes。删除记录previous_state，其他操作记录resulting_state；未采集的状态为空，不宣称已有全部前后差异或历史恢复能力。
+业务实现继承 AbstractCrudService，显式注入 DataChangePublisher。完整业务用例负责校验、版本、引用约束和必要的 @Transactional。使用父类模板执行实际写入，而不是写入完成后再手工发送事件：
 
-首次ROLE_ASSIGNED只写一条统一审计，操作者和目标均为完成初始化的可信身份；不再额外写首次授权专用审计。
+```java
+insert(menu, menuRepository::insert, changeMetadata);
+update(before, () -> {
+    // 执行业务更新，检查影响行数或预期版本，返回修改后快照。
+    return after;
+}, after -> changeMetadata);
+delete(before, () -> {
+    // 执行实际删除，必要时检查引用或影响行数。
+}, changeMetadata);
+```
 
-菜单事件resource_type为MENU，operation为CREATE、UPDATE、DELETE；保存对应菜单字段的前后状态，包括允许为空的parentId、entryCode。菜单操作与角色授权操作分别记录，不为一次菜单变更额外写一条角色审计。
+模板不拥有 Repository，不推断 SQL，不自动判断审计标识，不创建业务事务或全局锁。写入异常正常传播，不产生成功通知；通知生成或投递异常只记录安全日志，不反向影响已完成的写入。绕过模板直接写仓储不会自动产生事件。
 
-后续字典可使用DICTIONARY资源类型、字典ID及新增/修改/删除编码，经同一接口记录。业务字段由所属模块显式选择，不传完整HTTP请求、身份claims、密码、token或secret。
+新增的 before 为空；删除的 after 为空，删除前保存原快照，不在消费时查询已删除资源；修改提供真实前后快照。Model 和补充事实必须不可变或先复制，不能传会在提交前继续改变的实体、懒加载代理或可变集合。
 
-## 事务、容量与错误
+## 特殊业务用例
 
-recordOperation是完整审计持久化用例，使用@Transactional默认REQUIRED；由业务修改用例声明覆盖修改与审计的外层事务，审计自动参与。审计失败回滚业务，禁止REQUIRES_NEW、异步或提交后另写成功审计。审计用例独立调用时按自身原子性建立事务，不通过MANDATORY或手工判断断言上游环境；数据库或提供者缺失时不能降级为空实现。
+角色授权、成员分配及初始化按完整业务操作发布事件，不将每条关联表写入伪装为独立 CRUD 审计。RoleChangeService 负责采集并发布完整角色及权限关联事实；无实际变化的幂等操作不通知。角色常规新增、修改和删除仍通过 CRUD 父类模板执行实际写入。
 
-快照各自按UTF-8序列化后的字节数限制为131072字节，超限返回受控错误并回滚，不静默截断。JSON必须为根对象，保留null属性；调用方仅提供白名单字段。资源类型和操作编码采用大写字母、数字与下划线，长度最多64；资源ID最多255、摘要最多512，稳定身份字段有长度与控制字符校验。
+数据范围以 RoleDataScopeModel 聚合定义及已核实的用户、部门目标，通过统一更新模板保存后通知。消费者只能使用事件中冻结的事实，不得重新读取后续版本冒充本次快照。
 
-无实际变更的幂等增量命令不写重复成功审计。失败或拒绝事件若需持久保存，必须设计独立事务及安全策略，不能冒充本次成功审计。
+## 通知时机与故障隔离
 
-## 建表与当前限制
+有事务时，基础设施注册提交后回调：仅提交成功投递，回滚不通知。无事务时，在写入成功后立即投递，不断言必须存在事务。仅发布基础设施因通知时机需要读取事务状态；业务服务、子步骤和数据提供者不重复判断锁或事务。
 
-统一表在system的V009__create_ont_operation_audit.sql定义，表及字段保留中文COMMENT。原有三张独立审计表定义已移除，现按一表一文件组织，符合首次发布前开发阶段直接整理初始DDL的约定。jOOQ由system生成，显式指定两列JSONB类型以避免DDL元数据类型差异。
+逐个调用消费者，单个消费者抛出运行时异常不影响后续消费者，也不改变业务成功结果。异常日志只输出消费者及异常类型，不输出快照、凭据、完整请求或原始异常消息。
 
-不提供兼容旧结构的迁移、自动重建开发库或Flyway repair；已执行旧脚本的开发数据库需按开发环境重建约定处理。此次实现未操作用户原有数据库。当前不含审计检索页面、历史恢复、失败安全审计或防数据库管理员篡改设施。
+审计持久化使用 REQUIRES_NEW，仅用于提交后回调里独立提交审计，避免复用已经提交但尚未清理的业务事务资源。失败只回滚该次审计事务，由通知组件记录并隔离。此边界不替代各业务用例自己的事务，也不向业务方法追加事务存在性检查。业务服务不直接调用底层审计持久化契约；直接调用者仍会收到其异常。
 
-建表及初始化脚本编号以[数据库脚本组织](database-scripts.md)为准；角色写服务分工见[访问管理服务职责](access-services.md)。
+## 审计选择与白名单
+
+Auditable 只控制审计消费者，不控制事件发布。新增检查新快照，删除检查旧快照，修改检查对应业务对象。请求 VO、通用变更事件和审计 DTO 不实现该标识。
+
+当前 MenuModel、OperationTypeModel、RoleModel、RoleDataScopeModel 已实现标识。SystemOperationAuditConsumer 仅处理这些明确支持的类型；未知类型即使带标识，也不自动反射或序列化整个对象。其他模块可以注册自己的消费者，不需要修改通用父类或添加全局资源枚举。
+
+角色白名单包含 roleId、code、name、enabled、builtin、version、permissionCodes；角色删除保留旧值。菜单记录 id、parentId、menuType、name、icon、sortOrder、enabled、entryCode、version、routePath、accessPermissionCode 和操作绑定。数据范围仅记录 issuer、mode、version、userIds、departmentIds，不复制身份平台完整资料。
+
+每份 JSON 快照按 UTF-8 限制为131072字节。密码、令牌、secret、完整 claims、完整请求及不受控字段不能进入事件事实或审计。超限等消费失败不回滚业务，不静默截断后冒充完整记录。
+
+## 存储与验证
+
+普通管理审计共用 system 的 ont_operation_audit，不为每张业务表建立专用审计表。保留 resource_type、resource_id、operation、actor/target 身份引用、摘要、前后 JSONB 快照、版本及 UTC occurred_at。不设置指向业务资源或身份表的外键，删除资源后仍能保留历史。数据库资源不存在或不可用不能阻止主业务；消费者会报告失败。
+
+事件不是消息队列，未实现跨进程广播、可靠送达、自动重试、事件回放、幂等消费或历史恢复。对象动作权威日志及运行状态等业务事实不属于本次辅助审计，其原子性要求由对应业务单独定义。
+
+交付验证须覆盖：父类新增/修改/删除、无事务立即通知、提交前不通知、回滚不通知、删除旧快照、未标记对象仍通知其他消费者、已标记对象的审计白名单、单消费者异常不影响其他消费者、审计数据库失败不影响业务，以及业务自身失败仍原子回滚。

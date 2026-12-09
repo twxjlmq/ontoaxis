@@ -3,19 +3,20 @@ package io.ontoaxis.system.service.impl;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-import io.ontoaxis.platform.audit.OperationAuditEvent;
 import io.ontoaxis.platform.audit.OperationAuditService;
+import io.ontoaxis.platform.dto.OperationAuditDTO;
 import io.ontoaxis.platform.web.BusinessException;
 import io.ontoaxis.system.repository.OperationAuditRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 同步记录普通管理审计，加入调用方事务或独立开启事务；失败回滚，禁止静默丢弃或截断快照。
+ * 独立记录辅助审计；由提交后的消费者调用，失败仅回滚本次审计写入，不影响业务。
  * <p>
- * 快照仅接受根JSON对象，按UTF8编码逐份限制容量；序列化器不依赖Web自动配置。
+ * 直接调用者仍会收到审计异常，事件发布组件负责故障隔离。快照仅接受根JSON对象，按UTF8编码逐份限制容量；序列化器不依赖Web自动配置。
  * </p>
  *
  * @author 乌草坡
@@ -38,13 +39,13 @@ public class DefaultOperationAuditService implements OperationAuditService {
 	}
 
 	@Override
-	@Transactional
-	public void recordOperation(OperationAuditEvent event) {
-		if (event == null) {
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void recordOperation(OperationAuditDTO audit) {
+		if (audit == null) {
 			throw new BusinessException(400, "INVALID_AUDIT", "操作审计不能为空");
 		}
-		this.operationAuditRepository.insertOperation(event, serializeSnapshot(event.previousState()),
-				serializeSnapshot(event.resultingState()));
+		this.operationAuditRepository.insertOperation(audit, serializeSnapshot(audit.previousState()),
+				serializeSnapshot(audit.resultingState()));
 	}
 
 	/**

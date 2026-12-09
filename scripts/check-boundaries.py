@@ -257,3 +257,15 @@ for source in (system_java / "integration/authorization").glob("*PermissionDataP
 assert not (system_java / "config/SystemEntryFactsConfiguration.java").exists(), "不能恢复全量策略装配要求"
 assert (platform_java / "web/InternalRoutePathUtils.java").exists(), "路径工具保持归platform.web"
 print("PASS: 统一注解绑定只读资源事实及数据范围，无操作枚举或注册策略")
+
+# CRUD 通知与辅助审计分离：业务写用例不直接依赖审计持久化。
+for source in system_java.glob("service/impl/*.java"):
+    content = source.read_text(encoding="utf-8")
+    if "import io.ontoaxis.platform.audit.OperationAuditService;" in content:
+        assert "implements DataChangeConsumer" in content or "implements OperationAuditService" in content, f"普通业务服务不得直接调用辅助审计: {source}"
+crud_base = (platform_java / "service/impl/AbstractCrudService.java").read_text(encoding="utf-8")
+assert "Auditable" not in crud_base and "OperationAuditService" not in crud_base, "CRUD 父类不负责审计选择或持久化"
+assert "TransactionSynchronizationManager" not in crud_base, "业务模板不检查事务存在性"
+consumer = (system_java / "service/impl/SystemOperationAuditConsumer.java").read_text(encoding="utf-8")
+assert "instanceof Auditable" in consumer, "审计消费者须按业务数据标识选择处理"
+print("PASS: CRUD 统一通知，审计标识和持久化仅由独立消费者处理")

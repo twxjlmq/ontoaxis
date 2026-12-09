@@ -5,7 +5,7 @@ import io.ontoaxis.system.model.RoleModel;
 import io.ontoaxis.system.repository.RolePermissionRepository;
 import io.ontoaxis.system.repository.RoleRepository;
 import io.ontoaxis.system.repository.SubjectRoleRepository;
-import io.ontoaxis.system.service.RoleAuditService;
+import io.ontoaxis.system.service.RoleChangeService;
 import io.ontoaxis.system.service.RoleService;
 
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 组合角色、关联仓储及业务审计服务，统一提供登录准入查询和可信初始化授权。
  * <p>
  * 不复制管理入口的SQL。首次关联及成功审计在完整用例事务中提交，存在外层初始化事务时加入该事务，仅锁定目标角色维护关联约束；
- * 重复关联不重复写审计，审计失败回滚。管理入口仍须独立验证操作者权限。
+ * 重复关联不重复通知，消费者失败不影响业务提交。管理入口仍须独立验证操作者权限。
  * </p>
  *
  * @author 乌草坡
@@ -28,21 +28,21 @@ public class DefaultRoleService implements RoleService {
 
 	private final RolePermissionRepository rolePermissionRepository;
 
-	private final RoleAuditService roleAuditService;
+	private final RoleChangeService roleChangeService;
 
 	/**
 	 * 创建共用角色服务。
 	 * @param roleRepository 角色定义
 	 * @param subjectRoleRepository 身份角色关联
 	 * @param rolePermissionRepository 有效权限查询
-	 * @param roleAuditService 引导授权审计
+	 * @param roleChangeService 引导授权审计
 	 */
 	public DefaultRoleService(RoleRepository roleRepository, SubjectRoleRepository subjectRoleRepository,
-			RolePermissionRepository rolePermissionRepository, RoleAuditService roleAuditService) {
+			RolePermissionRepository rolePermissionRepository, RoleChangeService roleChangeService) {
 		this.roleRepository = roleRepository;
 		this.subjectRoleRepository = subjectRoleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
-		this.roleAuditService = roleAuditService;
+		this.roleChangeService = roleChangeService;
 	}
 
 	@Override
@@ -79,7 +79,7 @@ public class DefaultRoleService implements RoleService {
 			throw new IllegalArgumentException("角色不存在或已停用");
 		}
 		if (this.subjectRoleRepository.insertRoleMember(role.id(), issuer, subject)) {
-			this.roleAuditService.recordInitialRoleAssignment(issuer, subject, role,
+			this.roleChangeService.publishInitialRoleAssignment(issuer, subject, role,
 					this.rolePermissionRepository.findRolePermissionCodes(role.id()));
 		}
 	}

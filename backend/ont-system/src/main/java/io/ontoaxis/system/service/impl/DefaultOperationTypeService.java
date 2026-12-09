@@ -4,8 +4,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import io.ontoaxis.platform.audit.OperationAuditEvent;
-import io.ontoaxis.platform.audit.OperationAuditService;
+import io.ontoaxis.platform.dto.DataChangeMetadataDTO;
+import io.ontoaxis.platform.event.DataChangePublisher;
+import io.ontoaxis.platform.service.impl.AbstractCrudService;
 import io.ontoaxis.platform.web.AccessPage;
 import io.ontoaxis.platform.web.BusinessException;
 import io.ontoaxis.system.dto.OperationTypeCommandDTO;
@@ -18,30 +19,29 @@ import io.ontoaxis.system.service.OperationTypeService;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 维护操作语义目录，所有写入与菜单引用在统一树锁及同事务审计下串行化。
+ * 维护操作语义目录，所有写入与菜单引用在统一树锁保护下执行，提交后通知消费者。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
-public class DefaultOperationTypeService implements OperationTypeService {
+public class DefaultOperationTypeService extends AbstractCrudService<OperationTypeModel>
+		implements OperationTypeService {
 
 	private final OperationTypeRepository operationTypeRepository;
 
 	private final MenuRepository menuRepository;
 
-	private final OperationAuditService operationAuditService;
-
 	/**
 	 * 创建操作类型用例。
 	 * @param operationTypeRepository 类型仓储
 	 * @param menuRepository 引用配置事务锁
-	 * @param operationAuditService 同事务审计
+	 * @param dataChangePublisher 提交后变更通知
 	 */
 	public DefaultOperationTypeService(OperationTypeRepository operationTypeRepository, MenuRepository menuRepository,
-			OperationAuditService operationAuditService) {
+			DataChangePublisher dataChangePublisher) {
+		super(dataChangePublisher);
 		this.operationTypeRepository = operationTypeRepository;
 		this.menuRepository = menuRepository;
-		this.operationAuditService = operationAuditService;
 	}
 
 	@Override
@@ -70,8 +70,7 @@ public class DefaultOperationTypeService implements OperationTypeService {
 		}
 		OperationTypeModel type = new OperationTypeModel(UUID.randomUUID().toString(), command.code(),
 				command.name().strip(), command.description(), false, command.enabled(), command.sortOrder(), 0);
-		this.operationTypeRepository.insert(type);
-		recordAudit("CREATE", null, type, metadata);
+		insert(type, this.operationTypeRepository::insert, changeMetadata("CREATE", type, metadata));
 		return type;
 	}
 
@@ -90,10 +89,12 @@ public class DefaultOperationTypeService implements OperationTypeService {
 		OperationTypeModel after = new OperationTypeModel(before.id(), before.code(), command.name().strip(),
 				command.description(), before.builtin(), command.enabled(), command.sortOrder(),
 				Math.addExact(before.version(), 1));
-		if (!this.operationTypeRepository.update(after, before.version())) {
-			throw conflict("操作类型已被其他操作修改，请刷新");
-		}
-		recordAudit("UPDATE", before, after, metadata);
+		update(before, () -> {
+			if (!this.operationTypeRepository.update(after, before.version())) {
+				throw conflict("操作类型已被其他操作修改，请刷新");
+			}
+			return after;
+		}, changed -> changeMetadata("UPDATE", changed, metadata));
 		return after;
 	}
 
@@ -108,10 +109,11 @@ public class DefaultOperationTypeService implements OperationTypeService {
 		if (this.operationTypeRepository.isReferenced(id)) {
 			throw conflict("操作类型仍被菜单引用，不能删除");
 		}
-		if (!this.operationTypeRepository.delete(id)) {
-			throw conflict("操作类型已被其他操作修改");
-		}
-		recordAudit("DELETE", type, null, metadata);
+		delete(type, () -> {
+			if (!this.operationTypeRepository.delete(id)) {
+				throw conflict("操作类型已被其他操作修改");
+			}
+		}, changeMetadata("DELETE", type, metadata));
 	}
 
 	/**
@@ -144,30 +146,15 @@ public class DefaultOperationTypeService implements OperationTypeService {
 	}
 
 	/**
-	 * 写入同事务审计。
-	 * @param operation 审计动作
-	 * @param before 旧值，新增为空
-	 * @param after 新值，删除为空
-	 * @param metadata 服务端审计身份及目标版本前置条件
+	 * 提供操作类型变更事实，不包含消费者或存储选择。
+	 * @param operation 操作编码
+	 * @param type 类型快照
+	 * @param metadata 可信操作者及前置版本
+	 * @return 变更元数据
 	 */
-	private void recordAudit(String operation, OperationTypeModel before, OperationTypeModel after,
-			WriteMetadataDTO metadata) {
-		OperationTypeModel resource = after == null ? before : after;
-		this.operationAuditService.recordOperation(new OperationAuditEvent("OPERATION_TYPE", resource.id(), operation,
-				metadata.actor(), "操作类型" + operation + "：" + resource.name(), snapshot(before), snapshot(after), null,
-				(long) resource.version()));
-	}
-
-	/**
-	 * 提取白名单快照。
-	 * @param type 可空目录项
-	 * @return 可空白名单快照
-	 */
-	private Map<String, Object> snapshot(OperationTypeModel type) {
-		return type == null ? null
-				: Map.of("id", type.id(), "code", type.code(), "name", type.name(), "description", type.description(),
-						"builtin", type.builtin(), "enabled", type.enabled(), "sortOrder", type.sortOrder(), "version",
-						type.version());
+	private DataChangeMetadataDTO changeMetadata(String operation, OperationTypeModel type, WriteMetadataDTO metadata) {
+		return new DataChangeMetadataDTO("OPERATION_TYPE", type.id(), operation, metadata.actor(), null,
+				(long) type.version(), Map.of());
 	}
 
 	/**

@@ -10,7 +10,7 @@ import io.ontoaxis.system.repository.IdentityMappingRepository;
 import io.ontoaxis.system.repository.RolePermissionRepository;
 import io.ontoaxis.system.repository.RoleRepository;
 import io.ontoaxis.system.repository.SubjectRoleRepository;
-import io.ontoaxis.system.service.RoleAuditService;
+import io.ontoaxis.system.service.RoleChangeService;
 import io.ontoaxis.system.service.RoleMemberService;
 
 import org.springframework.transaction.annotation.Transactional;
@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 只查询、分配和撤销角色成员；针对目标角色维护并发约束且不推进角色版本。
  * <p>
- * 成员变更保留幂等及最后一名管理员约束，审计参加同一事务。
+ * 成员变更保留幂等及最后一名管理员约束，提交后发布业务变更。
  * </p>
  *
  * @author 乌草坡
@@ -34,7 +34,7 @@ public class DefaultRoleMemberService implements RoleMemberService {
 
 	private final IdentityMappingRepository identityMappingRepository;
 
-	private final RoleAuditService roleAuditService;
+	private final RoleChangeService roleChangeService;
 
 	/**
 	 * 装配此服务的明确协作者。
@@ -42,16 +42,16 @@ public class DefaultRoleMemberService implements RoleMemberService {
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param subjectRoleRepository 身份角色关联
 	 * @param identityMappingRepository 已登记身份查询
-	 * @param roleAuditService 角色白名单审计与提交后日志
+	 * @param roleChangeService 角色业务变更通知
 	 */
 	public DefaultRoleMemberService(RoleRepository roleRepository, RolePermissionRepository rolePermissionRepository,
 			SubjectRoleRepository subjectRoleRepository, IdentityMappingRepository identityMappingRepository,
-			RoleAuditService roleAuditService) {
+			RoleChangeService roleChangeService) {
 		this.roleRepository = roleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
 		this.subjectRoleRepository = subjectRoleRepository;
 		this.identityMappingRepository = identityMappingRepository;
-		this.roleAuditService = roleAuditService;
+		this.roleChangeService = roleChangeService;
 	}
 
 	/**
@@ -66,7 +66,7 @@ public class DefaultRoleMemberService implements RoleMemberService {
 	}
 
 	/**
-	 * 分配角色成员，重复关联不增加审计。
+	 * 分配角色成员，重复关联不发布变更。
 	 * @param roleId 角色稳定标识
 	 * @param issuer 目标身份签发者
 	 * @param subject 目标稳定主体
@@ -132,7 +132,7 @@ public class DefaultRoleMemberService implements RoleMemberService {
 		if (!changed) {
 			return role;
 		}
-		return this.roleAuditService.recordCurrentRoleChange(metadata.actor(),
+		return this.roleChangeService.publishCurrentRoleChange(metadata.actor(),
 				assign ? "ROLE_MEMBER_ASSIGNED" : "ROLE_MEMBER_REVOKED", roleId, issuer, subject);
 	}
 

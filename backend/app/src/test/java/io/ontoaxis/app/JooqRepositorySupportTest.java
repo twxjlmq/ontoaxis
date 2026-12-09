@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import io.ontoaxis.platform.audit.OperationAuditEvent;
+import io.ontoaxis.platform.dto.OperationAuditDTO;
 import io.ontoaxis.platform.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.platform.web.BusinessException;
@@ -104,10 +104,10 @@ class JooqRepositorySupportTest {
 		assertDatabaseFailure(() -> new JooqRolePermissionRepository(Optional.empty()).findRolePermissionCodes(ROLE_ID),
 				403, "DATABASE_REQUIRED");
 		assertDatabaseFailure(() -> new JooqMenuRepository(Optional.empty()).findAll(), 503, "MENU_UNAVAILABLE");
-		OperationAuditEvent event = new OperationAuditEvent("ROLE", ROLE_ID, "CREATE",
+		OperationAuditDTO audit = new OperationAuditDTO("ROLE", ROLE_ID, "CREATE",
 				new AuthenticatedIdentity("issuer", "subject", null), "测试事件", null, null, null, null);
 		assertDatabaseFailure(
-				() -> new JooqOperationAuditRepository(Optional.empty()).insertOperation(event, null, null), 503,
+				() -> new JooqOperationAuditRepository(Optional.empty()).insertOperation(audit, null, null), 503,
 				"AUDIT_UNAVAILABLE");
 	}
 

@@ -51,3 +51,13 @@ String menuType;
 遵循当前开发阶段不保留旧模型兼容分支的要求，直接调整V007建表及相关种子：字段为menu_type，值为APPLICATION/DIRECTORY/PAGE。已执行旧SQL的开发库不能直接沿用旧Flyway校验和，需要按开发流程重建；本次没有删除或重置现有用户数据库。
 
 验证覆盖枚举范围、普通/自定义值、null、大小写、空白、ordinal、集合和错误字段类型；HTTP非法类型400、类型候选、三个菜单类型持久化、父子组合、导航过滤与按钮权限；OpenAPI/TypeScript可复现、前端类型和真实登录管理闭环。
+
+## 通用选择组件选项
+
+platform.vo.ValueLabelVO<T> 提供 value、label；ValueLabelDescriptionVO<T> 增加 description。两者可直接承载字典或业务候选，不限定枚举值，value 保留 String、Integer 等实际类型。均有 Schema 字段说明。
+
+platform.enums.EnumUtils.toValueLabelList(枚举类.class) 将实现 SupportLabelValue<T> 的枚举转换为基础选项；toValueLabelDescriptionList 将实现 SupportLabelValueDescription<T> 的枚举转换为带说明的选项。返回不可修改列表，按枚举声明顺序排列，不用 ordinal 或反射猜测元数据；null 类型明确报错，空枚举返回空列表。
+
+菜单类型接口使用 EnumUtils.toValueLabelDescriptionList(MenuType.class)，JSON 仍为 value、label、description，value 为 getValue() 的稳定字符串。OpenAPI 和前端类型从接口重新生成，不再使用仅限枚举的 EnumOptionVO。
+
+通用枚举操作统一归入 EnumUtils，可按实际需求扩展枚举名称、值或展示文本的查找，不按单个使用场景另建工具类；不在其中加入菜单等具体业务规则。当前已实现选项列表转换，查找方法待对应业务需要时增加。

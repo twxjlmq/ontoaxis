@@ -8,12 +8,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import io.ontoaxis.platform.audit.OperationAuditEvent;
-import io.ontoaxis.platform.audit.OperationAuditService;
 import io.ontoaxis.platform.capability.CapabilityRegistry;
+import io.ontoaxis.platform.dto.DataChangeMetadataDTO;
 import io.ontoaxis.platform.dto.MenuOperationBindingDTO;
 import io.ontoaxis.platform.enums.MenuType;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.platform.event.DataChangePublisher;
+import io.ontoaxis.platform.service.impl.AbstractCrudService;
 import io.ontoaxis.platform.web.BusinessException;
 import io.ontoaxis.system.dto.MenuCommandDTO;
 import io.ontoaxis.system.dto.MenuOperationDTO;
@@ -24,29 +24,23 @@ import io.ontoaxis.system.repository.MenuRepository;
 import io.ontoaxis.system.repository.OperationTypeRepository;
 import io.ontoaxis.system.repository.PermissionRepository;
 import io.ontoaxis.system.service.MenuService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 维护菜单树、站内页面路由及操作类型关联，保障版本与引用一致性。
  * <p>
- * 写用例锁定菜单树状态行维护整树约束；整树校验与版本更新、审计处于同一事务。
+ * 写用例锁定菜单树状态行维护整树约束；整树校验与版本更新处于同一事务，提交后发布变更通知。
  * </p>
  *
  * @author 乌草坡
  * @since 0.1.0
  */
-public class DefaultMenuService implements MenuService {
-
-	private static final Logger logger = LoggerFactory.getLogger(DefaultMenuService.class);
+public class DefaultMenuService extends AbstractCrudService<MenuModel> implements MenuService {
 
 	private final MenuRepository menuRepository;
 
 	private final CapabilityRegistry capabilityRegistry;
-
-	private final OperationAuditService operationAuditService;
 
 	private final OperationTypeRepository operationTypeRepository;
 
@@ -55,18 +49,17 @@ public class DefaultMenuService implements MenuService {
 	/**
 	 * 创建菜单用例。
 	 * @param menuRepository 菜单仓储
-	 * @param authorizationService 权限能力
 	 * @param capabilityRegistry 可信入口目录
-	 * @param operationAuditService 同事务统一审计能力
+	 * @param dataChangePublisher 提交后变更通知
 	 * @param operationTypeRepository 类型事实仓储
 	 * @param permissionRepository 已启用权限事实
 	 */
 	public DefaultMenuService(MenuRepository menuRepository, CapabilityRegistry capabilityRegistry,
-			OperationAuditService operationAuditService, OperationTypeRepository operationTypeRepository,
+			DataChangePublisher dataChangePublisher, OperationTypeRepository operationTypeRepository,
 			PermissionRepository permissionRepository) {
+		super(dataChangePublisher);
 		this.menuRepository = menuRepository;
 		this.capabilityRegistry = capabilityRegistry;
-		this.operationAuditService = operationAuditService;
 		this.operationTypeRepository = operationTypeRepository;
 		this.permissionRepository = permissionRepository;
 
@@ -90,7 +83,7 @@ public class DefaultMenuService implements MenuService {
 	}
 
 	/**
-	 * 新增菜单并审计。
+	 * 新增菜单并发布变更。
 	 * @param command 菜单配置
 	 * @param metadata 服务端审计身份及目标版本前置条件
 	 * @return 新菜单
@@ -102,9 +95,7 @@ public class DefaultMenuService implements MenuService {
 		List<MenuModel> menus = new ArrayList<>(this.menuRepository.findAll());
 		menus.add(menu);
 		validateTree(menus);
-		this.menuRepository.insert(menu);
-		recordMenuAudit("CREATE", null, menu, metadata);
-		logger.info("菜单已创建 menuId={} version={}", menu.id(), menu.version());
+		insert(menu, this.menuRepository::insert, changeMetadata("CREATE", menu, metadata));
 		return menu;
 	}
 
@@ -126,11 +117,12 @@ public class DefaultMenuService implements MenuService {
 		menus.remove(before);
 		menus.add(after);
 		validateTree(menus);
-		if (!this.menuRepository.update(after, command.version())) {
-			throw conflict("菜单已被其他操作修改");
-		}
-		recordMenuAudit("UPDATE", before, after, metadata);
-		logger.info("菜单已更新 menuId={} version={}", after.id(), after.version());
+		update(before, () -> {
+			if (!this.menuRepository.update(after, command.version())) {
+				throw conflict("菜单已被其他操作修改");
+			}
+			return after;
+		}, changed -> changeMetadata("UPDATE", changed, metadata));
 		return after;
 	}
 
@@ -148,11 +140,11 @@ public class DefaultMenuService implements MenuService {
 		if (menus.stream().anyMatch(menu -> id.equals(menu.parentId()))) {
 			throw conflict("请先移除子菜单");
 		}
-		if (!this.menuRepository.delete(id)) {
-			throw conflict("菜单已被其他操作修改");
-		}
-		recordMenuAudit("DELETE", before, null, metadata);
-		logger.info("菜单已删除 menuId={} version={}", before.id(), before.version());
+		delete(before, () -> {
+			if (!this.menuRepository.delete(id)) {
+				throw conflict("菜单已被其他操作修改");
+			}
+		}, changeMetadata("DELETE", before, metadata));
 	}
 
 	/**
@@ -163,43 +155,15 @@ public class DefaultMenuService implements MenuService {
 	}
 
 	/**
-	 * 记录菜单白名单字段，稳定主体来自服务端验证后的OIDC用户。
+	 * 提供菜单操作事实，不决定审计记录方式。
 	 * @param operation 操作编码
-	 * @param before 变更前菜单，新增时为空
-	 * @param after 变更后菜单，删除时为空
-	 * @param metadata 服务端审计身份及目标版本前置条件
+	 * @param menu 当前操作的资源快照
+	 * @param metadata 可信操作者及业务前置版本
+	 * @return 通用变更元数据
 	 */
-	private void recordMenuAudit(String operation, MenuModel before, MenuModel after, WriteMetadataDTO metadata) {
-		MenuModel resource = after == null ? before : after;
-		AuthenticatedIdentity actor = metadata.actor();
-		this.operationAuditService.recordOperation(new OperationAuditEvent("MENU", resource.id(), operation, actor,
-				"菜单" + operation + "：" + resource.name(), snapshot(before), snapshot(after), null,
-				(long) resource.version()));
-	}
-
-	/**
-	 * 提取九个菜单业务字段，使用可含null值的Map保留根目录及目录入口的空值语义。
-	 * @param menu 菜单配置，缺少时为空
-	 * @return 白名单快照
-	 */
-	private Map<String, Object> snapshot(MenuModel menu) {
-		if (menu == null) {
-			return null;
-		}
-		Map<String, Object> state = new HashMap<>();
-		state.put("id", menu.id());
-		state.put("parentId", menu.parentId());
-		state.put("menuType", menu.menuType());
-		state.put("name", menu.name());
-		state.put("icon", menu.icon());
-		state.put("sortOrder", menu.sortOrder());
-		state.put("enabled", menu.enabled());
-		state.put("entryCode", menu.entryCode());
-		state.put("version", menu.version());
-		state.put("routePath", menu.routePath());
-		state.put("accessPermissionCode", menu.accessPermissionCode());
-		state.put("operations", menu.operations());
-		return state;
+	private DataChangeMetadataDTO changeMetadata(String operation, MenuModel menu, WriteMetadataDTO metadata) {
+		return new DataChangeMetadataDTO("MENU", menu.id(), operation, metadata.actor(), null, (long) menu.version(),
+				Map.of());
 	}
 
 	/**

@@ -2,7 +2,8 @@ package io.ontoaxis.system.config;
 
 import java.util.Optional;
 
-import io.ontoaxis.platform.audit.OperationAuditService;
+import io.ontoaxis.platform.config.DataChangeConfiguration;
+import io.ontoaxis.platform.event.DataChangePublisher;
 import io.ontoaxis.system.repository.IdentityMappingRepository;
 import io.ontoaxis.system.repository.PermissionRepository;
 import io.ontoaxis.system.repository.RolePermissionRepository;
@@ -14,15 +15,16 @@ import io.ontoaxis.system.repository.impl.JooqRolePermissionRepository;
 import io.ontoaxis.system.repository.impl.JooqRoleRepository;
 import io.ontoaxis.system.repository.impl.JooqSubjectRoleRepository;
 import io.ontoaxis.system.service.AdministratorService;
-import io.ontoaxis.system.service.RoleAuditService;
+import io.ontoaxis.system.service.RoleChangeService;
 import io.ontoaxis.system.service.RoleService;
 import io.ontoaxis.system.service.impl.DefaultAdministratorService;
-import io.ontoaxis.system.service.impl.DefaultRoleAuditService;
+import io.ontoaxis.system.service.impl.DefaultRoleChangeService;
 import io.ontoaxis.system.service.impl.DefaultRoleService;
 import org.jooq.DSLContext;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 /**
  * 装配职责独立的访问管理仓储以及共用的角色服务。
@@ -34,6 +36,7 @@ import org.springframework.context.annotation.Configuration;
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
+@Import(DataChangeConfiguration.class)
 
 public class SystemRoleConfiguration {
 
@@ -88,16 +91,16 @@ public class SystemRoleConfiguration {
 	}
 
 	/**
-	 * 装配角色业务审计适配器。
+	 * 装配特殊角色业务变更发布能力。
 	 * @param roleRepository 角色定义快照
 	 * @param rolePermissionRepository 当前角色权限快照
-	 * @param operationAuditService 通用操作审计提供者，只读配置可缺省
-	 * @return 生成角色白名单快照的审计适配器
+	 * @param dataChangePublisher 通用变更发布能力
+	 * @return 发布完整角色变更事实的业务协作能力
 	 */
 	@Bean
-	RoleAuditService roleAuditService(RoleRepository roleRepository, RolePermissionRepository rolePermissionRepository,
-			Optional<OperationAuditService> operationAuditService) {
-		return new DefaultRoleAuditService(roleRepository, rolePermissionRepository, operationAuditService);
+	RoleChangeService roleChangeService(RoleRepository roleRepository,
+			RolePermissionRepository rolePermissionRepository, DataChangePublisher dataChangePublisher) {
+		return new DefaultRoleChangeService(roleRepository, rolePermissionRepository, dataChangePublisher);
 	}
 
 	/**
@@ -105,14 +108,14 @@ public class SystemRoleConfiguration {
 	 * @param roleRepository 角色定义仓储
 	 * @param subjectRoleRepository 身份角色关联仓储
 	 * @param rolePermissionRepository 角色权限关联查询
-	 * @param roleAuditService 成功授权审计
+	 * @param roleChangeService 成功授权审计
 	 * @return 供准入和初始化共用的角色服务
 	 */
 	@Bean
 	RoleService roleService(RoleRepository roleRepository, SubjectRoleRepository subjectRoleRepository,
-			RolePermissionRepository rolePermissionRepository, RoleAuditService roleAuditService) {
+			RolePermissionRepository rolePermissionRepository, RoleChangeService roleChangeService) {
 		return new DefaultRoleService(roleRepository, subjectRoleRepository, rolePermissionRepository,
-				roleAuditService);
+				roleChangeService);
 	}
 
 	/**

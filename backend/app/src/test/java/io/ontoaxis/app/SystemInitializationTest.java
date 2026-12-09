@@ -130,24 +130,38 @@ class SystemInitializationTest {
 		});
 	}
 
-	/** 审计失败时授权和状态全部回滚，修复后可安全重试。 */
+	/** 审计失败时授权和状态正常提交，重复初始化不重新授权或补造成功审计。 */
 	@Test
-	void rollsBackGrantAuditAndMarkerAtomically() {
+	void initializesDespiteAuditFailureWithoutRegranting() {
 		withContext("ontoaxis", context -> {
 			var dslContext = context.getBean(DSLContext.class);
 			var initializer = context.getBean(IdentityInitializationService.class);
 			dslContext.execute(
 					"alter table public.ont_operation_audit add constraint reject_initial_audit check (operation <> 'ROLE_ASSIGNED')");
-			assertThatThrownBy(
-					() -> initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis")))
-				.isInstanceOf(RuntimeException.class);
-			assertThat(initialized(context)).isFalse();
-			assertThat(count(context, "public.ont_subject_role")).isZero();
+			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis"));
+			assertThat(initialized(context)).isTrue();
+			assertThat(count(context, "public.ont_subject_role")).isEqualTo(1);
 			assertThat(countInitialRoleAudit(context)).isZero();
 			dslContext.execute("alter table public.ont_operation_audit drop constraint reject_initial_audit");
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
 			assertThat(count(context, "public.ont_subject_role")).isEqualTo(1);
+		});
+	}
+
+	/** 初始化业务写入失败仍回滚角色关联和状态，不能发出成功审计。 */
+	@Test
+	void businessFailureRollsBackInitializationWithoutSuccessNotification() {
+		withContext("ontoaxis", context -> {
+			var database = context.getBean(DSLContext.class);
+			database.execute(
+					"alter table public.ont_initialization_state add constraint reject_initial_business check (not initialized)");
+			assertThatThrownBy(() -> context.getBean(IdentityInitializationService.class)
+				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis")))
+				.isInstanceOf(RuntimeException.class);
+			assertThat(initialized(context)).isFalse();
+			assertThat(count(context, "public.ont_subject_role")).isZero();
+			assertThat(countInitialRoleAudit(context)).isZero();
 		});
 	}
 
@@ -289,9 +303,8 @@ class SystemInitializationTest {
 			assertThat(roles.hasRole(ISSUER, "other", "system_admin")).isTrue();
 			database.execute(
 					"alter table public.ont_operation_audit add constraint reject_standalone_grant check(actor_subject <> 'standalone-failed')");
-			assertThatThrownBy(() -> roles.assignRole(ISSUER, "standalone-failed", "system_admin"))
-				.isInstanceOf(RuntimeException.class);
-			assertThat(roles.hasAnyRole(ISSUER, "standalone-failed")).isFalse();
+			roles.assignRole(ISSUER, "standalone-failed", "system_admin");
+			assertThat(roles.hasAnyRole(ISSUER, "standalone-failed")).isTrue();
 		});
 	}
 

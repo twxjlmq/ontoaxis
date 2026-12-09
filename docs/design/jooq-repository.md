@@ -38,7 +38,7 @@ AbstractJooqRepository归属ont-platform的io.ontoaxis.platform.repository.jooq�
 
 当前公共父类只提供上下文和标识转换等持久化基础能力，不提供通用授权锁；完整业务用例通过各自仓储处理必要的目标记录并发保护。
 
-JooqRepositorySupportTest验证上下文复用且无交互、异常按需创建、严格UUID、无数据库空结果、各模块错误码及必需上下文；既有PG18测试负责真实查询、初始化、并发撤权、角色版本与审计失败回滚。单元测试不模拟SQL证明业务成功。
+JooqRepositorySupportTest验证上下文复用且无交互、异常按需创建、严格UUID、无数据库空结果、各模块错误码及必需上下文；既有PG18测试负责真实查询、初始化、并发撤权、角色版本与审计消费者故障隔离。单元测试不模拟SQL证明业务成功。
 
 ## 授权、事务及并发职责（当前决定）
 

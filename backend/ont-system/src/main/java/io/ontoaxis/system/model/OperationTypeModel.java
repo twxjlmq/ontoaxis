@@ -1,5 +1,7 @@
 package io.ontoaxis.system.model;
 
+import io.ontoaxis.core.Auditable;
+
 /**
  * 映射 ont_operation_type 的操作语义定义与编辑版本。
  *
@@ -15,5 +17,5 @@ package io.ontoaxis.system.model;
  * @since 0.1.0
  */
 public record OperationTypeModel(String id, String code, String name, String description, boolean builtin,
-		boolean enabled, int sortOrder, int version) {
+		boolean enabled, int sortOrder, int version) implements Auditable {
 }

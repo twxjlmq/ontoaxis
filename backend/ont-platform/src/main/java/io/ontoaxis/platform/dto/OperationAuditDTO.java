@@ -1,4 +1,4 @@
-package io.ontoaxis.platform.audit;
+package io.ontoaxis.platform.dto;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -7,7 +7,7 @@ import java.util.Map;
 import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
 
 /**
- * 描述一次普通管理操作，供不同业务模块向统一审计服务提交筛选后的事实。
+ * 承载一次普通管理操作的审计信息，供不同业务模块向统一审计服务提交筛选后的事实。
  * <p>
  * 调用方从可信安全上下文或初始化流程取得操作者，不接受客户端自报审计主体。 快照只包含明确允许的业务字段；不传密码、令牌、完整请求或完整claims。
  * null快照表示未采集或该方向没有资源，不伪造未知的历史状态。
@@ -25,12 +25,14 @@ import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
  * @author 乌草坡
  * @since 0.1.0
  */
-public record OperationAuditEvent(String resourceType, String resourceId, String operation, AuthenticatedIdentity actor,
+public record OperationAuditDTO(String resourceType, String resourceId, String operation, AuthenticatedIdentity actor,
 		String summary, Map<String, Object> previousState, Map<String, Object> resultingState,
 		AuthenticatedIdentity targetIdentity, Long resourceVersion) {
 
-	/** 验证公共事件形状，快照集合复制后同步交由同事务审计服务序列化。 */
-	public OperationAuditEvent {
+	/**
+	 * 验证审计信息形状并复制快照外层集合，由独立审计用例序列化。
+	 */
+	public OperationAuditDTO {
 		requireCode(resourceType, "资源类型");
 		requireText(resourceId, 255, "资源标识");
 		requireCode(operation, "操作编码");

@@ -1,8 +1,13 @@
 package io.ontoaxis.system.service.impl;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import io.ontoaxis.platform.dto.DataChangeMetadataDTO;
+import io.ontoaxis.platform.event.DataChangePublisher;
+import io.ontoaxis.platform.service.impl.AbstractCrudService;
 import io.ontoaxis.platform.web.AccessPage;
 import io.ontoaxis.platform.web.BusinessException;
 import io.ontoaxis.platform.web.PageRequest;
@@ -11,21 +16,20 @@ import io.ontoaxis.system.model.RoleModel;
 import io.ontoaxis.system.repository.RolePermissionRepository;
 import io.ontoaxis.system.repository.RoleRepository;
 import io.ontoaxis.system.repository.SubjectRoleRepository;
-import io.ontoaxis.system.service.RoleAuditService;
 import io.ontoaxis.system.service.RoleManagementService;
 
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 管理角色定义，协调删除引用检查、版本更新及同事务审计。
+ * 管理角色定义，协调删除引用检查、版本更新及提交后变更通知。
  * <p>
- * 功能及调用者授权由HTTP入口拦截处理，委托{@link RoleAuditService}记录结果。
+ * 功能及调用者授权由HTTP入口拦截处理，由通用模板发布变更事实。
  * </p>
  *
  * @author 乌草坡
  * @since 0.1.0
  */
-public class DefaultRoleManagementService implements RoleManagementService {
+public class DefaultRoleManagementService extends AbstractCrudService<RoleModel> implements RoleManagementService {
 
 	private final RoleRepository roleRepository;
 
@@ -33,22 +37,20 @@ public class DefaultRoleManagementService implements RoleManagementService {
 
 	private final SubjectRoleRepository subjectRoleRepository;
 
-	private final RoleAuditService roleAuditService;
-
 	/**
 	 * 装配此服务的明确协作者。
 	 * @param roleRepository 角色定义持久化
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param subjectRoleRepository 身份角色关联
-	 * @param roleAuditService 角色白名单审计与提交后日志
+	 * @param dataChangePublisher 通用变更通知
 	 */
 	public DefaultRoleManagementService(RoleRepository roleRepository,
 			RolePermissionRepository rolePermissionRepository, SubjectRoleRepository subjectRoleRepository,
-			RoleAuditService roleAuditService) {
+			DataChangePublisher dataChangePublisher) {
+		super(dataChangePublisher);
 		this.roleRepository = roleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
 		this.subjectRoleRepository = subjectRoleRepository;
-		this.roleAuditService = roleAuditService;
 	}
 
 	/**
@@ -77,9 +79,8 @@ public class DefaultRoleManagementService implements RoleManagementService {
 	public RoleModel createRole(String code, String name, boolean enabled, WriteMetadataDTO metadata) {
 		validateRoleName(name);
 		String roleCode = resolveRoleCode(code);
-		RoleModel created = this.roleRepository.insertRole(roleCode, name, enabled);
-		return this.roleAuditService.recordCurrentRoleChange(metadata.actor(), "ROLE_CREATED", created.id(), null,
-				null);
+		return insert(() -> this.roleRepository.insertRole(roleCode, name, enabled),
+				created -> changeMetadata("ROLE_CREATED", created, metadata));
 	}
 
 	/**
@@ -112,11 +113,14 @@ public class DefaultRoleManagementService implements RoleManagementService {
 	@Override
 	@Transactional
 	public RoleModel updateRole(String roleId, String name, boolean enabled, long version, WriteMetadataDTO metadata) {
-		metadata.verifyVersion(this.roleRepository.getRoleByIdForUpdate(roleId).version());
+		RoleModel before = this.roleRepository.getRoleByIdForUpdate(roleId);
+		metadata.verifyVersion(before.version());
 		getEditableRole(roleId, version, true);
 		validateRoleName(name);
-		this.roleRepository.updateRole(roleId, name, enabled, version);
-		return this.roleAuditService.recordCurrentRoleChange(metadata.actor(), "ROLE_UPDATED", roleId, null, null);
+		return update(before, () -> {
+			this.roleRepository.updateRole(roleId, name, enabled, version);
+			return this.roleRepository.getRoleById(roleId);
+		}, after -> changeMetadata("ROLE_UPDATED", after, metadata));
 	}
 
 	/**
@@ -132,14 +136,28 @@ public class DefaultRoleManagementService implements RoleManagementService {
 		if (role.builtin()) {
 			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色不能删除");
 		}
-		this.roleAuditService.recordRoleChange(metadata.actor(), "ROLE_DELETED", role, null, null,
-				this.rolePermissionRepository.findRolePermissionCodes(role.id()));
+
 		if (!this.subjectRoleRepository.findRoleMembers(roleId).isEmpty()) {
 			throw new BusinessException(409, "ROLE_HAS_MEMBERS", "请先撤销角色成员");
 		}
-		this.rolePermissionRepository.replaceRolePermissions(roleId, Set.of());
-		this.roleRepository.deleteRole(roleId);
+		DataChangeMetadataDTO change = changeMetadata("ROLE_DELETED", role, metadata);
+		delete(role, () -> {
+			this.rolePermissionRepository.replaceRolePermissions(roleId, Set.of());
+			this.roleRepository.deleteRole(roleId);
+		}, change);
 
+	}
+
+	/**
+	 * 采集角色操作关联事实，不记录审计或指定消费者。
+	 * @param operation 业务动作
+	 * @param role 角色快照
+	 * @param metadata 可信操作者
+	 * @return 变更元数据
+	 */
+	private DataChangeMetadataDTO changeMetadata(String operation, RoleModel role, WriteMetadataDTO metadata) {
+		return new DataChangeMetadataDTO("ROLE", role.id(), operation, metadata.actor(), null, role.version(), Map
+			.of("permissionCodes", List.copyOf(this.rolePermissionRepository.findRolePermissionCodes(role.id()))));
 	}
 
 	/**

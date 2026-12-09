@@ -5,7 +5,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
-import io.ontoaxis.platform.audit.OperationAuditEvent;
+import io.ontoaxis.platform.dto.OperationAuditDTO;
 import io.ontoaxis.platform.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.platform.web.BusinessException;
 import io.ontoaxis.system.repository.OperationAuditRepository;
@@ -32,21 +32,21 @@ public class JooqOperationAuditRepository extends AbstractJooqRepository impleme
 	}
 
 	@Override
-	public void insertOperation(OperationAuditEvent event, String previousJson, String resultingJson) {
+	public void insertOperation(OperationAuditDTO audit, String previousJson, String resultingJson) {
 		DSLContext context = requireDslContext();
 		context.insertInto(ONT_OPERATION_AUDIT)
 			.set(ONT_OPERATION_AUDIT.ID, UUID.randomUUID())
-			.set(ONT_OPERATION_AUDIT.RESOURCE_TYPE, event.resourceType())
-			.set(ONT_OPERATION_AUDIT.RESOURCE_ID, event.resourceId())
-			.set(ONT_OPERATION_AUDIT.OPERATION, event.operation())
-			.set(ONT_OPERATION_AUDIT.ACTOR_ISSUER, event.actor().issuer())
-			.set(ONT_OPERATION_AUDIT.ACTOR_SUBJECT, event.actor().subject())
+			.set(ONT_OPERATION_AUDIT.RESOURCE_TYPE, audit.resourceType())
+			.set(ONT_OPERATION_AUDIT.RESOURCE_ID, audit.resourceId())
+			.set(ONT_OPERATION_AUDIT.OPERATION, audit.operation())
+			.set(ONT_OPERATION_AUDIT.ACTOR_ISSUER, audit.actor().issuer())
+			.set(ONT_OPERATION_AUDIT.ACTOR_SUBJECT, audit.actor().subject())
 			.set(ONT_OPERATION_AUDIT.TARGET_ISSUER,
-					event.targetIdentity() == null ? null : event.targetIdentity().issuer())
+					audit.targetIdentity() == null ? null : audit.targetIdentity().issuer())
 			.set(ONT_OPERATION_AUDIT.TARGET_SUBJECT,
-					event.targetIdentity() == null ? null : event.targetIdentity().subject())
-			.set(ONT_OPERATION_AUDIT.SUMMARY, event.summary())
-			.set(ONT_OPERATION_AUDIT.RESOURCE_VERSION, event.resourceVersion())
+					audit.targetIdentity() == null ? null : audit.targetIdentity().subject())
+			.set(ONT_OPERATION_AUDIT.SUMMARY, audit.summary())
+			.set(ONT_OPERATION_AUDIT.RESOURCE_VERSION, audit.resourceVersion())
 			.set(ONT_OPERATION_AUDIT.PREVIOUS_STATE, previousJson == null ? null : JSONB.valueOf(previousJson))
 			.set(ONT_OPERATION_AUDIT.RESULTING_STATE, resultingJson == null ? null : JSONB.valueOf(resultingJson))
 			.set(ONT_OPERATION_AUDIT.OCCURRED_AT, OffsetDateTime.now(ZoneOffset.UTC))

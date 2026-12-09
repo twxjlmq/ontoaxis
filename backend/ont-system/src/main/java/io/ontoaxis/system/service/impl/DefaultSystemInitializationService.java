@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * <p>
  * 先检查已验证身份及可信 issuer，再锁定固定状态行；只有未初始化时调用 {@link AdministratorService}
- * 建立授权与审计，最后标记完成。PostgreSQL 行锁跨进程生效， 任一步失败全部回滚。已完成时不因用户名配置变更或角色删除重新授权。
+ * 建立授权并安排变更通知，最后标记完成。PostgreSQL 行锁跨进程生效，业务步骤失败全部回滚。已完成时不因用户名配置变更或角色删除重新授权。
  * </p>
  *
  * @author 乌草坡
@@ -75,7 +75,7 @@ public class DefaultSystemInitializationService implements IdentityInitializatio
 		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 			@Override
 			public void afterCommit() {
-				logger.info("系统首次初始化已完成，初始化版本=1，管理员授权、审计和状态已提交");
+				logger.info("系统首次初始化已完成，初始化版本=1，管理员授权和初始化状态已提交");
 			}
 		});
 	}

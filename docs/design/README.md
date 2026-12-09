@@ -25,7 +25,7 @@
 
 访问管理仓储分工、外部身份引用用途及用户ID关联示例、登录日志区别、授权/菜单审计历史与增量接口见[访问管理持久化](access-persistence.md)。
 
-角色、菜单及后续字典/参数共用的审计字段、设施归属、白名单快照与同事务约束见[统一管理操作审计](operation-audit.md)。
+角色、菜单及后续字典/参数共用的审计字段、设施归属、白名单快照与提交后故障隔离见[统一管理操作审计](operation-audit.md)。
 
 初始建表文件、独立数据脚本、全局Flyway版本及jOOQ执行范围见[数据库脚本组织](database-scripts.md)。
 
@@ -46,3 +46,5 @@ jOOQ仓储的上下文、可用性、严格UUID及模块缺省行为复用见[jO
 HTTP入口访问控制与纯业务Service分离、目标事实及前置版本、可信审计元数据和非HTTP说明边界见[ADR-0029](../adr/0029-entry-authorization-business-services.md)与[后端规范](../standards/backend.md#入口授权与业务服务边界)。
 
 权限注解的四个参数、可选数据来源自动匹配及统一请求快照见[ADR-0031](../adr/0031-minimal-permission-annotation.md)。
+
+通用 CRUD 自动变更通知、Auditable 标识及独立辅助审计消费者见[业务变更通知与可选操作审计](operation-audit.md)和[ADR-0032](../adr/0032-crud-change-notification.md)。

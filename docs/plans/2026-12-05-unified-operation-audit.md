@@ -3,8 +3,8 @@
 用户确认：角色、菜单、字典及系统参数等普通管理操作共用ont_operation_audit，不按业务表各建审计表。当前开发阶段直接修改初始DDL，无兼容升级、无真实数据库重建。
 
 ## 依赖与契约
-platform仅定义 io.ontoaxis.platform.audit.OperationAuditService.recordOperation(OperationAuditEvent event)；system实现通用服务及Repository并拥有审计表。access只依赖platform接口，经业务适配RoleAuditService生成角色审计快照，不再持有审计表/SQL。避免access→system依赖及跨模块查表。
-OperationAuditEvent record按此顺序：String resourceType,String resourceId,String operation,AuthenticatedIdentity actor,String summary,Map<String,Object> previousState,Map<String,Object> resultingState,AuthenticatedIdentity targetIdentity,Long resourceVersion。
+platform仅定义 io.ontoaxis.platform.audit.OperationAuditService.recordOperation(OperationAuditDTO event)；system实现通用服务及Repository并拥有审计表。access只依赖platform接口，经业务适配RoleAuditService生成角色审计快照，不再持有审计表/SQL。避免access→system依赖及跨模块查表。
+OperationAuditDTO record按此顺序：String resourceType,String resourceId,String operation,AuthenticatedIdentity actor,String summary,Map<String,Object> previousState,Map<String,Object> resultingState,AuthenticatedIdentity targetIdentity,Long resourceVersion。
 快照可null，Map可含null值，生产者只提供经过筛选的业务字段，不传密码/token/完整请求。接口同步写入调用方已有Spring事务，MANDATORY；禁止REQUIRES_NEW或异步/提交后写入，审计失败回滚业务。缺provider或缺DB失败关闭，禁止noop。
 
 ## 存储

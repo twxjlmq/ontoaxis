@@ -130,7 +130,7 @@ IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当
 ### 首次管理员初始化
 
 新部署使用[初始化示例](../../backend/config/application-initialization.properties.example)配置业务 PostgreSQL、启用初始化并填写管理员用户名，不需要 UUID 或 Keycloak Admin API 凭据。登录与管理使用相同的正常数据库启动配置。
-当前用户响应新增 administrator 布尔字段，来自本枢持久授权；前端显示系统管理员标识。初始化状态、角色授权和审计同事务提交，具体边界见[初始化设计](system-initialization.md)。
+当前用户响应新增 administrator 布尔字段，来自本枢持久授权；前端显示系统管理员标识。初始化状态与角色授权在同一业务事务提交，辅助审计提交后独立处理，具体边界见[初始化设计](system-initialization.md)。
 
 ## 登录关联诊断日志
 

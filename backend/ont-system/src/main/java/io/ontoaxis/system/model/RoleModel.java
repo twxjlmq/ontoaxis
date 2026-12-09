@@ -1,5 +1,7 @@
 package io.ontoaxis.system.model;
 
+import io.ontoaxis.core.Auditable;
+
 /**
  * 映射 ont_role 的角色定义及并发版本，不作为 HTTP 响应契约。
  *
@@ -12,5 +14,6 @@ package io.ontoaxis.system.model;
  * @author 乌草坡
  * @since 0.1.0
  */
-public record RoleModel(String id, String code, String name, boolean enabled, boolean builtin, long version) {
+public record RoleModel(String id, String code, String name, boolean enabled, boolean builtin,
+		long version) implements Auditable {
 }

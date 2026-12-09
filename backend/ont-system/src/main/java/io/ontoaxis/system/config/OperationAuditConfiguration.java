@@ -3,8 +3,10 @@ package io.ontoaxis.system.config;
 import java.util.Optional;
 
 import io.ontoaxis.platform.audit.OperationAuditService;
+import io.ontoaxis.platform.event.DataChangeConsumer;
 import io.ontoaxis.system.repository.impl.JooqOperationAuditRepository;
 import io.ontoaxis.system.service.impl.DefaultOperationAuditService;
+import io.ontoaxis.system.service.impl.SystemOperationAuditConsumer;
 import org.jooq.DSLContext;
 
 import org.springframework.context.annotation.Bean;
@@ -20,13 +22,23 @@ import org.springframework.context.annotation.Configuration;
 public class OperationAuditConfiguration {
 
 	/**
-	 * 装配始终存在、写入失败关闭的同步审计能力。
+	 * 装配始终存在、独立事务的审计持久化能力。
 	 * @param dslContext 可缺省的业务数据库上下文
-	 * @return 在调用方事务中写入的审计服务
+	 * @return 独立提交且不修改业务事务的审计服务
 	 */
 	@Bean
 	OperationAuditService operationAuditService(Optional<DSLContext> dslContext) {
 		return new DefaultOperationAuditService(new JooqOperationAuditRepository(dslContext));
+	}
+
+	/**
+	 * 注册独立数据库审计消费者，不影响日志等其他消费者。
+	 * @param operationAuditService 审计持久化用例
+	 * @return 本模块的白名单审计消费者
+	 */
+	@Bean
+	DataChangeConsumer systemOperationAuditConsumer(OperationAuditService operationAuditService) {
+		return new SystemOperationAuditConsumer(operationAuditService);
 	}
 
 }

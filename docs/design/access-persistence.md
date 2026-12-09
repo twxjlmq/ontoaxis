@@ -78,9 +78,9 @@ LEFT JOIN public.ont_identity AS i
 
 同code删除重建的角色由稳定ID区分。审计不设置资源外键，删除资源后仍保留历史。修改菜单只记录MENU事件，不改变角色授权，也不再同时写一份菜单专用审计。
 
-system的RoleAuditService通过复用本模块仓储读取当前角色与权限并组装业务白名单快照，通过platform的OperationAuditService接口调用统一设施；SQL由system的OperationAuditRepository负责。角色审计与通用审计同归system，执行层access只消费中立授权接口。
+system的RoleChangeService采集角色及当前权限关联事实，通过platform的DataChangePublisher提交变更；SystemOperationAuditConsumer选择白名单并调用OperationAuditService，SQL由system的OperationAuditRepository负责。角色审计与通用审计同归system，执行层access只消费中立授权接口。
 
-成功审计与业务变更共享事务：审计写入失败，业务变更回滚；无实际变化的幂等增量命令不重复记录。技术日志不能替代该历史记录。
+成功变更提交后投递给辅助审计消费者：审计写入失败不影响业务提交；无实际变化的幂等增量命令不重复记录。运行日志也是独立的审计信息输出，不承诺每次变更都有数据库历史。
 
 当前角色删除保留删除前快照，其他角色操作保留结果快照；未采集的历史状态保持缺失，不伪造完整前后差异，也不支持恢复任意历史版本。失败/拒绝事件的独立安全审计及审计检索页面尚未实现。
 
@@ -93,7 +93,7 @@ system的RoleAuditService通过复用本模块仓储读取当前角色与权限�
 | SubjectRoleRepository | 身份与角色关联、成员查询及幂等增删 |
 | RolePermissionRepository | 角色与权限关联、当前有效权限查询及增量变更 |
 | IdentityMappingRepository | 外部身份引用的新增/更新和目录查询 |
-| RoleAuditService（业务适配服务） | 组装角色白名单事件并委托公共OperationAuditService；不直接持久化 |
+| RoleChangeService（业务适配服务） | 发布角色完整业务变更，由独立消费者决定记录方式 |
 
 Repository不强制一表一类；统一管理审计由system的OperationAuditRepository负责，业务适配服务不冒充仓储。本模块内部必要只读join允许，但不得把无关领域的持久化重新集中进一个管理仓储。无通用授权事务锁；access在HTTP入口执行访问策略，Service负责纯业务用例、事务及跨仓储编排，目标业务版本保护授权后变化。
 
@@ -110,7 +110,7 @@ Repository不强制一表一类；统一管理审计由system的OperationAuditRe
 
 前三种操作不要求客户端版本，真实权限变化会递增服务器角色版本，使旧replace不能覆盖增量结果；无实际变化不推进版本、不重复审计。角色成员增量不属于权限集合替换，不推进角色版本。角色属性编辑仍使用版本。
 
-change不允许同一权限同时出现在新增和撤销集合，所有操作都重新校验操作者权限、委派范围和内置角色保护。新增与撤销共享同一业务短事务，并按目标角色行保护并发关联变更，审计失败时整批回滚。页面没有变化时不发送写请求。
+change不允许同一权限同时出现在新增和撤销集合，所有操作都重新校验操作者权限、委派范围和内置角色保护。新增与撤销共享同一业务短事务，并按目标角色行保护并发关联变更，审计消费者失败不回滚业务，业务步骤失败仍整批回滚。页面没有变化时不发送写请求。
 
 服务按业务用例拆分，控制器不再依赖聚合AccessManagementService；具体契约及事务分工见[访问管理服务职责](access-services.md)。初始DDL按表组织，见[数据库脚本组织](database-scripts.md)。
 

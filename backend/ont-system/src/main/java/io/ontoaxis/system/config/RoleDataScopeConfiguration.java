@@ -2,7 +2,8 @@ package io.ontoaxis.system.config;
 
 import java.util.Optional;
 
-import io.ontoaxis.platform.audit.OperationAuditService;
+import io.ontoaxis.platform.config.DataChangeConfiguration;
+import io.ontoaxis.platform.event.DataChangePublisher;
 import io.ontoaxis.platform.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.system.repository.RoleDataScopeRepository;
 import io.ontoaxis.system.repository.RoleDataScopeTargetRepository;
@@ -17,6 +18,7 @@ import org.jooq.DSLContext;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 /**
  * 按职责装配数据范围定义、目标、事务写入及运行时范围解析。
@@ -25,6 +27,7 @@ import org.springframework.context.annotation.Configuration;
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
+@Import(DataChangeConfiguration.class)
 
 public class RoleDataScopeConfiguration {
 
@@ -53,15 +56,13 @@ public class RoleDataScopeConfiguration {
 	 * @param roles 角色
 	 * @param scopes 范围
 	 * @param targets 目标
-	 * @param subjects 角色成员
-	 * @param identities 可信身份
-	 * @param audits 审计
+	 * @param dataChangePublisher 变更通知
 	 * @return 写入器
 	 */
 	@Bean
 	RoleDataScopeWriter roleDataScopeWriter(RoleRepository roles, RoleDataScopeRepository scopes,
-			RoleDataScopeTargetRepository targets, Optional<OperationAuditService> audits) {
-		return new DefaultRoleDataScopeWriter(roles, scopes, targets, audits);
+			RoleDataScopeTargetRepository targets, DataChangePublisher dataChangePublisher) {
+		return new DefaultRoleDataScopeWriter(roles, scopes, targets, dataChangePublisher);
 	}
 
 	/**

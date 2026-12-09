@@ -219,25 +219,6 @@
         "required" : [ "displayName", "enabled", "id", "username" ],
         "type" : "object"
       },
-      "EnumOptionVOMenuType" : {
-        "description" : "枚举候选值及其统一展示说明",
-        "properties" : {
-          "description" : {
-            "description" : "配置说明",
-            "type" : "string"
-          },
-          "label" : {
-            "description" : "显示名称",
-            "type" : "string"
-          },
-          "value" : {
-            "$ref" : "#/components/schemas/MenuType",
-            "description" : "稳定枚举值"
-          }
-        },
-        "required" : [ "description", "label", "value" ],
-        "type" : "object"
-      },
       "IdentityVO" : {
         "description" : "提供已验证身份的最小目录投影，不保存凭据。",
         "properties" : {
@@ -296,29 +277,6 @@
             "description" : "响应数据",
             "items" : {
               "$ref" : "#/components/schemas/DirectoryDepartment"
-            },
-            "type" : "array"
-          },
-          "msg" : {
-            "description" : "可公开的响应提示",
-            "type" : "string"
-          }
-        },
-        "required" : [ "code", "data", "msg" ],
-        "type" : "object"
-      },
-      "ListResponseEnumOptionVOMenuType" : {
-        "description" : "包含列表数据的响应",
-        "properties" : {
-          "code" : {
-            "description" : "HTTP 状态码",
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "data" : {
-            "description" : "响应数据",
-            "items" : {
-              "$ref" : "#/components/schemas/EnumOptionVOMenuType"
             },
             "type" : "array"
           },
@@ -457,6 +415,29 @@
             "description" : "响应数据",
             "items" : {
               "type" : "string"
+            },
+            "type" : "array"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "ListResponseValueLabelDescriptionVOString" : {
+        "description" : "包含列表数据的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "description" : "响应数据",
+            "items" : {
+              "$ref" : "#/components/schemas/ValueLabelDescriptionVOString"
             },
             "type" : "array"
           },
@@ -1244,6 +1225,25 @@
         },
         "required" : [ "enabled", "name", "version" ],
         "type" : "object"
+      },
+      "ValueLabelDescriptionVOString" : {
+        "description" : "通用选择组件选项及说明",
+        "properties" : {
+          "description" : {
+            "description" : "选项说明",
+            "type" : "string"
+          },
+          "label" : {
+            "description" : "显示名称",
+            "type" : "string"
+          },
+          "value" : {
+            "description" : "选项值",
+            "type" : "string"
+          }
+        },
+        "required" : [ "description", "label", "value" ],
+        "type" : "object"
       }
     },
     "securitySchemes" : {
@@ -1929,7 +1929,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ListResponseEnumOptionVOMenuType"
+                  "$ref" : "#/components/schemas/ListResponseValueLabelDescriptionVOString"
                 }
               }
             },

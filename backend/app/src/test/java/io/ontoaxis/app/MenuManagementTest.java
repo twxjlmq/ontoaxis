@@ -162,11 +162,9 @@ class MenuManagementTest {
 			var database = context.getBean(DSLContext.class);
 			database.execute(
 					"alter table public.ont_operation_audit add constraint reject_type_audit check (resource_type <> 'OPERATION_TYPE' OR operation <> 'CREATE') not valid");
-			assertThatThrownBy(() -> types.create(
-					new io.ontoaxis.system.dto.OperationTypeCommandDTO("rollback", "回滚", "", true, 10, null),
-					BusinessWriteFixtures.metadata()))
-				.isInstanceOf(RuntimeException.class);
-			assertThat(types.findTypes("rollback", 1, 20).total()).isZero();
+			types.create(new io.ontoaxis.system.dto.OperationTypeCommandDTO("rollback", "保存成功", "", true, 10, null),
+					BusinessWriteFixtures.metadata());
+			assertThat(types.findTypes("rollback", 1, 20).total()).isEqualTo(1);
 		});
 	}
 
@@ -244,19 +242,16 @@ class MenuManagementTest {
 			var database = context.getBean(DSLContext.class);
 			database.execute(
 					"alter table public.ont_operation_audit add constraint reject_menu_update check (resource_type <> 'MENU' OR operation <> 'UPDATE')");
-			assertThatThrownBy(() -> menus.update(menu.id(),
-					new MenuCommandDTO("system", MenuType.PAGE, "不应保存", "Setting", 40, true, null, 0, "/changed/path",
-							"system:menu:read", List.of()),
-					BusinessWriteFixtures.metadata()))
-				.isInstanceOf(RuntimeException.class);
+			menus.update(menu.id(), new MenuCommandDTO("system", MenuType.PAGE, "保存成功", "Setting", 40, true, null, 0,
+					"/changed/path", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
 			var unchanged = menus.listMenus()
 				.stream()
 				.filter(item -> menu.id().equals(item.id()))
 				.findFirst()
 				.orElseThrow();
-			assertThat(unchanged.routePath()).isEqualTo(menu.routePath());
-			assertThat(unchanged.operations()).hasSize(1);
-			assertThat(unchanged.version()).isZero();
+			assertThat(unchanged.routePath()).isEqualTo("/changed/path");
+			assertThat(unchanged.operations()).isEmpty();
+			assertThat(unchanged.version()).isEqualTo(1);
 			when(authorization.currentPermissions()).thenReturn(Set.of());
 			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation()).isEmpty();
 		});
@@ -511,18 +506,17 @@ class MenuManagementTest {
 	}
 
 	/**
-	 * 审计失败必须回滚菜单，修复后可重试。
+	 * 审计失败不回滚菜单，消费者恢复后后续事件可正常记录。
 	 */
 	@Test
-	void rollsBackWhenAuditFails() {
+	void keepsBusinessWhenAuditFails() {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			MenuService service = context.getBean(MenuService.class);
 			dsl.execute(
 					"alter table public.ont_operation_audit add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
-			assertThatThrownBy(() -> service.create(directory(null, "回滚", null), BusinessWriteFixtures.metadata()))
-				.isInstanceOf(RuntimeException.class);
-			assertThat(service.listMenus()).hasSize(4);
+			assertThat(service.create(directory(null, "保存成功", null), BusinessWriteFixtures.metadata())).isNotNull();
+			assertThat(service.listMenus()).hasSize(5);
 			assertThat(dsl.fetchOne("select count(*) from public.ont_operation_audit where resource_type='MENU'")
 				.get(0, Integer.class)).isZero();
 			dsl.execute("alter table public.ont_operation_audit drop constraint reject_audit");

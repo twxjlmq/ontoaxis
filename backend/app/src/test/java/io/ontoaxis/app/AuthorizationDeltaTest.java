@@ -170,9 +170,9 @@ class AuthorizationDeltaTest {
 		});
 	}
 
-	/** 一次差量的新增和撤销原子提交；审计故障回滚关联与版本后仍可重试。 */
+	/** 一次差量的新增和撤销原子提交；审计故障不影响关联与版本，恢复后后续变更可记录。 */
 	@Test
-	void changesPermissionsAtomicallyAndRollsBackAuditFailure() {
+	void changesPermissionsAtomicallyDespiteAuditFailure() {
 		withContext(context -> {
 			var roleManagementService = context.getBean(RoleManagementService.class);
 			var rolePermissionService = context.getBean(RolePermissionService.class);
@@ -184,17 +184,16 @@ class AuthorizationDeltaTest {
 			long audits = auditCount(context, before.id());
 			database.execute(
 					"alter table public.ont_operation_audit add constraint reject_delta_audit check (operation <> 'ROLE_PERMISSIONS_CHANGED')");
-			assertThatThrownBy(() -> rolePermissionService.changeRolePermissions(before.id(), List.of(TWO),
-					List.of(ONE), BusinessWriteFixtures.metadata()))
-				.isInstanceOf(RuntimeException.class);
-			assertThat(rolePermissionService.findRolePermissions(before.id())).containsExactly(ONE);
-			assertThat(currentRole(roleManagementService, before).version()).isEqualTo(before.version());
+			rolePermissionService.changeRolePermissions(before.id(), List.of(TWO), List.of(ONE),
+					BusinessWriteFixtures.metadata());
+			assertThat(rolePermissionService.findRolePermissions(before.id())).containsExactly(TWO);
+			assertThat(currentRole(roleManagementService, before).version()).isEqualTo(before.version() + 1);
 			assertThat(auditCount(context, before.id())).isEqualTo(audits);
 			database.execute("alter table public.ont_operation_audit drop constraint reject_delta_audit");
-			RoleModel after = rolePermissionService.changeRolePermissions(before.id(), List.of(TWO), List.of(ONE),
+			RoleModel after = rolePermissionService.changeRolePermissions(before.id(), List.of(ONE), List.of(TWO),
 					BusinessWriteFixtures.metadata());
-			assertThat(after.version()).isEqualTo(before.version() + 1);
-			assertThat(rolePermissionService.findRolePermissions(before.id())).containsExactly(TWO);
+			assertThat(after.version()).isEqualTo(before.version() + 2);
+			assertThat(rolePermissionService.findRolePermissions(before.id())).containsExactly(ONE);
 			assertThat(auditCount(context, before.id())).isEqualTo(audits + 1);
 		});
 	}

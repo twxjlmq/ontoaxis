@@ -2,6 +2,7 @@ package io.ontoaxis.system.model;
 
 import java.util.List;
 
+import io.ontoaxis.core.Auditable;
 import io.ontoaxis.platform.dto.MenuOperationBindingDTO;
 import io.ontoaxis.platform.enums.MenuType;
 
@@ -25,7 +26,7 @@ import io.ontoaxis.platform.enums.MenuType;
  */
 public record MenuModel(String id, String parentId, MenuType menuType, String name, String icon, int sortOrder,
 		boolean enabled, String entryCode, int version, String routePath, String accessPermissionCode,
-		List<MenuOperationBindingDTO> operations) {
+		List<MenuOperationBindingDTO> operations) implements Auditable {
 	public MenuModel {
 		operations = operations == null ? List.of() : List.copyOf(operations);
 	}
