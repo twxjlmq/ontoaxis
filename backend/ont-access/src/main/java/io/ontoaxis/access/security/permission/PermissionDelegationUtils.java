@@ -4,7 +4,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.core.exception.BusinessException;
 
 /**
  * 复用入口策略中的权限集合形状校验及委派上限判断，无状态且不读取身份。

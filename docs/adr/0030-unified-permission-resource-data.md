@@ -27,4 +27,4 @@ ROLE_TARGET、ROLE_GRANT 等全局枚举无法穷举业务功能，并使新增�
 
 ## 相关文档
 
-[权限控制详细设计](../design/authorization.md)、[数据范围](../design/role-data-scope.md)、[入口与业务职责](../design/access-services.md)、[后端规范](../standards/backend.md#requirespermission-的目标参数与数据范围)。
+[权限控制详细设计](../design/authorization.md)、[数据范围](../design/sysRole-data-scope.md)、[入口与业务职责](../design/access-services.md)、[后端规范](../standards/backend.md#requirespermission-的目标参数与数据范围)。

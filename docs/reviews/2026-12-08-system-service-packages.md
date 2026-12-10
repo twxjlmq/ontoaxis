@@ -4,7 +4,7 @@
 
 ## 范围与结果
 
-- 服务按 role、menu、identity、operation、permission、initialization、audit 分包，默认实现进入各自 impl；service 根包不再存放类型。
+- 服务按 sysRole、menu、identity、operation、permission、initialization、audit 分包，默认实现进入各自 impl；service 根包不再存放类型。
 - 授权事实提供者移入 integration.authorization；jOOQ 实现统一进入 repository.impl。
 - 与角色、菜单、操作类型及身份映射存储关联的对象采用 Model；服务命令、聚合结果及写入审计元数据采用 DTO；独立 HTTP 请求及展示对象采用 VO。
 - Controller 不再内嵌请求 record；菜单及操作类型 VO 显式转换 DTO。Service、Repository 不引用 VO。Controller 不直接返回 Model。

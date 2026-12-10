@@ -10,13 +10,13 @@ import java.util.function.Consumer;
 
 import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.platform.security.identity.IdentityInitializationService;
-import io.ontoaxis.system.config.OperationAuditConfiguration;
-import io.ontoaxis.system.config.SystemInitializationConfiguration;
-import io.ontoaxis.system.config.SystemRoleConfiguration;
-import io.ontoaxis.system.service.AdministratorService;
-import io.ontoaxis.system.service.RoleService;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.IdentityInitializationService;
+import io.ontoaxis.basic.config.OperationAuditConfiguration;
+import io.ontoaxis.basic.config.SystemInitializationConfiguration;
+import io.ontoaxis.basic.config.SystemRoleConfiguration;
+import io.ontoaxis.basic.service.AdministratorService;
+import io.ontoaxis.basic.service.RoleService;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,9 +28,11 @@ import org.testcontainers.utility.DockerImageName;
 
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
@@ -111,7 +113,7 @@ class SystemInitializationTest {
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "second-sub", "replacement"));
 			assertThat(context.getBean(AdministratorService.class).isAdministrator(ISSUER, "first-sub")).isTrue();
 			assertThat(context.getBean(AdministratorService.class).isAdministrator(ISSUER, "second-sub")).isFalse();
-			assertThat(count(context, "public.ont_subject_role")).isEqualTo(1);
+			assertThat(count(context, "sys_subject_role")).isEqualTo(1);
 		});
 	}
 
@@ -121,11 +123,11 @@ class SystemInitializationTest {
 		withContext("ontoaxis", context -> {
 			var initializer = context.getBean(IdentityInitializationService.class);
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "original", "ontoaxis"));
-			context.getBean(DSLContext.class).execute("delete from public.ont_subject_role");
+			context.getBean(DSLContext.class).execute("delete from sys_subject_role");
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "original", "ontoaxis"));
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "recreated", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
-			assertThat(count(context, "public.ont_subject_role")).isZero();
+			assertThat(count(context, "sys_subject_role")).isZero();
 			assertThat(countInitialRoleAudit(context)).isEqualTo(1);
 		});
 	}
@@ -137,15 +139,15 @@ class SystemInitializationTest {
 			var dslContext = context.getBean(DSLContext.class);
 			var initializer = context.getBean(IdentityInitializationService.class);
 			dslContext.execute(
-					"alter table public.ont_operation_audit add constraint reject_initial_audit check (operation <> 'ROLE_ASSIGNED')");
+					"alter table sys_operation_audit add constraint reject_initial_audit check (operation <> 'ROLE_ASSIGNED')");
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
-			assertThat(count(context, "public.ont_subject_role")).isEqualTo(1);
+			assertThat(count(context, "sys_subject_role")).isEqualTo(1);
 			assertThat(countInitialRoleAudit(context)).isZero();
-			dslContext.execute("alter table public.ont_operation_audit drop constraint reject_initial_audit");
+			dslContext.execute("alter table sys_operation_audit drop constraint reject_initial_audit");
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
-			assertThat(count(context, "public.ont_subject_role")).isEqualTo(1);
+			assertThat(count(context, "sys_subject_role")).isEqualTo(1);
 		});
 	}
 
@@ -155,12 +157,12 @@ class SystemInitializationTest {
 		withContext("ontoaxis", context -> {
 			var database = context.getBean(DSLContext.class);
 			database.execute(
-					"alter table public.ont_initialization_state add constraint reject_initial_business check (not initialized)");
+					"alter table sys_initialization_state add constraint reject_initial_business check (not initialized)");
 			assertThatThrownBy(() -> context.getBean(IdentityInitializationService.class)
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis")))
 				.isInstanceOf(RuntimeException.class);
 			assertThat(initialized(context)).isFalse();
-			assertThat(count(context, "public.ont_subject_role")).isZero();
+			assertThat(count(context, "sys_subject_role")).isZero();
 			assertThat(countInitialRoleAudit(context)).isZero();
 		});
 	}
@@ -169,12 +171,12 @@ class SystemInitializationTest {
 	@Test
 	void refusesMissingInitializationMarker() {
 		withContext("ontoaxis", context -> {
-			context.getBean(DSLContext.class).execute("delete from public.ont_initialization_state");
+			context.getBean(DSLContext.class).execute("delete from sys_initialization_state");
 			assertThatThrownBy(() -> context.getBean(IdentityInitializationService.class)
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis")))
 				.isInstanceOf(IllegalStateException.class);
-			assertThat(count(context, "public.ont_initialization_state")).isZero();
-			assertThat(count(context, "public.ont_subject_role")).isZero();
+			assertThat(count(context, "sys_initialization_state")).isZero();
+			assertThat(count(context, "sys_subject_role")).isZero();
 		});
 	}
 
@@ -203,7 +205,7 @@ class SystemInitializationTest {
 				CompletableFuture.allOf(tasks).join();
 			}
 			assertThat(initialized(context)).isTrue();
-			assertThat(count(context, "public.ont_subject_role")).isEqualTo(1);
+			assertThat(count(context, "sys_subject_role")).isEqualTo(1);
 			assertThat(countInitialRoleAudit(context)).isEqualTo(1);
 		});
 	}
@@ -225,11 +227,11 @@ class SystemInitializationTest {
 	void refusesDatabaseStateReadFailure() {
 		withContext("ontoaxis", context -> {
 			context.getBean(DSLContext.class)
-				.execute("alter table public.ont_initialization_state rename to unavailable_state");
+				.execute("alter table sys_initialization_state rename to unavailable_state");
 			assertThatThrownBy(() -> context.getBean(IdentityInitializationService.class)
 				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis")))
 				.isInstanceOf(RuntimeException.class);
-			assertThat(count(context, "public.ont_subject_role")).isZero();
+			assertThat(count(context, "sys_subject_role")).isZero();
 			assertThat(count(context, "public.unavailable_state")).isEqualTo(1);
 		});
 	}
@@ -243,7 +245,7 @@ class SystemInitializationTest {
 						"select count(*) from information_schema.schemata where schema_name in ('ont_access', 'ont_system')")
 				.get(0, Integer.class);
 			assertThat(schemas).isZero();
-			assertThat(count(context, "public.ont_initialization_state")).isEqualTo(1);
+			assertThat(count(context, "sys_initialization_state")).isEqualTo(1);
 		});
 	}
 
@@ -253,10 +255,10 @@ class SystemInitializationTest {
 		withContext("ontoaxis", context -> {
 			var dslContext = context.getBean(DSLContext.class);
 			var roles = context.getBean(RoleService.class);
-			dslContext.execute("insert into public.ont_role(code,name) values ('data_reader','数据读取者')");
-			dslContext.execute("insert into public.ont_permission(code,name) values ('dataset:read','读取数据集')");
+			dslContext.execute("insert into sys_role(code,name) values ('data_reader','数据读取者')");
+			dslContext.execute("insert into sys_permission(code,name) values ('dataset:read','读取数据集')");
 			dslContext.execute(
-					"insert into public.ont_role_permission(role_id,permission_id) select r.id,p.id from public.ont_role r cross join public.ont_permission p where r.code='data_reader' and p.code='dataset:read'");
+					"insert into sys_role_permission(role_id,permission_id) select r.id,p.id from sys_role r cross join sys_permission p where r.code='data_reader' and p.code='dataset:read'");
 			var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
 			transaction.executeWithoutResult(status -> roles.assignRole(ISSUER, "reader", "data_reader"));
 			transaction.executeWithoutResult(status -> roles.assignRole(ISSUER, "reader", "data_reader"));
@@ -267,12 +269,12 @@ class SystemInitializationTest {
 			var admission = new DefaultIdentityAdmissionService(new IdentityAdmissionProperties(Set.of()),
 					context.getBean(ClientRegistrationRepository.class), roles);
 			assertThat(admission.isAdmitted(ISSUER, "reader")).isTrue();
-			assertThat(count(context, "public.ont_subject_role")).isEqualTo(1);
+			assertThat(count(context, "sys_subject_role")).isEqualTo(1);
 			assertThat(countInitialRoleAudit(context)).isEqualTo(1);
-			dslContext.execute("update public.ont_permission set enabled=false where code='dataset:read'");
+			dslContext.execute("update sys_permission set enabled=false where code='dataset:read'");
 			assertThat(roles.hasPermission(ISSUER, "reader", "dataset:read")).isFalse();
-			dslContext.execute("update public.ont_permission set enabled=true where code='dataset:read'");
-			dslContext.execute("update public.ont_role set enabled=false where code='data_reader'");
+			dslContext.execute("update sys_permission set enabled=true where code='dataset:read'");
+			dslContext.execute("update sys_role set enabled=false where code='data_reader'");
 			assertThat(roles.hasRole(ISSUER, "reader", "data_reader")).isFalse();
 			assertThat(roles.hasPermission(ISSUER, "reader", "dataset:read")).isFalse();
 			assertThat(admission.isAdmitted(ISSUER, "reader")).isFalse();
@@ -293,16 +295,16 @@ class SystemInitializationTest {
 			// 此上下文只测试初始化，显式模拟模块目录同步后授予的功能权限。
 			var database = context.getBean(DSLContext.class);
 			database.execute(
-					"insert into public.ont_permission(code,name) values ('system:role:authorize','配置角色授权') on conflict (code) do nothing");
+					"insert into sys_permission(code,name) values ('system:role:authorize','配置角色授权') on conflict (code) do nothing");
 			database.execute(
-					"insert into public.ont_role_permission(role_id,permission_id) select r.id,p.id from public.ont_role r cross join public.ont_permission p where r.code='system_admin' and p.code='system:role:authorize' on conflict do nothing");
+					"insert into sys_role_permission(role_id,permission_id) select r.id,p.id from sys_role r cross join sys_permission p where r.code='system_admin' and p.code='system:role:authorize' on conflict do nothing");
 			assertThat(roles.hasPermission(ISSUER, "admin", "system:role:authorize")).isTrue();
 			assertThat(roles.hasPermission(ISSUER, "admin", "undeclared:permission")).isFalse();
 			assertThat(roles.hasRole("https://other.invalid", "admin", "system_admin")).isFalse();
 			roles.assignRole(ISSUER, "other", "system_admin");
 			assertThat(roles.hasRole(ISSUER, "other", "system_admin")).isTrue();
 			database.execute(
-					"alter table public.ont_operation_audit add constraint reject_standalone_grant check(actor_subject <> 'standalone-failed')");
+					"alter table sys_operation_audit add constraint reject_standalone_grant check(actor_subject <> 'standalone-failed')");
 			roles.assignRole(ISSUER, "standalone-failed", "system_admin");
 			assertThat(roles.hasAnyRole(ISSUER, "standalone-failed")).isTrue();
 		});
@@ -314,15 +316,15 @@ class SystemInitializationTest {
 		withContext("ontoaxis", context -> {
 			var dslContext = context.getBean(DSLContext.class);
 			var tables = dslContext.fetch(
-					"select c.oid, c.relname as name, obj_description(c.oid, 'pg_class') as description from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relname like 'ont_%'");
+					"select c.oid, c.relname as name, obj_description(c.oid, 'pg_class') as description from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relname like 'sys_%'");
 			assertThat(tables).extracting(table -> table.get("name", String.class))
-				.contains("ont_role", "ont_permission", "ont_subject_role", "ont_role_permission",
-						"ont_operation_audit", "ont_initialization_state");
+				.contains("sys_role", "sys_permission", "sys_subject_role", "sys_role_permission",
+						"sys_operation_audit", "sys_initialization_state");
 			for (var table : tables) {
 				assertThat(table.get("description", String.class)).isNotBlank();
 			}
 			Integer missing = dslContext.fetchOne(
-					"select count(*) from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relname like 'ont_%' and a.attnum>0 and not a.attisdropped and nullif(col_description(c.oid,a.attnum),'') is null")
+					"select count(*) from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relname like 'sys_%' and a.attnum>0 and not a.attisdropped and nullif(col_description(c.oid,a.attnum),'') is null")
 				.get(0, Integer.class);
 			assertThat(missing).isZero();
 		});
@@ -346,6 +348,7 @@ class SystemInitializationTest {
 	private void withContext(String username, boolean enabled, Consumer<AssertableApplicationContext> assertions) {
 		new ApplicationContextRunner()
 			.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
+					HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 					DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 					JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
 			.withUserConfiguration(TestConfiguration.class)
@@ -367,7 +370,7 @@ class SystemInitializationTest {
 	 */
 	private boolean initialized(AssertableApplicationContext context) {
 		return context.getBean(DSLContext.class)
-			.fetchOne("select initialized from public.ont_initialization_state where id=1")
+			.fetchOne("select initialized from sys_initialization_state where id='1'")
 			.get(0, Boolean.class);
 	}
 
@@ -390,7 +393,7 @@ class SystemInitializationTest {
 	private int countInitialRoleAudit(AssertableApplicationContext context) {
 		return context.getBean(DSLContext.class)
 			.fetchOne(
-					"select count(*) from public.ont_operation_audit where resource_type='ROLE' and operation='ROLE_ASSIGNED'")
+					"select count(*) from sys_operation_audit where resource_type='ROLE' and operation='ROLE_ASSIGNED'")
 			.get(0, Integer.class);
 	}
 

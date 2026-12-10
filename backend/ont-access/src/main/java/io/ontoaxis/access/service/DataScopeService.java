@@ -1,6 +1,6 @@
 package io.ontoaxis.access.service;
 
-import io.ontoaxis.platform.dto.ResolvedDataScopeDTO;
+import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
 
 /**
  * 按当前可信身份及具体操作解析数据范围，不允许客户端提交任意主体覆盖当前人。

@@ -3,11 +3,11 @@ package io.ontoaxis.app;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.ontoaxis.platform.capability.CapabilityRegistry;
-import io.ontoaxis.platform.capability.PermissionAnnotationScanner;
-import io.ontoaxis.platform.capability.PermissionDefinition;
-import io.ontoaxis.platform.config.CapabilityConfiguration;
-import io.ontoaxis.platform.security.permission.RequiresPermission;
+import io.ontoaxis.core.capability.CapabilityRegistry;
+import io.ontoaxis.web.capability.PermissionAnnotationScanner;
+import io.ontoaxis.core.capability.PermissionDefinition;
+import io.ontoaxis.web.config.CapabilityConfiguration;
+import io.ontoaxis.core.security.permission.RequiresPermission;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.framework.ProxyFactory;

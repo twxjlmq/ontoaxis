@@ -2,9 +2,9 @@
 
 ## 资源与动作
 
-Controller按资源划分，在类上声明@RequestMapping公共前缀，方法使用相对路径及明确动作名。角色示例：类前缀/api/system/role，GET /list对应list，POST /create、/{roleId}/update、/{roleId}/delete分别对应create/update/delete。只读接口使用GET；写入仍使用POST，不以方法名自动推导业务权限。
+Controller按资源划分，在类上声明@RequestMapping公共前缀，方法使用相对路径及明确动作名。角色示例：类前缀/api/system/sysRole，GET /list对应list，POST /create、/{roleId}/update、/{roleId}/delete分别对应create/update/delete。只读接口使用GET；写入仍使用POST，不以方法名自动推导业务权限。
 
-角色权限前缀/api/system/role/{roleId}/permission，成员前缀/api/system/role/{roleId}/member。目录读取为/api/system/permission/list、/api/system/identity/list、/api/access/current-permission/list。菜单、入口、导航分别为/api/system/menu、/api/system/entry、/api/system/navigation，集合读取为/list。各资源有自己的控制器，不将目录查询重新聚合进菜单管理。
+角色权限前缀/api/system/sysRole/{roleId}/permission，成员前缀/api/system/sysRole/{roleId}/member。目录读取为/api/system/permission/list、/api/system/identity/list、/api/access/current-permission/list。菜单、入口、导航分别为/api/system/menu、/api/system/entry、/api/system/navigation，集合读取为/list。各资源有自己的控制器，不将目录查询重新聚合进菜单管理。
 
 会话/current和CSRF仍分别在/api/session/current、/api/session/csrf，类级前缀同为/api/session；OIDC登录回调、顶层重定向、退出表单及静态资源不是普通JSON业务接口，不套业务数据响应。
 

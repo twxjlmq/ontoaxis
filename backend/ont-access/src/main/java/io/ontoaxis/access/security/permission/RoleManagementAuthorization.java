@@ -4,10 +4,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import io.ontoaxis.platform.dto.PermissionResourceDTO;
-import io.ontoaxis.platform.security.authorization.AuthorizationService;
-import io.ontoaxis.platform.security.authorization.PermissionResourceDataProvider;
-import io.ontoaxis.platform.security.identity.CurrentIdentityProvider;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
+import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;

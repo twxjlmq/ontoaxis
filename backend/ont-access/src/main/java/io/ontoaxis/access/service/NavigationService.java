@@ -2,7 +2,7 @@ package io.ontoaxis.access.service;
 
 import java.util.List;
 
-import io.ontoaxis.platform.dto.NavigationItemDTO;
+import io.ontoaxis.core.dto.NavigationItemDTO;
 
 /**
  * 查询当前会话可见导航，接口与实际权限过滤实现分离。

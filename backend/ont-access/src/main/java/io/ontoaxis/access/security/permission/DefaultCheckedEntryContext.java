@@ -1,7 +1,7 @@
 package io.ontoaxis.access.security.permission;
 
-import io.ontoaxis.platform.dto.CheckedEntryDTO;
-import io.ontoaxis.platform.security.context.CheckedEntryContext;
+import io.ontoaxis.core.dto.CheckedEntryDTO;
+import io.ontoaxis.core.security.context.CheckedEntryContext;
 
 /**
  * 隔离本次入口检查结果，嵌套调用完成或异常后恢复原上下文。

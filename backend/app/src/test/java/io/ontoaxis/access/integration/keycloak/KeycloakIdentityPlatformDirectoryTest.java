@@ -1,6 +1,6 @@
 package io.ontoaxis.access.integration.keycloak;
 
-import io.ontoaxis.platform.security.identity.IdentityPlatformDirectory;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -9,7 +9,7 @@ import java.util.Set;
 
 import com.sun.net.httpserver.HttpServer;
 import io.ontoaxis.access.config.IdentityPlatformProperties;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -35,10 +35,9 @@ class KeycloakIdentityPlatformDirectoryTest {
 			.withUserConfiguration(io.ontoaxis.access.config.IdentityPlatformConfiguration.class)
 			.run(context -> {
 				assertThat(context).hasNotFailed();
-				assertThat(context)
-					.hasSingleBean(io.ontoaxis.platform.security.identity.IdentityPlatformDirectory.class);
+				assertThat(context).hasSingleBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class);
 				assertThatThrownBy(
-						context.getBean(io.ontoaxis.platform.security.identity.IdentityPlatformDirectory.class)::issuer)
+						context.getBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class)::issuer)
 					.isInstanceOf(BusinessException.class)
 					.extracting("status")
 					.isEqualTo(503);

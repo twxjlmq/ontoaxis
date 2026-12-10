@@ -5,12 +5,12 @@ import java.util.Set;
 
 import io.ontoaxis.access.service.DataScopeService;
 import io.ontoaxis.access.service.impl.OidcIdentityProvider;
-import io.ontoaxis.platform.dto.ResolvedDataScopeDTO;
-import io.ontoaxis.platform.security.authorization.AuthorizationService;
-import io.ontoaxis.platform.security.identity.DirectoryLookupBudget;
-import io.ontoaxis.platform.security.identity.IdentityPlatformDirectory;
-import io.ontoaxis.platform.security.policy.DataScopeMode;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.identity.DirectoryLookupBudget;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
+import io.ontoaxis.core.security.policy.DataScopeMode;
+import io.ontoaxis.core.exception.BusinessException;
 
 /**
  * 按操作关联的有效角色合并五种范围，目录未知时失败关闭；不跨角色串用全量范围。

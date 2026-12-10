@@ -43,7 +43,7 @@
 
 | 来源 | 采用的重点 | 本项目适配 |
 |---|---|---|
-| [Spring 源码规范][spring] | Java 格式、显式类型、自然的成员组织 | 中文契约说明，保留纯 Java core |
+| [Spring 源码规范][spring] | Java 格式、显式类型、自然的成员组织 | 中文契约说明，core基础框架与web协议适配分离 |
 | [Element Plus 格式][prettier] | 单引号、无分号、尾逗号策略 | 前端采用 4 个空格与统一格式化 |
 | [Element Plus ESLint][eslint] | Vue/TS 检查与导入约束 | 明确业务包边界，不照搬全部内部插件 |
 | [Element Plus 组件][component] | 单文件组件、props/emits、逻辑组合 | 使用公开组件 API，不依赖其内部包 |

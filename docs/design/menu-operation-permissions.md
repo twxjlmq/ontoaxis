@@ -6,11 +6,11 @@
 
 | 页面 | 页面访问 | 独立操作 |
 |---|---|---|
-| 角色管理 | system:role:read | system:role:create、update、delete、authorize、members（均带system:role:前缀） |
+| 角色管理 | system:sysRole:read | system:sysRole:create、update、delete、authorize、members（均带system:sysRole:前缀） |
 | 菜单管理 | system:menu:read | system:menu:create、update、delete（均带system:menu:前缀） |
 | 操作类型 | system:operation-type:read | system:operation-type:create、update、delete |
 
-角色授权和数据范围配置使用system:role:authorize；数据范围配置另外保留服务端系统管理员身份限制，不能靠普通授权管理员给自己扩大数据范围。
+角色授权和数据范围配置使用system:sysRole:authorize；数据范围配置另外保留服务端系统管理员身份限制，不能靠普通授权管理员给自己扩大数据范围。
 
 ## 实现约束
 

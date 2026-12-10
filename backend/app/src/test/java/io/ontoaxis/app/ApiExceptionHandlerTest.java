@@ -1,10 +1,12 @@
 package io.ontoaxis.app;
 
-import io.ontoaxis.platform.controller.ApiExceptionHandler;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.web.controller.ApiExceptionHandler;
+import io.ontoaxis.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
+
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -40,6 +42,27 @@ class ApiExceptionHandlerTest {
 		assertThat(storage.getStatusCode().value()).isEqualTo(503);
 		assertThat(conflict.getBody().getMsg()).doesNotContain("secret", "SQL", "token");
 		assertThat(storage.getBody().getMsg()).doesNotContain("secret", "SQL", "token");
+	}
+
+	/** 原生方法授权抛出的认证缺失保留401，不回显认证异常原文。 */
+	@Test
+	void mapsNativeAuthenticationFailureToSafeUnauthorizedResponse() {
+		var response = new ApiExceptionHandler().handleAuthentication(
+				new org.springframework.security.authentication.AuthenticationCredentialsNotFoundException(
+						"private token detail"));
+		assertThat(response.getStatusCode().value()).isEqualTo(401);
+		assertThat(response.getBody().getCode()).isEqualTo(401);
+		assertThat(response.getBody().getMsg()).doesNotContain("private", "token");
+	}
+
+	/** JPA乐观并发失败返回409，不能泄漏数据库实体和内部信息。 */
+	@Test
+	void mapsOptimisticFailuresToSafeConflict() {
+		var response = new ApiExceptionHandler().handleOptimisticConflict(
+				new org.springframework.dao.OptimisticLockingFailureException("private entity and SQL"));
+		assertThat(response.getStatusCode().value()).isEqualTo(409);
+		assertThat(response.getBody().getCode()).isEqualTo(409);
+		assertThat(response.getBody().getMsg()).doesNotContain("private", "SQL");
 	}
 
 }

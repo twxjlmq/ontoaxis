@@ -2,7 +2,7 @@
 
 [需求索引](../OntoAxis_需求文档.md) · [公共契约](contracts.md) · [交付与待确认事项](delivery.md)
 
-- 实现归属：ont-access负责身份与访问执行；授权数据及配置管理归ont-system，见ADR-0026
+- 实现归属：ont-access负责身份与访问执行；授权数据及配置管理归ont-basic-service，见ADR-0026
 - 需求编号：ACL
 
 ## 要实现什么
@@ -31,7 +31,7 @@
 ## 该怎么实现
 
 **1. 基础模块与页面归属。** ont-access仅负责身份接入、登录后授权初始化、请求/方法拦截及数据范围执行。
-角色、权限目录、成员和授权关系、身份显示映射及范围配置由ont-system管理；前端packages/system承载这些配置页面，packages/access保留登录与本人有效权限查询。
+角色、权限目录、成员和授权关系、身份显示映射及范围配置由ont-basic-service管理；前端packages/system承载这些配置页面，packages/access保留登录与本人有效权限查询。
 两模块通过platform中立端口由app装配，不相互依赖，不让业务Service主动拼接角色菜单查询完成鉴权。
 具体分工见[当前边界](../design/access-system-boundary.md)和[ADR-0026](../adr/0026-system-authorization-data-access-execution.md)。
 
@@ -87,7 +87,7 @@ platform 提供统一加密或秘密引用能力，各业务模块通过受控�
 个人访问令牌只保存验证摘要；外部调用必须取回的 secret 采用加密/秘密引用，不能机械套用摘要方案。
 
 **8. 权限与生效。** jCasbin 是待验证候选，不视为已经选定依赖；业务模块提供可信资源描述，access 不跨模块读表。
-查询范围由数据拥有模块编译到 jOOQ/Cypher，限定为可等价判定的规则子集，在分页和聚合前过滤。
+查询范围由数据拥有模块按实际持久层编译到JPA Specification/JPQL、jOOQ或Cypher，限定为可等价判定的规则子集，在分页和聚合前过滤。
 JWT 本地验证不会自动感知所有上游停用与角色变化；在设计中明确短期令牌、刷新、受控状态同步或在线状态校验的取舍，
 记录 Keycloak 变更、本地映射、策略与缓存各自的生效窗口，受保护操作不能在身份状态未知时绕过检查。
 本地停用是应用级拒绝门禁，不能被有效 JWT、个人令牌或机器身份路径绕过；认证有效不等于业务授权通过。

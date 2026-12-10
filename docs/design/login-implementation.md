@@ -134,7 +134,7 @@ IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当
 
 ## 登录关联诊断日志
 
-登录链由 app.config 将 platform.security.login.OidcLoginDiagnostics 接入标准授权请求仓库及成功/失败处理器。默认 INFO 记录“登录发起”“登录回调”“登录成功”，WARN 记录“登录失败”，无需全局开启 DEBUG。若部署调整过日志等级，只需为 io.ontoaxis.platform.security.login.OidcLoginDiagnostics 配置 INFO。
+登录链由 app.config 将 platform.security.login.OidcLoginDiagnostics 接入标准授权请求仓库及成功/失败处理器。默认 INFO 记录“登录发起”“登录回调”“登录成功”，WARN 记录“登录失败”，无需全局开启 DEBUG。若部署调整过日志等级，只需为 io.ontoaxis.web.security.login.OidcLoginDiagnostics 配置 INFO。
 
 该组件只观察 HttpSessionOAuth2AuthorizationRequestRepository 的结果，不替代或放宽 state、PKCE、nonce、认证和本地准入校验。失败仍清理会话并返回固定前端错误页。每个会话最多一个诊断快照，匹配消费后移除；不新增全局登录请求缓存。
 

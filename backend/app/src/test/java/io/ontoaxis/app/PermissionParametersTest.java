@@ -6,8 +6,8 @@ import java.util.stream.IntStream;
 
 import io.ontoaxis.access.config.PermissionInterceptionConfiguration;
 import io.ontoaxis.access.security.permission.PermissionParameterResolver;
-import io.ontoaxis.system.vo.MenuOperationVO;
-import io.ontoaxis.system.vo.SaveMenuVO;
+import io.ontoaxis.basic.vo.MenuOperationVO;
+import io.ontoaxis.basic.vo.SaveMenuVO;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

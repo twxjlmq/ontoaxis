@@ -48,3 +48,11 @@ HTTP入口访问控制与纯业务Service分离、目标事实及前置版本、
 权限注解的四个参数、可选数据来源自动匹配及统一请求快照见[ADR-0031](../adr/0031-minimal-permission-annotation.md)。
 
 通用 CRUD 自动变更通知、Auditable 标识及独立辅助审计消费者见[业务变更通知与可选操作审计](operation-audit.md)和[ADR-0032](../adr/0032-crud-change-notification.md)。
+
+变更通知复用 Spring ApplicationEventPublisher 与事务事件监听的实现约束见[ADR-0033](../adr/0033-spring-transaction-events.md)。
+
+RequiresPermission 的 Spring Security 原生授权管理器、拦截器注册及可信入口上下文生命周期见[ADR-0034](../adr/0034-native-method-authorization.md)。
+
+系统基础数据JPA、SQL密集场景jOOQ、统一PG事务与实体快照边界见[JPA与jOOQ持久化协作](jpa-jooq-persistence.md)。
+
+core实体与通用Repository、仓储触发事件及可选记录信息映射见[通用仓储设计](repository-crud.md)。

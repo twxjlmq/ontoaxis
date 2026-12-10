@@ -1,9 +1,9 @@
 package io.ontoaxis.access.controller;
 
 import io.ontoaxis.access.CurrentUserView;
-import io.ontoaxis.platform.security.identity.AdministratorIdentityLookup;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.platform.web.DataResponse;
+import io.ontoaxis.core.security.identity.AdministratorIdentityLookup;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 

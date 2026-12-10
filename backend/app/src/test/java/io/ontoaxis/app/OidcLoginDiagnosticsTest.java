@@ -1,6 +1,6 @@
 package io.ontoaxis.app;
 
-import io.ontoaxis.platform.security.login.OidcLoginDiagnostics;
+import io.ontoaxis.web.security.login.OidcLoginDiagnostics;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 

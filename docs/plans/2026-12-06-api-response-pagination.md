@@ -4,7 +4,7 @@
 
 约定：成功code=200、msg=成功；错误code与真实HTTP状态一致，整型状态码。内部字符串业务码仅用于异常与日志。BaseResponse仅code/msg；DataResponse和ListResponse增加data；PageResponse.data为items/total/page/pageSize。分页PageRequest统一默认1/20与上限100000/100，保留Service边界输入检查。
 
-管理资源改为单数前缀，读取集合使用/list；角色/api/access/role，关联/api/access/role/{roleId}/permission或member。权限目录/permission/list、身份/identity/list、当前权限/current-permission/list。菜单/menu/list，入口/entry/list，导航/navigation/list均在/api/system。session/current与csrf路径保持，响应统一。删除只返回BaseResponse。
+管理资源改为单数前缀，读取集合使用/list；角色/api/access/sysRole，关联/api/access/sysRole/{roleId}/permission或member。权限目录/permission/list、身份/identity/list、当前权限/current-permission/list。菜单/menu/list，入口/entry/list，导航/navigation/list均在/api/system。session/current与csrf路径保持，响应统一。删除只返回BaseResponse。
 
 - [x] platform定义分页及四响应类型，替代ApiError；统一Security/准入/异常错误字段为msg。
 - [x] 调整控制器类级前缀、方法命名、分页绑定、返回类型及两个独立菜单读取控制器。

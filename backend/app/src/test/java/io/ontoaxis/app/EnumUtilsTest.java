@@ -1,10 +1,10 @@
 package io.ontoaxis.app;
 
 import io.ontoaxis.core.SupportLabelValueDescription;
-import io.ontoaxis.platform.enums.EnumUtils;
-import io.ontoaxis.platform.enums.MenuType;
-import io.ontoaxis.platform.vo.ValueLabelDescriptionVO;
-import io.ontoaxis.platform.vo.ValueLabelVO;
+import io.ontoaxis.core.enums.EnumUtils;
+import io.ontoaxis.core.enums.MenuType;
+import io.ontoaxis.core.vo.ValueLabelDescriptionVO;
+import io.ontoaxis.core.vo.ValueLabelVO;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

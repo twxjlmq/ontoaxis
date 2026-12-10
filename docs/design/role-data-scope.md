@@ -17,8 +17,8 @@
 
 ## 接口契约
 
-- GET /api/system/role/{roleId}/data-scope：DataResponse<RoleDataScopeView>
-- POST /api/system/role/{roleId}/data-scope/save：请求RoleDataScopeSave，DataResponse<RoleDataScopeView>
+- GET /api/system/sysRole/{roleId}/data-scope：DataResponse<RoleDataScopeView>
+- POST /api/system/sysRole/{roleId}/data-scope/save：请求RoleDataScopeSave，DataResponse<RoleDataScopeView>
 - GET /api/system/identity-platform/user/list?q=&page=1&pageSize=20：PageResponse<DirectoryUser>
 - GET /api/system/identity-platform/department/list?parentId=：ListResponse<DirectoryDepartment>，懒加载根群组或该群组直接子节点，每次最多500，超过上限拒绝并提示。
 - 菜单授权树通过/api/system/authorization-menu/list提供受角色授权权限保护的完整菜单/路由/操作配置，不让前端用本人已过滤导航充当完整授权目录，也不要求角色管理员拥有菜单管理权限。旧/entry/list固定页面目录已移除。

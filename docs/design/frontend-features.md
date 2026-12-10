@@ -9,7 +9,7 @@ frontend/packages/access/src/
 └── index.ts
 
 frontend/packages/system/src/
-├── role/                 # index、edit、authorization、members、api
+├── sysRole/                 # index、edit、authorization、members、api
 ├── menu/                 # 列表、编辑、操作配置及api
 ├── operation-type/       # 统一操作类型列表、编辑及api
 └── index.ts

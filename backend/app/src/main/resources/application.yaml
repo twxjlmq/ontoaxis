@@ -23,6 +23,10 @@ spring:
         provider:
           keycloak:
             issuer-uri: ${ONTOAXIS_OIDC_ISSUER:http://localhost:18080/realms/ontoaxis}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   jooq:
     sql-dialect: POSTGRES
 server:

@@ -27,7 +27,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 | 实现 | 用能力或技术差异命名，不机械加 Impl | DefaultPipelineService、JooqPolicyRepository |
 | 服务传输对象 | 用业务用途命名，以 DTO 结尾 | MenuCommandDTO、WriteMetadataDTO |
 | 接口请求/展示 | 请求及展示视图以 VO 结尾 | CreateRoleVO、RoleVO |
-| 数据库映射对象 | 手写表/持久化聚合模型以 Model 结尾 | RoleModel、MenuModel |
+| 数据库映射对象 | JPA实体归entity包；基础模块采用Sys前缀，不加Model后缀 | SysRole、SysMenu |
 | 方法 | 动词 + 对象，查询/命令含义清楚 | findSnapshot、executeAction、publishWikiEntry |
 | 协作者 | 业务对象 + 角色，字段与构造参数同名 | wikiService、actionLogRepository |
 | 布尔 | 字段表达状态，方法表达判断 | enabled、isEnabled、hasPermission |
@@ -57,6 +57,8 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 
 - B-03：必须依赖用构造器注入并设 final；禁止字段注入、静态 ApplicationContext 查 Bean 和跨模块实现引用。
 - 单一构造器无需冗余注入注解；第三方构造受限场景可适配，不按框架限制反向污染领域类型。
+- 普通Repository、Service优先使用@Repository、@Service及构造器注入，不为每个实现重复定义@Bean工厂。公共JPA基类可通过受保护的@Autowired方法统一注入工厂和事件发布器，避免所有子类重复传递技术依赖；这是B-03构造器规则的局部例外，不使用字段注入或静态容器查找。属性适配、条件装配及外部集成仍由config负责。
+- 通用CRUD基类只声明实体泛型，String ID来自BaseEntity；具体实体类型通过ResolvableType解析，不能重复传入Class或静默退化为Object。事件通知直接归AbstractJpaRepository，不再增加单独通知继承层。
 - 显式声明 `@RestController` 或 `@Controller` 的生产控制器放在所属模块的 `controller` 包，可按能力细分子包；例如 `io.ontoaxis.access.controller.SessionController`。这是本项目包结构约定，Spring 本身不强制包名。
 - Controller 由业务拥有模块维护，做绑定、边界验证和结果适配，调用公开 Service；app 汇总 OpenAPI，AIP 仅管自身产品及工具协议。
 - Controller同样按资源或内聚用例拆分，不能在Service拆分后继续用ManagementController聚合角色、权限、成员与身份等独立资源。每个控制器只依赖职责所需服务，请求类型归对应资源；不通过换名、门面或公共父类掩盖聚合职责。拆分须验证路由无遗漏/重复，参数绑定、校验、缓存及安全契约保持。
@@ -70,9 +72,9 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - Service 包只存业务服务契约、实现和必要的业务协作者；统一由 `service` 放接口，`service.impl` 放实现及内部协作类，不按角色、菜单等功能继续细分子包。不把 DTO、VO、Model、HTTP 请求或跨模块桥接实现混放在服务包根目录。
 - 所属模块的 `dto` 包存放对象/服务之间传输的数据，类型以 `DTO` 结尾。写入审计事实使用 `WriteMetadataDTO`，不能作为 HTTP 请求接收；不携带“已经鉴权”等可信状态供客户端指定。
 - 所属模块的 `vo` 包存放接口请求及展示对象，类型以 `VO` 结尾。请求从 Controller 绑定，在 VO 上定义形状校验，进入服务前转换为 DTO 或明确业务参数。禁止 Service、Repository 引用 VO；请求不再作为 Controller 内嵌 record 定义。
-- 所属模块的 `model` 包存放与数据库表或明确持久化聚合关联的手写模型，类型以 `Model` 结尾；仓储可以返回模型供本模块业务使用，Controller 通过 VO 显式选择展示字段，不直接序列化 Model。菜单模型可以包含已加载的操作关联，不要求字段和单表一一机械对应。
-- 数据对象包在所有后端模块统一采用扁平结构：`io.ontoaxis.<模块>.model`、`io.ontoaxis.<模块>.dto`、`io.ontoaxis.<模块>.vo`，不再按角色、菜单等业务细分子包；用 `RoleModel`、`OperationTypeModel`、`SaveMenuVO` 等类型名区分用途。同包出现重名时完善业务前缀，不为规避重名增加分类层级。当前没有数据对象的模块无需预建空包。Service 的业务分包与此规则独立。
-- DTO、VO、Model 不建立相互继承关系；只在真实边界转换，不为每一步复制一个完全相同的对象。简单转换可用具名工厂或 `toDTO()`；复杂或多处复用的转换归专门 Converter。
+- JPA数据库映射统一放所属模块的 `entity` 包；基础模块使用SysRole、SysMenu等Sys前缀实体，不保留model/PersistenceModel副本。不可变业务结果、聚合快照归dto包并以DTO结尾，Controller通过VO显式转换，不直接序列化实体。
+- 数据对象包在所有后端模块统一采用扁平结构：`io.ontoaxis.<模块>.entity`、`io.ontoaxis.<模块>.dto`、`io.ontoaxis.<模块>.vo`，不再按角色、菜单等业务细分子包；用 `SysRole`、`SysOperationType`、`RoleDTO`、`SaveMenuVO` 等类型名区分用途。同包出现重名时完善业务前缀，不为规避重名增加分类层级。当前没有数据对象的模块无需预建空包。Service 的业务分包与此规则独立。
+- DTO、VO、实体不建立相互继承关系；只在真实边界转换，不为每一步复制一个完全相同的对象。简单转换可用具名工厂或 `toDTO()`；复杂或多处复用的转换归专门 Converter。
 - `integration.authorization` 放 system 对 platform 中立授权契约的事实提供实现；不借分包把授权判断重新混入业务。数据库实现统一在 `repository.impl`。
 - 枚举、异常、配置、规则与框架生成类型继续按职责命名，不机械加 DTO/VO/Model；jOOQ 生成的 Record/Table 不手改后缀。数据对象包的扁平结构适用于全部后端模块；已有类型已按当前源码全量检查，不为这次包结构调整更名无关框架契约。
 
@@ -106,8 +108,8 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 
 ## SQL、迁移与对象变更
 
-- B-05：业务持久层统一 jOOQ，生成表对象按模块分包；SQL 限 DAO 和受控规则编译器。
-- 业务表统一位于 ontoaxis 数据库的 public Schema，统一使用系统前缀 ont_ 加完整业务名称（如 ont_role、ont_permission、ont_menu），不将代码模块名作为表名前缀；模块归属由代码包、仓储和公开服务边界约束；不为每个模块单独创建 Schema，也不据此引入多租户设计。
+- B-05：固定系统管理数据采用JPA，动态查询/数据加工等SQL密集场景采用jOOQ；Flyway统一DDL，PG统一事务，SQL限仓储和受控规则编译器。详见[JPA与jOOQ协作](../design/jpa-jooq-persistence.md)。
+- 业务表统一位于 ontoaxis 数据库的 public Schema，统一使用系统前缀 ont_ 加完整业务名称（如 sys_role、sys_permission、sys_menu），不将代码模块名作为表名前缀；模块归属由代码包、仓储和公开服务边界约束；不为每个模块单独创建 Schema，也不据此引入多租户设计。
 - 参数值绑定，动态字段/排序/类型由元数据白名单解析；不得将字符串拼接的用户输入当作标识符执行。
 - dataset 协调构建和原子发布，按[数据构建契约](../requirements/data-build.md)提供受限接收端/临时产物句柄；不能暴露半批、跨模块直接写正式表或让前序模块反向引用 dataset。
 - 动作按已批准命令侧模型提交变更、事件与成功审计；幂等键、预期版本、约束和锁配合防并发覆盖。
@@ -193,7 +195,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 
 ## 统一资源路由、分页与响应
 
-- Controller类使用@RequestMapping声明相同的资源前缀；接口采用资源单数及明确动作，例如/api/system/role/list，方法名list或getList；子资源权限、成员仍各自成类。GET/POST语义保持，功能门禁声明在Controller入口。
+- Controller类使用@RequestMapping声明相同的资源前缀；接口采用资源单数及明确动作，例如/api/system/sysRole/list，方法名list或getList；子资源权限、成员仍各自成类。GET/POST语义保持，功能门禁声明在Controller入口。
 - 分页接口使用公共PageRequest VO及@Valid @ModelAttribute，默认值、页码/条数边界由公共类型维护，禁止各Controller重复写page/pageSize的@RequestParam默认值。资源筛选条件独立，不将无关字段集中进公共分页VO。
 - JSON业务响应显式选择BaseResponse、DataResponse、ListResponse或PageResponse；基础仅code/msg，数据包装增加data，分页data包含items/total/page/pageSize。删除等无数据操作只返回基础响应。
 - code只能是整型状态码，成功通常200，错误与真实HTTP状态一致；msg为字符串。禁止code="OK"、外部字符串业务码或用HTTP200掩盖失败。内部业务错误码保留在异常和日志；正常200接口直接返回统一响应对象；仅动态HTTP状态、下载、重定向或特殊响应头场景使用ResponseEntity。
@@ -204,7 +206,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 ## 接口与实现包归属
 
 - 通用jOOQ仓储基类统一放在platform.repository.jooq，业务仓储接口及实现仍归所属模块repository/repository.impl；数据源、Flyway等配置设施不混入仓储基础包。
-- 仓储契约放所属模块repository包，Jooq等具体实现放repository.impl；服务契约放service包，Default等接口实现放service.impl，保留已有清晰类名，不统一改成含混Impl后缀。
+- 仓储契约放所属模块repository包，Jpa/Jooq等具体实现放repository.impl；服务契约放service包，Default等接口实现放service.impl，保留已有清晰类名，不统一改成含混Impl后缀。
 - 只有装配层和必要的实现级测试直接使用impl类型；Controller、跨模块调用和业务协作优先依赖公开接口。包迁移不能通过旧路径转发壳保留重复定义。
 - 没有接口的内部协作类放service.impl，不再创建service.support等单类子包，也不为分包添加空接口。请求/结果契约不归impl，不与具体技术实现绑定。
 - ont-access当前已按以上规则整理；IdentityDirectoryService定义目录查询及身份观察契约，由service.impl.DefaultIdentityDirectoryService实现。装配仍放config，框架回调与事务注解保留在实际实现方法，需复验Bean识别和代理。
@@ -219,7 +221,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 ## 入口授权与业务服务边界
 
 - HTTP Controller 公开入口声明 RequiresPermission，由 access 统一检查功能权限和可选单条数据权限；业务 Service、Repository 不声明权限注解，不读取调用者安全上下文。Controller 适配请求、可信入口结果和业务参数，不主动 check/authorize。
-- 功能权限依据注解 value、当前用户的有效角色、ont_role_permission、权限启用状态及当前代码能力声明判定。实际被调用方法已由拦截器取得；权限编码不是接口路由，也不用于反查、执行任意方法。
+- 功能权限依据注解 value、当前用户的有效角色、sys_role_permission、权限启用状态及当前代码能力声明判定。实际被调用方法已由拦截器取得；权限编码不是接口路由，也不用于反查、执行任意方法。
 - 不再维护 EntryPolicy、ROLE_GRANT 等全局操作枚举，也不注册逐操作解析器、执行器或分发策略。新增操作声明权限编码；需要单条数据范围时明确目标参数和只读数据来源。
 - system 及其他资源拥有模块只提供数据库真实归属、关联权限和版本；access 执行检查。中立契约在 platform，access 与 system 不互相依赖。不能从权限编码猜测表名或通过任意 SQL 查询资源。
 - 业务 Service 不依赖 AuthorizationService、PermissionEvaluator、CurrentIdentityProvider、CheckedEntryContext 或 SecurityContext/Session 判断调用者权限。内置资源不可修改、最后管理员保护、状态/版本/引用、审计与完整业务事务继续由业务用例负责。
@@ -279,11 +281,66 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 
 ## 通用 CRUD、变更通知与可选审计
 
-- 支持变更通知的常规写服务继承 platform.service.impl.AbstractCrudService<T>，通过父类 insert/update/delete 模板执行实际持久化，统一通知；禁止各业务服务重复调用审计服务或复制提交后通知代码。该基类是公共扩展契约，不能据此跨模块使用其他私有实现。
-- 父类只组织写入及通知，不包含审计标识判断、业务 SQL、业务事务或全局锁。子类用完整用例的 @Transactional 管理原子性、版本和引用约束；子步骤不检查锁/事务是否存在。
+- 实体写入由通用Repository实现统一触发变更事件；core的BaseRepository继承JpaRepository，AbstractJpaRepository统一覆盖原生保存、刷新、删除及补充update入口，移除AbstractJpaCrudRepository。Service不注入事件发布器、不继承通知父类、不调用通知服务或辅助审计。详见[通用仓储设计](../design/repository-crud.md)。
+- 父类直接注入 Spring 的 ApplicationEventPublisher 并 publishEvent，不新增同用途发布器接口；不包含审计标识判断、权限或全局锁。通用CRUD公开写/批量方法作为完整持久化用例使用REQUIRED事务，并加入Service外层事务；内部子步骤不检查锁/事务状态。业务Service保留完整用例事务、校验与并发规则。
 - 业务 Model 实现 core.Auditable 表示允许审计；标识没有方法，不放在请求 VO、变更事件或审计 DTO 上。未标记的变更仍发布并供日志等其他消费者处理。
 - DataChangeEvent 携带不可变的前后资源快照和 DataChangeMetadataDTO；新增 before 为空，删除 after 为空，删除前采集旧值；消费者不得重查当前数据替代本次变更事实，不传完整请求、凭据或可变实体。
-- 提交后通知由 DefaultDataChangePublisher 统一安排；无事务在写入成功后立即通知，业务失败或事务回滚不发布成功事件。仅通知基础设施可为选择投递时机读取事务状态，不得扩散到业务 Service、权限判断或数据提供者。
-- 各 DataChangeConsumer 自行选择用途并隔离故障。审计消费者检查标识并显式提取受支持 Model 白名单；未知 Model 不自动反射。运行日志独立于数据库审计，单消费者失败不阻断其他消费者或业务结果，异常日志不泄漏原始载荷。
-- 数据库审计在提交后使用独立 REQUIRES_NEW 事务保存，异常只回滚自身并在消费边界隔离；这是辅助消费者的持久化边界，不是业务用例的事务要求。业务不直接调用底层 OperationAuditService。
+- 提交后处理使用 Spring 的 @TransactionalEventListener(phase = AFTER_COMMIT, fallbackExecution = true)，无事务在写入成功后立即处理；写入失败不发布事件，事务回滚不消费成功变更。禁止在变更通知中手工使用 TransactionSynchronizationManager、注册提交回调或自行遍历监听器。
+- 各监听器继承 AbstractDataChangeListener，通过 handleChange 选择用途，公共入口隔离故障，不修改全局 ApplicationEventMulticaster 的错误处理或吞掉其他 Spring 生命周期事件异常。审计消费者检查标识并显式提取受支持 Model 白名单；未知 Model 不自动反射。运行日志独立于数据库审计，单消费者失败不阻断其他消费者或业务结果，异常日志不泄漏原始载荷。
+- 数据库审计在提交后使用独立 REQUIRES_NEW 事务保存，异常只回滚自身并在消费边界隔离；这是辅助消费者的持久化边界，不是业务用例的事务要求。业务不直接调用底层 OperationAuditService。审计实体持久化不递归触发管理审计。
 - 授权、成员等特殊操作按完整业务语义使用通用通知入口，幂等无变化不通知；不为每条关联表写入机械发布 CRUD 事件。不默认建设 outbox、可靠队列、补偿、重试或跨进程事件广播。
+
+## Spring Security 方法授权扩展
+
+- RequiresPermission 的实际授权由 access 的 AuthorizationManager<MethodInvocation> 判断，Spring AuthorizationManagerBeforeMethodInterceptor 执行放行或拒绝；使用框架切点匹配注解，不自建 PermissionAdvisor 重复鉴权流程。Manager 必须明确允许/拒绝，不返回null弃权，不调用目标方法。
+- 当前认证主体使用Spring提供的Supplier<Authentication>，生产身份解析复用可信身份服务；Controller不为鉴权额外传用户参数，不从请求体认定操作者。认证缺失为401，权限拒绝交给原生异常适配403，配置、资源不存在及存储异常保留原有失败语义。
+- 入口上下文适配仅管理已授权事实的作用域，不包含功能、角色或数据范围判断；通过Spring本次方法调用私有属性传递事实，禁止客户端覆盖或Session缓存，异常/返回/嵌套调用均恢复或清理。
+- 装配通过ObjectProvider延迟取得Manager与业务授权依赖，避免安全基础设施提前初始化Controller/业务Bean。保持授权100、上下文110、PreAuthorize200的顺序，真实代理与HTTP验证敏感管理保护不被绕过。业务事务、版本及并发规则不迁入授权管理器。
+
+## JPA与jOOQ持久化分工
+
+- 系统基础管理默认使用JPA，数据清洗、动态数据集查询、SQL密集批处理使用jOOQ；按用例和表拥有者选定默认写入方式，不在同一表保留两套可随意互换的写仓储。
+- JPA通用技术能力归core.repository.jpa.AbstractJpaRepository，复用Spring Data的SimpleJpaRepository、事务感知EntityManager及参数绑定；实现仍放所属模块repository.impl。不得把业务Service改为继承JpaRepository或把权限逻辑放入持久层。
+- 可变JPA实体放模块扁平entity包，基础模块以Sys前缀命名；不可变业务快照放dto包；Controller只使用VO/DTO，变更事件不能保存托管实体引用。@Entity默认不指定name，JPQL使用实体类名；只有明确的名称冲突或外部契约理由才例外。实体使用显式表/字段映射，复合关联键使用JPA主键类型，外部接口ID仍是String。
+- Flyway是唯一DDL来源，Hibernate只校验；禁用Open Session in View，不依赖请求结束时才执行SQL。标量外键和批量JPQL优先，不默认建立跨聚合双向关联及CascadeType.ALL。
+- 同一PG数据源统一JpaTransactionManager，jOOQ接入Spring事务感知连接；业务Service按完整用例声明事务，通用仓储公开写入口使用REQUIRED加入或开启单次持久化事务，内部步骤不检查事务或扩大锁范围。外部数据源不宣称共同回滚。
+- 新增实体版本交给JPA初始化；条件更新明确匹配并推进版本。批量JPQL和受控native写入先flush再清理缓存；混合查询明确flush时机，禁止直接SQL更新托管实体后继续信任一级缓存。不要用save覆盖客户端未提交字段或完整授权集合。
+- 原子upsert仅用于已说明的并发幂等需求，参数化SQL放所属仓储，不拼接用户输入；保留数据库唯一约束，不能以先查再写替代并发保证。常规CRUD优先JPA，不以引入JPA为名把所有jOOQ语句简单改为native SQL。
+- 真实PG验证实体校验、提交/回滚、业务版本、目录幂等、授权和审计故障隔离；后续新增实体模块显式声明扫描归属并复验统一事务。详见[持久化协作设计](../design/jpa-jooq-persistence.md)。
+
+JPA仓储统一作为Spring管理的Repository注册，由配置注入同一接口实例；禁止在服务装配方法中临时new仓储绕过异常转换。已声明的业务异常契约须保留，不能把明确的状态缺失错误误判为可恢复初始化。
+
+## 通用实体与Repository契约
+
+- core的Entity/BaseEntity和记录信息接口保持框架中立；BaseRepository复用Spring Data JpaRepository并标记NoRepositoryBean，BaseService只继承实体管理契约。String是对外实体ID，JPA UUID映射归core.repository.jpa；复合关联键保持真实Key，不能为套用通用CRUD拼造字符串主键。
+- 模块可变实体留在扁平entity包，继承适用的JPA主键/记录信息基类；没有创建/更新信息列的表不强制继承记录信息映射。getCreateTime/getUpdateTime采用一致JavaBean命名。
+- save遵循JPA新增/合并并返回实体，update作为项目补充仅更新已存在目标；单条/批量写入后统一通知，批量失败回滚，缺失删除幂等且不通知。find直接调用findById，遵循JPA当前上下文的托管/缓存语义，finds调用有界findAll；批量输入有上限，大列表必须用业务数据库分页。
+- 普通仓储通过通用CRUD实现写入和事件，特殊权限/成员/范围写入在所属仓储复用相同通知入口。禁止在Service中publishEvent/notifyChange或新增另一个通知Service绕回业务层。
+- 事件使用模块显式不可变snapshot，不能直接携带托管实体；更新前从真实数据库读取旧值，不能把客户端已修改实体当旧值。批量操作统一预读/刷新，菜单等关联按聚合批量装配，避免逐对象懒加载。
+- 来源显式沿用可信入口元数据；无来源的内部CRUD仍通知日志等消费者，但不伪造操作者或数据库审计。创建信息在更新时从数据库旧值恢复，记录信息不作为权限凭据。
+
+
+## JPA原生写入口与基础Service
+
+- 只保留AbstractJpaRepository实体CRUD抽象类，统一覆盖save/saveAll、saveAndFlush/saveAllAndFlush和全部delete入口；不能只包装项目方法而遗漏JpaRepository公开写入口。原生persist/merge及状态识别复用SimpleJpaRepository，不复制一套SQL CRUD。
+- JpaOperations提供复合键和特殊参数化查询技术支持，不是业务授权或审计接口；String外部主键不意味着修改现有PG UUID字段或拼造复合键。
+- AbstractService实现BaseService，仅委托仓储、组织适用事务；不发布事件、不读取安全上下文。有业务不变量时保留具体校验用例，不强制所有服务继承通用CRUD。
+- Spring Data标准仓储没有独立update；项目update是必须已存在的约束入口。save返回值不可改为void或仅新增语义。批量保存可混合新增/更新，失败整体回滚。
+- InBatch删除在事件仓储中使用有界实体删除保证旧快照、版本及关联清理，不承诺一条SQL；大批量加工通过专用持久化用例实现。
+- 不把DomainEvents或JPA回调当作自动历史审计：deleteById、无显式save的脏检查、批量JPQL/native有不同覆盖范围。需仓储事件的用例走统一入口，特殊关联完整写入后统一通知，避免双发。见[ADR-0038](../adr/0038-jpa-native-repository-service.md)。
+
+
+## JPA查询复用与实体名称
+
+- find(id) 直接调用 findById(id).orElse(null)，finds()复用有界findAll；计数、排序、分页、Example等复用Spring Data JPA。普通查询不为了事件采集重建实体、复制字段或规避一级缓存。
+- 更新/删除前的历史采集独立为仓储内部专用能力；必要的数据库旧状态投影仅用于事件和版本，不改变普通find的含义。保留对已修改托管对象的旧值验证。
+- ont-basic-service只保留扁平entity/dto包，不保留model包；数据库表映射为Sys*实体，不可变传输与变更快照为*DTO。不得为了去除model而将可变JPA实体直接塞入事件。
+- @Entity使用默认类名，除非存在已说明的特殊要求；@Table/@Column仍显式映射Flyway已有表和字段，不能因Java类名变化隐式创建新表。重命名实体必须同步JPQL/HQL、实体扫描与测试，完整校验真实查询。
+
+
+基础模块持久化规则：sys_表名前缀，默认schema（@Table不指定schema），@Table/@Column及Flyway表/列均有说明；独立实体按实际记录需求复用AbstractRecordEntity、AbstractRecordCreatorEntity或AbstractCreateTime，复合/共享主键保持真实约束。基础ID和关联字段统一String/varchar(50)，不保留UUID参数转换；身份issuer+subject唯一约束保留。普通查询继续复用JPA，写前元模型快照须兼容字段和getter访问。不伪造无来源调用的创建人，不因辅助记录信息中断合法内部持久化。
+
+
+资源并发协调使用统一sys_resource_lock表，按lock_key取得独立行锁，菜单键为menu:tree。锁仅由完整业务事务在必要时获取，不在授权层、普通CRUD或数据提供者默认加锁；其他业务优先使用业务行、版本和约束。跨模块复用core技术契约ResourceLockOperations，不直接访问基础模块仓储或锁表。详见[资源锁设计](../design/resource-lock.md)。
+
+资源锁的lock_key是自然资源键，按varchar(128)映射，不套用普通随机业务ID的varchar(50)约定；不得建立一个所有业务共用的锁键。

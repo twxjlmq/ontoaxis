@@ -5,19 +5,19 @@ import java.util.Map;
 import java.util.Set;
 
 import io.ontoaxis.access.controller.CurrentPermissionController;
-import io.ontoaxis.platform.controller.ApiExceptionHandler;
-import io.ontoaxis.platform.security.authorization.AuthorizationService;
-import io.ontoaxis.platform.web.AccessPage;
-import io.ontoaxis.system.controller.IdentityDirectoryController;
-import io.ontoaxis.system.controller.PermissionController;
-import io.ontoaxis.system.controller.RoleController;
-import io.ontoaxis.system.controller.RoleMemberController;
-import io.ontoaxis.system.controller.RolePermissionController;
-import io.ontoaxis.system.model.RoleModel;
-import io.ontoaxis.system.service.IdentityDirectoryService;
-import io.ontoaxis.system.service.RoleManagementService;
-import io.ontoaxis.system.service.RoleMemberService;
-import io.ontoaxis.system.service.RolePermissionService;
+import io.ontoaxis.web.controller.ApiExceptionHandler;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.basic.controller.IdentityDirectoryController;
+import io.ontoaxis.basic.controller.PermissionController;
+import io.ontoaxis.basic.controller.RoleController;
+import io.ontoaxis.basic.controller.RoleMemberController;
+import io.ontoaxis.basic.controller.RolePermissionController;
+import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.service.IdentityDirectoryService;
+import io.ontoaxis.basic.service.RoleManagementService;
+import io.ontoaxis.basic.service.RoleMemberService;
+import io.ontoaxis.basic.service.RolePermissionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -72,7 +72,7 @@ class AccessControllerRoutingTest {
 					new IdentityDirectoryController(this.identityDirectoryService),
 					new CurrentPermissionController(this.authorizationService))
 			.setControllerAdvice(new ApiExceptionHandler())
-			.addInterceptors(new io.ontoaxis.platform.web.NoStoreInterceptor())
+			.addInterceptors(new io.ontoaxis.web.web.NoStoreInterceptor())
 			.build();
 	}
 
@@ -105,7 +105,7 @@ class AccessControllerRoutingTest {
 	/** 九个命令路径保持请求形状、目标ID及结果，成员分配/撤销调用独立用例。 */
 	@Test
 	void preservesCommandBindingsAndResults() throws Exception {
-		RoleModel role = new RoleModel(ROLE_ID, "reader", "读取者", true, false, 0);
+		RoleDTO role = new RoleDTO(ROLE_ID, "reader", "读取者", true, false, 0);
 		when(this.roleManagementService.createRole("reader", "读取者", true, BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
 		when(this.roleManagementService.updateRole(ROLE_ID, "读取者", true, 0, BusinessWriteFixtures.metadata()))
@@ -218,7 +218,7 @@ class AccessControllerRoutingTest {
 		this.mockMvc.perform(get("/api/system/permission/list"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data").isArray());
-		RoleModel role = new RoleModel(ROLE_ID, "reader", "读取者", true, false, 0);
+		RoleDTO role = new RoleDTO(ROLE_ID, "reader", "读取者", true, false, 0);
 		when(this.roleManagementService.createRole("reader", "读取者", true, BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
 		this.mockMvc
@@ -231,7 +231,7 @@ class AccessControllerRoutingTest {
 	/** 省略编码的HTTP请求交给服务生成，响应返回实际业务编码。 */
 	@Test
 	void acceptsRoleCreationWithoutCode() throws Exception {
-		RoleModel role = new RoleModel(ROLE_ID, "role_0123456789abcdef0123456789abcdef", "自动编码角色", true, false, 0);
+		RoleDTO role = new RoleDTO(ROLE_ID, "role_0123456789abcdef0123456789abcdef", "自动编码角色", true, false, 0);
 		when(this.roleManagementService.createRole(null, "自动编码角色", true, BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
 		this.mockMvc

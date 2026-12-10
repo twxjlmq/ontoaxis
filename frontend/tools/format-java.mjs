@@ -31,7 +31,9 @@ if (all) {
     for (const file of args) {
         const path = relative(root, resolve(file)).split(sep).join('/')
         const match =
-            /^backend\/([^/]+)\/src\/(main|test)\/java\/(.+\.java)$/.exec(path)
+            /^backend\/([^/]+(?:\/[^/]+)?)\/src\/(main|test)\/java\/(.+\.java)$/.exec(
+                path
+            )
         if (!match || !/^[\w/-]+\.java$/.test(match[3])) {
             throw new Error(`不支持的 Java 源码路径：${path}`)
         }

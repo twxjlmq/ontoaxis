@@ -1,8 +1,8 @@
 package io.ontoaxis.access.service.impl;
 
 import io.ontoaxis.access.IdentityAdmissionProperties;
-import io.ontoaxis.platform.security.identity.RoleAdmissionLookup;
-import io.ontoaxis.platform.IdentityAdmissionService;
+import io.ontoaxis.core.security.identity.RoleAdmissionLookup;
+import io.ontoaxis.core.IdentityAdmissionService;
 
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;

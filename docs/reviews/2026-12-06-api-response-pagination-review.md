@@ -2,7 +2,7 @@
 
 ## 用户要求与最终契约
 
-落实类级公共前缀、功能动作接口名（角色/api/access/role/list及list方法）、统一分页VO、基础/对象/集合/分页四类响应。用户进一步要求code为整型状态码，最终成功200、错误与真实HTTP状态一致；字符串业务码只保留内部异常与排查日志，不作为公开状态码。
+落实类级公共前缀、功能动作接口名（角色/api/access/sysRole/list及list方法）、统一分页VO、基础/对象/集合/分页四类响应。用户进一步要求code为整型状态码，最终成功200、错误与真实HTTP状态一致；字符串业务码只保留内部异常与排查日志，不作为公开状态码。
 
 复用原Service、仓储、鉴权、事务和前端Axios实例；提取platform.web的PageRequest及BaseResponse/DataResponse/ListResponse/PageResponse，PageData描述分页数据。没有引入自动响应包装Advice或新业务框架，没有变更DDL或身份平台配置。
 

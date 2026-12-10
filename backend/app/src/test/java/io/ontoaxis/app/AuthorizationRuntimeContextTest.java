@@ -6,11 +6,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
-import io.ontoaxis.platform.dto.AuthorizationSnapshotDTO;
-import io.ontoaxis.platform.security.authorization.AuthorizationDataProvider;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.platform.security.identity.CurrentIdentityProvider;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
+import io.ontoaxis.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -118,7 +118,7 @@ class AuthorizationRuntimeContextTest {
 
 	@Test
 	void failedLoginAuthorizationInvalidatesSavedAuthenticationSession() throws Exception {
-		var initializer = mock(io.ontoaxis.platform.security.context.AuthorizationContextInitializer.class);
+		var initializer = mock(io.ontoaxis.core.security.context.AuthorizationContextInitializer.class);
 		org.mockito.Mockito.doThrow(new IllegalStateException("private-upstream-detail"))
 			.when(initializer)
 			.initialize(org.mockito.ArgumentMatchers.any());
@@ -145,7 +145,7 @@ class AuthorizationRuntimeContextTest {
 
 	@Test
 	void filterInitializationFailureDeniesAndClearsWithoutCallingBusinessChain() throws Exception {
-		var initializer = mock(io.ontoaxis.platform.security.context.AuthorizationContextInitializer.class);
+		var initializer = mock(io.ontoaxis.core.security.context.AuthorizationContextInitializer.class);
 		org.mockito.Mockito.doThrow(new IllegalStateException("private-upstream-detail"))
 			.when(initializer)
 			.initialize(org.mockito.ArgumentMatchers.any());
@@ -178,7 +178,7 @@ class AuthorizationRuntimeContextTest {
 
 	@Test
 	void anonymousRequestDoesNotLoadContextAndChainFailureStillClearsThreadState() throws Exception {
-		var initializer = mock(io.ontoaxis.platform.security.context.AuthorizationContextInitializer.class);
+		var initializer = mock(io.ontoaxis.core.security.context.AuthorizationContextInitializer.class);
 		var filter = new io.ontoaxis.access.security.AuthorizationContextFilter(initializer);
 		org.springframework.security.core.context.SecurityContextHolder.clearContext();
 		assertThatThrownBy(() -> filter.doFilter(new org.springframework.mock.web.MockHttpServletRequest(),

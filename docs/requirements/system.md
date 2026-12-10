@@ -3,8 +3,8 @@
 [需求索引](../OntoAxis_需求文档.md) · [身份接入与访问管理](access.md) · [交付与待确认事项](delivery.md)
 
 - 日期：2026-12-03
-- 状态：需求基线；已确认新增 ont-system，具体接口、数据结构和分期细节待详细设计与验证。
-- 实现归属：ont-system / packages/system；角色和授权配置归system，身份验证及权限执行归access；账号主数据归Keycloak或上游身份源。
+- 状态：需求基线；已确认新增 ont-basic-service，具体接口、数据结构和分期细节待详细设计与验证。
+- 实现归属：ont-basic-service / packages/system；角色和授权配置归system，身份验证及权限执行归access；账号主数据归Keycloak或上游身份源。
 - 需求编号：SYS；已有 ACL、GOV 等需求继续在原文档维护，不重复编号。
 - 架构依据：[ADR-0007](../adr/0007-system-foundation.md)、[技术选型](../OntoAxis_技术选型.md)。
 
@@ -53,7 +53,7 @@
 
 ### 1. 模块边界与页面组合
 
-ont-system拥有角色、权限目录、身份引用与授权关系、数据范围配置、菜单、字典、参数、偏好及通知的PG数据。
+ont-basic-service拥有角色、权限目录、身份引用与授权关系、数据范围配置、菜单、字典、参数、偏好及通知的PG数据。
 只依赖core及platform中立契约，不依赖access或其它业务实现；app装配授权数据提供端与执行端。
 向外暴露菜单、字典、参数、偏好、通知等按职责划分的服务接口，避免一个万能 SystemService。
 业务模块需要引用字典或参数时通过公开接口接入，并在技术选型模块表登记依赖，不跨模块查表。
@@ -155,7 +155,7 @@ Keycloak 支持 User Storage、Authentication、Protocol Mapper、Event Listener
 - [Keycloak 开发指南](https://www.keycloak.org/docs/latest/server_development/index.html)：SPI 扩展与用户存储等能力。
 - [Admin REST API](https://www.keycloak.org/docs-api/latest/rest-api/)：受支持的管理接入，不操作内部数据库。
 
-首次初始化状态由 ont-system 的专用表持久化，与普通可编辑系统参数分离；由system自身的角色赋予用例原子完成管理员授权及安全审计。细节见[系统初始化](../design/system-initialization.md)。
+首次初始化状态由 ont-basic-service 的专用表持久化，与普通可编辑系统参数分离；由system自身的角色赋予用例原子完成管理员授权及安全审计。细节见[系统初始化](../design/system-initialization.md)。
 
 ## 当前应用导航实现
 

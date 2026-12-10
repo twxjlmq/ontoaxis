@@ -12,7 +12,7 @@ data = json.loads(source.read_text(encoding="utf-8"))
 names = sorted("lucide:" + name for name in data["icons"] if len("lucide:" + name) <= 40)
 assert names and all(name.startswith("lucide:") for name in names)
 content = "\n".join(names) + "\n"
-target = ROOT / "backend/ont-system/src/main/resources/icons/lucide-menu-icons.txt"
+target = ROOT / "backend/ont-basic/ont-basic-service/src/main/resources/icons/lucide-menu-icons.txt"
 if args.check:
     assert target.read_text(encoding="utf-8") == content, "图标目录不同步，请执行python scripts/sync-menu-icons.py"
 else:

@@ -1,8 +1,8 @@
 package io.ontoaxis.app;
 
-import io.ontoaxis.system.config.SystemRoleConfiguration;
-import io.ontoaxis.system.config.SystemInitializationConfiguration;
-import io.ontoaxis.system.config.SystemInitializationProperties;
+import io.ontoaxis.basic.config.SystemRoleConfiguration;
+import io.ontoaxis.basic.config.SystemInitializationConfiguration;
+import io.ontoaxis.basic.config.SystemInitializationProperties;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

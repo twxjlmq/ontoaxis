@@ -10,22 +10,22 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.platform.security.identity.IdentityInitializationService;
-import io.ontoaxis.platform.web.BusinessException;
-import io.ontoaxis.system.capability.RolePermissions;
-import io.ontoaxis.system.config.OperationAuditConfiguration;
-import io.ontoaxis.system.config.SystemInitializationConfiguration;
-import io.ontoaxis.system.config.SystemRoleConfiguration;
-import io.ontoaxis.system.config.SystemRoleManagementConfiguration;
-import io.ontoaxis.system.model.RoleModel;
-import io.ontoaxis.system.service.IdentityDirectoryService;
-import io.ontoaxis.system.service.PermissionCatalogService;
-import io.ontoaxis.system.service.RoleManagementService;
-import io.ontoaxis.system.service.RoleMemberService;
-import io.ontoaxis.system.service.RolePermissionService;
-import io.ontoaxis.system.vo.RolePermissionChangeVO;
-import io.ontoaxis.system.vo.RolePermissionDeltaVO;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.IdentityInitializationService;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.basic.config.OperationAuditConfiguration;
+import io.ontoaxis.basic.config.SystemInitializationConfiguration;
+import io.ontoaxis.basic.config.SystemRoleConfiguration;
+import io.ontoaxis.basic.config.SystemRoleManagementConfiguration;
+import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.service.IdentityDirectoryService;
+import io.ontoaxis.basic.service.PermissionCatalogService;
+import io.ontoaxis.basic.service.RoleManagementService;
+import io.ontoaxis.basic.service.RoleMemberService;
+import io.ontoaxis.basic.service.RolePermissionService;
+import io.ontoaxis.basic.vo.RolePermissionChangeVO;
+import io.ontoaxis.basic.vo.RolePermissionDeltaVO;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,9 +37,11 @@ import org.testcontainers.utility.DockerImageName;
 
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
@@ -102,8 +104,7 @@ class AuthorizationDeltaTest {
 		withContext(context -> {
 			var roleManagementService = context.getBean(RoleManagementService.class);
 			var rolePermissionService = context.getBean(RolePermissionService.class);
-			RoleModel role = roleManagementService.createRole("parallel", "并发授权", true,
-					BusinessWriteFixtures.metadata());
+			RoleDTO role = roleManagementService.createRole("parallel", "并发授权", true, BusinessWriteFixtures.metadata());
 			runConcurrently(
 					() -> rolePermissionService.grantRolePermissions(role.id(), List.of(ONE),
 							BusinessWriteFixtures.metadata()),
@@ -121,7 +122,7 @@ class AuthorizationDeltaTest {
 		withContext(context -> {
 			var roleManagementService = context.getBean(RoleManagementService.class);
 			var rolePermissionService = context.getBean(RolePermissionService.class);
-			RoleModel role = roleManagementService.createRole("merge", "撤销并合并", true, BusinessWriteFixtures.metadata());
+			RoleDTO role = roleManagementService.createRole("merge", "撤销并合并", true, BusinessWriteFixtures.metadata());
 			rolePermissionService.grantRolePermissions(role.id(), List.of(ONE), BusinessWriteFixtures.metadata());
 			runConcurrently(
 					() -> rolePermissionService.revokeRolePermissions(role.id(), List.of(ONE),
@@ -139,9 +140,9 @@ class AuthorizationDeltaTest {
 		withContext(context -> {
 			var roleManagementService = context.getBean(RoleManagementService.class);
 			var rolePermissionService = context.getBean(RolePermissionService.class);
-			RoleModel role = roleManagementService.createRole("idempotent", "幂等授权", true,
+			RoleDTO role = roleManagementService.createRole("idempotent", "幂等授权", true,
 					BusinessWriteFixtures.metadata());
-			RoleModel granted = rolePermissionService.grantRolePermissions(role.id(), List.of(ONE),
+			RoleDTO granted = rolePermissionService.grantRolePermissions(role.id(), List.of(ONE),
 					BusinessWriteFixtures.metadata());
 			long audits = auditCount(context, role.id());
 			assertThat(rolePermissionService
@@ -157,7 +158,7 @@ class AuthorizationDeltaTest {
 			assertThatThrownBy(() -> rolePermissionService.replaceRolePermissions(role.id(), List.of(), role.version(),
 					BusinessWriteFixtures.metadata()))
 				.isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.status()).isEqualTo(409));
-			RoleModel revoked = rolePermissionService.revokeRolePermissions(role.id(), List.of(ONE),
+			RoleDTO revoked = rolePermissionService.revokeRolePermissions(role.id(), List.of(ONE),
 					BusinessWriteFixtures.metadata());
 			assertThat(rolePermissionService
 				.revokeRolePermissions(role.id(), List.of(ONE), BusinessWriteFixtures.metadata())
@@ -177,20 +178,20 @@ class AuthorizationDeltaTest {
 			var roleManagementService = context.getBean(RoleManagementService.class);
 			var rolePermissionService = context.getBean(RolePermissionService.class);
 			DSLContext database = context.getBean(DSLContext.class);
-			RoleModel created = roleManagementService.createRole("atomic", "原子授权", true,
+			RoleDTO created = roleManagementService.createRole("atomic", "原子授权", true,
 					BusinessWriteFixtures.metadata());
-			RoleModel before = rolePermissionService.grantRolePermissions(created.id(), List.of(ONE),
+			RoleDTO before = rolePermissionService.grantRolePermissions(created.id(), List.of(ONE),
 					BusinessWriteFixtures.metadata());
 			long audits = auditCount(context, before.id());
 			database.execute(
-					"alter table public.ont_operation_audit add constraint reject_delta_audit check (operation <> 'ROLE_PERMISSIONS_CHANGED')");
+					"alter table sys_operation_audit add constraint reject_delta_audit check (operation <> 'ROLE_PERMISSIONS_CHANGED')");
 			rolePermissionService.changeRolePermissions(before.id(), List.of(TWO), List.of(ONE),
 					BusinessWriteFixtures.metadata());
 			assertThat(rolePermissionService.findRolePermissions(before.id())).containsExactly(TWO);
 			assertThat(currentRole(roleManagementService, before).version()).isEqualTo(before.version() + 1);
 			assertThat(auditCount(context, before.id())).isEqualTo(audits);
-			database.execute("alter table public.ont_operation_audit drop constraint reject_delta_audit");
-			RoleModel after = rolePermissionService.changeRolePermissions(before.id(), List.of(ONE), List.of(TWO),
+			database.execute("alter table sys_operation_audit drop constraint reject_delta_audit");
+			RoleDTO after = rolePermissionService.changeRolePermissions(before.id(), List.of(ONE), List.of(TWO),
 					BusinessWriteFixtures.metadata());
 			assertThat(after.version()).isEqualTo(before.version() + 2);
 			assertThat(rolePermissionService.findRolePermissions(before.id())).containsExactly(ONE);
@@ -204,11 +205,10 @@ class AuthorizationDeltaTest {
 		withContext(context -> {
 			var roleManagementService = context.getBean(RoleManagementService.class);
 			var rolePermissionService = context.getBean(RolePermissionService.class);
-			var entry = context.getBean(io.ontoaxis.system.controller.RolePermissionController.class);
+			var entry = context.getBean(io.ontoaxis.basic.controller.RolePermissionController.class);
 			var roleMemberService = context.getBean(RoleMemberService.class);
 			var identityDirectoryService = context.getBean(IdentityDirectoryService.class);
-			RoleModel target = roleManagementService.createRole("target", "目标角色", true,
-					BusinessWriteFixtures.metadata());
+			RoleDTO target = roleManagementService.createRole("target", "目标角色", true, BusinessWriteFixtures.metadata());
 			assertThatThrownBy(() -> rolePermissionService.changeRolePermissions(target.id(), List.of(ONE),
 					List.of(ONE), BusinessWriteFixtures.metadata()))
 				.isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.status()).isEqualTo(400));
@@ -218,7 +218,7 @@ class AuthorizationDeltaTest {
 			assertThatThrownBy(() -> rolePermissionService.grantRolePermissions(roleId(context, "system_admin"),
 					List.of(ONE), BusinessWriteFixtures.metadata()))
 				.isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.status()).isEqualTo(403));
-			RoleModel manager = roleManagementService.createRole("limited", "受限管理者", true,
+			RoleDTO manager = roleManagementService.createRole("limited", "受限管理者", true,
 					BusinessWriteFixtures.metadata());
 			rolePermissionService.grantRolePermissions(manager.id(), List.of(RolePermissions.MANAGE_PERMISSION, ONE),
 					BusinessWriteFixtures.metadata());
@@ -226,20 +226,21 @@ class AuthorizationDeltaTest {
 			roleMemberService.assignRoleMember(manager.id(), ISSUER, "limited", BusinessWriteFixtures.metadata());
 			login("limited");
 			assertThatThrownBy(
-					() -> entry.grant(target.id(), new io.ontoaxis.system.vo.RolePermissionDeltaVO(List.of(TWO))))
+					() -> entry.grant(target.id(), new io.ontoaxis.basic.vo.RolePermissionDeltaVO(List.of(TWO))))
 				.isInstanceOf(org.springframework.security.authorization.AuthorizationDeniedException.class);
 			rolePermissionService.grantRolePermissions(target.id(), List.of(ONE), BusinessWriteFixtures.metadata());
 			assertThatThrownBy(() -> entry.change(target.id(),
-					new io.ontoaxis.system.vo.RolePermissionChangeVO(List.of(TWO), List.of(ONE))))
+					new io.ontoaxis.basic.vo.RolePermissionChangeVO(List.of(TWO), List.of(ONE))))
 				.isInstanceOf(org.springframework.security.authorization.AuthorizationDeniedException.class);
 			login("ordinary");
 			assertThatThrownBy(
-					() -> entry.revoke(target.id(), new io.ontoaxis.system.vo.RolePermissionDeltaVO(List.of(ONE))))
-				.isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.status()).isEqualTo(403));
+					() -> entry.revoke(target.id(), new io.ontoaxis.basic.vo.RolePermissionDeltaVO(List.of(ONE))))
+				.isInstanceOf(org.springframework.security.authorization.AuthorizationDeniedException.class);
 			SecurityContextHolder.clearContext();
 			assertThatThrownBy(
-					() -> entry.grant(target.id(), new io.ontoaxis.system.vo.RolePermissionDeltaVO(List.of(ONE))))
-				.isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.status()).isEqualTo(401));
+					() -> entry.grant(target.id(), new io.ontoaxis.basic.vo.RolePermissionDeltaVO(List.of(ONE))))
+				.isInstanceOf(
+						org.springframework.security.authentication.AuthenticationCredentialsNotFoundException.class);
 			login("admin");
 			assertThat(rolePermissionService.findRolePermissions(target.id())).containsExactly(ONE);
 			assertThat(currentRole(roleManagementService, target).version()).isEqualTo(1);
@@ -282,7 +283,7 @@ class AuthorizationDeltaTest {
 	 * @param role 已有角色
 	 * @return 当前角色投影
 	 */
-	private RoleModel currentRole(RoleManagementService roleManagementService, RoleModel role) {
+	private RoleDTO currentRole(RoleManagementService roleManagementService, RoleDTO role) {
 		return roleManagementService.findRoles(role.code(), 1, 20)
 			.items()
 			.stream()
@@ -299,8 +300,7 @@ class AuthorizationDeltaTest {
 	 */
 	private long auditCount(AssertableApplicationContext context, String roleId) {
 		return context.getBean(DSLContext.class)
-			.fetchOne("select count(*) from public.ont_operation_audit where resource_type='ROLE' and resource_id=?",
-					roleId)
+			.fetchOne("select count(*) from sys_operation_audit where resource_type='ROLE' and resource_id=?", roleId)
 			.get(0, Long.class);
 	}
 
@@ -312,7 +312,7 @@ class AuthorizationDeltaTest {
 	 */
 	private String roleId(AssertableApplicationContext context, String code) {
 		return context.getBean(DSLContext.class)
-			.fetchOne("select id::text from public.ont_role where code=?", code)
+			.fetchOne("select id::text from sys_role where code=?", code)
 			.get(0, String.class);
 	}
 
@@ -336,6 +336,7 @@ class AuthorizationDeltaTest {
 		try {
 			new ApplicationContextRunner()
 				.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
+						HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 						DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 						JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
 				.withUserConfiguration(TestConfiguration.class)
@@ -371,8 +372,8 @@ class AuthorizationDeltaTest {
 	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ io.ontoaxis.platform.config.CapabilityConfiguration.class,
-			io.ontoaxis.system.controller.RolePermissionController.class, SystemRoleConfiguration.class,
+	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class,
+			io.ontoaxis.basic.controller.RolePermissionController.class, SystemRoleConfiguration.class,
 			SystemRoleManagementConfiguration.class, io.ontoaxis.access.config.AccessAuthorizationConfiguration.class,
 			SystemInitializationConfiguration.class, OperationAuditConfiguration.class })
 	static class TestConfiguration {
@@ -413,13 +414,13 @@ class AuthorizationDeltaTest {
 
 		/** 测试权限一的真实入口。 */
 		@org.springframework.web.bind.annotation.GetMapping("/test/one")
-		@io.ontoaxis.platform.security.permission.RequiresPermission(value = ONE, label = "测试权限一")
+		@io.ontoaxis.core.security.permission.RequiresPermission(value = ONE, label = "测试权限一")
 		public void one() {
 		}
 
 		/** 测试权限二的真实入口。 */
 		@org.springframework.web.bind.annotation.GetMapping("/test/two")
-		@io.ontoaxis.platform.security.permission.RequiresPermission(value = TWO, label = "测试权限二")
+		@io.ontoaxis.core.security.permission.RequiresPermission(value = TWO, label = "测试权限二")
 		public void two() {
 		}
 

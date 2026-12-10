@@ -4,7 +4,7 @@
 
 ## 目标与边界
 
-AbstractJooqRepository归属ont-platform的io.ontoaxis.platform.repository.jooq包，仅统一数据库上下文、可用性与规范UUID转换。现有仓储复用同一个父类，不增加第二层模块基类。
+AbstractJooqRepository归属ont-web的io.ontoaxis.platform.repository.jooq包，仅统一数据库上下文、可用性与规范UUID转换。使用jOOQ的仓储复用同一个父类，不增加第二层模块基类。
 
 各模块仍拥有自己的表、SQL、记录映射、业务引用检查和状态约束。父类不提供通用CRUD、默认表、角色或菜单规则，不引用业务模块，不统一业务事务。这里提取的是已经重复的技术能力，不按未来假设搭建持久化框架。
 
@@ -38,10 +38,12 @@ AbstractJooqRepository归属ont-platform的io.ontoaxis.platform.repository.jooq�
 
 当前公共父类只提供上下文和标识转换等持久化基础能力，不提供通用授权锁；完整业务用例通过各自仓储处理必要的目标记录并发保护。
 
-JooqRepositorySupportTest验证上下文复用且无交互、异常按需创建、严格UUID、无数据库空结果、各模块错误码及必需上下文；既有PG18测试负责真实查询、初始化、并发撤权、角色版本与审计消费者故障隔离。单元测试不模拟SQL证明业务成功。
+JooqRepositorySupportTest继续验证jOOQ上下文复用且无交互、异常按需创建、严格UUID与必需上下文，并验证JPA系统仓储缺少数据库时的原有失败策略；既有PG18测试负责真实查询、初始化、并发撤权、角色版本与审计消费者故障隔离。单元测试不模拟SQL证明业务成功。
 
 ## 授权、事务及并发职责（当前决定）
 
 AuthorizationDataProvider只提供授权快照，NavigationDataProvider只提供菜单数据；access只执行授权判断，不获取全局授权锁、不检查或管理业务事务。所有读写入口统一使用请求级授权快照，撤权对下一请求生效。各完整业务用例用@Transactional默认REQUIRED管理必要事务，以原子SQL、约束、版本或限定资源的锁保护自身不变量，内部步骤不重复检查事务或锁。
 
 撤权后新请求拒绝；已经通过检查的在途操作允许完成，不承诺中断正在执行的事务。不得用全局程序锁或Redis锁替代原全局数据库授权锁。当前决定见[ADR-0028](../adr/0028-business-owned-transactions-concurrency.md)。
+
+系统基础仓储已按[ADR-0035](../adr/0035-jpa-jooq-persistence.md)切换JPA，原有system的Jooq实现不再存在；本设施保留供数据处理与SQL模块使用，详见[JPA与jOOQ协作](jpa-jooq-persistence.md)。

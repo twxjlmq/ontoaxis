@@ -1,0 +1,154 @@
+package io.ontoaxis.basic.repository.impl;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import io.ontoaxis.core.dto.DataChangeMetadataDTO;
+import io.ontoaxis.core.repository.jpa.AbstractJpaRepository;
+import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
+import io.ontoaxis.basic.dto.OperationTypeDTO;
+import io.ontoaxis.basic.entity.SysOperationType;
+import io.ontoaxis.basic.repository.OperationTypeRepository;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Repository;
+
+/**
+ * 使用JPA维护操作类型，返回不可变业务快照；事务与并发规则由完整业务用例负责。
+ *
+ * @see AbstractJpaRepository
+ * @author 乌草坡
+ * @since 0.1.0
+ */
+@Repository("operationTypeRepository")
+public class JpaOperationTypeRepository extends AbstractJpaRepository<SysOperationType>
+		implements OperationTypeRepository {
+
+	/**
+	 * 复用Spring管理的共享实体工厂，不创建独立数据源。
+	 */
+	public JpaOperationTypeRepository() {
+		super(() -> new BusinessException(503, "OPERATION_TYPE_UNAVAILABLE", "操作类型服务暂不可用，请配置业务数据库"));
+	}
+
+	@Override
+	public AccessPage<OperationTypeDTO> findTypes(String q, int page, int pageSize) {
+		var result = entities().findAll(
+				(root, query, builder) -> builder.or(
+						builder.gt(builder.locate(builder.lower(root.get("code")), q.toLowerCase(Locale.ROOT)), 0),
+						builder.gt(builder.locate(builder.lower(root.get("name")), q.toLowerCase(Locale.ROOT)), 0)),
+				PageRequest.of(page - 1, pageSize, Sort.by("sortOrder", "code")));
+		return new AccessPage<>(result.getContent().stream().map(this::snapshot).toList(), result.getTotalElements());
+	}
+
+	@Override
+	public List<OperationTypeDTO> findOperationTypes() {
+		var rows = query("select t from SysOperationType t order by t.sortOrder,t.code", SysOperationType.class)
+			.setMaxResults(501)
+			.getResultList();
+		if (rows.size() > 500)
+			throw new BusinessException(503, "OPERATION_TYPE_LIMIT", "操作类型目录超出上限");
+		return rows.stream().map(this::snapshot).toList();
+	}
+
+	@Override
+	public Optional<OperationTypeDTO> findOperationTypeById(String id) {
+		return entities().findById(stringIdentifier(id)).map(this::snapshot);
+	}
+
+	@Override
+	public Map<String, OperationTypeDTO> findByIds(Set<String> ids) {
+		if (ids.size() > 50)
+			throw new IllegalArgumentException("操作类型数量超出上限");
+		return entities().findAllById(ids.stream().map(this::stringIdentifier).map(Object.class::cast).toList())
+			.stream()
+			.map(this::snapshot)
+			.collect(Collectors.toUnmodifiableMap(OperationTypeDTO::id, java.util.function.Function.identity()));
+	}
+
+	@Override
+	public boolean existsCode(String code) {
+		return query("select count(t) from SysOperationType t where t.code=:code", Long.class, "code", code)
+			.getSingleResult() > 0;
+	}
+
+	@Override
+	public void insert(OperationTypeDTO type, WriteMetadataDTO metadata) {
+		var row = new SysOperationType();
+		row.setId(stringIdentifier(type.id()).toString());
+		row.setCode(type.code());
+		row.setName(type.name());
+		row.setDescription(type.description());
+		row.setBuiltin(type.builtin());
+		row.setEnabled(type.enabled());
+		row.setSortOrder(type.sortOrder());
+		save(row, changeMetadata(type, "CREATE", metadata));
+	}
+
+	@Override
+	public boolean update(OperationTypeDTO type, int expectedVersion, WriteMetadataDTO metadata) {
+		var row = find(type.id());
+		if (row == null || row.getVersion() != expectedVersion)
+			return false;
+		row.setName(type.name());
+		row.setDescription(type.description());
+		row.setEnabled(type.enabled());
+		row.setSortOrder(type.sortOrder());
+		update(row, changeMetadata(type, "UPDATE", metadata));
+		return true;
+	}
+
+	@Override
+	public boolean isReferenced(String id) {
+		return query("select count(m) from SysMenuOperation m where m.operationTypeId=:id", Long.class, "id",
+				stringIdentifier(id))
+			.getSingleResult() > 0;
+	}
+
+	@Override
+	public boolean deleteType(String id, WriteMetadataDTO metadata) {
+		var row = find(id);
+		if (row == null)
+			return false;
+		delete(id, changeMetadata(snapshot(row), "DELETE", metadata));
+		return true;
+	}
+
+	@Override
+	protected String identifier(String id) {
+		return stringIdentifier(id);
+	}
+
+	@Override
+	protected DataChangeMetadataDTO defaultMetadata(SysOperationType row, String operation) {
+		return changeMetadata(snapshot(row), operation, null);
+	}
+
+	/**
+	 * @param type 独立快照
+	 * @param operation 业务操作
+	 * @param metadata 可信来源
+	 * @return 事件来源
+	 */
+	private DataChangeMetadataDTO changeMetadata(OperationTypeDTO type, String operation, WriteMetadataDTO metadata) {
+		return new DataChangeMetadataDTO("OPERATION_TYPE", type.id(), operation,
+				metadata == null ? null : metadata.actor(), null, (long) type.version(), Map.of());
+	}
+
+	/**
+	 * @param row 持久化状态
+	 * @return 不可变操作类型快照
+	 */
+	protected OperationTypeDTO snapshot(SysOperationType row) {
+		return new OperationTypeDTO(row.getId().toString(), row.getCode(), row.getName(), row.getDescription(),
+				row.getBuiltin(), row.getEnabled(), row.getSortOrder(), row.getVersion());
+	}
+
+}

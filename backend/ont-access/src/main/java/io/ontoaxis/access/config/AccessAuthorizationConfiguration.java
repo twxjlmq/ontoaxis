@@ -10,10 +10,10 @@ import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
 import io.ontoaxis.access.service.impl.DefaultDataScopeService;
 import io.ontoaxis.access.service.impl.DefaultNavigationService;
 import io.ontoaxis.access.service.impl.OidcIdentityProvider;
-import io.ontoaxis.platform.dto.NavigationItemDTO;
-import io.ontoaxis.platform.security.authorization.AuthorizationDataProvider;
-import io.ontoaxis.platform.security.authorization.NavigationDataProvider;
-import io.ontoaxis.platform.security.identity.IdentityPlatformDirectory;
+import io.ontoaxis.core.dto.NavigationItemDTO;
+import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
+import io.ontoaxis.core.security.authorization.NavigationDataProvider;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;

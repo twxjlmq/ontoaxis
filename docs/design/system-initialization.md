@@ -3,13 +3,13 @@
 首次初始化使用已验证 OIDC 身份的 preferred_username 与显式配置的用户名精确匹配。
 不按第一次启动、用户数、用户名是否存在或管理员数判断，不创建本地用户目录，也不调用 Keycloak 管理 API。
 
-ont-system 的初始化状态表由迁移种入唯一待初始化记录，记录完成标记、初始化版本和完成时间。
+ont-basic-service 的初始化状态表由迁移种入唯一待初始化记录，记录完成标记、初始化版本和完成时间。
 ont-access保存issuer/sub的管理员授权，并经platform公共审计接口委托system保存首次ROLE_ASSIGNED管理操作审计。
 系统服务调用 access 公开服务，在同一 PostgreSQL 事务中锁定状态行、建立授权、更新完成状态；业务失败全部回滚，成功后通知辅助审计消费者。
 已完成状态不会因重启、配置改名、管理员授权撤销或同名账号重建自动清空；状态记录丢失或数据库故障时拒绝初始化。
 
 登录和管理功能均需连接业务 PostgreSQL。首次初始化需显式开启并配置管理员用户名，不使用免数据库启动配置或内存兜底。
-迁移是数据库实际结构的来源，模块 jOOQ 表对象由迁移 DDL 生成到 target；真实 PG18 集成测试验证迁移、并发与跨模块事务回滚，不用 H2 代替 PostgreSQL 行为。
+迁移是数据库实际结构的唯一来源；system以JPA实体映射并在启动时校验，JpaSystemInitializationRepository在完整用例事务内锁定状态行。真实PG18测试验证迁移、并发与JPA/jOOQ混合事务回滚，不用H2替代。
 
 ## 首次部署配置
 
@@ -35,12 +35,12 @@ Spring Boot 正常启动时自动运行 Flyway 迁移，生成唯一待初始化
 
 | 表 | 归属 | 内容 |
 |---|---|---|
-| public.ont_initialization_state | ont-system | 固定 id=1、initialized、initialization_version、completed_at |
-| public.ont_role | ont-system | 角色定义，预置 system_admin |
-| public.ont_subject_role | ont-system | 身份 issuer/sub 与角色的关联 |
-| public.ont_permission | ont-system | 功能权限定义 |
-| public.ont_role_permission | ont-system | 角色与权限的关联 |
-| public.ont_operation_audit | ont-system | 首次ROLE_ASSIGNED事件的稳定角色ID、操作者及目标身份、权限快照与时间 |
+| public.sys_initialization_state | ont-basic-service | 固定 id=1、initialized、initialization_version、completed_at |
+| public.sys_role | ont-basic-service | 角色定义，预置 system_admin |
+| public.sys_subject_role | ont-basic-service | 身份 issuer/sub 与角色的关联 |
+| public.sys_permission | ont-basic-service | 功能权限定义 |
+| public.sys_role_permission | ont-basic-service | 角色与权限的关联 |
+| public.sys_operation_audit | ont-basic-service | 首次ROLE_ASSIGNED事件的稳定角色ID、操作者及目标身份、权限快照与时间 |
 
 system通过本模块AdministratorService写入角色关联；access通过platform中立身份/授权数据契约读取结果，双方不相互编译依赖。
 系统状态行 SELECT FOR UPDATE、授权插入及完成标记更新使用同一业务事务；辅助审计由提交后的消费者独立记录。
@@ -60,8 +60,8 @@ pnpm --dir frontend build
 
 ## 通用角色模型
 
-管理员是 ont_role 中 code=system_admin 的内置角色，初始脚本预置该角色及明确的 system:authorization:manage 权限关联，不授予隐式通配权限。
-首次用户名匹配后，由 AdministratorService 委托 RoleService 建立 ont_subject_role 关联，审计ROLE_ASSIGNED以ROLE为资源类型、角色ID为资源ID，快照记录角色code与权限集合，随后提交初始化状态。
+管理员是 sys_role 中 code=system_admin 的内置角色，初始脚本预置该角色及明确的 system:authorization:manage 权限关联，不授予隐式通配权限。
+首次用户名匹配后，由 AdministratorService 委托 RoleService 建立 sys_subject_role 关联，审计ROLE_ASSIGNED以ROLE为资源类型、角色ID为资源ID，快照记录角色code与权限集合，随后提交初始化状态。
 管理员与普通角色共用 RoleRepository；新增角色只增加定义和关联数据，不增加专用表或专用 Repository。
 准入要求至少一个有效本枢角色或明确的旧调试白名单；功能权限通过有效角色、有效权限及两级关联查询。
 角色停用、权限停用或关联移除即时影响查询；重复角色关联不重复审计，角色关联及审计由其完整用例声明默认REQUIRED事务，不在内部检查调用方是否已有事务。

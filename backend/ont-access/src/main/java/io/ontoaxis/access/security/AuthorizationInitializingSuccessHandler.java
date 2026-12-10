@@ -7,8 +7,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.ontoaxis.platform.security.context.AuthorizationContextInitializer;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.context.AuthorizationContextInitializer;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

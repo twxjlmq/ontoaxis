@@ -9,10 +9,10 @@ import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.controller.SessionController;
 import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.app.config.LoginSecurityConfiguration;
-import io.ontoaxis.platform.IdentityAdmissionService;
-import io.ontoaxis.platform.controller.CsrfController;
-import io.ontoaxis.system.config.SystemRoleConfiguration;
-import io.ontoaxis.system.service.RoleService;
+import io.ontoaxis.core.IdentityAdmissionService;
+import io.ontoaxis.web.controller.CsrfController;
+import io.ontoaxis.basic.config.SystemRoleConfiguration;
+import io.ontoaxis.basic.service.RoleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -230,9 +230,8 @@ class LoginSecurityTest {
 	static class TestConfiguration {
 
 		@Bean
-		io.ontoaxis.platform.security.context.AuthorizationContextInitializer authorizationContextInitializer() {
-			return org.mockito.Mockito
-				.mock(io.ontoaxis.platform.security.context.AuthorizationContextInitializer.class);
+		io.ontoaxis.core.security.context.AuthorizationContextInitializer authorizationContextInitializer() {
+			return org.mockito.Mockito.mock(io.ontoaxis.core.security.context.AuthorizationContextInitializer.class);
 		}
 
 		/** 创建无网络发现的 client，避免测试依赖外部环境。 */

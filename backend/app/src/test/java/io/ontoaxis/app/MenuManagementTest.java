@@ -9,20 +9,20 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-import io.ontoaxis.platform.capability.CapabilityRegistry;
-import io.ontoaxis.platform.enums.MenuType;
-import io.ontoaxis.platform.security.authorization.AuthorizationService;
-import io.ontoaxis.system.capability.MenuPermissions;
-import io.ontoaxis.system.capability.RolePermissions;
-import io.ontoaxis.system.config.MenuConfiguration;
-import io.ontoaxis.system.config.OperationAuditConfiguration;
-import io.ontoaxis.system.controller.MenuController;
-import io.ontoaxis.system.dto.MenuCommandDTO;
-import io.ontoaxis.system.dto.MenuOperationDTO;
-import io.ontoaxis.system.dto.OperationTypeCommandDTO;
-import io.ontoaxis.system.model.MenuModel;
-import io.ontoaxis.system.model.OperationTypeModel;
-import io.ontoaxis.system.service.MenuService;
+import io.ontoaxis.core.capability.CapabilityRegistry;
+import io.ontoaxis.core.enums.MenuType;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.basic.capability.MenuPermissions;
+import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.basic.config.MenuConfiguration;
+import io.ontoaxis.basic.config.OperationAuditConfiguration;
+import io.ontoaxis.basic.controller.MenuController;
+import io.ontoaxis.basic.dto.MenuCommandDTO;
+import io.ontoaxis.basic.dto.MenuOperationDTO;
+import io.ontoaxis.basic.dto.OperationTypeCommandDTO;
+import io.ontoaxis.basic.dto.MenuDTO;
+import io.ontoaxis.basic.dto.OperationTypeDTO;
+import io.ontoaxis.basic.service.MenuService;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,9 +34,11 @@ import org.testcontainers.utility.DockerImageName;
 
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
@@ -91,12 +93,12 @@ class MenuManagementTest {
 		withContext(context -> {
 			when(context.getBean(AuthorizationService.class).currentPermissions())
 				.thenReturn(Set.of("system:menu:read", "system:menu:update"));
-			var types = context.getBean(io.ontoaxis.system.service.OperationTypeService.class);
+			var types = context.getBean(io.ontoaxis.basic.service.OperationTypeService.class);
 			var custom = types.create(
-					new io.ontoaxis.system.dto.OperationTypeCommandDTO("reconcile", "核对", "业务语义", true, 10, null),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("reconcile", "核对", "业务语义", true, 10, null),
 					BusinessWriteFixtures.metadata());
 			var menus = context.getBean(MenuService.class);
-			var operation = new io.ontoaxis.system.dto.MenuOperationDTO(custom.id(), "核对数据", "system:menu:update", true,
+			var operation = new io.ontoaxis.basic.dto.MenuOperationDTO(custom.id(), "核对数据", "system:menu:update", true,
 					10);
 			var menu = menus.create(new MenuCommandDTO("system", MenuType.PAGE, "动态页面", "Setting", 40, true, null, null,
 					"/custom/page", "system:menu:read", List.of(operation)), BusinessWriteFixtures.metadata());
@@ -106,11 +108,10 @@ class MenuManagementTest {
 			assertThatThrownBy(() -> types.delete(custom.id(), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("引用");
 			var disabled = types.update(custom.id(),
-					new io.ontoaxis.system.dto.OperationTypeCommandDTO("reconcile", "核对", "说明", false, 10, 0),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("reconcile", "核对", "说明", false, 10, 0),
 					BusinessWriteFixtures.metadata());
 			assertThat(disabled.version()).isEqualTo(1);
-			assertThat(types.options()).extracting(io.ontoaxis.system.model.OperationTypeModel::id)
-				.contains(custom.id());
+			assertThat(types.options()).extracting(io.ontoaxis.basic.dto.OperationTypeDTO::id).contains(custom.id());
 			assertThat(menus
 				.update(menu.id(),
 						new MenuCommandDTO("system", MenuType.PAGE, "保留引用", "Setting", 40, true, null, 0,
@@ -135,23 +136,23 @@ class MenuManagementTest {
 	@Test
 	void protectsOperationTypeContractsAndRollsBackAuditFailure() {
 		withContext(context -> {
-			var types = context.getBean(io.ontoaxis.system.service.OperationTypeService.class);
+			var types = context.getBean(io.ontoaxis.basic.service.OperationTypeService.class);
 			var custom = types.create(
-					new io.ontoaxis.system.dto.OperationTypeCommandDTO("inspect", "检查", "", true, 10, null),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "检查", "", true, 10, null),
 					BusinessWriteFixtures.metadata());
 			assertThatThrownBy(() -> types.create(
-					new io.ontoaxis.system.dto.OperationTypeCommandDTO("inspect", "重复", "", true, 10, null),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "重复", "", true, 10, null),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("已存在");
 			assertThatThrownBy(() -> types.update(custom.id(),
-					new io.ontoaxis.system.dto.OperationTypeCommandDTO("other", "改编码", "", true, 10, 0),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("other", "改编码", "", true, 10, 0),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("不可修改");
 			types.update(custom.id(),
-					new io.ontoaxis.system.dto.OperationTypeCommandDTO("inspect", "新名称", "", false, 10, 0),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "新名称", "", false, 10, 0),
 					BusinessWriteFixtures.metadata());
 			assertThatThrownBy(() -> types.update(custom.id(),
-					new io.ontoaxis.system.dto.OperationTypeCommandDTO("inspect", "旧版", "", true, 10, 0),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "旧版", "", true, 10, 0),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("其他操作");
 			var builtin = types.options().stream().filter(type -> "read".equals(type.code())).findFirst().orElseThrow();
@@ -161,8 +162,8 @@ class MenuManagementTest {
 			assertThat(types.findTypes("inspect", 1, 20).total()).isZero();
 			var database = context.getBean(DSLContext.class);
 			database.execute(
-					"alter table public.ont_operation_audit add constraint reject_type_audit check (resource_type <> 'OPERATION_TYPE' OR operation <> 'CREATE') not valid");
-			types.create(new io.ontoaxis.system.dto.OperationTypeCommandDTO("rollback", "保存成功", "", true, 10, null),
+					"alter table sys_operation_audit add constraint reject_type_audit check (resource_type <> 'OPERATION_TYPE' OR operation <> 'CREATE') not valid");
+			types.create(new io.ontoaxis.basic.dto.OperationTypeCommandDTO("rollback", "保存成功", "", true, 10, null),
 					BusinessWriteFixtures.metadata());
 			assertThat(types.findTypes("rollback", 1, 20).total()).isEqualTo(1);
 		});
@@ -188,13 +189,13 @@ class MenuManagementTest {
 									"/custom/free-path", "system:menu:read", List.of()),
 							BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("路由已被");
-			var type = context.getBean(io.ontoaxis.system.service.OperationTypeService.class)
+			var type = context.getBean(io.ontoaxis.basic.service.OperationTypeService.class)
 				.options()
 				.stream()
 				.filter(item -> "update".equals(item.code()))
 				.findFirst()
 				.orElseThrow();
-			var binding = new io.ontoaxis.system.dto.MenuOperationDTO(type.id(), "修改", "system:menu:update", true, 10);
+			var binding = new io.ontoaxis.basic.dto.MenuOperationDTO(type.id(), "修改", "system:menu:update", true, 10);
 			assertThatThrownBy(() -> menus.update(first.id(),
 					new MenuCommandDTO("system", MenuType.PAGE, "重复操作", "Setting", 40, true, null, 0,
 							"/custom/free-path", "system:menu:read", List.of(binding, binding)),
@@ -221,13 +222,13 @@ class MenuManagementTest {
 			var authorization = context.getBean(AuthorizationService.class);
 			when(authorization.currentPermissions()).thenReturn(Set.of("system:menu:read", "system:menu:update"));
 			var menus = context.getBean(MenuService.class);
-			var type = context.getBean(io.ontoaxis.system.service.OperationTypeService.class)
+			var type = context.getBean(io.ontoaxis.basic.service.OperationTypeService.class)
 				.options()
 				.stream()
 				.filter(item -> "execute".equals(item.code()))
 				.findFirst()
 				.orElseThrow();
-			var operation = new io.ontoaxis.system.dto.MenuOperationDTO(type.id(), "业务执行", "system:menu:update", true,
+			var operation = new io.ontoaxis.basic.dto.MenuOperationDTO(type.id(), "业务执行", "system:menu:update", true,
 					10);
 			var menu = menus.create(
 					new MenuCommandDTO("system", MenuType.PAGE, "动态页面", "Setting", 40, true, null, null,
@@ -241,7 +242,7 @@ class MenuManagementTest {
 				.operations()).singleElement().satisfies(item -> assertThat(item.operationCode()).isEqualTo("execute"));
 			var database = context.getBean(DSLContext.class);
 			database.execute(
-					"alter table public.ont_operation_audit add constraint reject_menu_update check (resource_type <> 'MENU' OR operation <> 'UPDATE')");
+					"alter table sys_operation_audit add constraint reject_menu_update check (resource_type <> 'MENU' OR operation <> 'UPDATE')");
 			menus.update(menu.id(), new MenuCommandDTO("system", MenuType.PAGE, "保存成功", "Setting", 40, true, null, 0,
 					"/changed/path", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
 			var unchanged = menus.listMenus()
@@ -268,30 +269,31 @@ class MenuManagementTest {
 		try (var connection = java.sql.DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
 				postgres.getPassword())) {
 			var database = org.jooq.impl.DSL.using(connection, org.jooq.SQLDialect.POSTGRES);
-			database.execute("delete from public.ont_menu where menu_type='PAGE'");
-			database.execute("delete from public.ont_menu where id='system'");
+			database.execute("delete from sys_menu where menu_type='PAGE'");
+			database.execute("delete from sys_menu where id='system'");
 			database.execute(
-					"insert into public.ont_menu values ('custom-root',null,'APPLICATION','自定义应用','Folder',1,true,null,0),('custom-menus','custom-root','PAGE','自定义菜单','Setting',20,true,'system.menus',3),('duplicate-menus','custom-root','PAGE','重复菜单','Setting',1,false,'system.menus',4),('custom-roles','custom-root','PAGE','自定义角色','User',10,true,'system.roles',2)");
-			int grants = database.fetchCount(org.jooq.impl.DSL.table("public.ont_role_permission"));
+					"insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code,version) values ('custom-root',null,'APPLICATION','自定义应用','Folder',1,true,null,0),('custom-menus','custom-root','PAGE','自定义菜单','Setting',20,true,'system.menus',3),('duplicate-menus','custom-root','PAGE','重复菜单','Setting',1,false,'system.menus',4),('custom-roles','custom-root','PAGE','自定义角色','User',10,true,'system.roles',2)");
+			int grants = database.fetchCount(org.jooq.impl.DSL.table("sys_role_permission"));
 			Flyway.configure()
 				.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
 				.load()
 				.migrate();
-			assertThat(database.fetchOne("select menu_id from public.ont_menu_route where route_path='/system/menus'")
+			assertThat(database.fetchOne("select menu_id from sys_menu_route where route_path='/system/menus'")
 				.get(0, String.class)).isEqualTo("custom-menus");
-			assertThat(database.fetchOne("select menu_id from public.ont_menu_route where route_path='/system/roles'")
+			assertThat(database.fetchOne("select menu_id from sys_menu_route where route_path='/system/roles'")
 				.get(0, String.class)).isEqualTo("custom-roles");
-			assertThat(database.fetchOne("select parent_id from public.ont_menu where id='system-operation-types'")
+			assertThat(database.fetchOne("select parent_id from sys_menu where id='system-operation-types'")
 				.get(0, String.class)).isEqualTo("custom-root");
-			assertThat(database.fetchOne("select enabled from public.ont_menu where id='duplicate-menus'")
-				.get(0, Boolean.class)).isFalse();
-			assertThat(database.fetchOne("select version from public.ont_menu where id='custom-menus'")
-				.get(0, Integer.class)).isEqualTo(3);
-			assertThat(database.fetchOne("select count(*) from public.ont_menu_route where menu_id='duplicate-menus'")
+			assertThat(
+					database.fetchOne("select enabled from sys_menu where id='duplicate-menus'").get(0, Boolean.class))
+				.isFalse();
+			assertThat(database.fetchOne("select version from sys_menu where id='custom-menus'").get(0, Integer.class))
+				.isEqualTo(3);
+			assertThat(database.fetchOne("select count(*) from sys_menu_route where menu_id='duplicate-menus'")
 				.get(0, Integer.class)).isZero();
-			assertThat(database.fetchOne("select count(*) from public.ont_menu_operation where menu_id='custom-menus'")
+			assertThat(database.fetchOne("select count(*) from sys_menu_operation where menu_id='custom-menus'")
 				.get(0, Integer.class)).isEqualTo(3);
-			assertThat(database.fetchCount(org.jooq.impl.DSL.table("public.ont_role_permission"))).isEqualTo(grants);
+			assertThat(database.fetchCount(org.jooq.impl.DSL.table("sys_role_permission"))).isEqualTo(grants);
 		}
 	}
 
@@ -304,14 +306,14 @@ class MenuManagementTest {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(4);
 			assertThat(dsl.fetch(
-					"select tablename from pg_tables where schemaname='public' and tablename in ('ont_initialization_state','ont_menu','ont_menu_write_lock','ont_operation_audit')")
-				.getValues(0, String.class)).containsExactlyInAnyOrder("ont_initialization_state", "ont_menu",
-						"ont_menu_write_lock", "ont_operation_audit");
+					"select tablename from pg_tables where schemaname='public' and tablename in ('sys_initialization_state','sys_menu','sys_resource_lock','sys_operation_audit')")
+				.getValues(0, String.class)).containsExactlyInAnyOrder("sys_initialization_state", "sys_menu",
+						"sys_resource_lock", "sys_operation_audit");
 			assertThat(dsl.fetchOne(
 					"select count(*) from pg_tables where schemaname='public' and (tablename like 'system_%' or tablename like 'access_%')")
 				.get(0, Integer.class)).isZero();
 			assertThat(dsl.fetchOne(
-					"select count(*) from pg_attribute where attrelid='public.ont_menu'::regclass and attnum>0 and not attisdropped and col_description(attrelid,attnum) is null")
+					"select count(*) from pg_attribute where attrelid='sys_menu'::regclass and attnum>0 and not attisdropped and col_description(attrelid,attnum) is null")
 				.get(0, Integer.class)).isZero();
 		});
 	}
@@ -323,8 +325,8 @@ class MenuManagementTest {
 	void enforcesVersionsAndChildReferences() {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
-			MenuModel menu = service.create(directory(null, "新增目录", null), BusinessWriteFixtures.metadata());
-			MenuModel updated = service.update(menu.id(), directory(null, "修改目录", 0), BusinessWriteFixtures.metadata());
+			MenuDTO menu = service.create(directory(null, "新增目录", null), BusinessWriteFixtures.metadata());
+			MenuDTO updated = service.update(menu.id(), directory(null, "修改目录", 0), BusinessWriteFixtures.metadata());
 			assertThat(updated.version()).isEqualTo(1);
 			assertThatThrownBy(
 					() -> service.update(menu.id(), directory(null, "过期", 0), BusinessWriteFixtures.metadata()))
@@ -333,7 +335,7 @@ class MenuManagementTest {
 				.hasMessageContaining("子菜单");
 			assertThatCode(() -> MockMvcBuilders
 				.standaloneSetup(new MenuController(service, BusinessWriteFixtures.bindingContext()))
-				.addInterceptors(new io.ontoaxis.platform.web.NoStoreInterceptor())
+				.addInterceptors(new io.ontoaxis.web.web.NoStoreInterceptor())
 				.build()
 				.perform(post("/api/system/menu/{id}/delete", menu.id()))
 				.andExpect(status().isOk())
@@ -341,14 +343,14 @@ class MenuManagementTest {
 			assertThat(service.listMenus()).hasSize(4);
 			DSLContext database = context.getBean(DSLContext.class);
 			var createdAudit = database.fetchOne(
-					"select actor_issuer,actor_subject,resulting_state->'parentId' as parent, (select count(*) from jsonb_object_keys(resulting_state)) as fields from public.ont_operation_audit where resource_type='MENU' and operation='CREATE'");
+					"select actor_issuer,actor_subject,resulting_state->'parentId' as parent, (select count(*) from jsonb_object_keys(resulting_state)) as fields from sys_operation_audit where resource_type='MENU' and operation='CREATE'");
 			assertThat(createdAudit.get("actor_issuer", String.class)).isEqualTo("https://idp.invalid/realms/test");
 			assertThat(createdAudit.get("actor_subject", String.class)).isEqualTo("menu-admin");
 			assertThat(createdAudit.get("parent", String.class)).isEqualTo("null");
 			assertThat(createdAudit.get("fields", Integer.class)).isEqualTo(12);
 
 			assertThat(context.getBean(DSLContext.class)
-				.fetchOne("select count(*) from public.ont_operation_audit where resource_type='MENU'")
+				.fetchOne("select count(*) from sys_operation_audit where resource_type='MENU'")
 				.get(0, Integer.class)).isEqualTo(3);
 		});
 	}
@@ -367,10 +369,10 @@ class MenuManagementTest {
 			var page = service.create(new MenuCommandDTO(directory.id(), MenuType.PAGE, "业务页面", "Menu", 0, true, null,
 					null, "/custom/type-page", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
 			assertThat(service.listMenus()).filteredOn(menu -> menu.id().equals(application.id()))
-				.extracting(MenuModel::menuType)
+				.extracting(MenuDTO::menuType)
 				.containsExactly(MenuType.APPLICATION);
 			assertThat(service.listMenus()).filteredOn(menu -> menu.id().equals(directory.id()))
-				.extracting(MenuModel::menuType)
+				.extracting(MenuDTO::menuType)
 				.containsExactly(MenuType.DIRECTORY);
 			assertThat(page.menuType()).isEqualTo(MenuType.PAGE);
 			assertThatThrownBy(() -> service.create(
@@ -393,11 +395,11 @@ class MenuManagementTest {
 	void acceptsOfflineLucideCatalogAndRejectsUnknownIcons() {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
-			MenuModel created = service.create(
+			MenuDTO created = service.create(
 					new MenuCommandDTO(null, MenuType.APPLICATION, "图标测试", "lucide:database", 0, true, null, null),
 					BusinessWriteFixtures.metadata());
 			assertThat(created.icon()).isEqualTo("lucide:database");
-			MenuModel legacyIcon = service.create(
+			MenuDTO legacyIcon = service.create(
 					new MenuCommandDTO(null, MenuType.APPLICATION, "原图标", "Menu", 1, true, null, null),
 					BusinessWriteFixtures.metadata());
 			assertThat(legacyIcon.icon()).isEqualTo("Menu");
@@ -418,8 +420,8 @@ class MenuManagementTest {
 	void rejectsInvalidTreesAndInputs() {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
-			MenuModel parent = service.create(directory(null, "父目录", null), BusinessWriteFixtures.metadata());
-			MenuModel child = service.create(directory(parent.id(), "子目录", null), BusinessWriteFixtures.metadata());
+			MenuDTO parent = service.create(directory(null, "父目录", null), BusinessWriteFixtures.metadata());
+			MenuDTO child = service.create(directory(parent.id(), "子目录", null), BusinessWriteFixtures.metadata());
 			assertThatThrownBy(
 					() -> service.update(parent.id(), directory(child.id(), "环", 0), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("循环");
@@ -464,16 +466,17 @@ class MenuManagementTest {
 	void reparentsExistingRootPagesIndependently() {
 		withContext(context -> {
 			DSLContext database = context.getBean(DSLContext.class);
-			database.execute("insert into public.ont_menu values "
-					+ "('legacy-a',null,'PAGE','旧页面A','Setting',30,true,'system.menus',0),"
-					+ "('legacy-b',null,'PAGE','旧页面B','Setting',40,true,'system.menus',0)");
+			database.execute(
+					"insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code,version) values "
+							+ "('legacy-a',null,'PAGE','旧页面A','Setting',30,true,'system.menus',0),"
+							+ "('legacy-b',null,'PAGE','旧页面B','Setting',40,true,'system.menus',0)");
 			MenuService service = context.getBean(MenuService.class);
-			MenuModel updated = service.update("legacy-a", new MenuCommandDTO("system", MenuType.PAGE, "旧页面A",
-					"Setting", 30, true, "system.menus", 0, "/legacy/a", "system:menu:read", List.of()),
+			MenuDTO updated = service.update("legacy-a", new MenuCommandDTO("system", MenuType.PAGE, "旧页面A", "Setting",
+					30, true, "system.menus", 0, "/legacy/a", "system:menu:read", List.of()),
 					BusinessWriteFixtures.metadata());
 			assertThat(updated.parentId()).isEqualTo("system");
 			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation())
-				.extracting(io.ontoaxis.platform.dto.NavigationItemDTO::id)
+				.extracting(io.ontoaxis.core.dto.NavigationItemDTO::id)
 				.contains("legacy-a")
 				.doesNotContain("legacy-b");
 		});
@@ -489,7 +492,7 @@ class MenuManagementTest {
 			AuthorizationService authorization = context.getBean(AuthorizationService.class);
 			service.create(directory(null, "空目录", null), BusinessWriteFixtures.metadata());
 			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation())
-				.extracting(io.ontoaxis.platform.dto.NavigationItemDTO::id)
+				.extracting(io.ontoaxis.core.dto.NavigationItemDTO::id)
 				.containsExactly("system-menus", "system");
 			when(authorization.currentPermissions()).thenReturn(Set.of());
 			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation()).isEmpty();
@@ -514,13 +517,55 @@ class MenuManagementTest {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			MenuService service = context.getBean(MenuService.class);
 			dsl.execute(
-					"alter table public.ont_operation_audit add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
+					"alter table sys_operation_audit add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
 			assertThat(service.create(directory(null, "保存成功", null), BusinessWriteFixtures.metadata())).isNotNull();
 			assertThat(service.listMenus()).hasSize(5);
-			assertThat(dsl.fetchOne("select count(*) from public.ont_operation_audit where resource_type='MENU'")
+			assertThat(dsl.fetchOne("select count(*) from sys_operation_audit where resource_type='MENU'")
 				.get(0, Integer.class)).isZero();
-			dsl.execute("alter table public.ont_operation_audit drop constraint reject_audit");
+			dsl.execute("alter table sys_operation_audit drop constraint reject_audit");
 			assertThat(service.create(directory(null, "恢复", null), BusinessWriteFixtures.metadata())).isNotNull();
+		});
+	}
+
+	/** 资源锁只阻塞同一行，提交/回滚后均释放；资源记录缺失时拒绝继续。 */
+	@Test
+	void isolatesResourceLocksAndReleasesWithTransaction() {
+		withContext(context -> {
+			var repository = context.getBean(io.ontoaxis.core.repository.ResourceLockOperations.class);
+			var transaction = new org.springframework.transaction.support.TransactionTemplate(
+					context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+			context.getBean(DSLContext.class).execute("insert into sys_resource_lock(lock_key) values ('test:other')");
+			transaction.executeWithoutResult(status -> {
+				repository.lockResource("menu:tree");
+				try (var connection = context.getBean(javax.sql.DataSource.class).getConnection();
+						var statement = connection.createStatement()) {
+					connection.setAutoCommit(false);
+					statement.execute("set local lock_timeout='250ms'");
+					try (var result = statement.executeQuery(
+							"select lock_key from sys_resource_lock where lock_key='test:other' for update")) {
+						assertThat(result.next()).isTrue();
+					}
+					connection.rollback();
+					statement.execute("set local lock_timeout='250ms'");
+					assertThatThrownBy(() -> statement
+						.executeQuery("select lock_key from sys_resource_lock where lock_key='menu:tree' for update"))
+						.isInstanceOfSatisfying(java.sql.SQLException.class,
+								error -> assertThat(error.getSQLState()).isEqualTo("55P03"));
+					connection.rollback();
+				}
+				catch (java.sql.SQLException exception) {
+					throw new IllegalStateException(exception);
+				}
+			});
+			transaction.executeWithoutResult(status -> {
+				repository.lockResource("menu:tree");
+				status.setRollbackOnly();
+			});
+			transaction.executeWithoutResult(status -> repository.lockResource("menu:tree"));
+			assertThatThrownBy(
+					() -> transaction.executeWithoutResult(status -> repository.lockResource("missing:resource")))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("资源锁记录缺失");
 		});
 	}
 
@@ -532,7 +577,7 @@ class MenuManagementTest {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			dsl.execute(
-					"insert into public.ont_menu select 'bulk-' || i,null,'APPLICATION','目录','Folder',0,true,null,0 from generate_series(1,495) i");
+					"insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code,version) select 'bulk-' || i,null,'APPLICATION','目录','Folder',0,true,null,0 from generate_series(1,495) i");
 			MenuService service = context.getBean(MenuService.class);
 			CountDownLatch start = new CountDownLatch(1);
 			try (var executor = Executors.newFixedThreadPool(2)) {
@@ -548,7 +593,7 @@ class MenuManagementTest {
 							Thread.currentThread().interrupt();
 							throw new IllegalStateException(exception);
 						}
-						catch (io.ontoaxis.platform.web.BusinessException exception) {
+						catch (io.ontoaxis.core.exception.BusinessException exception) {
 							return false;
 						}
 						finally {
@@ -571,8 +616,8 @@ class MenuManagementTest {
 	void serializesConcurrentCycleChecks() {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
-			MenuModel first = service.create(directory(null, "甲", null), BusinessWriteFixtures.metadata());
-			MenuModel second = service.create(directory(null, "乙", null), BusinessWriteFixtures.metadata());
+			MenuDTO first = service.create(directory(null, "甲", null), BusinessWriteFixtures.metadata());
+			MenuDTO second = service.create(directory(null, "乙", null), BusinessWriteFixtures.metadata());
 			CountDownLatch start = new CountDownLatch(1);
 			try (var executor = Executors.newFixedThreadPool(2)) {
 				List<CompletableFuture<Boolean>> tasks = java.util.stream.IntStream.range(0, 2)
@@ -580,8 +625,8 @@ class MenuManagementTest {
 						login();
 						try {
 							start.await();
-							MenuModel own = index == 0 ? first : second;
-							MenuModel other = index == 0 ? second : first;
+							MenuDTO own = index == 0 ? first : second;
+							MenuDTO other = index == 0 ? second : first;
 							service.update(own.id(), directory(other.id(), own.name(), 0),
 									BusinessWriteFixtures.metadata());
 							return true;
@@ -590,7 +635,7 @@ class MenuManagementTest {
 							Thread.currentThread().interrupt();
 							throw new IllegalStateException(exception);
 						}
-						catch (io.ontoaxis.platform.web.BusinessException exception) {
+						catch (io.ontoaxis.core.exception.BusinessException exception) {
 							return false;
 						}
 						finally {
@@ -611,8 +656,8 @@ class MenuManagementTest {
 		withContext(context -> {
 			var authorization = context.getBean(AuthorizationService.class);
 			when(authorization.currentPermissions())
-				.thenReturn(Set.of(io.ontoaxis.system.capability.RolePermissions.MANAGE_PERMISSION));
-			var service = context.getBean(io.ontoaxis.system.service.MenuAuthorizationService.class);
+				.thenReturn(Set.of(io.ontoaxis.basic.capability.RolePermissions.MANAGE_PERMISSION));
+			var service = context.getBean(io.ontoaxis.basic.service.MenuAuthorizationService.class);
 			var menus = service.findAuthorizationMenus();
 			assertThat(menus).hasSize(4);
 			assertThat(menus.stream()
@@ -634,7 +679,7 @@ class MenuManagementTest {
 			assertThat(context).hasNotFailed();
 			assertThat(context.getBean(CapabilityRegistry.class).permissions()).hasSize(8);
 			assertThatThrownBy(() -> context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation())
-				.isInstanceOf(io.ontoaxis.platform.web.BusinessException.class)
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class)
 				.hasMessageContaining("数据库");
 		});
 	}
@@ -669,6 +714,7 @@ class MenuManagementTest {
 		try {
 			new ApplicationContextRunner()
 				.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
+						HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 						DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 						JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
 				.withUserConfiguration(TestConfiguration.class)
@@ -693,10 +739,10 @@ class MenuManagementTest {
 	 *
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ io.ontoaxis.platform.config.CapabilityConfiguration.class, MenuConfiguration.class,
-			io.ontoaxis.system.config.OperationTypeConfiguration.class,
-			io.ontoaxis.system.controller.MenuController.class,
-			io.ontoaxis.system.controller.OperationTypeController.class,
+	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, MenuConfiguration.class,
+			io.ontoaxis.basic.config.OperationTypeConfiguration.class,
+			io.ontoaxis.basic.controller.MenuController.class,
+			io.ontoaxis.basic.controller.OperationTypeController.class,
 			io.ontoaxis.access.config.PermissionInterceptionConfiguration.class, OperationAuditConfiguration.class })
 	static class TestConfiguration {
 
@@ -713,7 +759,7 @@ class MenuManagementTest {
 
 		@Bean
 		io.ontoaxis.access.service.NavigationService navigationService(
-				io.ontoaxis.platform.security.authorization.NavigationDataProvider data,
+				io.ontoaxis.core.security.authorization.NavigationDataProvider data,
 				AuthorizationService authorization) {
 			return new io.ontoaxis.access.service.impl.DefaultNavigationService(data, authorization);
 		}

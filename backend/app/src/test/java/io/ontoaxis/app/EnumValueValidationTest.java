@@ -6,9 +6,9 @@ import jakarta.validation.UnexpectedTypeException;
 import jakarta.validation.Validation;
 import jakarta.validation.constraints.NotNull;
 
-import io.ontoaxis.platform.enums.MenuType;
-import io.ontoaxis.platform.validation.EnumValue;
-import io.ontoaxis.system.vo.SaveMenuVO;
+import io.ontoaxis.core.enums.MenuType;
+import io.ontoaxis.core.validation.EnumValue;
+import io.ontoaxis.basic.vo.SaveMenuVO;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

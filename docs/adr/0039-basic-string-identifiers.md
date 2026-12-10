@@ -1,0 +1,11 @@
+# ADR-0039：基础实体记录基类与String主键
+
+状态：采纳，依据用户对SysIdentity、SysInitializationState、SysMenu、SysRole及后续整体适配的明确要求。本决策更新此前基础数据UUID数据库映射不变的约定，不改变jOOQ适用场景。
+
+基础表统一sys_前缀，默认schema不显式设置；实体@Table/@Column和Flyway表/字段均有中文说明。基础数据ID及关联字段统一String/varchar(50)，UUID格式字符串由仓储或原子SQL缺省生成，稳定初始化ID允许显式指定。
+
+独立可编辑实体复用AbstractRecordEntity；身份只记录创建信息，初始化状态与菜单树锁只记录创建时间。复合关联及菜单路由共享主键保留其真实键和唯一约束。身份增加独立ID，同时保留issuer+subject唯一约束；授权身份仍以可信issuer+subject判断。
+
+创建人信息可空，避免内部无来源调用伪造操作者；创建时间非空并由Hibernate/DDL缺省产生。普通服务不因记录字段而读取Session。继承getter映射和实体字段映射均由JPA元模型访问，快照不能假定成员都是Field。
+
+开发阶段直接更新初始DDL与迁移名称，不提供旧ont_库兼容迁移，不自动清理开发库。迁移改名后必须clean清理旧资源；使用真实PG18校验映射、初始化并发、权限、提交/回滚、辅助审计及数据库说明。

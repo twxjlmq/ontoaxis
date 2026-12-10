@@ -3,7 +3,7 @@ package io.ontoaxis.access.config;
 import java.util.Optional;
 
 import io.ontoaxis.access.integration.keycloak.KeycloakIdentityPlatformDirectory;
-import io.ontoaxis.platform.security.identity.IdentityPlatformDirectory;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

@@ -7,14 +7,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.ontoaxis.access.security.AuthorizationContextFilter;
 import io.ontoaxis.access.security.AuthorizationInitializingSuccessHandler;
-import io.ontoaxis.platform.AdmittedOidcUserService;
-import io.ontoaxis.platform.IdentityAdmissionFilter;
-import io.ontoaxis.platform.IdentityAdmissionService;
-import io.ontoaxis.platform.config.LoginRedirectProperties;
-import io.ontoaxis.platform.security.context.AuthorizationContextInitializer;
-import io.ontoaxis.platform.security.identity.IdentityInitializationService;
-import io.ontoaxis.platform.security.identity.IdentityObservationService;
-import io.ontoaxis.platform.security.login.OidcLoginDiagnostics;
+import io.ontoaxis.web.AdmittedOidcUserService;
+import io.ontoaxis.web.IdentityAdmissionFilter;
+import io.ontoaxis.core.IdentityAdmissionService;
+import io.ontoaxis.web.config.LoginRedirectProperties;
+import io.ontoaxis.core.security.context.AuthorizationContextInitializer;
+import io.ontoaxis.core.security.identity.IdentityInitializationService;
+import io.ontoaxis.core.security.identity.IdentityObservationService;
+import io.ontoaxis.web.security.login.OidcLoginDiagnostics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

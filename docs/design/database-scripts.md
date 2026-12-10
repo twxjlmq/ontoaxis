@@ -30,7 +30,7 @@
 
 ## jOOQ与运行时
 
-每个模块的jOOQ仍从本模块db/migration/*.sql读取并按Flyway版本排序，只生成本模块拥有的表；运行时Flyway统一执行各模块脚本。这两种执行范围均须通过clean verify验证，不手工修改target生成源码。
+system基础数据由JPA映射，Hibernate只validate，不再执行jOOQ代码生成。实际使用jOOQ生成表的SQL模块从本模块db/migration/*.sql读取并按Flyway版本排序，仅生成自身表；运行时Flyway统一执行所有模块脚本。两类模块均通过clean verify验证，不手工修改target生成源码。
 
 ## 修改与发布边界
 
@@ -40,6 +40,6 @@
 
 ## 检查入口
 
-python scripts/check-migrations.py检查全局版本与初始建表命名/职责；backend clean verify在隔离PG18验证真实语法、依赖顺序、种子数据及jOOQ类型生成。静态检查不能代替实际数据库执行。
+python scripts/check-migrations.py检查全局版本与初始建表命名/职责；backend clean verify在隔离PG18验证真实语法、依赖顺序、种子数据、JPA映射及适用模块的jOOQ类型生成。静态检查不能代替实际数据库执行。
 
 当前数据与脚本归属以[access/system边界](access-system-boundary.md)为准：角色及授权持久化统一迁入system，历史SQL保持字节一致。

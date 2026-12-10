@@ -28,6 +28,6 @@ Keycloak Admin REST读取GET /users、/users/count、/users/{id}、/users/{id}/g
 
 ## Keycloak 26.8.2 部署补充
 
-独立Admin REST客户端必须分配内置 `kc-admin-api` client scope（本地配置为默认scope），否则即使角色正确也会返回401。关闭Full scope allowed，并显式配置上述三个只读角色的client role scope mapping。此scope用于管理API令牌受众与用途校验，不新增用户/群组写权限。依据：[26.8.2官方升级说明](https://www.keycloak.org/docs/26.8.2/upgrading/)。
+独立Admin REST客户端必须分配内置 `kc-admin-api` client scope（本地配置为默认scope），否则即使角色正确也会返回401。关闭Full scope allowed，并显式配置上述三个只读角色的client sysRole scope mapping。此scope用于管理API令牌受众与用途校验，不新增用户/群组写权限。依据：[26.8.2官方升级说明](https://www.keycloak.org/docs/26.8.2/upgrading/)。
 
 本地配置追加在现有自动导入的.local/application-login.properties中；重启后端即可绑定keycloak-directory注册和部门根。Departments初始为空，实际部门层级及用户归属由管理员在Keycloak维护，本系统不自动给测试账号分配部门。

@@ -14,7 +14,7 @@
     </dependency>
     <dependency>
       <groupId>io.ontoaxis</groupId>
-      <artifactId>ont-platform</artifactId>
+      <artifactId>ont-web</artifactId>
     </dependency>
     <dependency>
       <groupId>io.ontoaxis</groupId>

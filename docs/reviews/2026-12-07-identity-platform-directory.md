@@ -2,7 +2,7 @@
 
 范围：独立目录契约、Keycloak出站适配器、管理Service及Controller、配置模板和本地HTTP契约测试。
 
-依据：docs/design/role-data-scope.md、后端规范、权限设计、安全性能规范、验证与交付；Keycloak官方Admin REST参考。
+依据：docs/design/sysRole-data-scope.md、后端规范、权限设计、安全性能规范、验证与交付；Keycloak官方Admin REST参考。
 
 - 修复后通过：真实client_credentials测试发现令牌RestClient缺专用OAuth2响应转换器，已安装专用转换器和错误处理器；不复用网页登录凭据。
 - 通过：无配置调用503；输入分页与ID约束；真实HTTP用户分页、停用字段、部门根/子节点、根外404、直接群组不含祖先；远端503与响应体脱敏；超限拒绝、循环拒绝、继承总预算。

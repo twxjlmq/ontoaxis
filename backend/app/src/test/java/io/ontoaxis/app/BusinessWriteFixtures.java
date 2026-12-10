@@ -1,9 +1,9 @@
 package io.ontoaxis.app;
 
-import io.ontoaxis.platform.dto.CheckedEntryDTO;
-import io.ontoaxis.platform.security.context.CheckedEntryContext;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.system.dto.WriteMetadataDTO;
+import io.ontoaxis.core.dto.CheckedEntryDTO;
+import io.ontoaxis.core.security.context.CheckedEntryContext;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;

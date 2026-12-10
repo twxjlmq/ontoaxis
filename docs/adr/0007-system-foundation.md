@@ -2,7 +2,7 @@
 
 - 日期：2026-12-03
 - 状态：已采纳模块划分；需求细节与实现待验证
-- 依据：用户要求整理基础能力与 Keycloak 分工，并明确确认新增 ont-system。
+- 依据：用户要求整理基础能力与 Keycloak 分工，并明确确认新增 ont-basic-service。
 - 关联：[系统基础能力需求](../requirements/system.md)、[访问管理](../requirements/access.md)、[技术选型](../OntoAxis_技术选型.md)
 - 部分取代：[ADR-0004](0004-foundational-identity-access.md) 中不新增系统模块及由 access 承担整个系统管理入口的安排；身份和凭据边界保留。
 
@@ -15,7 +15,7 @@ Keycloak 已提供身份组和身份组织能力，本枢应配置业务授权�
 
 ## 决策
 
-- 新增 ont-system，依赖 core、platform、access 公开接口，拥有菜单配置、通用字典、系统参数、个人偏好、站内通知与投递记录。
+- 新增 ont-basic-service，依赖 core、platform、access 公开接口，拥有菜单配置、通用字典、系统参数、个人偏好、站内通知与投递记录。
 - access 继续拥有身份引用、角色、资源权限、访问凭据与安全审计；platform 只提供技术设施，不依赖 system/access 实现。
 - system 不依赖业务模块实现；运行聚合、通知来源与入口组合通过公开契约及 app 装配，任务、文件、审批与业务审计仍由原模块拥有。
 - 新增 packages/system，遵守业务包互不依赖规则；app 组合 system/access 等包的系统管理与个人中心入口。

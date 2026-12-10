@@ -20,7 +20,7 @@ Controller公开入口声明权限编码、可选目标参数及数据来源。a
 | OperationTypeService | 类型目录、稳定编码、引用和内置保护 |
 | IdentityDirectoryService | 身份显示数据映射及查询，不提供调用者授权门禁 |
 | SystemAuthorizationDataProvider及目标事实提供者 | 只读取授权/目标事实，不自行鉴权 |
-| RoleChangeService / OperationAuditService | 采集可信业务变更事实，提交后由独立消费者按需审计 |
+| 具体Repository / OperationAuditService | 仓储写入后统一通知，独立消费者按需调用审计持久化 |
 
 完整写用例自行声明@Transactional默认REQUIRED，保留目标角色行、树或初始化状态等必要业务保护。不声明RequiresPermission，不依赖当前登录身份或access策略上下文，不以调用者的角色/管理员标志决定是否执行业务。
 
@@ -34,21 +34,21 @@ Controller公开入口声明权限编码、可选目标参数及数据来源。a
 
 ## system 包结构与数据流
 
-| 包（相对 io.ontoaxis.system） | 内容 |
+| 包（相对 io.ontoaxis.basic） | 内容 |
 |---|---|
 | service / service.impl | service统一放公开接口，service.impl统一放实现及内部协作类，不再按功能细分子包 |
 | service.impl | 同时包含平台初始化、操作审计契约的本模块实现，不再设置单类功能子包 |
 | dto | 写入元数据、服务命令和聚合传输对象，统一 DTO 后缀 |
 | vo | 独立请求、接口展示对象，统一 VO 后缀 |
 | model | 角色、菜单、身份映射、操作类型持久化模型，统一 Model 后缀 |
-| repository / repository.impl | 本模块仓储契约及 jOOQ 实现 |
+| repository / repository.impl | system仓储契约及JPA实现，持久化技术设施归platform |
 | integration.authorization | 向 access 提供数据事实的中立契约实现 |
 
 HTTP 请求 VO → Controller 协议适配 → DTO 或明确业务参数 → Service → Repository/Model；Controller 将查询结果转换为展示 VO。菜单 SaveMenuVO 与操作类型 SaveOperationTypeVO 显式调用 toDTO，业务服务不接收 HTTP VO。统一权限参数读取器按注解明确的参数或属性路径取值，access 查询可信资源事实并检查，业务层不读取入口安全上下文。
 
 该整理不更改数据库结构、接口 URL、JSON 字段、权限编码或授权规则。稳定的公共响应容器及其他模块已有契约不因本次局部整理强制重命名。命名约束见[后端规范](../standards/backend.md#服务包与数据对象职责)。
 
-数据对象直接存放在 io.ontoaxis.system.model、io.ontoaxis.system.dto、io.ontoaxis.system.vo，不再增加 role、menu、identity、operation 子包。其他后端模块遵循相同扁平规则；service 的职责分包保持不变。
+数据对象直接存放在 io.ontoaxis.basic.entity、io.ontoaxis.basic.dto、io.ontoaxis.basic.vo，不再增加 sysRole、menu、identity、operation 子包。其他后端模块遵循相同扁平规则；service 的职责分包保持不变。
 
 共享授权契约已按服务、上下文、策略、DTO 分开，具体包位置见[模块协作中的平台契约](access-system-boundary.md#platform-契约位置)。系统数据范围管理聚合使用 RoleDataScopeDetailsDTO，与平台 RoleDataScopeDTO 配置事实区分。
 
@@ -56,7 +56,7 @@ HTTP 请求 VO → Controller 协议适配 → DTO 或明确业务参数 → Ser
 
 当前基线：[ADR-0031](../adr/0031-minimal-permission-annotation.md)，承接 ADR-0030 的统一资源鉴权。EntryPolicy、逐操作事实解析器、访问策略执行器和注册分发器已移除。
 
-PermissionAdvisor 先检查 RequiresPermission.value，再由 ResourcePermissionChecker 读取注解指定的参数与只读资源事实、合并对应角色数据范围并检查记录；成功后设置 CheckedEntryDTO，Controller 将其中的审计和版本元数据传给业务。异常、返回及嵌套调用均恢复入口上下文。
+RequiresPermissionAuthorizationManager 从 Spring Security 获取当前认证主体，检查 RequiresPermission.value，并由 ResourcePermissionChecker 读取可信资源事实、合并数据范围后返回明确决策。AuthorizationManagerBeforeMethodInterceptor 执行允许或拒绝；通过后 CheckedEntryContextInterceptor 只管理入口事实作用域，Controller 将可信操作者和版本元数据传给业务。异常、返回及嵌套调用均恢复原上下文，不在作用域拦截器中重新鉴权。
 
 ```java
 @RequiresPermission(

@@ -11,11 +11,11 @@ import java.util.Optional;
 import java.util.Set;
 
 import io.ontoaxis.access.config.IdentityPlatformProperties;
-import io.ontoaxis.platform.web.AccessPage;
-import io.ontoaxis.platform.security.identity.DirectoryDepartment;
-import io.ontoaxis.platform.security.identity.DirectoryUser;
-import io.ontoaxis.platform.security.identity.IdentityPlatformDirectory;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.core.security.identity.DirectoryDepartment;
+import io.ontoaxis.core.security.identity.DirectoryUser;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
+import io.ontoaxis.core.exception.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

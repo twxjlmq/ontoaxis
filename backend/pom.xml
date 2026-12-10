@@ -23,9 +23,9 @@
   </properties>
   <modules>
     <module>ont-core</module>
-    <module>ont-platform</module>
+    <module>ont-web</module>
     <module>ont-access</module>
-    <module>ont-system</module>
+    <module>ont-basic</module>
     <module>ont-dataconnection</module>
     <module>ont-pipeline</module>
     <module>ont-dataset</module>
@@ -39,6 +39,7 @@
   </modules>
   <dependencyManagement>
     <dependencies>
+<dependency><groupId>io.ontoaxis</groupId><artifactId>ont-basic-service</artifactId><version>${revision}</version></dependency>
     <dependency>
       <groupId>org.springdoc</groupId>
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
@@ -56,7 +57,7 @@
     </dependency>
     <dependency>
       <groupId>io.ontoaxis</groupId>
-      <artifactId>ont-platform</artifactId>
+      <artifactId>ont-web</artifactId>
       <version>${revision}</version>
     </dependency>
     <dependency>
@@ -66,7 +67,7 @@
     </dependency>
     <dependency>
       <groupId>io.ontoaxis</groupId>
-      <artifactId>ont-system</artifactId>
+      <artifactId>ont-basic-web</artifactId>
       <version>${revision}</version>
     </dependency>
     <dependency>

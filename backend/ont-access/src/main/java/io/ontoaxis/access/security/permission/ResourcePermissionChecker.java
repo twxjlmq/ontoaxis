@@ -5,13 +5,13 @@ import java.util.Objects;
 import java.util.UUID;
 
 import io.ontoaxis.access.service.DataScopeService;
-import io.ontoaxis.platform.dto.AuthorizationSnapshotDTO;
-import io.ontoaxis.platform.dto.CheckedEntryDTO;
-import io.ontoaxis.platform.dto.PermissionResourceDTO;
-import io.ontoaxis.platform.dto.ResolvedDataScopeDTO;
-import io.ontoaxis.platform.security.authorization.AuthorizationService;
-import io.ontoaxis.platform.security.permission.RequiresPermission;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.dto.CheckedEntryDTO;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
+import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.core.exception.BusinessException;
 
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -19,7 +19,7 @@ import org.springframework.beans.factory.ObjectProvider;
 /**
  * 统一取得注解目标并校验数据范围，不承担敏感管理策略或业务版本校验。
  * <p>
- * 功能权限已由 Advisor 优先检查；数据来源只返回可信事实。本类不创建事务或锁。
+ * 功能权限已由 AuthorizationManager 优先检查；数据来源只返回可信事实。本类不创建事务或锁。
  * </p>
  *
  * @author 乌草坡

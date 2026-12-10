@@ -1,6 +1,6 @@
 package io.ontoaxis.access.service.impl;
 
-import io.ontoaxis.platform.dto.ResolvedDataScopeDTO;
+import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.impl.DSL;

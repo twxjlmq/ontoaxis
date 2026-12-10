@@ -2,8 +2,8 @@ package io.ontoaxis.access.service.impl;
 
 import java.util.Optional;
 
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.exception.BusinessException;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,7 +17,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
  * @author 乌草坡
  * @since 0.1.0
  */
-public class OidcIdentityProvider implements io.ontoaxis.platform.security.identity.CurrentIdentityProvider {
+public class OidcIdentityProvider implements io.ontoaxis.core.security.identity.CurrentIdentityProvider {
 
 	private final Optional<ClientRegistrationRepository> clientRegistrationRepository;
 

@@ -1,7 +1,7 @@
 package io.ontoaxis.app.config;
 
-import io.ontoaxis.platform.config.LoginRedirectProperties;
-import io.ontoaxis.platform.controller.LoginLandingController;
+import io.ontoaxis.web.config.LoginRedirectProperties;
+import io.ontoaxis.web.controller.LoginLandingController;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

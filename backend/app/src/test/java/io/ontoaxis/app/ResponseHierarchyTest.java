@@ -3,12 +3,12 @@ package io.ontoaxis.app;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.ontoaxis.platform.web.BaseResponse;
-import io.ontoaxis.platform.web.DataResponse;
-import io.ontoaxis.platform.web.ListResponse;
-import io.ontoaxis.platform.web.PageData;
-import io.ontoaxis.platform.web.PageRequest;
-import io.ontoaxis.platform.web.PageResponse;
+import io.ontoaxis.web.web.BaseResponse;
+import io.ontoaxis.web.web.DataResponse;
+import io.ontoaxis.web.web.ListResponse;
+import io.ontoaxis.core.pagination.PageData;
+import io.ontoaxis.core.pagination.PageRequest;
+import io.ontoaxis.web.web.PageResponse;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 

@@ -1,7 +1,7 @@
 package io.ontoaxis.access.controller;
 
-import io.ontoaxis.platform.security.authorization.AuthorizationService;
-import io.ontoaxis.platform.web.ListResponse;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.web.web.ListResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 

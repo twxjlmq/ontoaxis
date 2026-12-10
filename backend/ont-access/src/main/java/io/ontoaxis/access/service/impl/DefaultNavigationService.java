@@ -9,10 +9,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import io.ontoaxis.access.service.NavigationService;
-import io.ontoaxis.platform.dto.NavigationItemDTO;
-import io.ontoaxis.platform.enums.MenuType;
-import io.ontoaxis.platform.security.authorization.AuthorizationService;
-import io.ontoaxis.platform.security.authorization.NavigationDataProvider;
+import io.ontoaxis.core.dto.NavigationItemDTO;
+import io.ontoaxis.core.enums.MenuType;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.authorization.NavigationDataProvider;
 
 /**
  * 根据请求权限上下文过滤系统提供的导航配置。
@@ -52,7 +52,7 @@ public class DefaultNavigationService implements NavigationService {
 		for (NavigationItemDTO menu : menus) {
 
 			if (!(menu.menuType() == MenuType.PAGE)
-					|| !io.ontoaxis.platform.web.InternalRoutePathUtils.isValid(menu.routePath())
+					|| !io.ontoaxis.core.util.InternalRoutePathUtils.isValid(menu.routePath())
 					|| menu.accessPermissionCode() == null || !permissions.contains(menu.accessPermissionCode())) {
 				continue;
 			}

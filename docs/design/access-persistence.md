@@ -36,8 +36,8 @@ access模块内部的关联查询示意如下，仅表达解析规则，不作�
 
 ```sql
 SELECT sr.role_id, sr.issuer, sr.subject, i.username, i.display_name
-FROM public.ont_subject_role AS sr
-LEFT JOIN public.ont_identity AS i
+FROM public.sys_subject_role AS sr
+LEFT JOIN public.sys_identity AS i
     ON i.issuer = sr.issuer AND i.subject = sr.subject;
 ```
 
@@ -78,7 +78,7 @@ LEFT JOIN public.ont_identity AS i
 
 同code删除重建的角色由稳定ID区分。审计不设置资源外键，删除资源后仍保留历史。修改菜单只记录MENU事件，不改变角色授权，也不再同时写一份菜单专用审计。
 
-system的RoleChangeService采集角色及当前权限关联事实，通过platform的DataChangePublisher提交变更；SystemOperationAuditConsumer选择白名单并调用OperationAuditService，SQL由system的OperationAuditRepository负责。角色审计与通用审计同归system，执行层access只消费中立授权接口。
+system的通用及具体Repository在实际写入后采集独立前后快照，通过Spring的ApplicationEventPublisher提交变更；SystemOperationAuditListener选择白名单并调用OperationAuditService，SQL由system的OperationAuditRepository负责。角色审计与通用审计同归system，执行层access只消费中立授权接口。
 
 成功变更提交后投递给辅助审计消费者：审计写入失败不影响业务提交；无实际变化的幂等增量命令不重复记录。运行日志也是独立的审计信息输出，不承诺每次变更都有数据库历史。
 
@@ -93,13 +93,13 @@ system的RoleChangeService采集角色及当前权限关联事实，通过platfo
 | SubjectRoleRepository | 身份与角色关联、成员查询及幂等增删 |
 | RolePermissionRepository | 角色与权限关联、当前有效权限查询及增量变更 |
 | IdentityMappingRepository | 外部身份引用的新增/更新和目录查询 |
-| RoleChangeService（业务适配服务） | 发布角色完整业务变更，由独立消费者决定记录方式 |
+| 通用及具体Repository | 实际写入后统一发布独立快照，由消费者决定用途 |
 
 Repository不强制一表一类；统一管理审计由system的OperationAuditRepository负责，业务适配服务不冒充仓储。本模块内部必要只读join允许，但不得把无关领域的持久化重新集中进一个管理仓储。无通用授权事务锁；access在HTTP入口执行访问策略，Service负责纯业务用例、事务及跨仓储编排，目标业务版本保护授权后变化。
 
 ## String ID与数据库UUID
 
-手写Controller、Service、Repository及对外结果中的ID统一String。存储仍使用PostgreSQL原生uuid，jOOQ实现边界严格校验并转换，返回时转换成字符串。非法ID返回受控400；不能通过数据库改varchar来迁就接口类型，也不能要求用户手填UUID。
+手写Controller、Service、Repository及对外结果中的ID统一String。存储仍使用PostgreSQL原生uuid，JPA实现边界严格校验并转换，返回时转换成字符串。非法ID返回受控400；不能通过数据库改varchar来迁就接口类型，也不能要求用户手填UUID。
 
 ## 授权命令
 
@@ -114,9 +114,9 @@ change不允许同一权限同时出现在新增和撤销集合，所有操作�
 
 服务按业务用例拆分，控制器不再依赖聚合AccessManagementService；具体契约及事务分工见[访问管理服务职责](access-services.md)。初始DDL按表组织，见[数据库脚本组织](database-scripts.md)。
 
-持久化技术共性通过platform的AbstractJooqRepository复用，access仓储只保存自身业务SQL与映射，不再各自持有相同上下文字段或UUID解析，详见[jOOQ仓储公共基础能力](jooq-repository.md)。
+系统基础数据由system的Jpa仓储维护，复用platform.repository.jpa.AbstractJpaRepository；access不访问系统表。不可变业务快照与可变实体分离，详见[JPA与jOOQ协作](jpa-jooq-persistence.md)。
 
-access仓储契约位于repository，Jooq实现位于repository.impl；配置显式装配实现，业务服务仅依赖契约，见[访问管理服务职责](access-services.md)。
+system仓储契约位于repository，Jpa实现位于repository.impl；配置显式装配实现，业务服务仅依赖契约，见[访问管理服务职责](access-services.md)。
 
 
 ## 显示名称同步与缺失规则

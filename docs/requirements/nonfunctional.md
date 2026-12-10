@@ -9,7 +9,7 @@
 
 ## 7.1 既定实现约束
 
-- 模块化单体，后端 Java/Spring Boot，业务持久层 jOOQ；版本组合通过 M0 验证后精确锁定。
+- 模块化单体，后端 Java/Spring Boot，固定系统数据采用JPA，数据加工与SQL密集场景采用jOOQ，Flyway统一DDL、同PG统一事务；版本组合通过 M0 验证后精确锁定。
 - PostgreSQL 大版本固定为 **18**，同一实例分离 ontoaxis 业务库与 keycloak 身份库及账号，见 [ADR-0009](../adr/0009-compose-postgresql18.md)；小版本与镜像 digest 按部署清单锁定并验证。
 - PG 是本枢业务事实的权威存储，Neo4j 是对象关系查询投影；普通业务代码不能直接改图。
 - Trino 负责已验证连接器范围内的取数与关联，下推以实际执行计划为准。

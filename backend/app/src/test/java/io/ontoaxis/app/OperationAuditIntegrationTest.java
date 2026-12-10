@@ -5,11 +5,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-import io.ontoaxis.platform.audit.OperationAuditService;
-import io.ontoaxis.platform.dto.OperationAuditDTO;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.platform.web.BusinessException;
-import io.ontoaxis.system.config.OperationAuditConfiguration;
+import io.ontoaxis.basic.entity.SysRole;
+import io.ontoaxis.core.audit.OperationAuditService;
+import io.ontoaxis.core.dto.OperationAuditDTO;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.basic.config.OperationAuditConfiguration;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,9 +22,11 @@ import org.testcontainers.utility.DockerImageName;
 
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
@@ -87,8 +90,8 @@ class OperationAuditIntegrationTest {
 			assertThat(auditCount(dsl)).isEqualTo(3);
 			for (String type : new String[] { "ROLE", "MENU", "DICTIONARY" }) {
 				assertThat(dsl
-					.fetchOne("select count(*) from public.ont_operation_audit where resource_type=? and resource_id=?",
-							type, id)
+					.fetchOne("select count(*) from sys_operation_audit where resource_type=? and resource_id=?", type,
+							id)
 					.get(0, Integer.class)).isEqualTo(1);
 			}
 			assertThat(dsl.fetchOne("""
@@ -124,7 +127,7 @@ class OperationAuditIntegrationTest {
 					previous_state -> 'parentId' = 'null'::jsonb as has_json_null,
 					jsonb_typeof(previous_state) as previous_kind,
 					resulting_state is null as result_absent, occurred_at is not null as has_time
-					from public.ont_operation_audit where resource_type='MENU' and resource_id=?
+					from sys_operation_audit where resource_type='MENU' and resource_id=?
 					""", id);
 			assertThat(row).isNotNull();
 			assertThat(row.get("actor_issuer", String.class)).isEqualTo(ACTOR.issuer());
@@ -141,7 +144,7 @@ class OperationAuditIntegrationTest {
 			assertThat(auditCount(dsl)).isEqualTo(1);
 			assertThat(dsl.fetchOne("""
 					select count(*) from pg_constraint
-					where conrelid='public.ont_operation_audit'::regclass and contype='f'
+					where conrelid='sys_operation_audit'::regclass and contype='f'
 					""").get(0, Integer.class)).isZero();
 		});
 	}
@@ -185,7 +188,7 @@ class OperationAuditIntegrationTest {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			OperationAuditService audit = context.getBean(OperationAuditService.class);
 			dsl.execute(
-					"alter table public.ont_operation_audit add constraint reject_test_operation check (operation <> 'REJECT_TEST')");
+					"alter table sys_operation_audit add constraint reject_test_operation check (operation <> 'REJECT_TEST')");
 			assertThatThrownBy(() -> transaction(context)
 				.executeWithoutResult(status -> insertBusinessAndAudit(dsl, audit, "REJECT_TEST")))
 				.isInstanceOf(RuntimeException.class);
@@ -215,7 +218,7 @@ class OperationAuditIntegrationTest {
 			transaction(context).executeWithoutResult(status -> audit
 				.recordOperation(audit("DICTIONARY", UUID.randomUUID().toString(), "CREATE", null, allowed)));
 			assertThat(dsl.fetchOne("""
-					select length(resulting_state ->> 'name') from public.ont_operation_audit
+					select length(resulting_state ->> 'name') from sys_operation_audit
 					""").get(0, Integer.class)).isEqualTo(43000);
 		});
 	}
@@ -225,9 +228,9 @@ class OperationAuditIntegrationTest {
 	void crudTemplatesNotifyOnlyAfterSuccessfulCommit() {
 		withContext(context -> {
 			var dsl = context.getBean(DSLContext.class);
-			var crud = new ChangeFixture(context.getBean(io.ontoaxis.platform.event.DataChangePublisher.class));
+			var crud = new ChangeFixture(context);
 			String id = UUID.randomUUID().toString();
-			var before = new io.ontoaxis.system.model.RoleModel(id, "fixture", "修改前", true, false, 0);
+			var before = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "修改前", true, false, 0);
 			transaction(context).executeWithoutResult(status -> {
 				crud.create(before,
 						() -> dsl.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id,
@@ -235,17 +238,17 @@ class OperationAuditIntegrationTest {
 				assertThat(auditCount(dsl)).isZero();
 			});
 			assertThat(auditCount(dsl)).isEqualTo(1);
-			var after = new io.ontoaxis.system.model.RoleModel(id, "fixture", "修改后", true, false, 1);
+			var after = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "修改后", true, false, 1);
 			transaction(context).executeWithoutResult(status -> crud.modify(before, after, () -> dsl
 				.execute("update public.ont_audit_test_resource set name=? where id=?::uuid", after.name(), id)));
 			assertThat(dsl.fetchOne(
-					"select previous_state->>'name', resulting_state->>'name' from public.ont_operation_audit where operation='UPDATE'")
+					"select previous_state->>'name', resulting_state->>'name' from sys_operation_audit where operation='UPDATE'")
 				.intoArray()).containsExactly("修改前", "修改后");
 			transaction(context).executeWithoutResult(status -> crud.remove(after,
 					() -> dsl.execute("delete from public.ont_audit_test_resource where id=?::uuid", id)));
 			assertThat(businessCount(dsl)).isZero();
 			assertThat(dsl.fetchOne(
-					"select previous_state->>'name', resulting_state is null from public.ont_operation_audit where operation='DELETE'")
+					"select previous_state->>'name', resulting_state is null from sys_operation_audit where operation='DELETE'")
 				.intoArray()).containsExactly("修改后", true);
 			transaction(context).executeWithoutResult(status -> {
 				crud.create(before,
@@ -263,31 +266,24 @@ class OperationAuditIntegrationTest {
 	void markerAndConsumerFailuresDoNotAffectBusinessOrOtherConsumers() {
 		withContext(context -> {
 			var dsl = context.getBean(DSLContext.class);
-			var notified = new java.util.concurrent.atomic.AtomicInteger();
-			var auditConsumer = context.getBean("systemOperationAuditConsumer",
-					io.ontoaxis.platform.event.DataChangeConsumer.class);
-			io.ontoaxis.platform.event.DataChangeConsumer failing = change -> {
-				throw new IllegalStateException("private-message");
-			};
-			var publisher = new io.ontoaxis.platform.event.DefaultDataChangePublisher(
-					() -> java.util.List.of(failing, auditConsumer, change -> notified.incrementAndGet()));
+			var notified = context.getBean(RecordingChangeListener.class).notifications;
+			org.springframework.context.ApplicationEventPublisher publisher = context;
 			var crud = new ChangeFixture(publisher);
 			transaction(context).executeWithoutResult(status -> crud.create("未标记对象", () -> {
 			}));
 			assertThat(notified.get()).isEqualTo(1);
 			assertThat(auditCount(dsl)).isZero();
-			dsl.execute(
-					"alter table public.ont_operation_audit add constraint reject_consumer check(operation <> 'CREATE')");
+			dsl.execute("alter table sys_operation_audit add constraint reject_consumer check(operation <> 'CREATE')");
 			String id = UUID.randomUUID().toString();
-			var model = new io.ontoaxis.system.model.RoleModel(id, "fixture", "业务保存成功", true, false, 0);
+			var model = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "业务保存成功", true, false, 0);
 			transaction(context).executeWithoutResult(status -> crud.create(model, () -> dsl
 				.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id, model.name())));
 			assertThat(businessCount(dsl)).isEqualTo(1);
 			assertThat(notified.get()).isEqualTo(2);
 			assertThat(auditCount(dsl)).isZero();
-			dsl.execute("alter table public.ont_operation_audit drop constraint reject_consumer");
-			publisher.publish(new io.ontoaxis.platform.event.DataChangeEvent(null, model,
-					ChangeFixture.metadata("CREATE", model)));
+			dsl.execute("alter table sys_operation_audit drop constraint reject_consumer");
+			publisher.publishEvent(
+					new io.ontoaxis.core.event.DataChangeEvent(null, model, ChangeFixture.metadata("CREATE", model)));
 			assertThat(auditCount(dsl)).isEqualTo(1);
 			assertThat(notified.get()).isEqualTo(3);
 		});
@@ -296,8 +292,8 @@ class OperationAuditIntegrationTest {
 	/** 实际写入失败不发布事件；发布辅助能力失败不能改变成功写入的返回结果。 */
 	@Test
 	void failedWritesDoNotNotifyAndNotificationFailureKeepsResult() {
-		var changes = new java.util.ArrayList<io.ontoaxis.platform.event.DataChangeEvent>();
-		var crud = new ChangeFixture(changes::add);
+		var changes = new java.util.ArrayList<io.ontoaxis.core.event.DataChangeEvent>();
+		var crud = new ChangeFixture(event -> changes.add((io.ontoaxis.core.event.DataChangeEvent) event));
 		assertThatThrownBy(() -> crud.create("数据", () -> {
 			throw new IllegalArgumentException("write failed");
 		})).isInstanceOf(IllegalArgumentException.class);
@@ -315,13 +311,14 @@ class OperationAuditIntegrationTest {
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
-	static class ChangeFixture extends io.ontoaxis.platform.service.impl.AbstractCrudService<Object> {
+	static class ChangeFixture extends io.ontoaxis.core.repository.jpa.JpaOperations<SysRole, java.util.UUID> {
 
 		/**
 		 * @param publisher 测试发布能力
 		 */
-		ChangeFixture(io.ontoaxis.platform.event.DataChangePublisher publisher) {
-			super(publisher);
+		ChangeFixture(org.springframework.context.ApplicationEventPublisher publisher) {
+			super(() -> new IllegalStateException("测试数据库未配置"));
+			setApplicationEventPublisher(publisher);
 		}
 
 		/**
@@ -359,10 +356,68 @@ class OperationAuditIntegrationTest {
 		 * @param model 业务快照
 		 * @return 变更上下文
 		 */
-		static io.ontoaxis.platform.dto.DataChangeMetadataDTO metadata(String operation, Object model) {
-			String id = model instanceof io.ontoaxis.system.model.RoleModel role ? role.id() : "unmarked";
-			return new io.ontoaxis.platform.dto.DataChangeMetadataDTO("ROLE", id, operation, ACTOR, null, null,
-					Map.of());
+		static io.ontoaxis.core.dto.DataChangeMetadataDTO metadata(String operation, Object model) {
+			String id = model instanceof io.ontoaxis.basic.dto.RoleDTO role ? role.id() : "unmarked";
+			return new io.ontoaxis.core.dto.DataChangeMetadataDTO("ROLE", id, operation, ACTOR, null, null, Map.of());
+		}
+
+	}
+
+	/**
+	 * 注册真实 Spring 监听器，验证继承的事务监听注解及逐监听器故障隔离。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	@org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+	static class ListenerTestConfiguration {
+
+		/**
+		 * @return 主动抛出异常的辅助监听器
+		 */
+		@org.springframework.context.annotation.Bean
+		FailingChangeListener failingChangeListener() {
+			return new FailingChangeListener();
+		}
+
+		/**
+		 * @return 独立观察变更次数的监听器
+		 */
+		@org.springframework.context.annotation.Bean
+		RecordingChangeListener recordingChangeListener() {
+			return new RecordingChangeListener();
+		}
+
+	}
+
+	/**
+	 * 模拟辅助处理失败，异常必须由监听入口隔离。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	static class FailingChangeListener extends io.ontoaxis.core.event.AbstractDataChangeListener {
+
+		@Override
+		protected void handleChange(io.ontoaxis.core.event.DataChangeEvent change) {
+			throw new IllegalStateException("private-message");
+		}
+
+	}
+
+	/**
+	 * 记录实际由 Spring 投递的通知次数，不依赖其他监听器执行结果。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	static class RecordingChangeListener extends io.ontoaxis.core.event.AbstractDataChangeListener {
+
+		private final java.util.concurrent.atomic.AtomicInteger notifications = new java.util.concurrent.atomic.AtomicInteger();
+
+		@Override
+		protected void handleChange(io.ontoaxis.core.event.DataChangeEvent change) {
+			this.notifications.incrementAndGet();
 		}
 
 	}
@@ -374,10 +429,11 @@ class OperationAuditIntegrationTest {
 	private void withContext(Consumer<AssertableApplicationContext> assertions) {
 		new ApplicationContextRunner()
 			.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
+					HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 					DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 					JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
 			.withUserConfiguration(OperationAuditConfiguration.class,
-					io.ontoaxis.platform.config.DataChangeConfiguration.class)
+					io.ontoaxis.core.config.DataChangeConfiguration.class, ListenerTestConfiguration.class)
 			.withPropertyValues("spring.datasource.url=" + postgres.getJdbcUrl(),
 					"spring.datasource.username=" + postgres.getUsername(),
 					"spring.datasource.password=" + postgres.getPassword())
@@ -440,7 +496,7 @@ class OperationAuditIntegrationTest {
 	 * @return 审计事件数
 	 */
 	private int auditCount(DSLContext dsl) {
-		return dsl.fetchOne("select count(*) from public.ont_operation_audit").get(0, Integer.class);
+		return dsl.fetchOne("select count(*) from sys_operation_audit").get(0, Integer.class);
 	}
 
 }

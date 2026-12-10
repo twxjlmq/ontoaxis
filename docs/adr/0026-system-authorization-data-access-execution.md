@@ -2,15 +2,15 @@
 
 - 日期：2026-12-08
 - 状态：已接受，已实施并通过架构复查
-- 替代：先前把角色及授权配置归入ont-access、ont-system直接依赖ont-access的职责划分。
+- 替代：先前把角色及授权配置归入ont-access、ont-basic-service直接依赖ont-access的职责划分。
 
 ## 决定
 
-ont-system统一拥有角色、权限目录、身份角色关联、角色权限关联、身份显示映射、数据范围配置及其仓储、DDL和管理接口。首次系统初始化及管理员角色赋予也由system拥有。
+ont-basic-service统一拥有角色、权限目录、身份角色关联、角色权限关联、身份显示映射、数据范围配置及其仓储、DDL和管理接口。首次系统初始化及管理员角色赋予也由system拥有。
 
 ont-access专门执行身份接入、登录准入、登录后权限上下文初始化、请求及方法拦截、实时授权和数据范围解析。Keycloak出站目录实现属于身份接入，跨模块只暴露中立目录接口，不让system依赖access的具体类。
 
-两模块只依赖ont-core/ont-platform，不相互依赖。platform提供必要的授权数据提供端口、当前身份、身份目录及权限判定接口和不可变快照，禁止搬入业务CRUD或仓储。app组装数据提供者、执行实现和最终安全链。
+两模块只依赖ont-core/ont-web，不相互依赖。platform提供必要的授权数据提供端口、当前身份、身份目录及权限判定接口和不可变快照，禁止搬入业务CRUD或仓储。app组装数据提供者、执行实现和最终安全链。
 
 system的Controller入口使用中立RequiresPermission声明所需操作，业务Service无权限注解或调用者判断，不调用access服务。技术数据提供者可批量读取自己拥有的授权数据，这不等于业务代码手写鉴权。
 
@@ -22,7 +22,7 @@ system的Controller入口使用中立RequiresPermission声明所需操作，业�
 
 ## 迁移与兼容边界
 
-历史SQL文件按原字节从access移动到system，不改已执行校验和、不重置数据库。新增迁移仅重命名access:role:*细粒度编码为system:role:*并保留原关联，以及入口access.roles改system.roles；旧笼统管理权限不得扩权为全部新操作。
+历史SQL文件按原字节从access移动到system，不改已执行校验和、不重置数据库。新增迁移仅重命名access:sysRole:*细粒度编码为system:sysRole:*并保留原关联，以及入口access.roles改system.roles；旧笼统管理权限不得扩权为全部新操作。
 
 前端role目录从access迁system，app从system组合页面；管理API归/api/system，登录会话及本人有效权限查询保持运行时入口。操作类型目录和动态菜单配置作为后续独立功能，见[配置设计](../design/operation-type-menu-configuration.md)。
 
@@ -30,7 +30,7 @@ system的Controller入口使用中立RequiresPermission声明所需操作，业�
 
 模块POM和源码不允许双向直接依赖；access不拥有业务表DDL/角色CRUD仓储。登录、首次管理员初始化、只读/新增权限隔离、授权撤销、写事务与审计、数据范围及API序列化必须回归。
 
-重构验收：后端clean verify通过134项测试，历史13份迁移SHA256一致，源码/POM互相依赖为零；前端构建及边界检查通过。详见[后端复查](../reviews/2026-12-08-authorization-ownership-backend.md)与[前端复查](../reviews/2026-12-08-frontend-system-role-boundary.md)。
+重构验收：后端clean verify通过134项测试，历史13份迁移SHA256一致，源码/POM互相依赖为零；前端构建及边界检查通过。详见[后端复查](../reviews/2026-12-08-authorization-ownership-backend.md)与[前端复查](../reviews/2026-12-08-frontend-system-sysRole-boundary.md)。
 
 ## 授权、事务及并发职责（当前决定）
 

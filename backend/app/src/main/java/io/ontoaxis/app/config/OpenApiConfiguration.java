@@ -2,9 +2,9 @@ package io.ontoaxis.app.config;
 
 import java.util.List;
 
-import io.ontoaxis.platform.controller.CsrfController;
-import io.ontoaxis.platform.security.permission.RequiresPermission;
-import io.ontoaxis.platform.web.BaseResponse;
+import io.ontoaxis.web.controller.CsrfController;
+import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.web.BaseResponse;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;

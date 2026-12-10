@@ -5,7 +5,7 @@
 
 ## 决定
 
-系统初始化状态由 ont-system 独立表持久化，管理员授权与审计由 ont-access 保存；不复制 Keycloak 用户目录。
+系统初始化状态由 ont-basic-service 独立表持久化，管理员授权与审计由 ont-access 保存；不复制 Keycloak 用户目录。
 可信 OIDC 用户信息加载后，platform 调用可选 IdentityInitializationService；system 实现扩展并调用 access 公开服务。
 保持 system → access → platform 依赖方向，不让 access 读取系统表或让 platform 依赖业务模块。
 固定状态行、数据库行锁与共享数据源事务保证跨实例一次性初始化。只按显式 preferred_username 精确匹配进行首次绑定，后续按 issuer/sub 授权。

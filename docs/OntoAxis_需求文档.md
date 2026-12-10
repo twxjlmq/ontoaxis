@@ -39,7 +39,7 @@
 | 自动化 | ont-automation | AUT | [automation](requirements/automation.md) |
 | Workshop 业务应用搭建 | ont-workshop | WKS | [workshop](requirements/workshop.md) |
 | AIP 与模型业务协作 | ont-aip | AIP | [aip](requirements/aip.md) |
-| 系统基础能力与 Keycloak 职责 | ont-system；关联 access/platform 及业务模块 | SYS | [system](requirements/system.md) |
+| 系统基础能力与 Keycloak 职责 | ont-basic-service；关联 access/platform 及业务模块 | SYS | [system](requirements/system.md) |
 | 身份接入与访问管理 | ont-access | ACL | [access](requirements/access.md) |
 | 审批与人工协同 | ont-automation 的审批子域 | APR | [approval](requirements/approval.md) |
 | LLM Wiki 独立模块：语义补充与知识沉淀 | ont-wiki | KNW | [wiki](requirements/wiki.md) |

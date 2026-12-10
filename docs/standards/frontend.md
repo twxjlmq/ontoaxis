@@ -80,7 +80,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 
 ## 按功能组织目录
 
-- 模块src按功能建目录，如role、menu、login；同一功能的页面、编辑、详情、授权、成员组件与专属API就近维护，避免在src根目录平铺role-editor、role-members等文件。
+- 模块src按功能建目录，如role、menu、login；同一功能的页面、编辑、详情、授权、成员组件与专属API就近维护，避免在src根目录平铺role-editor、sysRole-members等文件。
 - 功能列表入口采用index.vue（也可在有独立页面壳时采用list.vue），详情采用view.vue，新增/编辑可共享edit.vue；授权、成员等采用authorization.vue、members.vue。仅创建已实现的能力，不为目录形式新建空页面；相关复杂子组件按职责继续拆分。
 - index.vue/edit.vue等短文件名通过defineOptions声明明确的多词组件名，避免调试与缓存时都显示Index或Edit。
 - 功能API放对应目录api.ts；会话、当前有效权限等模块基础能力可在自身功能目录或模块src/api维护，由模块公开入口按实际消费导出。请求仍统一经platform，契约仍来自contract。
@@ -90,7 +90,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 
 ## 平台基础包命名
 
-前端通用运行能力统一使用packages/platform及@ontoaxis/platform，保持contract / platform / ui / renderer平铺。platform负责HTTP、会话技术接入、校验及模块装配契约，业务能力仍归各功能包；它与后端ont-platform职责相近，但不共享代码。后端ont-core仅负责领域基元，不因前端包更名调整其名称或依赖边界。
+前端通用运行能力统一使用packages/platform及@ontoaxis/platform，保持contract / platform / ui / renderer平铺。platform负责HTTP、会话技术接入、校验及模块装配契约，业务能力仍归各功能包；它与后端ont-web职责相近，但不共享代码。后端ont-core仅负责领域基元，不因前端包更名调整其名称或依赖边界。
 
 业务JSON响应由platform统一校验code为整型且与成功HTTP状态一致、msg为字符串，并解包data；基础响应返回undefined，分页data含items/total/page/pageSize。业务组件不重复拆响应、不接受裸数据兼容分支；HTTP错误仍由统一客户端按状态处理。见[API统一契约](../design/api-response.md)。
 

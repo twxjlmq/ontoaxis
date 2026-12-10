@@ -5,17 +5,18 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import io.ontoaxis.platform.dto.OperationAuditDTO;
-import io.ontoaxis.platform.repository.jooq.AbstractJooqRepository;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.platform.web.BusinessException;
-import io.ontoaxis.system.repository.impl.JooqIdentityMappingRepository;
-import io.ontoaxis.system.repository.impl.JooqMenuRepository;
-import io.ontoaxis.system.repository.impl.JooqOperationAuditRepository;
-import io.ontoaxis.system.repository.impl.JooqPermissionRepository;
-import io.ontoaxis.system.repository.impl.JooqRolePermissionRepository;
-import io.ontoaxis.system.repository.impl.JooqRoleRepository;
-import io.ontoaxis.system.repository.impl.JooqSubjectRoleRepository;
+import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.impl.JpaRoleRepository;
+import io.ontoaxis.core.dto.OperationAuditDTO;
+import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.basic.repository.impl.JpaIdentityMappingRepository;
+import io.ontoaxis.basic.repository.impl.JpaMenuRepository;
+import io.ontoaxis.basic.repository.impl.JpaOperationAuditRepository;
+import io.ontoaxis.basic.repository.impl.JpaPermissionRepository;
+import io.ontoaxis.basic.repository.impl.JpaRolePermissionRepository;
+import io.ontoaxis.basic.repository.impl.JpaSubjectRoleRepository;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
@@ -82,32 +83,35 @@ class JooqRepositorySupportTest {
 	/** 验证缺少数据库上下文时准入查询的空结果与授权锁可用性契约。 */
 	@Test
 	void preservesEmptyAdmissionResultsWithoutDatabase() {
-		assertThat(new JooqSubjectRoleRepository(Optional.empty()).findEffectiveRoleCodes("issuer", "subject"))
-			.isEmpty();
-		assertThat(new JooqRolePermissionRepository(Optional.empty())
+		assertThat(new JpaSubjectRoleRepository(mock(RoleRepository.class),
+				mock(io.ontoaxis.basic.repository.RolePermissionRepository.class))
+			.findEffectiveRoleCodes("issuer", "subject")).isEmpty();
+		assertThat(new JpaRolePermissionRepository(mock(RoleRepository.class))
 			.findEffectivePermissionCodes(new AuthenticatedIdentity("issuer", "subject", null))).isEmpty();
 	}
 
 	/** 管理查询、菜单、审计和授权锁缺少数据库时仍使用各自原有状态与编码。 */
 	@Test
 	void preservesEachRepositoryDatabaseFailurePolicy() {
-		assertDatabaseFailure(() -> new JooqRoleRepository(Optional.empty()).getRoleById(ROLE_ID), 403,
+		assertDatabaseFailure(() -> new JpaRoleRepository().getRoleById(ROLE_ID), 403, "DATABASE_REQUIRED");
+		assertDatabaseFailure(() -> new JpaPermissionRepository().findEnabledPermissionCodes(java.util.List.of()), 403,
+				"DATABASE_REQUIRED");
+		assertDatabaseFailure(() -> new JpaIdentityMappingRepository().existsIdentity("issuer", "subject"), 403,
 				"DATABASE_REQUIRED");
 		assertDatabaseFailure(
-				() -> new JooqPermissionRepository(Optional.empty()).findEnabledPermissionCodes(java.util.List.of()),
+				() -> new JpaSubjectRoleRepository(mock(RoleRepository.class),
+						mock(io.ontoaxis.basic.repository.RolePermissionRepository.class))
+					.findRoleMembers(ROLE_ID),
 				403, "DATABASE_REQUIRED");
 		assertDatabaseFailure(
-				() -> new JooqIdentityMappingRepository(Optional.empty()).existsIdentity("issuer", "subject"), 403,
+				() -> new JpaRolePermissionRepository(mock(RoleRepository.class)).findRolePermissionCodes(ROLE_ID), 403,
 				"DATABASE_REQUIRED");
-		assertDatabaseFailure(() -> new JooqSubjectRoleRepository(Optional.empty()).findRoleMembers(ROLE_ID), 403,
-				"DATABASE_REQUIRED");
-		assertDatabaseFailure(() -> new JooqRolePermissionRepository(Optional.empty()).findRolePermissionCodes(ROLE_ID),
-				403, "DATABASE_REQUIRED");
-		assertDatabaseFailure(() -> new JooqMenuRepository(Optional.empty()).findAll(), 503, "MENU_UNAVAILABLE");
+		assertDatabaseFailure(
+				() -> new JpaMenuRepository(mock(io.ontoaxis.core.repository.ResourceLockOperations.class)).findMenus(),
+				503, "MENU_UNAVAILABLE");
 		OperationAuditDTO audit = new OperationAuditDTO("ROLE", ROLE_ID, "CREATE",
 				new AuthenticatedIdentity("issuer", "subject", null), "测试事件", null, null, null, null);
-		assertDatabaseFailure(
-				() -> new JooqOperationAuditRepository(Optional.empty()).insertOperation(audit, null, null), 503,
+		assertDatabaseFailure(() -> new JpaOperationAuditRepository().insertOperation(audit, null, null), 503,
 				"AUDIT_UNAVAILABLE");
 	}
 

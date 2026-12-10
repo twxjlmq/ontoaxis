@@ -9,7 +9,7 @@
 ## 验证
 
 - 后端完整spring-javaformat:apply verify通过，124项测试，无失败、错误、跳过，含隔离PG范围执行、跨角色防越权、版本、审计回滚、撤权，以及本地HTTP模拟Keycloak契约。
-- 前端build通过；role-authorization、management、management-dialogs、form-label、theme共20项浏览器测试通过。暂停恢复后原服务停止引起的连接失败已通过恢复服务重验排除。
+- 前端build通过；sysRole-authorization、management、management-dialogs、form-label、theme共20项浏览器测试通过。暂停恢复后原服务停止引起的连接失败已通过恢复服务重验排除。
 - check-boundaries、Prettier检查和git diff --check通过。中央范围引擎仍显式拒绝不持有当前操作的身份，业务功能入口继续RequiresPermission拦截。
 - 新建两张表各有独立SQL及中文注释。没有重置本地数据库或改写旧迁移；用户重启后Flyway自动建表。
 - 源码不含真实目录secret；本地配置被Git忽略。代码尚未提交。

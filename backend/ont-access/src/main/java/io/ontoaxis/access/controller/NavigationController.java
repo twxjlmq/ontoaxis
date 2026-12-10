@@ -1,8 +1,8 @@
 package io.ontoaxis.access.controller;
 
 import io.ontoaxis.access.service.NavigationService;
-import io.ontoaxis.platform.dto.NavigationItemDTO;
-import io.ontoaxis.platform.web.ListResponse;
+import io.ontoaxis.core.dto.NavigationItemDTO;
+import io.ontoaxis.web.web.ListResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 

@@ -4,7 +4,7 @@ package io.ontoaxis.core;
  * 支持Label value的接口
  *
  * @author 乌草坡
- * @since 0.4.0
+ * @since 0.1.0
  */
 public interface SupportLabelValue<T> extends SupportValue<T> {
 

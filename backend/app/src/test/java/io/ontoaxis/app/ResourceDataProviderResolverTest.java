@@ -3,8 +3,8 @@ package io.ontoaxis.app;
 import java.util.Set;
 
 import io.ontoaxis.access.security.permission.ResourceDataProviderResolver;
-import io.ontoaxis.platform.dto.PermissionResourceDTO;
-import io.ontoaxis.platform.security.authorization.PermissionResourceDataProvider;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
+import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.framework.ProxyFactory;

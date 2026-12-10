@@ -139,3 +139,7 @@ AI 工作方式参考 Claude Code、Cursor、Copilot 等官方实践，来源与
 - 规则只在归属文件维护；SOP 引用规范。规范/工具接入变化时同步对应入口和命令，避免旧描述与当前工程冲突。
 
 本 SOP 的每阶段可以缩短或合并，但不能省略该任务实际需要的事实核对、权限/一致性保护和验证依据。
+
+涉及数据持久化时，固定系统管理默认JPA，动态查询/数据加工默认jOOQ；先读[持久化协作设计](design/jpa-jooq-persistence.md)。Flyway独占DDL，实体不直接出现在API和变更事件；同PG混用须验证共同提交/回滚及flush/缓存边界，不能只证明各自CRUD可用。
+
+实体持久化通过core通用Repository及实际JPA实现接入，通知由仓储统一触发；Service只做业务和事务，不再发布变更。先读[通用仓储设计](design/repository-crud.md)，交付必须直接验证仓储CRUD与事件，而非只验证Service包装。

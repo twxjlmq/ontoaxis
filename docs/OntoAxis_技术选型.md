@@ -88,7 +88,7 @@ flowchart TB
 
   subgraph SYS["② 本系统（独立前后端镜像 + 四个组件镜像）"]
     TRINO["Trino coordinator（单节点）<br/>catalog: erp / portal / wms<br/>支持的算子按连接器能力下推，其余由 Trino 执行"]
-    APP["ontoaxis-app（一个 jar · 一个进程）<br/>ont-core · ont-platform · ont-access · ont-system<br/>ont-dataconnection · ont-pipeline · ont-dataset<br/>ont-object · ont-logic · ont-automation<br/>ont-wiki · ont-workshop · ont-aip<br/>仅后端代码与依赖"]
+    APP["ontoaxis-app（一个 jar · 一个进程）<br/>ont-core · ont-web · ont-access · ont-basic-service<br/>ont-dataconnection · ont-pipeline · ont-dataset<br/>ont-object · ont-logic · ont-automation<br/>ont-wiki · ont-workshop · ont-aip<br/>仅后端代码与依赖"]
     WEB["前端 Nginx · 独立 dist<br/>静态页面 + 同源 API/认证代理"]
     PG[("PostgreSQL 18<br/>账本：事件 / 日志 / 类型 / 快照 / 词条+pgvector")]
     NEO[("Neo4j LTS<br/>对象图：节点 / 边（投影）")]
@@ -122,9 +122,9 @@ flowchart TB
 | 模块 | 职责 | 对外只暴露 | 允许依赖 |
 |---|---|---|---|
 | `ont-core` | **领域基元**：标识与值对象（ObjectId / TypeKey / OrgId / BatchId）、元模型不可变记录（类型 / 属性 / 关联 / 动作契约）、事件信封、错误码 | 一组 record 与接口 | **仅依赖 JDK**，第三方依赖须 ADR；不依赖 Spring 或其他模块 |
-| `ont-platform` | **技术设施**：两个 DSLContext 装配、Flyway、事务、OAuth2/OIDC通用技术适配、会话/CSRF基础能力、资源服务器与 claims 映射（最终安全链与URL策略由app装配）、Jackson 配置、健康检查与指标、outbox 投递、持久任务元数据/租约与受控执行设施 | Spring 配置、技术端口与执行设施 | core + 第三方库，不依赖任何业务模块 |
+| `ont-web` | **技术设施**：两个 DSLContext 装配、Flyway、事务、OAuth2/OIDC通用技术适配、会话/CSRF基础能力、资源服务器与 claims 映射（最终安全链与URL策略由app装配）、Jackson 配置、健康检查与指标、outbox 投递、持久任务元数据/租约与受控执行设施 | Spring 配置、技术端口与执行设施 | core + 第三方库，不依赖任何业务模块 |
 | `ont-access` | 身份接入与访问执行：登录准入、权限上下文、请求/方法拦截与数据范围执行 | 实现platform的权限执行及身份目录端口 | core、platform；不依赖system或其它业务模块 |
-| `ont-system` | 系统数据：角色、授权关系、身份映射、数据范围配置、菜单、字典、参数、偏好与通知 | 管理用例及platform授权数据提供端口实现 | core、platform；不依赖access或业务实现 |
+| `ont-basic-service` | 系统数据：角色、授权关系、身份映射、数据范围配置、菜单、字典、参数、偏好与通知 | 管理用例及platform授权数据提供端口实现 | core、platform；不依赖access或业务实现 |
 | `ont-dataconnection` | Data Connection 数据连接与接入：Trino 查询、连接器、抽取批次、来源与时间 | `DataConnectionService` | core、platform 中立契约 |
 | `ont-pipeline` | Pipeline 数据管道：清洗与转换、识别规则、状态映射、去重与合并、规则版本 | `PipelineService` | core、platform、system、dataconnection 接口 |
 | `ont-dataset` | 数据集：一行代表什么、字段口径、快照与版本 | `DatasetService` | core、platform、dataconnection、pipeline 接口 |
@@ -149,7 +149,7 @@ Pipeline 首期覆盖清洗、转换、关联、去重、质量检查与发布�
 
 `app` 是唯一启动与装配模块，依赖各功能模块，不承载业务实现；总计 14 个 Maven 模块，不含父聚合工程。
 
-`ont-access`是访问执行模块，`ont-system`是系统授权数据及配置拥有模块，两者不相互依赖。
+`ont-access`是访问执行模块，`ont-basic-service`是系统授权数据及配置拥有模块，两者不相互依赖。
 platform仅声明中立授权数据、身份与执行契约，app完成两端装配；业务模块以中立注解声明权限，不调用access具体类或跨模块查表。
 登录后初始化权限上下文，请求级刷新并复用有效快照，写事务内锁后重新校验；不能永久缓存登录时权限而忽略撤权。
 细节与已替代旧职责见[ADR-0026](adr/0026-system-authorization-data-access-execution.md)。
@@ -162,23 +162,24 @@ platform 定义任务处理器端口，业务模块注册实现；任务元数�
 ### 2.5 后端四条纪律（违反任一条即退化为大泥球）
 
 1. **模块间只调接口，不读对方的表**——跨模块拿数据必须走 Service，禁止在 SQL 里 join 别的模块的表。
-2. **依赖单向**——按 §2.4 表格顺序，后面的可依赖前面的，反过来不行。`ont-core` 不认任何模块、连 Spring 都不认；`ont-platform` 不认任何业务模块。
+2. **依赖单向**——按 §2.4 表格顺序，后面的可依赖前面的，反过来不行。`ont-core` 不认任何模块、连 Spring 都不认；`ont-web` 不认任何业务模块。
 3. **跨模块副作用走领域事件**——对象变了，自动化靠订阅事件反应，**不在动作代码里直接调自动化**。
 4. **边界用 ArchUnit 卡住**——构建时失败，不靠 code review 提醒。
 
 ### 2.6 公共能力与工具类归属
 
-当前已有 core 与 platform，不新增职责不明的 ont-common。问题在于职责与依赖边界，
+当前已有core基础框架与web协议支持，不新增职责不明的ont-common。问题在于职责与依赖边界，
 不在 common、Util 或 Helper 这些名字本身；ArchUnit 可以检查公共模块的准入与依赖规则。
 
 | 能力 | 归属与约束 |
 |---|---|
 | 单模块的数据转换、校验、辅助计算 | 所属业务模块内部，默认最小可见性 |
-| 必须一致的领域标识、值对象、元模型契约与领域规则 | 符合准入条件时放 ont-core，仅依赖 JDK；第三方依赖须 ADR |
-| JSON 配置、事务、安全上下文等跨模块技术能力 | ont-platform 按职责分包，不引用业务模块 |
+| 必须一致的标识、值对象和中立契约 | ont-core，不引入具体业务规则 |
+| JPA/jOOQ基础仓储、事务、事件和中立安全契约 | ont-core按职责分包，不引用业务模块或HTTP设施 |
+| HTTP响应、Controller支持、异常适配和登录协议 | ont-web，只依赖core，不引用业务实现 |
 | 字符串、日期、集合等通用处理 | 优先 JDK 与已有依赖，确有重复且语义一致时提取职责单一的工具类 |
 
-ont-core 只收多个模块必须共同遵循的领域定义，不因某段代码是纯 Java 或被多人调用就准入。
+ont-core只收职责明确且多个模块复用的基础契约和技术实现，包括JPA/jOOQ基础仓储、通用事件；不收具体业务实体、规则、Servlet和Controller。
 稳定公共实现须有明确拥有者与调用方；业务能力通过拥有模块的公开接口复用，不复制算法或绕过依赖方向。
 允许职责明确的 *Util / *Helper 类，优先以能力命名，避免 CommonUtil 等聚合无关方法的类。
 无状态纯函数可用静态方法，不强制包装为 Spring Service 或创建接口/实现对；
@@ -213,7 +214,7 @@ frontend/
 
 **平台包默认只有 `contract / platform / ui / renderer` 四个；增加平台包须通过 ADR 说明职责、调用方与现有包为何不适用。** 公共包保持职责单一，依赖边界由构建检查与评审共同约束。
 
-前端platform与后端ont-platform均表示各自运行环境的技术基础设施，不共享源码或运行时。后端ont-core专属领域基元，仅依赖JDK；前端contract承接各模块生成契约，不等同于后端core，也不新增前端core包。
+前端platform与后端ont-web均表示各自运行环境的技术基础设施，不共享源码或运行时。后端ont-core专属领域基元，仅依赖JDK；前端contract承接各模块生成契约，不等同于后端core，也不新增前端core包。
 
 ### 3.2 包表（1 个 app + 15 个包）
 
@@ -221,11 +222,11 @@ frontend/
 |---|---|---|
 | `apps/ontoaxis-web` | 装配层 | 聚合路由、聚合菜单、挂外壳、加载权限码；**跨模块组合流程也放这里**（如"接入 → 清洗 → 数据集"向导）。**不放单模块的业务实现**。 |
 | `packages/contract`<br>`@ontoaxis/contract` | 各模块公开HTTP/Schema契约 | **全部由生成得来**：OpenAPI 类型、对象类型与动作契约的 TS 定义。**零运行时依赖**——只有类型与常量，否则它会变成第二个 platform。 |
-| `packages/platform`<br>`@ontoaxis/platform` | ont-platform（技术职责相近） | 模块注册表（`Module` 接口）、权限码表、错误码到提示的映射、同源 HTTP 调用器、CSRF 与会话失效处理、i18n。业务语义不进。 |
+| `packages/platform`<br>`@ontoaxis/platform` | ont-web（技术职责相近） | 模块注册表（`Module` 接口）、权限码表、错误码到提示的映射、同源 HTTP 调用器、CSRF 与会话失效处理、i18n。业务语义不进。 |
 | `packages/ui`<br>`@ontoaxis/ui` | — | design tokens、原子组件、表格 / 表单 / 图表封装。**不知道"采购订单"是什么**，只认 props。 |
 | `packages/renderer`<br>`@ontoaxis/renderer` | object + workshop | JSON Schema → 表单 / 表格 / 详情 / 关系图。**前端核心资产**，也是"加一个类型不发版"的唯一兑现处。 |
 | `packages/access`<br>`@ontoaxis/access` | ont-access | 登录、当前有效权限与个人安全运行入口；角色、身份显示映射和授权配置页面归 system，身份主数据以 Keycloak 为准。 |
-| `packages/system`<br>`@ontoaxis/system` | ont-system | 角色、授权、身份引用、菜单及操作类型、字典、系统参数、个人偏好、站内通知与运行摘要；app组合系统管理和个人中心，不导入其他业务包。 |
+| `packages/system`<br>`@ontoaxis/system` | ont-basic-service | 角色、授权、身份引用、菜单及操作类型、字典、系统参数、个人偏好、站内通知与运行摘要；app组合系统管理和个人中心，不导入其他业务包。 |
 | `packages/dataconnection`<br>`@ontoaxis/dataconnection` | ont-dataconnection | 源与连接配置、抽取批次、失败明细与重试。 |
 | `packages/pipeline`<br>`@ontoaxis/pipeline` | ont-pipeline | 规则编辑、试跑与结果对照、规则版本差异。 |
 | `packages/dataset`<br>`@ontoaxis/dataset` | ont-dataset | 一行代表什么、字段口径、快照列表与预览。 |
@@ -273,7 +274,7 @@ frontend/
 - **前端 `contract` 生成物提交入库**，可评审 diff，CI 校验重新生成无差异。
 - **后端 jOOQ 表对象不进源码库**，构建期生成。
 
-后端由模块 Flyway DDL 构建期生成 jOOQ 表对象，迁移及实际 SQL 在 PostgreSQL18 上验证；前端由已版本化契约生成，前后端可分别构建。两者保持定义单一来源，见 [ADR-0013](adr/0013-system-bootstrap-state.md)。
+后端固定系统表由JPA实体映射并由Flyway管理结构；使用生成表的SQL模块从所属DDL构建期生成jOOQ表对象。迁移、映射和SQL在PostgreSQL18验证，前端由已版本化契约生成；前后端可分别构建。当前分工见[ADR-0035](adr/0035-jpa-jooq-persistence.md)。
 
 ### 3.7 工作区机制与构建
 
@@ -386,7 +387,7 @@ ont_wiki_entry        词条：正文、向量、责任人、变更记录，由 
 - **版本**：选择验证通过的稳定版本，精确锁定镜像；接入使用 OIDC 标准与受支持的管理 API。
 - **身份归属**：账号、密码、MFA、身份组与身份域角色由 Keycloak 或其上游身份源管理。
   组织属性按明确的 claim/映射接入，不将用户组自动等同于完整组织模型。
-- **应用管理**：ont-system 管理身份显示映射、业务角色与应用访问配置；ont-access执行可信身份准入、权限校验及安全诊断；
+- **应用管理**：ont-basic-service 管理身份显示映射、业务角色与应用访问配置；ont-access执行可信身份准入、权限校验及安全诊断；
   查询或维护上游账号时经受控适配器调用 Admin REST API 或跳转控制台，不读写 Keycloak 数据库。
   管理凭据仅在后端使用并最小授权，不能暴露给浏览器。
 - **浏览器接线**：后端 Spring Security OAuth2 Client 通过 oauth2Login 作为 confidential client 接入，使用授权码 + 显式 PKCE S256。
@@ -454,41 +455,32 @@ ont_wiki_entry        词条：正文、向量、责任人、变更记录，由 
 - **迁移点三**：starter 拆分更细，Web / Validation / Actuator 可能不再由父 starter 传递带入；缺依赖会报"类找不到"而不是"自动配置未生效"，排查先看依赖树。
 - **不用**：不用 Spring Modulith 做模块边界（Maven 多模块 + ArchUnit 已够，多一个框架多一套规则）；不用 Spring Batch（日千次动作用不上批处理框架）。
 
-### 5.7 业务持久层 —— 统一 jOOQ 与官方图驱动
+### 5.7 业务持久层 —— JPA 与 jOOQ 分场景协作
 
-业务持久层选择 jOOQ，适配动态查询与显式 SQL，避免多套映射与事务用法。
-运行时元模型不要求为每个类型建静态实体；这不意味着 ORM 无法保存 JSON，也不将 MyBatis 等同于 JPA 式 ORM。
+固定结构的系统基础管理采用 Spring Data JPA + Hibernate，数据清洗、动态数据集查询、批量加工及SQL密集场景采用jOOQ。选择依据是数据模型与访问方式，不按SQL行数机械切换，也不要求所有模块使用同一种实现。Neo4j继续使用官方Driver。
 
-- **版本**：jOOQ 经验证的版本（候选 3.21+）**OSS Edition**，按目标版本核对 Apache-2.0 许可证与方言支持，不将“开源数据库”一概视为受支持（本项目需 PostgreSQL、Trino）；Spring Boot 侧有官方 `spring-boot-starter-jooq`。
-- **为什么不是 JPA**：权威存储中**事件与审计主要是追加写**，其余配置与命令侧状态按业务职责建模——`ont_event`、`ont_action_log` 只追加，`ds_snapshot` 按批次物化。JPA 八成的价值（脏检查、级联、对象图导航）用不上，代价全要付：
-  1. 类型是用户运行时定义的，为每个类型建 `@Entity` 不可能；
-  2. 幂等投影要 `INSERT … ON CONFLICT DO NOTHING`；
-  3. 待投影队列要 `SELECT … FOR UPDATE SKIP LOCKED`；
-  4. 向量排序 `ORDER BY embedding <=> ?`、JSONB 路径 `props->>'supplierId'`、部分索引——这四样 JPQL 全都表达不了，只能 `nativeQuery`，等于绕回 SQL 还多背一层 SessionFactory。
-- **为什么不是 MyBatis**：这套系统里**条件不是程序员写的，是配置编译出来的**——数据集筛选、动作前置条件（"金额超十万才可提交"）、权限过滤（"只看本部门"）。三处都是 N 个可选条件运行时拼装，MyBatis 要在 XML 里堆 `<if test>` 且字段名编译期不校验；jOOQ 写成 `where(hasAmount ? T.AMOUNT.gt(v) : noCondition())`，表名字段名来自代码生成，**改表名编译就失败**。MyBatis 本身支持动态 SQL，并非不能实现；这里选择 jOOQ 是为统一查询构造与类型检查，不以未验证的版本兼容判断作为否决依据。
-- **接线（两个 `DSLContext`，下例仅说明方言与数据源归属）**：
-  实际配置必须接入 Spring 事务感知连接与异常转换；用回滚测试验证事件和日志不发生部分提交。
+| 场景 | 默认实现 | 边界 |
+|---|---|---|
+| 角色、权限、成员、菜单、操作类型、字典、参数、身份映射等系统管理 | JPA | 固定实体，数据库过滤与分页，保留业务用例事务、版本和约束 |
+| 初始化状态、管理审计及菜单绑定 | JPA | 保留初始化/菜单树必要行锁、审计独立事务、JSONB快照；不将所有写操作套全局锁 |
+| 本体类型、关联类型等稳定配置 | JPA优先 | 元模型定义适合实体；不能据此为运行时每个用户对象类型生成静态Java实体 |
+| 清洗规则编译、动态数据集查询、复杂关联聚合、报表、批量加工 | jOOQ | 参数化SQL构建，受控标识符、数据库下推；不把数据载入内存后过滤分页 |
+| PG专用查询、命令侧事件与批处理 | 按用例选择jOOQ | 表拥有者明确唯一默认写入方式；必要例外在所属仓储说明 |
+| 图投影与查询 | Neo4j官方Driver | PG仍是权威事实源，不与PG承诺本地原子提交 |
 
-  ```java
-  // ① PG：账本，表对象由同一模块 Flyway DDL 生成，并验证真实 PG 迁移
-  @Bean("pgDsl") DSLContext pg(@Qualifier("pgDataSource") DataSource ds) {
-      return DSL.using(ds, SQLDialect.POSTGRES);
-  }
+- **依赖**：使用 `spring-boot-starter-data-jpa`、`spring-boot-starter-jooq`，版本由已锁定的Boot BOM管理；不额外指定Hibernate和Spring Data版本。jOOQ需核对目标版本的OSS许可证及PG/Trino方言支持。
+- **单一DDL来源**：Flyway继续拥有表结构、约束、索引、中文COMMENT和种子数据。Hibernate `ddl-auto=validate`，禁止create/update；不以实体注解替代数据库迁移。jOOQ仅在实际使用生成表的模块从所属Flyway DDL生成，产物只进入target。system不再生成或引用jOOQ表类，clean后可直接编译JPA实体与仓储。
+- **事务统一**：同一PG数据源使用Spring `JpaTransactionManager`，JPA与jOOQ必须取得同一事务连接。Boot默认接线须通过混合写入提交/回滚测试验证；禁止另配一套PG连接池和独立事务管理器假装原子性。Service完整用例声明 `@Transactional`，底层不检查事务存在性或重复加锁。Trino、Neo4j和外部系统仍是独立资源，不能并入PG本地事务承诺。
+- **通用仓储与服务**：BaseRepository复用JpaRepository，AbstractJpaRepository统一保存/删除事件，移除独立Crud基类；AbstractService实现BaseService，仅委托仓储。save遵循JPA新增/合并语义，update为项目补充。覆盖边界及批量删除取舍见[ADR-0038](adr/0038-jpa-native-repository-service.md)。
+- **基础实体约定**：基础表使用sys_前缀与默认schema，String/varchar(50)标识，按记录需求复用core实体基类；表和字段在实体及DDL中均有说明。开发期直接调整初始DDL，见[ADR-0039](adr/0039-basic-string-identifiers.md)。
+- **实体与快照**：JPA可变实体位于模块扁平entity包，基础模块采用Sys*类名和默认@Entity名称；不可变业务快照和变更事件载荷归*DTO，VO仍独立。使用标量外键及按用例批量查询，避免实体关系无限级联、N+1和向Controller暴露懒加载实体；关闭Open Session in View。
+- **并发与缓存**：JPA实体使用适用的 `@Version`，完整替换/显式条件更新仍保留预期版本匹配；普通新增的初始版本由JPA生成，不把客户端版本当新实体状态。JPQL批量写入需显式维护版本，执行前flush、执行后清理旧缓存。jOOQ读取同事务JPA待写数据前需flush；不允许绕过JPA写入已托管实体而继续依赖旧缓存。
+- **SQL例外**：基础数据优先JPA CRUD/Specification/JPQL。并发登录身份登记、启动权限同步、幂等关联授权等需要PG原子upsert时，可在所属JPA仓储使用固定参数化native SQL；例外说明并发目的，复用同一事务，不因此保留第二套常规写仓储。可用JPA实现的普通业务不退回成批手写原生SQL。
+- **模块归属**：Repository接口归模块repository，实现归repository.impl；通用设施分别归platform.repository.jpa与platform.repository.jooq，均不引用业务表或承担授权。system拥有系统数据，access只通过平台公开契约读事实并执行权限，不直接依赖JPA实体或查询system表。未来其他实体模块显式扩展实体扫描，不能依靠无界全包扫描跨模块关联。
+- **验证**：真实PG18检验Hibernate schema validation、迁移、分页/条件、版本冲突、初次并发初始化、撤权、防提权、业务回滚及辅助审计失败隔离；不使用H2替代PG特性。混合使用时还须证明JPA和jOOQ写入共同提交/回滚，以及上下文不会重读旧版本。
+- **第三方组件**：流程引擎只通过官方API访问自身内部表；其内部持久化不改变上述业务分工。不得由业务JPA/jOOQ绕过组件API改表。修改默认持久化方式须更新ADR、设计与规范，不能随意引入MyBatis等第三套业务方案。
 
-  // ② Trino：清洗下推，不做代码生成，按规则声明的源表名动态构造
-  @Bean("trinoDsl") DSLContext trino(@Qualifier("trinoDataSource") DataSource ds) {
-      return DSL.using(ds, SQLDialect.TRINO);
-  }
-  ```
-
-  规则编译出的查询对象既可直接执行，也能取出 SQL 文本落进快照的 `rule_sql`，**让"规则版本"和"实际执行的 SQL"对得上**。
-- **代码生成**：从模块 Flyway DDL 通过 DDLDatabase 生成表对象，构建期执行，不需要实际业务库凭据；Testcontainers PG18 验证迁移、SQL 和事务。**生成物只进构建结果，不进源码库**；超出 DDL 解释器支持范围的 PG 特性按 ADR-0013 调整生成机制，不能牺牲真实 PG 验证。
-- **代价（说清）**：没有一级缓存与脏检查，**所有更新必须显式写 SQL**；`Record` 是 Map 语义，不会替你算关系；重复的 CRUD 要自己收进 DAO 抽象。省下的是框架替你猜的那部分，多出来的是你必须自己想清楚的那部分。
-- **Neo4j 侧同理**：不用 Spring Data Neo4j 的 `@Node` 实体，用官方 Driver 手写 Cypher。**同一个理由**：类型是运行时决定的，编译期类装不下。投影用 `MERGE` 保证幂等，查询按类型动态拼 label 与关系类型。
-- **纪律**：① 生成的表对象按模块分包，ArchUnit 卡"模块 A 不得引用模块 B 的表包"，与"不跨模块读表"是同一条；② SQL 只允许出现在两处——DAO 层，和"编译出来的 SQL"（清洗下推、权限过滤），业务代码里不许拼字符串。
-- **兼容受阻**：优先调整到验证通过的 jOOQ / Boot / PG 组合；改变业务持久层方案须 ADR，不自动局部混用其他方案。
-- **第三方组件边界**：经审查的流程引擎等组件可使用其内部持久层，仅管理自身内部表；这不授权业务代码引入第二套 DAO 方案。适配层通过官方 API 使用组件，业务模块不得直接读写其表。升级、迁移、备份与事务接入单独验证。
-- **不要"JPA 做 CRUD、jOOQ 做复杂查询"各占一半**：两套持久层意味着两套连接与事务用法、两套映射心智、两套迁移假设，一人维护的项目里成本稳定翻倍。真正要划清的不是"简单与复杂"，而是**"谁是唯一的写入路径"**。
+依据：[jOOQ and JPA](https://www.jooq.org/doc/3.21/manual/getting-started/jooq-and-jpa/)、[JpaTransactionManager](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/orm/jpa/JpaTransactionManager.html)；实施见[ADR-0035](adr/0035-jpa-jooq-persistence.md)与[持久化协作设计](design/jpa-jooq-persistence.md)。
 
 ### 5.8 其余组件
 
@@ -514,6 +506,7 @@ PostgreSQL 大版本已确认使用 **18**，不再作为待选大版本；决�
 | Java | **25 LTS** | 最新 LTS；Boot 4.2 要求 17+ | toolchain 固定 `release=25`，不用 26 EA |
 | Spring Boot | **4.2.x 候选** | 核对 Spring AI / springdoc / jOOQ / Flyway 兼容性 | 根 pom 固定精确 parent/BOM 版本 |
 | Framework / Security | **7.x** | 随 Boot 4.2 绑定 | Security 7 只支持 lambda DSL |
+| Spring Data JPA / Hibernate | **Boot BOM管理** | 固定系统数据实体映射与统一PG事务 | Flyway唯一DDL，Hibernate validate，关闭OSIV |
 | jOOQ | **3.21+ OSS 候选** | 按具体版本核对支持矩阵 | PG 18 兼容性需 M0 实测；codegen 不进运行镜像 |
 | PostgreSQL | **18.x（大版本已确认）** | 同一实例分离 ontoaxis / keycloak 两库与账号 | 小版本及 digest 按部署清单锁定；pgvector 按 PG 18 构建/选包并验证 |
 | pgvector | **0.8+ 候选** | 随 PG 大版本适配 | 版本绑定写进 compose 注释 |
@@ -577,7 +570,7 @@ Neo4j、Trino、Keycloak、Node 与 pnpm；jCasbin 候选验证另记录精确�
    恢复或回调重试不重复执行动作，流程重放也不能重复触发外部副作用。
 
 **存储与事务**：引擎运行数据在 PG 中按引擎要求管理，迁移使用其受支持的机制，
-不由业务 jOOQ DAO 绕过引擎更新。组件内部持久层不改变业务代码统一 jOOQ 的约定。
+不由业务 jOOQ DAO 绕过引擎更新。组件内部持久层不改变JPA管理固定系统数据、jOOQ处理SQL密集场景的分工。
 只有共用正确接入的事务管理器与数据源并通过回滚验证，才能声明流程操作与业务写入同事务；
 不满足时采用持久化消息、幂等重试与补偿，不能因“同 JVM、同数据库”就宣称原子性。
 外部 ERP 回写或通知仍按外部副作用处理，不能纳入 PG 本地事务承诺。
@@ -594,9 +587,9 @@ Neo4j、Trino、Keycloak、Node 与 pnpm；jCasbin 候选验证另记录精确�
 
 ### 5.13 身份接入与访问管理模块及策略引擎
 
-**职责分工**：Keycloak 管身份与身份属性；Spring Security 承担请求/方法拦截；ont-system 管理身份映射、业务角色与授权数据，ont-access执行身份准入、功能/数据范围判定；
+**职责分工**：Keycloak 管身份与身份属性；Spring Security 承担请求/方法拦截；ont-basic-service 管理身份映射、业务角色与授权数据，ont-access执行身份准入、功能/数据范围判定；
 对象模块校验业务状态与动作前置条件；automation 的审批子域处理审批流转。审批通过不自动获得业务执行权限。
-jOOQ 保留为业务持久层；引入授权能力不要求更换持久层或增加常驻服务。
+授权执行通过平台契约读取系统JPA仓储提供的事实，不直接使用持久化框架；SQL密集模块保留jOOQ，不增加常驻授权服务。
 
 | 能力 | system配置与access执行的职责 |
 |---|---|
@@ -633,7 +626,7 @@ jCasbin 的具体版本、模型、持久化适配器、维护状态和许可证
 
 - 单对象 check 与可访问集合查询必须来源于同一策略语义，不能各写一套规则。
   先定义可编译的规则子集与规范化表示，再适配策略求值和查询条件；不开放无法等价转换的任意引擎表达式。
-- access 产出受支持、可验证的范围描述；各业务模块在自己的 DAO/查询编译器中将其转换为 jOOQ 条件或 Cypher，
+- access 产出受支持、可验证的范围描述；各业务模块在自己的仓储/查询编译器中将其转换为 JPA Specification/JPQL、jOOQ 条件或 Cypher，
   不暴露跨模块生成表对象，也不由 access 拼接业务 SQL。元数据与参数经白名单解析与绑定。
 - 可见范围应在分页、计数和聚合之前生效；导出和搜索也使用同一范围。
   禁止先分页再逐条丢弃无权记录，禁止先全量读取再在应用内存过滤。
@@ -690,20 +683,20 @@ LLM Wiki 使用 ont-wiki 与 packages/wiki 独立开发，拥有知识目录、�
 
 ### 5.15 系统基础管理与访问凭据
 
-系统管理业务归新增的 ont-system / packages/system，身份接入与授权归 ont-access / packages/access，
-认证技术接线与通用秘密保护归 ont-platform；app 组合统一导航，不新增独立认证服务。
+系统管理业务归新增的 ont-basic-service / packages/system，身份接入与授权归 ont-access / packages/access，
+认证技术接线与通用秘密保护归 ont-web；app 组合统一导航，不新增独立认证服务。
 完整分工见[系统基础能力需求](requirements/system.md)；身份契约见 [访问管理需求](requirements/access.md)。
 模块决策见 [ADR-0007](adr/0007-system-foundation.md)，身份与凭据边界继续遵循 [ADR-0004](adr/0004-foundational-identity-access.md)。
 
 | 数据或能力 | 权威归属 | 访问边界 |
 |---|---|---|
-| 菜单、通用字典、参数、偏好、站内通知 | ont-system 的 PG 数据 | 业务规则及任务仍归原模块；system 不跨模块读表 |
+| 菜单、通用字典、参数、偏好、站内通知 | ont-basic-service 的 PG 数据 | 业务规则及任务仍归原模块；system 不跨模块读表 |
 | 用户密码、MFA、身份源账号/组 | Keycloak 或其上游 | 受支持 API/账号控制台；本系统不复制密码 |
-| 身份映射、业务角色、应用访问状态 | ont-system 的 PG 数据 | 管理入口鉴权；issuer + sub 稳定标识；组/身份角色映射有单一来源 |
+| 身份映射、业务角色、应用访问状态 | ont-basic-service 的 PG 数据 | 管理入口鉴权；issuer + sub 稳定标识；组/身份角色映射有单一来源 |
 | 个人访问令牌 | ont-access 的 PG 数据 | 保存摘要及元数据，原文只在创建/轮换时展示一次 |
 | 机器应用与服务账号映射 | ont-access；Keycloak 管机器认证凭据 | 不共享高权限 secret；管理与业务授权分别限制 |
 | 外部源与模型 secret | dataconnection / aip 分别拥有使用契约 | platform 提供加密/秘密引用，不能作本系统访问凭据 |
-| OIDC Client/Login、会话/CSRF、JWT 与凭据认证扩展 | ont-platform提供通用设施，app装配最终安全链 | access 实现需要的凭据生命周期/状态能力，由 app 装配，不形成 platform → access 依赖 |
+| OIDC Client/Login、会话/CSRF、JWT 与凭据认证扩展 | ont-web提供通用设施，app装配最终安全链 | access 实现需要的凭据生命周期/状态能力，由 app 装配，不形成 platform → access 依赖 |
 
 个人令牌为高熵随机凭据，校验摘要并检查有效期、撤销、所有者状态和限定范围；
 有效权限取令牌范围与用户当前权限的交集，不将创建时权限永久固化。撤销缓存必须有可验证生效窗口。
@@ -751,8 +744,8 @@ wiki_entry(id PK, term, body, embedding vector(dimension), owner, tags,
            created_at, updated_at)
 ```
 
-身份映射、应用访问配置、业务角色、授权策略及管理变更审计由ont-system在PG管理；ont-access执行授权与安全诊断。尚未交付的个人令牌摘要、应用凭据元数据按数据/执行边界另行设计，不恢复双向依赖。
-菜单、通用字典、系统参数、个人偏好、站内通知和投递记录由 ont-system 在 PG 管理；不跨模块读写表。
+身份映射、应用访问配置、业务角色、授权策略及管理变更审计由ont-basic-service在PG管理；ont-access执行授权与安全诊断。尚未交付的个人令牌摘要、应用凭据元数据按数据/执行边界另行设计，不恢复双向依赖。
+菜单、通用字典、系统参数、个人偏好、站内通知和投递记录由 ont-basic-service 在 PG 管理；不跨模块读写表。
 不将策略定义写入 Neo4j，也不跨模块关联对象表；凭可信资源描述进行判定。
 
 三个不变的设计细节：
@@ -839,7 +832,7 @@ M2 必须在实际对象实现上重复这些一致性与故障验收；M6 补�
 | Keycloak UMA 做对象权限 | 否。资源要注册、策略要用它的模型表达，对象是动态十万级的 | 不存在——判定回业务侧 |
 | Spring Modulith | 否。Maven 多模块 + ArchUnit 已够 | 模块间事件需要框架级追踪 |
 | Spring Batch | 否。日千次动作不需要批处理框架 | 出现百万行级离线对账任务 |
-| 业务持久层混用 JPA / Hibernate / MyBatis 等 | 当前统一 jOOQ | 调整业务方案须 ADR；第三方组件内部持久层按 §5.7 审查 |
+| 无边界地交替写同一业务表、额外引入第三套业务DAO | JPA与jOOQ按场景协作，默认写入路径明确 | 依§5.7与ADR-0035统一DDL、事务、实体缓存及模块归属 |
 | 无明确职责的公共模块 | 当前公共能力归属 core/platform 或拥有业务的模块 | 新增模块须证明职责、调用方与现有归属不适用；工具类后缀不作为否决条件 |
 | jCasbin | 优先验证的嵌入式授权候选，尚未正式引入 | 单对象、查询范围与撤权共同验证后决定，见 §5.13 |
 | OpenFGA / Cerbos | 当前不默认增加独立授权服务 | 关系授权或策略治理需求超出当前候选能力，且运维代价可接受时 ADR 评估 |
@@ -893,7 +886,7 @@ M2 必须在实际对象实现上重复这些一致性与故障验收；M6 补�
 
 ### 11.1 边界与选型约束
 
-1. **业务持久层保持统一**：PG 使用 jOOQ，Neo4j 使用官方 Driver；更换业务方案须 ADR。第三方组件内部持久层按 §5.7 审查。
+1. **业务持久层按场景分工并统一基础约束**：固定系统数据用JPA，数据加工与SQL密集场景用jOOQ，Neo4j用官方Driver；Flyway独占DDL，同PG统一事务，明确表的默认写入方。变更分工须ADR，见§5.7与ADR-0035。
 2. **不要拆微服务**：不加网关、注册中心、配置中心、服务发现。
 3. **不要跨模块读表**：不在 SQL 里 join 别的模块的表，不在代码里 import 别的模块的 DAO。
 4. **公共能力按职责归属**：允许职责单一的工具类，禁止无明确职责的公共堆放区；归属与准入见 §2.6。
@@ -908,7 +901,7 @@ M2 必须在实际对象实现上重复这些一致性与故障验收；M6 补�
 13. **不要把 MySQL 当本系统数据库**；它只是 demo 里"别人家系统"的替身。
 14. **不要在动作代码里直接调自动化**；发领域事件。
 15. **不要写"回落直连单源"的第二套取数逻辑**。
-16. **不要给 `ont-core` 加 Spring / JDBC / jOOQ 依赖**。
+16. **ont-core承载后端基础框架**：允许Spring/JPA/jOOQ，禁止依赖Servlet、Spring MVC、ont-web或业务模块；见ADR-0037。
 17. **不要在前端包之间互相 import**（业务包不得依赖业务包）；跨模块流程放 `apps`。
 18. **已有渲染能力内新增对象类型不发前端版本**；新增控件或渲染能力仍按代码变更发布。
 
@@ -916,8 +909,8 @@ M2 必须在实际对象实现上重复这些一致性与故障验收；M6 补�
 
 1. **PG 是业务事实的权威存储**：对象动作按命令侧方案将状态变更、事件和成功审计同事务提交；配置、数据集快照、流程运行数据按职责持久化，不能把所有 PG 写入限定为两张表。
 2. **投影幂等与有序**：事件去重、版本防回退、稳定关系身份；`MERGE` / `ON CONFLICT` 只是实现手段，跨库按至少一次投递处理。
-3. **表对象按模块分包 + ArchUnit 卡边界**：构建期失败，不靠评审；Wiki 数据仅通过 ont-wiki 公开服务访问，aip 不越界读表。
-4. **`ont-core` 保持纯 Java**：只放标识、元模型 record、事件信封、错误码。
+3. **JPA实体/jOOQ表对象按模块归属 + ArchUnit 卡边界**：构建期失败，不靠评审；Wiki 数据仅通过 ont-wiki 公开服务访问，aip 不越界读表。
+4. **基础框架与HTTP分离**：ont-core提供中立契约、持久化及事件；ont-web提供HTTP支持。基础业务由ont-basic-service承载，Controller/VO由ont-basic-web承载。
 5. **定义只有一个来源**：契约从 OpenAPI / JSON Schema 生成；前端生成物提交、后端生成物不提交。
 6. **业务包名与后端模块同名**；独立接入通过 `modules.ts` 注册，组合能力通过公开入口复用。
 7. **每个新增常驻组件必须同时给出**：健康检查、内存上限、降级行为。
@@ -955,7 +948,7 @@ ontoaxis/
 ├── scripts/                             项目级依赖检查
 ├── backend/
 │   ├── pom.xml                          Java25 / Boot BOM / 模块聚合
-│   ├── ont-core/  ont-platform/  ont-access/  ont-system/
+│   ├── ont-core/  ont-web/  ont-access/  ont-basic-service/
 │   ├── ont-dataconnection/  ont-pipeline/  ont-dataset/
 │   ├── ont-object/  ont-logic/  ont-automation/
 │   ├── ont-wiki/  ont-workshop/  ont-aip/
@@ -980,7 +973,7 @@ M0 的完成顺序（相关业务决策未确认时只做可丢弃 spike，不�
 | 词 | 本文档中的含义 |
 |---|---|
 | 类型 / 实例 | 类型是模板（声明字段与约束），实例是具体一条（可被单独指向、单独授权） |
-| 系统管理 | ont-system：角色及授权配置、身份映射、菜单、通用字典、参数、偏好与通知；统一入口不改变各模块数据所有权 |
+| 系统管理 | ont-basic-service：角色及授权配置、身份映射、菜单、通用字典、参数、偏好与通知；统一入口不改变各模块数据所有权 |
 | 身份接入与访问管理 | ont-access：身份接入、权限上下文、拦截判定与访问凭据执行；认证凭据来源遵循 Keycloak/个人令牌契约 |
 | 动作类型 | 能对对象做的事，带前置条件与契约；不是随便调接口 |
 | 投影器 | 对象与关联业务数据的统一写入方，将 PG 事件转换为图投影；管理操作按 §5.3 受控执行 |
@@ -995,4 +988,4 @@ M0 的完成顺序（相关业务决策未确认时只做可丢弃 spike，不�
 
 *本文件为 OntoAxis 技术口径的唯一来源，取代同名 HTML 展示版。变动须改本文件并升 `version`。*
 
-首次管理员使用通用角色/身份角色/权限/角色权限模型，system_admin 是内置角色，不维护管理员专用授权表。见 [ADR-0015](adr/0015-generic-role-authorization.md)。
+首次管理员使用通用角色/身份角色/权限/角色权限模型，system_admin 是内置角色，不维护管理员专用授权表。见 [ADR-0015](adr/0015-generic-sysRole-authorization.md)。

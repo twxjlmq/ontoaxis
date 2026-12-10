@@ -2,7 +2,7 @@ package io.ontoaxis.access.security.permission;
 
 import java.util.List;
 
-import io.ontoaxis.platform.security.authorization.PermissionResourceDataProvider;
+import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
 
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ListableBeanFactory;

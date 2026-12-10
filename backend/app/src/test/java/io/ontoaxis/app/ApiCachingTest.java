@@ -1,9 +1,9 @@
 package io.ontoaxis.app;
 
 import io.ontoaxis.app.config.ApiCachingConfiguration;
-import io.ontoaxis.platform.controller.ApiExceptionHandler;
-import io.ontoaxis.platform.web.BaseResponse;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.web.controller.ApiExceptionHandler;
+import io.ontoaxis.web.web.BaseResponse;
+import io.ontoaxis.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 

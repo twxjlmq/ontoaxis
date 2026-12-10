@@ -49,10 +49,11 @@ flowchart LR
 
 | 模块 | 职责 |
 |---|---|
-| ont-core | 纯 Java 领域基元 |
-| ont-platform | 技术设施、安全、存储与任务扩展点 |
+| ont-core | 基础契约、JPA/jOOQ仓储与通用事件 |
+| ont-web | 通用HTTP适配、响应、异常处理、登录协议与权限注解扫描 |
 | ont-access | 登录接入、权限上下文、请求拦截与数据范围执行 |
-| ont-system | 角色、授权配置、身份显示映射、菜单、字典、参数与通知 |
+| ont-basic-service | 角色、授权配置、身份显示映射、菜单、字典、参数与通知 |
+| ont-basic-web | 基础业务Controller、请求与响应VO及HTTP适配 |
 | ont-dataconnection | 数据连接、采集与受控执行 |
 | ont-pipeline | 清洗规则、转换与质量 |
 | ont-dataset | 数据契约、构建与快照发布 |
@@ -66,20 +67,21 @@ flowchart LR
 后端项目版本统一由 backend/pom.xml 的 revision 属性定义，默认 0.1.0-SNAPSHOT；子模块父版本及内部依赖均引用 ${revision}。
 可从根目录运行 `mvn -f backend/pom.xml "-Drevision=0.2.0-SNAPSHOT" package` 临时覆盖，第三方依赖及插件版本仍按原有 BOM/精确锁定规则管理。
 
-app 是唯一启动装配模块，后端共 14 个模块，不含父聚合工程。模块依赖显式写在各 pom 中；core 无第三方依赖。
-业务模块禁止跨模块查表/引用实现，platform 不依赖业务模块，Wiki 不依赖 AIP。
+app是唯一启动装配模块。ont-basic是仅聚合的Maven工程，包含ont-basic-service和ont-basic-web。core提供Spring/JPA/jOOQ基础能力，web提供HTTP支持；基础服务不依赖web，业务模块禁止跨模块查表或引用实现。完整边界见[模块拆分决策](docs/adr/0037-core-web-basic-modules.md)。
 
 ### 后端依赖图
 
-箭头表示 Maven 直接依赖。为避免重复连线，所有业务模块对 `ont-core`、`ont-platform` 的共同依赖在此统一说明，图中业务模块之间仅画其余直接依赖；`app` 依赖并装配全部 13 个模块。
+箭头表示Maven直接依赖。业务模块的core/web共同依赖在此统一说明，图中仅补画主要业务依赖。基础服务只依赖core；基础Web依赖基础服务与通用Web；app汇总装配所有运行模块。
 这些是当前 POM 声明，不表示对应业务已实现，也不允许跨模块访问私有实现或数据表。
 
 ```mermaid
 flowchart TB
     app["app"] --> core["ont-core"]
-    app --> platform["ont-platform"]
+    app --> platform["ont-web"]
     app --> access["ont-access"]
-    app --> system
+    app --> basicWeb["ont-basic-web"]
+    basicWeb --> system
+    basicWeb --> platform
     app --> connection
     app --> pipeline
     app --> dataset
@@ -93,7 +95,8 @@ flowchart TB
     access --> core
     access --> platform
 
-    system["ont-system"]
+    system["ont-basic-service"]
+    system --> core
     connection["ont-dataconnection"]
     pipeline["ont-pipeline"] --> system
     pipeline --> connection
@@ -250,7 +253,7 @@ python scripts/check-boundaries.py
 ## 已配置与后续验证
 
 基础依赖包括 WebMVC、Validation、Actuator、jOOQ、Flyway、PG Driver、Neo4j Driver、OAuth2 Client/Resource Server。
-当前没有两个 DSLContext、图连接配置、迁移脚本或 jOOQ 生成表；这些随具体存储设计接入，不伪造业务模型。
+系统基础数据已接入JPA/Hibernate及Flyway，Hibernate只校验表结构，开发不依赖system的jOOQ生成表。jOOQ保留用于数据处理和SQL密集场景；当前未接入Trino等第二DSLContext或图库业务配置，详见[持久化协作设计](docs/design/jpa-jooq-persistence.md)。
 会话契约已接入 OpenAPI 类型生成，登录安全链及 Playwright 用例已接入；测试入口见登录实现说明。
 Trino JDBC、Spring AI、springdoc、ArchUnit 和静态检查工具在对应 M0 验证/依赖审查后接入。
 jCasbin、Flowable 仍是候选，不提前引入。完成构建不等于数据连接、真实登录或 M0 全部验收通过。

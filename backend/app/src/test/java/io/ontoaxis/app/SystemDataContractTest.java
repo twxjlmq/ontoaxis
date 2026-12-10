@@ -4,18 +4,18 @@ import java.util.List;
 
 import jakarta.validation.Validation;
 
-import io.ontoaxis.platform.enums.MenuType;
-import io.ontoaxis.system.dto.MenuOperationDTO;
-import io.ontoaxis.system.model.IdentityModel;
-import io.ontoaxis.system.model.MenuModel;
-import io.ontoaxis.system.model.OperationTypeModel;
-import io.ontoaxis.system.model.RoleModel;
-import io.ontoaxis.system.vo.IdentityVO;
-import io.ontoaxis.system.vo.MenuOperationVO;
-import io.ontoaxis.system.vo.MenuVO;
-import io.ontoaxis.system.vo.OperationTypeVO;
-import io.ontoaxis.system.vo.RoleVO;
-import io.ontoaxis.system.vo.SaveMenuVO;
+import io.ontoaxis.core.enums.MenuType;
+import io.ontoaxis.basic.dto.MenuOperationDTO;
+import io.ontoaxis.basic.dto.IdentityDTO;
+import io.ontoaxis.basic.dto.MenuDTO;
+import io.ontoaxis.basic.dto.OperationTypeDTO;
+import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.vo.IdentityVO;
+import io.ontoaxis.basic.vo.MenuOperationVO;
+import io.ontoaxis.basic.vo.MenuVO;
+import io.ontoaxis.basic.vo.OperationTypeVO;
+import io.ontoaxis.basic.vo.RoleVO;
+import io.ontoaxis.basic.vo.SaveMenuVO;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,17 +34,17 @@ class SystemDataContractTest {
 	/** 展示对象隔离持久化类型，序列化字段和原有契约保持一致。 */
 	@Test
 	void preservesResponseJsonWhenMappingModelsToViews() {
-		var role = new RoleModel("role", "reader", "读取者", true, false, 3);
-		var identity = new IdentityModel("issuer", "subject", "username", "姓名");
-		var menu = new MenuModel("menu", null, MenuType.APPLICATION, "系统", "Menu", 1, true, null, 0);
-		var type = new OperationTypeModel("type", "read", "读取", "说明", true, true, 1, 0);
-		assertThat(this.jsonMapper.writeValueAsString(RoleVO.fromModel(role)))
+		var role = new RoleDTO("role", "reader", "读取者", true, false, 3);
+		var identity = new IdentityDTO("issuer", "subject", "username", "姓名");
+		var menu = new MenuDTO("menu", null, MenuType.APPLICATION, "系统", "Menu", 1, true, null, 0);
+		var type = new OperationTypeDTO("type", "read", "读取", "说明", true, true, 1, 0);
+		assertThat(this.jsonMapper.writeValueAsString(RoleVO.fromDTO(role)))
 			.isEqualTo(this.jsonMapper.writeValueAsString(role));
-		assertThat(this.jsonMapper.writeValueAsString(IdentityVO.fromModel(identity)))
+		assertThat(this.jsonMapper.writeValueAsString(IdentityVO.fromDTO(identity)))
 			.isEqualTo(this.jsonMapper.writeValueAsString(identity));
-		assertThat(this.jsonMapper.writeValueAsString(MenuVO.fromModel(menu)))
+		assertThat(this.jsonMapper.writeValueAsString(MenuVO.fromDTO(menu)))
 			.isEqualTo(this.jsonMapper.writeValueAsString(menu));
-		assertThat(this.jsonMapper.writeValueAsString(OperationTypeVO.fromModel(type)))
+		assertThat(this.jsonMapper.writeValueAsString(OperationTypeVO.fromDTO(type)))
 			.isEqualTo(this.jsonMapper.writeValueAsString(type));
 	}
 

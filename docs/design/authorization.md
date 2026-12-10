@@ -35,7 +35,7 @@
 不使用 Controller 方法名、URL 或前端菜单 ID 自动推导；方法重命名、路由调整不应隐式改变授权。
 编码由功能拥有模块定义，角色管理只配置哪些角色具有哪些已声明权限，不能通过随意新增编码自动开放接口。
 
-当前模块在实际 HTTP Controller 映射方法上以 @RequiresPermission(value = "system:menu:create", label = "新增菜单") 声明权限编码和名称。CapabilityRegistry 在全部单例装配后读取已启用 Controller 的注解，模块元数据取三段式编码第一段；PermissionCatalogService 随后在启动流程同步 ont_permission。配置类不再维护第二份 permissions() 清单，也不注册前端页面。
+当前模块在实际 HTTP Controller 映射方法上以 @RequiresPermission(value = "system:menu:create", label = "新增菜单") 声明权限编码和名称。CapabilityRegistry 在全部单例装配后读取已启用 Controller 的注解，模块元数据取三段式编码第一段；PermissionCatalogService 随后在启动流程同步 sys_permission。配置类不再维护第二份 permissions() 清单，也不注册前端页面。
 常量集中于所属模块capability权限元数据，供Controller入口注解引用，不放入业务Service接口，避免注解、数据库种子及前端各自维护一份自由字符串。
 同一编码允许用于多个接口，但 label 和模块必须一致；空名称、非法编码或冲突定义阻止启动。重复同步只更新名称、补充新定义，保留原 ID、停用状态及普通角色授权，不删除历史记录。内置 system_admin 按既有管理员规则补齐当前声明且已启用的权限，普通角色不会自动获得新增权限；移除声明的权限停止新授权并保留历史审计，不能静默转为放行。
 SQL 保留首次内置种子，运行时有效权限仍与可信代码目录取交集；不把任意数据库新增编码作为已实现功能权限。
@@ -43,9 +43,9 @@ SQL 保留首次内置种子，运行时有效权限仍与可信代码目录取�
 
 ## 4. HTTP入口与业务服务边界
 
-当前决定见 [ADR-0031](../adr/0031-minimal-permission-annotation.md)，承接 ADR-0030 的统一资源鉴权。不使用全局操作枚举、逐操作事实解析器或访问策略注册表。
+当前原生方法授权实现见 [ADR-0034](../adr/0034-native-method-authorization.md)，注解及资源参数契约见 ADR-0031，承接 ADR-0030 的统一资源鉴权。不使用全局操作枚举、逐操作事实解析器或访问策略注册表。
 
-HTTP可信身份与参数绑定 → RequiresPermission 功能编码检查 → 根据具名参数定位记录 → 所属模块提供真实资源事实 → 该操作关联角色的数据范围检查及声明的管理约束 → Controller 传入可信审计/版本 → Service 业务约束与事务、版本比较 → 审计与提交。
+HTTP可信身份与参数绑定 → Spring 原生方法拦截器调用 AuthorizationManager → 检查功能编码、目标事实及数据范围 → 返回明确允许/拒绝 → 授权通过后建立可信入口上下文 → 原生 PreAuthorize 检查敏感角色操作 → Controller 传入可信操作者和版本 → Service 业务约束与事务、版本比较 → 提交后通知辅助消费者。
 
 仅声明 value、label 的入口检查功能权限；label 仅作为目录显示名称，不参与是否放行的判断。单条目标声明 resourceId；dataProvider 可显式指定，也可按权限前两段与提供者 resourceTypes 唯一匹配。普通资源事实默认 dataScoped=true。数据来源必须实现 PermissionResourceDataProvider，按数据库结果返回 PermissionResourceDTO；不信任请求中的 ownerIssuer、ownerSubject、departmentId。ALL 仍要求身份源一致、归属存在。
 
@@ -79,8 +79,8 @@ HTTP可信身份与参数绑定 → RequiresPermission 功能编码检查 → �
 | 归属 | 职责 |
 |---|---|
 | Keycloak | 认证、身份及上游组属性，不决定本枢业务资源权限 |
-| ont-platform | 注解及授权中立契约、可信身份上下文、通用失败适配 |
-| ont-system | 角色、权限及范围策略配置、关联、版本和管理变更审计 |
+| ont-web | 注解及授权中立契约、可信身份上下文、通用失败适配 |
+| ont-basic-service | 角色、权限及范围策略配置、关联、版本和管理变更审计 |
 | ont-access | 登录后初始化、请求/方法拦截、有效权限和范围判定、导航执行及安全诊断 |
 | dataset/object/wiki 等资源模块 | 自身资源的可信属性加载、数据范围编译、版本和状态校验、实际写入 |
 | app | 注册资源提供者、装配安全扩展，不编写资源授权业务规则 |
@@ -176,7 +176,7 @@ Spring 方法授权拦截与事务拦截顺序须通过集成测试固定，不�
 
 ## 五种角色数据范围落地
 
-具体配置、按操作筛选角色后合并、Keycloak部门根、失败关闭及业务模块接入方式见[角色数据范围](role-data-scope.md)。范围条件必须应用在分页、统计、更新及删除WHERE之前；配置完成不代表尚未实现的业务模块已经接入。
+具体配置、按操作筛选角色后合并、Keycloak部门根、失败关闭及业务模块接入方式见[角色数据范围](sysRole-data-scope.md)。范围条件必须应用在分页、统计、更新及删除WHERE之前；配置完成不代表尚未实现的业务模块已经接入。
 
 当前管理功能已按页面read及各新增/修改/删除操作分离，具体常量和按钮关系见[页面与按钮权限](menu-operation-permissions.md)。页面访问不授予任何写操作。
 
@@ -185,3 +185,15 @@ Spring 方法授权拦截与事务拦截顺序须通过集成测试固定，不�
 AuthorizationDataProvider只提供授权快照，NavigationDataProvider只提供菜单数据；access只执行授权判断，不获取全局授权锁、不检查或管理业务事务。所有读写入口统一使用请求级授权快照，撤权对下一请求生效。各完整业务用例用@Transactional默认REQUIRED管理必要事务，以原子SQL、约束、版本或限定资源的锁保护自身不变量，内部步骤不重复检查事务或锁。
 
 撤权后新请求拒绝；已经通过检查的在途操作允许完成，不承诺中断正在执行的事务。不得用全局程序锁或Redis锁替代原全局数据库授权锁。当前决定见[ADR-0028](../adr/0028-business-owned-transactions-concurrency.md)。
+
+## Spring Security 原生方法授权装配
+
+PermissionInterceptionConfiguration 使用 @EnableMethodSecurity，注册 RequiresPermissionAuthorizationManager 和 Spring 原生 AuthorizationManagerBeforeMethodInterceptor，注解匹配使用 AnnotationMatchingPointcut(null, RequiresPermission.class, true)。Manager 通过 ObjectProvider 延迟获取功能权限和资源检查能力，不在基础设施创建时提前实例化业务数据来源。
+
+Manager 的 authorize 接收 Supplier<Authentication> 和 MethodInvocation。当前认证来自 Spring Security，不从请求体获取用户；生产身份服务仍从同一安全上下文解析 issuer + subject。未认证/匿名主体不执行目标，认证缺失响应401；功能或数据范围拒绝返回显式拒绝决策，由原生拦截器产生 AuthorizationDeniedException 并适配403。资源不存在、存储不可用和配置错误保留原有异常语义；禁止返回 null 弃权或将配置错误降级放行。
+
+执行顺序：原生 RequiresPermission 授权100 → 入口上下文作用域110 → 原生 PreAuthorize200 → Controller → Service。Manager 不调用 invocation.proceed，不管理线程上下文或业务事务；只有全部检查通过才把 CheckedEntryDTO 放到本次 ProxyMethodInvocation 的私有属性。CheckedEntryContextInterceptor 一次性取出该结果并建立作用域，finally 恢复或移除。属性不来自客户端、不存入Session，也不跨请求缓存；不支持的非Spring调用环境明确拒绝。
+
+作用域拦截器保留 AOP 是为了管理可信操作者、目标ID和版本等事实的生命周期，不作权限决策。禁止恢复自定义 PermissionAdvisor 直接组织鉴权和目标执行。原生方法授权的拒绝通过 SpringAuthorizationEventPublisher 发布标准安全事件；此安全事件与业务变更 DataChangeEvent 是不同用途，不混写普通管理审计。
+
+SecurityFilterChain 继续处理登录与URL基础规则，不把方法级 AuthorizationManager<MethodInvocation> 塞入请求级 access 配置。业务Service仍无RequiresPermission、调用者角色判断或安全上下文依赖；非HTTP调用由具体实现决定，不扩展通用任务身份框架。

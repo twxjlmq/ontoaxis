@@ -11,7 +11,7 @@
 - 一个用例允许包含多步骤，但不能同时掌管无关业务、凭据存储、UI 与底层事务设施。
 - 相关逻辑相邻，纯计算与 IO/持久化副作用分开；不以“每方法只做一行”制造跳转层级。
 - 对外类型保持最小公开面。模块内实现不能因 Spring Bean 需要装配就变成跨模块 API。
-- ont-core 保持纯 Java 领域基元；ont-platform 提供技术能力，不能成为业务规则的集中堆放处。
+- ont-core提供基础框架、持久化与中立契约；ont-web提供HTTP适配。ont-basic-service拥有基础业务，ont-basic-web拥有其Controller和VO；不得反向依赖或混入业务规则。
 
 ## SOLID 与组合
 

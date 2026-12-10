@@ -1,6 +1,6 @@
 package io.ontoaxis.app.config;
 
-import io.ontoaxis.platform.web.NoStoreInterceptor;
+import io.ontoaxis.web.web.NoStoreInterceptor;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;

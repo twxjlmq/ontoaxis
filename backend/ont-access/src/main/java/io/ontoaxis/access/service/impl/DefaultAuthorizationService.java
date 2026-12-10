@@ -2,13 +2,13 @@ package io.ontoaxis.access.service.impl;
 
 import java.util.Set;
 
-import io.ontoaxis.platform.dto.AuthorizationSnapshotDTO;
-import io.ontoaxis.platform.security.authorization.AuthorizationDataProvider;
-import io.ontoaxis.platform.security.authorization.AuthorizationService;
-import io.ontoaxis.platform.security.context.AuthorizationContextInitializer;
-import io.ontoaxis.platform.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.platform.security.identity.CurrentIdentityProvider;
-import io.ontoaxis.platform.web.BusinessException;
+import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.context.AuthorizationContextInitializer;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
+import io.ontoaxis.core.exception.BusinessException;
 
 /**
  * 执行请求级授权快照判定；请求内统一复用授权快照，不提供接口级刷新开关，不使用会话长期权限缓存。
