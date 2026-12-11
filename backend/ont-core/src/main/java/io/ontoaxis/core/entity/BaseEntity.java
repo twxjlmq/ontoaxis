@@ -6,6 +6,6 @@ package io.ontoaxis.core.entity;
  * @author 乌草坡
  * @since 0.1.0
  */
-public interface BaseEntity extends Entity<String> {
+public interface BaseEntity extends OntoEntity<String> {
 
 }

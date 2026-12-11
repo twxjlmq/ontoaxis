@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
+@org.springframework.stereotype.Service
 public class DefaultIdentityDirectoryService implements IdentityDirectoryService {
 
 	private final IdentityMappingRepository identityMappingRepository;
@@ -29,13 +30,13 @@ public class DefaultIdentityDirectoryService implements IdentityDirectoryService
 	/**
 	 * 装配此服务的明确协作者。
 	 * @param identityMappingRepository 外部身份映射
-	 * @param databaseConfigured 是否配置业务数据源
+	 * @param entityManagerFactory 可缺省的业务实体工厂
 	 */
 	public DefaultIdentityDirectoryService(IdentityMappingRepository identityMappingRepository,
-			boolean databaseConfigured) {
+			java.util.Optional<jakarta.persistence.EntityManagerFactory> entityManagerFactory) {
 		this.identityMappingRepository = identityMappingRepository;
 
-		this.databaseConfigured = databaseConfigured;
+		this.databaseConfigured = entityManagerFactory.isPresent();
 	}
 
 	/**

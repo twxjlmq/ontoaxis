@@ -1,6 +1,8 @@
 package io.ontoaxis.app;
 
 import java.time.Instant;
+import static io.ontoaxis.app.RepositoryTestTransactions.write;
+import static io.ontoaxis.app.RepositoryTestTransactions.writeResult;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,10 +18,8 @@ import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.basic.capability.RolePermissions;
-import io.ontoaxis.basic.config.OperationAuditConfiguration;
+import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.config.SystemInitializationConfiguration;
-import io.ontoaxis.basic.config.SystemRoleConfiguration;
-import io.ontoaxis.basic.config.SystemRoleManagementConfiguration;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
 import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.basic.service.RoleManagementService;
@@ -105,8 +105,7 @@ class AccessManagementTest {
 	@SuppressWarnings("unchecked")
 	void publishesCrudEventsWithoutCallingBusinessService() {
 		withContext(context -> {
-			var repository = (io.ontoaxis.core.repository.BaseRepository<SysRole>) context
-				.getBean(RoleRepository.class);
+			var repository = (io.ontoaxis.core.service.BaseService<SysRole>) context.getBean("fixtureRoleService");
 			var events = context.getBean(RepositoryEvents.class);
 			events.changes.clear();
 			var role = repositoryRole("repository_crud", "初始名称");
@@ -136,8 +135,7 @@ class AccessManagementTest {
 	@SuppressWarnings("unchecked")
 	void rollsBackBatchCrudAndRejectsStaleEntities() {
 		withContext(context -> {
-			var repository = (io.ontoaxis.core.repository.BaseRepository<SysRole>) context
-				.getBean(RoleRepository.class);
+			var repository = (io.ontoaxis.core.service.BaseService<SysRole>) context.getBean("fixtureRoleService");
 			var events = context.getBean(RepositoryEvents.class);
 			var first = repositoryRole("batch_first", "第一项");
 			var second = repositoryRole("batch_second", "第二项");
@@ -183,8 +181,7 @@ class AccessManagementTest {
 	@SuppressWarnings("unchecked")
 	void advancesVersionWhenExplicitUpdateHasNoScalarChanges() {
 		withContext(context -> {
-			var repository = (io.ontoaxis.core.repository.BaseRepository<SysRole>) context
-				.getBean(RoleRepository.class);
+			var repository = (io.ontoaxis.core.service.BaseService<SysRole>) context.getBean("fixtureRoleService");
 			var role = repositoryRole("same_scalar", "相同值");
 			repository.save(role);
 			var unchanged = repository.find(role.getId());
@@ -199,8 +196,7 @@ class AccessManagementTest {
 	@SuppressWarnings("unchecked")
 	void boundsCommonRepositoryReadsAndBatches() {
 		withContext(context -> {
-			var repository = (io.ontoaxis.core.repository.BaseRepository<SysRole>) context
-				.getBean(RoleRepository.class);
+			var repository = (io.ontoaxis.core.service.BaseService<SysRole>) context.getBean("fixtureRoleService");
 			assertThatThrownBy(() -> repository.find("1-1-1-1-1")).isInstanceOfSatisfying(
 					io.ontoaxis.core.exception.BusinessException.class,
 					error -> assertThat(error.status()).isEqualTo(400));
@@ -256,23 +252,23 @@ class AccessManagementTest {
 		withContext(context -> {
 			var repository = context.getBean(RoleRepository.class);
 			var events = context.getBean(RepositoryEvents.class);
-			var first = repository.saveAndFlush(repositoryRole("native_first", "初始"));
+			var first = writeResult(context, () -> repository.saveAndFlush(repositoryRole("native_first", "初始")));
 			assertThat(first.getId()).isNotBlank();
 			var detached = repository.find(first.getId());
 			detached.setName("save合并");
-			var merged = repository.save(detached);
+			var merged = writeResult(context, () -> repository.save(detached));
 			assertThat(merged.getName()).isEqualTo("save合并");
 			assertThat(merged.getVersion()).isEqualTo(1L);
-			var created = repository.saveAllAndFlush(
-					List.of(repositoryRole("native_second", "第二个"), repositoryRole("native_third", "第三个")));
+			var created = writeResult(context, () -> repository.saveAllAndFlush(
+					List.of(repositoryRole("native_second", "第二个"), repositoryRole("native_third", "第三个"))));
 			assertThat(created).hasSize(2);
 			assertThat(repository.findById(first.getId())).isPresent();
 			assertThat(repository.existsById(first.getId())).isTrue();
 			assertThat(events.changes).hasSize(4);
-			repository.deleteById(first.getId());
-			repository.deleteById(first.getId());
-			repository.deleteAllByIdInBatch(List.of(created.getFirst().getId()));
-			repository.deleteAllInBatch(List.of(created.getLast()));
+			write(context, () -> repository.deleteById(first.getId()));
+			write(context, () -> repository.deleteById(first.getId()));
+			write(context, () -> repository.deleteAllByIdInBatch(List.of(created.getFirst().getId())));
+			write(context, () -> repository.deleteAllInBatch(List.of(created.getLast())));
 			assertThat(events.changes).hasSize(7);
 			assertThat(repository.findAllById(created.stream().map(SysRole::getId).toList())).isEmpty();
 		});
@@ -372,7 +368,7 @@ class AccessManagementTest {
 			assertThat(database.fetchOne("select count(*) from sys_role where code='mixed_rollback'")
 				.get(0, Integer.class)).isZero();
 			assertThat(database
-				.fetchOne("select count(*) from sys_operation_audit where resulting_state->>'code'='mixed_rollback'")
+				.fetchOne("select count(*) from sys_change_audit_log where resulting_state->>'code'='mixed_rollback'")
 				.get(0, Integer.class)).isZero();
 		});
 	}
@@ -404,7 +400,7 @@ class AccessManagementTest {
 				return role.id();
 			});
 			assertThat(repository.getRoleById(id).name()).isEqualTo("SQL写入后清理");
-			assertThat(database.fetchSingle("select count(*) from sys_operation_audit where resource_id=?", id)
+			assertThat(database.fetchSingle("select count(*) from sys_change_audit_log where resource_id=?", id)
 				.get(0, Integer.class)).isEqualTo(1);
 		});
 	}
@@ -570,7 +566,7 @@ class AccessManagementTest {
 					200);
 			assertThat(context.getBean(DSLContext.class)
 				.fetchOne(
-						"select actor_subject from sys_operation_audit where resource_id=? and operation='ROLE_UPDATED'",
+						"select actor_subject from sys_change_audit_log where resource_id=? and operation='ROLE_UPDATED'",
 						empty.id())
 				.get(0, String.class)).isEqualTo("entry-manager");
 			login("admin");
@@ -893,7 +889,7 @@ class AccessManagementTest {
 					.updateRole(created.id(), "更新名称", false, created.version(), BusinessWriteFixtures.metadata())
 					.code()).isEqualTo(created.code());
 				assertThat(database.fetchOne(
-						"select resulting_state ->> 'code' from sys_operation_audit where operation='ROLE_CREATED' and resource_id=?",
+						"select resulting_state ->> 'code' from sys_change_audit_log where operation='ROLE_CREATED' and resource_id=?",
 						created.id())
 					.get(0, String.class)).isEqualTo(created.code());
 			}
@@ -915,7 +911,7 @@ class AccessManagementTest {
 					() -> roleManagementService.createRole(null, " ", true, BusinessWriteFixtures.metadata()))
 				.isInstanceOfSatisfying(io.ontoaxis.core.exception.BusinessException.class,
 						exception -> assertThat(exception.status()).isEqualTo(400));
-			assertThat(database.fetchOne("select count(*) from sys_operation_audit where operation='ROLE_CREATED'")
+			assertThat(database.fetchOne("select count(*) from sys_change_audit_log where operation='ROLE_CREATED'")
 				.get(0, Integer.class)).isEqualTo(4);
 		});
 	}
@@ -970,13 +966,13 @@ class AccessManagementTest {
 					"admin", BusinessWriteFixtures.metadata()))
 				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
 			database.execute(
-					"alter table sys_operation_audit add constraint reject_test_audit check (operation <> 'ROLE_UPDATED')");
+					"alter table sys_change_audit_log add constraint reject_test_audit check (operation <> 'ROLE_UPDATED')");
 			long version = role.version();
 			roleManagementService.updateRole(roleId(context, "reader"), "业务保存成功", false, version,
 					BusinessWriteFixtures.metadata());
 			assertThat(roleManagementService.findRoles("reader", 1, 20).items().getFirst().name()).isEqualTo("业务保存成功");
 			assertThat(database.fetchOne(
-					"select resulting_state -> 'permissionCodes' from sys_operation_audit where resource_type='ROLE' and resource_id=? and operation='ROLE_PERMISSIONS_UPDATED'",
+					"select resulting_state -> 'permissionCodes' from sys_change_audit_log where resource_type='ROLE' and resource_id=? and operation='ROLE_PERMISSIONS_UPDATED'",
 					roleId(context, "reader"))
 				.get(0, String.class)).contains(RolePermissions.MANAGE_PERMISSION);
 			SecurityContextHolder.clearContext();
@@ -1076,7 +1072,7 @@ class AccessManagementTest {
 			assertThat(roleManagementService.findRoles("reader", 1, 20).items().getFirst().version()).isZero();
 			assertThat(context.getBean(DSLContext.class)
 				.fetchOne(
-						"select count(*) from sys_operation_audit where resource_type='ROLE' and resource_id=? and operation='ROLE_MEMBER_ASSIGNED'",
+						"select count(*) from sys_change_audit_log where resource_type='ROLE' and resource_id=? and operation='ROLE_MEMBER_ASSIGNED'",
 						role.id())
 				.get(0, Long.class)).isEqualTo(1);
 			roleMemberService.revokeRoleMember(role.id(), ISSUER, "member", BusinessWriteFixtures.metadata());
@@ -1169,14 +1165,14 @@ class AccessManagementTest {
 			scopes.saveRoleDataScope(role.id(), io.ontoaxis.core.security.policy.DataScopeMode.ALL, List.of(),
 					List.of(), 1, BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata());
 			database.execute(
-					"alter table sys_operation_audit add constraint reject_scope_update check (operation <> 'ROLE_DATA_SCOPE_UPDATED' or resource_version < 3)");
+					"alter table sys_change_audit_log add constraint reject_scope_update check (operation <> 'ROLE_DATA_SCOPE_UPDATED' or resource_version < 3)");
 			scopes.saveRoleDataScope(role.id(), io.ontoaxis.core.security.policy.DataScopeMode.SELF, List.of(),
 					List.of(), 2, BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata());
 			assertThat(scopes.getRoleDataScope(role.id()).version()).isEqualTo(3);
 			assertThat(scopes.getRoleDataScope(role.id()).mode())
 				.isEqualTo(io.ontoaxis.core.security.policy.DataScopeMode.SELF);
 			assertThat(database
-				.fetchOne("select count(*) from sys_operation_audit where operation='ROLE_DATA_SCOPE_UPDATED'")
+				.fetchOne("select count(*) from sys_change_audit_log where operation='ROLE_DATA_SCOPE_UPDATED'")
 				.get(0, Integer.class)).isEqualTo(2);
 			var adminScope = scopes.getRoleDataScope(roleId(context, "system_admin"));
 			assertThat(adminScope.mode()).isEqualTo(io.ontoaxis.core.security.policy.DataScopeMode.ALL);
@@ -1487,7 +1483,7 @@ class AccessManagementTest {
 					DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 					JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
 			.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class, () -> this.scopeDirectory)
-			.withUserConfiguration(TestConfiguration.class, io.ontoaxis.basic.config.MenuConfiguration.class)
+			.withUserConfiguration(TestConfiguration.class, io.ontoaxis.basic.config.BasicConfiguration.class)
 			.withPropertyValues("spring.datasource.url=" + postgres.getJdbcUrl(),
 					"spring.datasource.username=" + postgres.getUsername(),
 					"spring.datasource.password=" + postgres.getPassword(),
@@ -1673,9 +1669,8 @@ class AccessManagementTest {
 	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, SystemRoleConfiguration.class,
-			SystemRoleManagementConfiguration.class, io.ontoaxis.access.config.AccessAuthorizationConfiguration.class,
-			SystemInitializationConfiguration.class, OperationAuditConfiguration.class,
+	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, BasicConfiguration.class,
+			io.ontoaxis.access.config.AccessAuthorizationConfiguration.class, SystemInitializationConfiguration.class,
 			io.ontoaxis.basic.controller.RoleController.class,
 			io.ontoaxis.basic.controller.RolePermissionController.class,
 			io.ontoaxis.basic.controller.RoleMemberController.class,

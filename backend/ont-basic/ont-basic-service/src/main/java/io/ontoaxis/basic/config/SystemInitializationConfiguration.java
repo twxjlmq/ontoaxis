@@ -27,7 +27,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
-@Import(SystemPersistenceConfiguration.class)
+@Import(BasicConfiguration.class)
 @ConditionalOnProperty(prefix = "ontoaxis.system.initialization", name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(SystemInitializationProperties.class)
 public class SystemInitializationConfiguration {

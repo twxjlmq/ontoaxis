@@ -2,7 +2,7 @@
 
 ## 归属与依赖
 
-业务功能api.ts继续调用@ontoaxis/platform的requestJson，只有platform的http.ts创建Axios实例。直接依赖精确锁定axios 1.22.0，许可证MIT，工作区锁文件记录解析与完整性；不向业务包暴露Axios实例或AxiosRequestConfig。
+业务功能api.ts继续调用@ontoaxis/web的requestJson，只有platform的http.ts创建Axios实例。直接依赖精确锁定axios 1.22.0，许可证MIT，工作区锁文件记录解析与完整性；不向业务包暴露Axios实例或AxiosRequestConfig。
 
 依赖核实依据为[官方发行说明](https://github.com/axios/axios/releases/tag/v1.22.0)、[固定版本Fetch adapter源码](https://github.com/axios/axios/blob/v1.22.0/lib/adapters/fetch.js)及[请求配置](https://axios-http.com/docs/req_config)。Axios本身不替代CSRF、会话和业务授权。
 
@@ -25,7 +25,7 @@ RequestOptions仅开放signal和timeoutMs，不允许业务覆盖地址、适配
 
 ## 验证与范围
 
-pnpm --dir frontend test:platform使用Node内置测试及真实本地HTTP服务验证底层行为，不新增测试框架。浏览器模拟交互与真实Keycloak+Nginx回归验证Cookie、会话和产品页面；Node测试不冒充浏览器Cookie验证。
+pnpm --dir frontend test:web使用Node内置测试及真实本地HTTP服务验证底层行为，不新增测试框架。浏览器模拟交互与真实Keycloak+Nginx回归验证Cookie、会话和产品页面；Node测试不冒充浏览器Cookie验证。
 
 本次不新增上传/下载产品API；未来按实际契约在platform扩展，不能让业务页面自行创建第二套客户端。生产构建已有大于500KiB分包提示，本次不宣称已完成包体优化。
 

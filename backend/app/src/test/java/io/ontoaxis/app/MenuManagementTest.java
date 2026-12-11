@@ -14,8 +14,7 @@ import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.basic.capability.MenuPermissions;
 import io.ontoaxis.basic.capability.RolePermissions;
-import io.ontoaxis.basic.config.MenuConfiguration;
-import io.ontoaxis.basic.config.OperationAuditConfiguration;
+import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.controller.MenuController;
 import io.ontoaxis.basic.dto.MenuCommandDTO;
 import io.ontoaxis.basic.dto.MenuOperationDTO;
@@ -162,7 +161,7 @@ class MenuManagementTest {
 			assertThat(types.findTypes("inspect", 1, 20).total()).isZero();
 			var database = context.getBean(DSLContext.class);
 			database.execute(
-					"alter table sys_operation_audit add constraint reject_type_audit check (resource_type <> 'OPERATION_TYPE' OR operation <> 'CREATE') not valid");
+					"alter table sys_change_audit_log add constraint reject_type_audit check (resource_type <> 'OPERATION_TYPE' OR operation <> 'CREATE') not valid");
 			types.create(new io.ontoaxis.basic.dto.OperationTypeCommandDTO("rollback", "保存成功", "", true, 10, null),
 					BusinessWriteFixtures.metadata());
 			assertThat(types.findTypes("rollback", 1, 20).total()).isEqualTo(1);
@@ -242,7 +241,7 @@ class MenuManagementTest {
 				.operations()).singleElement().satisfies(item -> assertThat(item.operationCode()).isEqualTo("execute"));
 			var database = context.getBean(DSLContext.class);
 			database.execute(
-					"alter table sys_operation_audit add constraint reject_menu_update check (resource_type <> 'MENU' OR operation <> 'UPDATE')");
+					"alter table sys_change_audit_log add constraint reject_menu_update check (resource_type <> 'MENU' OR operation <> 'UPDATE')");
 			menus.update(menu.id(), new MenuCommandDTO("system", MenuType.PAGE, "保存成功", "Setting", 40, true, null, 0,
 					"/changed/path", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
 			var unchanged = menus.listMenus()
@@ -306,9 +305,9 @@ class MenuManagementTest {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(4);
 			assertThat(dsl.fetch(
-					"select tablename from pg_tables where schemaname='public' and tablename in ('sys_initialization_state','sys_menu','sys_resource_lock','sys_operation_audit')")
+					"select tablename from pg_tables where schemaname='public' and tablename in ('sys_initialization_state','sys_menu','sys_resource_lock','sys_change_audit_log')")
 				.getValues(0, String.class)).containsExactlyInAnyOrder("sys_initialization_state", "sys_menu",
-						"sys_resource_lock", "sys_operation_audit");
+						"sys_resource_lock", "sys_change_audit_log");
 			assertThat(dsl.fetchOne(
 					"select count(*) from pg_tables where schemaname='public' and (tablename like 'system_%' or tablename like 'access_%')")
 				.get(0, Integer.class)).isZero();
@@ -343,14 +342,14 @@ class MenuManagementTest {
 			assertThat(service.listMenus()).hasSize(4);
 			DSLContext database = context.getBean(DSLContext.class);
 			var createdAudit = database.fetchOne(
-					"select actor_issuer,actor_subject,resulting_state->'parentId' as parent, (select count(*) from jsonb_object_keys(resulting_state)) as fields from sys_operation_audit where resource_type='MENU' and operation='CREATE'");
+					"select actor_issuer,actor_subject,resulting_state->'parentId' as parent, (select count(*) from jsonb_object_keys(resulting_state)) as fields from sys_change_audit_log where resource_type='MENU' and operation='CREATE'");
 			assertThat(createdAudit.get("actor_issuer", String.class)).isEqualTo("https://idp.invalid/realms/test");
 			assertThat(createdAudit.get("actor_subject", String.class)).isEqualTo("menu-admin");
 			assertThat(createdAudit.get("parent", String.class)).isEqualTo("null");
 			assertThat(createdAudit.get("fields", Integer.class)).isEqualTo(12);
 
 			assertThat(context.getBean(DSLContext.class)
-				.fetchOne("select count(*) from sys_operation_audit where resource_type='MENU'")
+				.fetchOne("select count(*) from sys_change_audit_log where resource_type='MENU'")
 				.get(0, Integer.class)).isEqualTo(3);
 		});
 	}
@@ -517,12 +516,12 @@ class MenuManagementTest {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			MenuService service = context.getBean(MenuService.class);
 			dsl.execute(
-					"alter table sys_operation_audit add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
+					"alter table sys_change_audit_log add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
 			assertThat(service.create(directory(null, "保存成功", null), BusinessWriteFixtures.metadata())).isNotNull();
 			assertThat(service.listMenus()).hasSize(5);
-			assertThat(dsl.fetchOne("select count(*) from sys_operation_audit where resource_type='MENU'")
+			assertThat(dsl.fetchOne("select count(*) from sys_change_audit_log where resource_type='MENU'")
 				.get(0, Integer.class)).isZero();
-			dsl.execute("alter table sys_operation_audit drop constraint reject_audit");
+			dsl.execute("alter table sys_change_audit_log drop constraint reject_audit");
 			assertThat(service.create(directory(null, "恢复", null), BusinessWriteFixtures.metadata())).isNotNull();
 		});
 	}
@@ -675,13 +674,18 @@ class MenuManagementTest {
 	 */
 	@Test
 	void keepsCapabilityCatalogWithoutDatabase() {
-		new ApplicationContextRunner().withUserConfiguration(TestConfiguration.class).run(context -> {
-			assertThat(context).hasNotFailed();
-			assertThat(context.getBean(CapabilityRegistry.class).permissions()).hasSize(8);
-			assertThatThrownBy(() -> context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation())
-				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class)
-				.hasMessageContaining("数据库");
-		});
+		new ApplicationContextRunner()
+			.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class,
+					() -> org.mockito.Mockito.mock(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class))
+			.withUserConfiguration(io.ontoaxis.web.config.CapabilityConfiguration.class, TestConfiguration.class)
+			.run(context -> {
+				assertThat(context).hasNotFailed();
+				assertThat(context.getBean(CapabilityRegistry.class).permissions()).hasSize(8);
+				assertThatThrownBy(
+						() -> context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation())
+					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class)
+					.hasMessageContaining("数据库");
+			});
 	}
 
 	/** 建立仅测试使用的已验证OIDC主体，统一审计保存稳定issuer和subject。 */
@@ -717,6 +721,9 @@ class MenuManagementTest {
 						HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 						DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 						JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
+				.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class,
+						() -> org.mockito.Mockito
+							.mock(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class))
 				.withUserConfiguration(TestConfiguration.class)
 				.withPropertyValues("spring.datasource.url=" + postgres.getJdbcUrl(),
 						"spring.datasource.username=" + postgres.getUsername(),
@@ -739,11 +746,11 @@ class MenuManagementTest {
 	 *
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, MenuConfiguration.class,
-			io.ontoaxis.basic.config.OperationTypeConfiguration.class,
+	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, BasicConfiguration.class,
+
 			io.ontoaxis.basic.controller.MenuController.class,
 			io.ontoaxis.basic.controller.OperationTypeController.class,
-			io.ontoaxis.access.config.PermissionInterceptionConfiguration.class, OperationAuditConfiguration.class })
+			io.ontoaxis.access.config.PermissionInterceptionConfiguration.class })
 	static class TestConfiguration {
 
 		/**

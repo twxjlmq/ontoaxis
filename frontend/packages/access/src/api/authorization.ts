@@ -1,4 +1,4 @@
-import { requestJson, list, string } from '@ontoaxis/platform'
+import { requestJson, list, string } from '@ontoaxis/web'
 
 export async function fetchCapabilities() {
     return list(

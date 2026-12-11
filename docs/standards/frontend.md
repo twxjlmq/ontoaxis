@@ -90,7 +90,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 
 ## 平台基础包命名
 
-前端通用运行能力统一使用packages/platform及@ontoaxis/platform，保持contract / platform / ui / renderer平铺。platform负责HTTP、会话技术接入、校验及模块装配契约，业务能力仍归各功能包；它与后端ont-web职责相近，但不共享代码。后端ont-core仅负责领域基元，不因前端包更名调整其名称或依赖边界。
+前端公共Web能力统一归packages/web（@ontoaxis/web）；基础管理页面归packages/basic（@ontoaxis/basic），应用装配入口为@ontoaxis/app（apps/ontoaxis-web）。前端不复制后端JPA、jOOQ或basic-service实现，业务包互不直接依赖；HTTP路径与页面路由不随包名重命名。
 
 业务JSON响应由platform统一校验code为整型且与成功HTTP状态一致、msg为字符串，并解包data；基础响应返回undefined，分页data含items/total/page/pageSize。业务组件不重复拆响应、不接受裸数据兼容分支；HTTP错误仍由统一客户端按状态处理。见[API统一契约](../design/api-response.md)。
 

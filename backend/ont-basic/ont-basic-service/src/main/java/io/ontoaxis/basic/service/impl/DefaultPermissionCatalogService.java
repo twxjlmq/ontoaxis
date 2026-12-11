@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
+@org.springframework.stereotype.Service
 public class DefaultPermissionCatalogService implements PermissionCatalogService {
 
 	private final PermissionRepository permissionRepository;
@@ -40,16 +41,17 @@ public class DefaultPermissionCatalogService implements PermissionCatalogService
 	 * @param permissionRepository 权限目录持久化
 	 * @param roleRepository 角色定义持久化
 	 * @param rolePermissionRepository 角色权限关联
-	 * @param databaseConfigured 是否配置业务数据源
+	 * @param entityManagerFactory 可缺省的业务实体工厂
 	 * @param capabilityRegistry Controller 注解收集的可信权限目录
 	 */
 	public DefaultPermissionCatalogService(PermissionRepository permissionRepository, RoleRepository roleRepository,
-			RolePermissionRepository rolePermissionRepository, boolean databaseConfigured,
+			RolePermissionRepository rolePermissionRepository,
+			Optional<jakarta.persistence.EntityManagerFactory> entityManagerFactory,
 			Optional<CapabilityRegistry> capabilityRegistry) {
 		this.permissionRepository = permissionRepository;
 		this.roleRepository = roleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
-		this.databaseConfigured = databaseConfigured;
+		this.databaseConfigured = entityManagerFactory.isPresent();
 		this.capabilityRegistry = capabilityRegistry;
 	}
 

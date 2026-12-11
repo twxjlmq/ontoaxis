@@ -1,6 +1,7 @@
 package io.ontoaxis.basic.service;
 
 import java.util.List;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
 
 import io.ontoaxis.basic.dto.MenuCommandDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
@@ -14,10 +15,14 @@ import io.ontoaxis.basic.dto.MenuDTO;
  */
 public interface MenuService {
 
-	/** 旧源码读取常量别名，编码仅为read。 */
+	/**
+	 * @param resourceId 菜单主键
+	 * @return 菜单当前版本及绑定的权限事实，不执行权限判定
+	 */
+	PermissionResourceDTO getPermissionResource(String resourceId);
 
 	/**
-	 * 查询所有菜单，要求菜单管理权限。
+	 * 查询所有菜单配置；入口权限由访问模块处理。
 	 * @return 全部配置
 	 */
 	List<MenuDTO> listMenus();

@@ -14,10 +14,8 @@ import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.capability.RolePermissions;
-import io.ontoaxis.basic.config.OperationAuditConfiguration;
+import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.config.SystemInitializationConfiguration;
-import io.ontoaxis.basic.config.SystemRoleConfiguration;
-import io.ontoaxis.basic.config.SystemRoleManagementConfiguration;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
 import io.ontoaxis.basic.service.PermissionCatalogService;
@@ -184,13 +182,13 @@ class AuthorizationDeltaTest {
 					BusinessWriteFixtures.metadata());
 			long audits = auditCount(context, before.id());
 			database.execute(
-					"alter table sys_operation_audit add constraint reject_delta_audit check (operation <> 'ROLE_PERMISSIONS_CHANGED')");
+					"alter table sys_change_audit_log add constraint reject_delta_audit check (operation <> 'ROLE_PERMISSIONS_CHANGED')");
 			rolePermissionService.changeRolePermissions(before.id(), List.of(TWO), List.of(ONE),
 					BusinessWriteFixtures.metadata());
 			assertThat(rolePermissionService.findRolePermissions(before.id())).containsExactly(TWO);
 			assertThat(currentRole(roleManagementService, before).version()).isEqualTo(before.version() + 1);
 			assertThat(auditCount(context, before.id())).isEqualTo(audits);
-			database.execute("alter table sys_operation_audit drop constraint reject_delta_audit");
+			database.execute("alter table sys_change_audit_log drop constraint reject_delta_audit");
 			RoleDTO after = rolePermissionService.changeRolePermissions(before.id(), List.of(ONE), List.of(TWO),
 					BusinessWriteFixtures.metadata());
 			assertThat(after.version()).isEqualTo(before.version() + 2);
@@ -300,7 +298,7 @@ class AuthorizationDeltaTest {
 	 */
 	private long auditCount(AssertableApplicationContext context, String roleId) {
 		return context.getBean(DSLContext.class)
-			.fetchOne("select count(*) from sys_operation_audit where resource_type='ROLE' and resource_id=?", roleId)
+			.fetchOne("select count(*) from sys_change_audit_log where resource_type='ROLE' and resource_id=?", roleId)
 			.get(0, Long.class);
 	}
 
@@ -373,9 +371,8 @@ class AuthorizationDeltaTest {
 	 */
 	@Configuration(proxyBeanMethods = false)
 	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class,
-			io.ontoaxis.basic.controller.RolePermissionController.class, SystemRoleConfiguration.class,
-			SystemRoleManagementConfiguration.class, io.ontoaxis.access.config.AccessAuthorizationConfiguration.class,
-			SystemInitializationConfiguration.class, OperationAuditConfiguration.class })
+			io.ontoaxis.basic.controller.RolePermissionController.class, BasicConfiguration.class,
+			io.ontoaxis.access.config.AccessAuthorizationConfiguration.class, SystemInitializationConfiguration.class })
 	static class TestConfiguration {
 
 		@Bean

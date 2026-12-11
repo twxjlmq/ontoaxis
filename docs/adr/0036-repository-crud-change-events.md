@@ -21,3 +21,7 @@ core定义Entity、BaseEntity、可选创建/更新信息与BaseRepository、Cru
 实际角色仓储必须实现core.CrudRepository，直接仓储调用验证单条/批量/删除重载、版本冲突、受控查询上限、回滚不消费、独立前后快照及创建信息保护；继续验证真实PG初始化、角色权限、菜单绑定和审计故障隔离。保留契约与真实登录回归。
 
 [详细设计](../design/repository-crud.md) · [操作审计](../design/operation-audit.md) · [后端规范](../standards/backend.md)
+
+## 2026-12-11 事务边界修订
+
+上述普通CRUD直接拥有事务的约定由当前要求取代：事务仅声明于公开Service实现方法。AbstractJpaRepository负责持久化、快照和原生事件，不声明或开启事务；AbstractService负责简单CRUD完整用例的事务。数据提供者通过Service获取需要事务的查询结果，不能自行声明事务。批量失败回滚及提交后审计隔离保持；仓储技术测试显式提供调用方测试事务。

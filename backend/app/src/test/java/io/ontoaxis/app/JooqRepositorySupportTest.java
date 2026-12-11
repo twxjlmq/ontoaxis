@@ -7,13 +7,13 @@ import java.util.function.Supplier;
 
 import io.ontoaxis.basic.repository.RoleRepository;
 import io.ontoaxis.basic.repository.impl.JpaRoleRepository;
-import io.ontoaxis.core.dto.OperationAuditDTO;
+import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.repository.impl.JpaIdentityMappingRepository;
 import io.ontoaxis.basic.repository.impl.JpaMenuRepository;
-import io.ontoaxis.basic.repository.impl.JpaOperationAuditRepository;
+import io.ontoaxis.basic.repository.impl.JpaChangeAuditLogRepository;
 import io.ontoaxis.basic.repository.impl.JpaPermissionRepository;
 import io.ontoaxis.basic.repository.impl.JpaRolePermissionRepository;
 import io.ontoaxis.basic.repository.impl.JpaSubjectRoleRepository;
@@ -109,9 +109,9 @@ class JooqRepositorySupportTest {
 		assertDatabaseFailure(
 				() -> new JpaMenuRepository(mock(io.ontoaxis.core.repository.ResourceLockOperations.class)).findMenus(),
 				503, "MENU_UNAVAILABLE");
-		OperationAuditDTO audit = new OperationAuditDTO("ROLE", ROLE_ID, "CREATE",
+		ChangeAuditLogDTO audit = new ChangeAuditLogDTO("ROLE", ROLE_ID, "CREATE",
 				new AuthenticatedIdentity("issuer", "subject", null), "测试事件", null, null, null, null);
-		assertDatabaseFailure(() -> new JpaOperationAuditRepository().insertOperation(audit, null, null), 503,
+		assertDatabaseFailure(() -> new JpaChangeAuditLogRepository().insertChangeLog(audit, null, null), 503,
 				"AUDIT_UNAVAILABLE");
 	}
 

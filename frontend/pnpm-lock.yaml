@@ -47,6 +47,9 @@ importers:
       '@ontoaxis/automation':
         specifier: workspace:*
         version: link:../../packages/automation
+      '@ontoaxis/basic':
+        specifier: workspace:*
+        version: link:../../packages/basic
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -65,18 +68,15 @@ importers:
       '@ontoaxis/pipeline':
         specifier: workspace:*
         version: link:../../packages/pipeline
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../../packages/platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
-      '@ontoaxis/system':
-        specifier: workspace:*
-        version: link:../../packages/system
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../../packages/web
       '@ontoaxis/wiki':
         specifier: workspace:*
         version: link:../../packages/wiki
@@ -105,15 +105,15 @@ importers:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
       element-plus:
         specifier: 2.14.9
         version: 2.14.9(vue@3.5.47(typescript@5.9.3))
@@ -126,30 +126,51 @@ importers:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
 
   packages/automation:
     dependencies:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
+
+  packages/basic:
+    dependencies:
+      '@ontoaxis/contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@ontoaxis/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      '@ontoaxis/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
+      element-plus:
+        specifier: 2.14.9
+        version: 2.14.9(vue@3.5.47(typescript@5.9.3))
+      vue:
+        specifier: 3.5.47
+        version: 3.5.47(typescript@5.9.3)
 
   packages/contract: {}
 
@@ -158,107 +179,77 @@ importers:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
 
   packages/dataset:
     dependencies:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
 
   packages/logic:
     dependencies:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
 
   packages/object:
     dependencies:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
 
   packages/pipeline:
     dependencies:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
-
-  packages/platform:
-    dependencies:
-      '@ontoaxis/contract':
+      '@ontoaxis/web':
         specifier: workspace:*
-        version: link:../contract
-      axios:
-        specifier: 1.22.0
-        version: 1.22.0(supports-color@10.2.2)
+        version: link:../platform
 
   packages/renderer: {}
-
-  packages/system:
-    dependencies:
-      '@ontoaxis/contract':
-        specifier: workspace:*
-        version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
-      '@ontoaxis/renderer':
-        specifier: workspace:*
-        version: link:../renderer
-      '@ontoaxis/ui':
-        specifier: workspace:*
-        version: link:../ui
-      element-plus:
-        specifier: 2.14.9
-        version: 2.14.9(vue@3.5.47(typescript@5.9.3))
-      vue:
-        specifier: 3.5.47
-        version: 3.5.47(typescript@5.9.3)
 
   packages/ui:
     dependencies:
@@ -278,35 +269,44 @@ importers:
         specifier: 3.5.47
         version: 3.5.47(typescript@5.9.3)
 
+  packages/web:
+    dependencies:
+      '@ontoaxis/contract':
+        specifier: workspace:*
+        version: link:../contract
+      axios:
+        specifier: 1.22.0
+        version: 1.22.0(supports-color@10.2.2)
+
   packages/wiki:
     dependencies:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
 
   packages/workshop:
     dependencies:
       '@ontoaxis/contract':
         specifier: workspace:*
         version: link:../contract
-      '@ontoaxis/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@ontoaxis/renderer':
         specifier: workspace:*
         version: link:../renderer
       '@ontoaxis/ui':
         specifier: workspace:*
         version: link:../ui
+      '@ontoaxis/web':
+        specifier: workspace:*
+        version: link:../platform
 
 packages:
 

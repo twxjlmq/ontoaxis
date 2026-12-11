@@ -3,6 +3,7 @@ package io.ontoaxis.basic.entity;
 import java.io.Serializable;
 import java.time.OffsetDateTime;
 
+import io.ontoaxis.core.entity.OntoEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -18,7 +19,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "sys_subject_role", comment = "系统身份角色关联表")
 @IdClass(SysSubjectRole.Key.class)
-public class SysSubjectRole implements io.ontoaxis.core.entity.Entity<SysSubjectRole.Key> {
+public class SysSubjectRole implements OntoEntity<SysSubjectRole.Key> {
 
 	/** 已验证的 OIDC 身份签发者，与 subject 共同确定稳定身份。 */
 	@Id

@@ -4,7 +4,7 @@
 
 - 日期：2026-12-03
 - 状态：需求基线；已确认新增 ont-basic-service，具体接口、数据结构和分期细节待详细设计与验证。
-- 实现归属：ont-basic-service / packages/system；角色和授权配置归system，身份验证及权限执行归access；账号主数据归Keycloak或上游身份源。
+- 实现归属：ont-basic-service / packages/basic；角色和授权配置归system，身份验证及权限执行归access；账号主数据归Keycloak或上游身份源。
 - 需求编号：SYS；已有 ACL、GOV 等需求继续在原文档维护，不重复编号。
 - 架构依据：[ADR-0007](../adr/0007-system-foundation.md)、[技术选型](../OntoAxis_技术选型.md)。
 
@@ -59,7 +59,7 @@ ont-basic-service拥有角色、权限目录、身份引用与授权关系、数
 业务模块需要引用字典或参数时通过公开接口接入，并在技术选型模块表登记依赖，不跨模块查表。
 通用字典/参数不保存某个业务模块独有的规则或配置，业务规则仍由原模块拥有。
 
-packages/system 只依赖四个平台包，不导入 packages/access 或其他业务包。
+packages/basic 只依赖四个平台包，不导入 packages/access 或其他业务包。
 apps/ontoaxis-web 组合各包导出的路由、菜单、个人中心和运行入口。
 业务任务输入/处理/结果、业务审计与文件元数据归原模块拥有，platform 管通用任务元数据与执行设施，system 只提供入口或受控摘要；
 跨模块聚合由 app 装配适配器，不让 system 依赖业务实现，也不让 app 承载具体业务规则。

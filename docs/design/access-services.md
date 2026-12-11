@@ -20,7 +20,7 @@ Controller公开入口声明权限编码、可选目标参数及数据来源。a
 | OperationTypeService | 类型目录、稳定编码、引用和内置保护 |
 | IdentityDirectoryService | 身份显示数据映射及查询，不提供调用者授权门禁 |
 | SystemAuthorizationDataProvider及目标事实提供者 | 只读取授权/目标事实，不自行鉴权 |
-| 具体Repository / OperationAuditService | 仓储写入后统一通知，独立消费者按需调用审计持久化 |
+| 具体Repository / ChangeAuditLogService | 仓储写入后统一通知，独立消费者按需调用审计持久化 |
 
 完整写用例自行声明@Transactional默认REQUIRED，保留目标角色行、树或初始化状态等必要业务保护。不声明RequiresPermission，不依赖当前登录身份或access策略上下文，不以调用者的角色/管理员标志决定是否执行业务。
 

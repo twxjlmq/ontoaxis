@@ -169,7 +169,7 @@
 </template>
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { getIdentityDisplayName } from '@ontoaxis/platform'
+import { getIdentityDisplayName } from '@ontoaxis/web'
 import { RouterView, RouterLink } from 'vue-router'
 import { ElButton, ElInput, ElAlert, ElEmpty, ElDrawer } from 'element-plus'
 import {

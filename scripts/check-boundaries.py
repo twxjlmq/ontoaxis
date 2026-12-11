@@ -31,7 +31,7 @@ for folder in [ROOT/"backend/ont-core/src/main/java",ROOT/"backend/ont-basic/ont
         text=source.read_text(encoding="utf-8")
         assert not re.search(r"^import (?:io\.ontoaxis\.web|jakarta\.servlet|org\.springframework\.web)\.",text,re.M),f"非Web层不得依赖HTTP设施: {source}"
 
-platforms = {"contract", "platform", "ui", "renderer"}
+platforms = {"contract", "web", "ui", "renderer"}
 packages = list((ROOT / "frontend/packages").iterdir())
 assert len(packages) == 15, "前端包数量与基线不符"
 assert platforms.issubset({package.name for package in packages}), "前端基础包目录不完整"
@@ -85,15 +85,15 @@ print("PASS: 手写Java源码的@since不含-SNAPSHOT构建后缀")
 # 业务功能不能绕开platform统一请求出口；此检查只覆盖显式调用/导入，不代替完整AST分析。
 for package in (ROOT / "frontend/packages").iterdir():
     manifest = json.loads((package / "package.json").read_text(encoding="utf-8"))
-    if package.name == "platform":
+    if package.name == "web":
         continue
-    assert "axios" not in manifest.get("dependencies", {}), f"仅platform可以直接依赖Axios: {package}"
+    assert "axios" not in manifest.get("dependencies", {}), f"仅web可以直接依赖Axios: {package}"
     for source in (package / "src").rglob("*"):
         if source.suffix not in {".ts", ".vue"}:
             continue
         text = source.read_text(encoding="utf-8")
         assert not re.search(r"from\s+['\"]axios(?:/[^'\"]*)?['\"]|import\(['\"]axios['\"]\)|\bfetch\s*\(", text), (
-            f"业务功能必须通过platform请求封装: {source}"
+            f"业务功能必须通过web请求封装: {source}"
         )
 print("PASS: 业务包未直接依赖Axios或调用fetch")
 
@@ -117,9 +117,9 @@ for source in (access_root / "java").rglob("*.java"):
     assert not re.search(r"(?m)^package io\.ontoaxis\.access\.repository(?:\.|;)", text), (
         f"角色授权仓储须归system，不能归access: {source}"
     )
-assert not (ROOT / "frontend/packages/access/src/role").exists(), "角色配置页面应归system"
-assert (ROOT / "frontend/packages/system/src/role/index.vue").exists(), "system须提供角色配置页面"
-print("PASS: system拥有授权数据，access执行访问控制，双方无直接依赖")
+assert not (ROOT / "frontend/packages/access/src/role").exists(), "角色配置页面应归basic"
+assert (ROOT / "frontend/packages/basic/src/role/index.vue").exists(), "basic须提供角色配置页面"
+print("PASS: basic拥有授权数据，access执行访问控制，双方无直接依赖")
 
 # 最终SecurityFilterChain Bean由app装配，基础模块只提供通用安全设施。
 for module in (path for path in (ROOT / "backend").rglob("*") if (path / "pom.xml").is_file()):
@@ -287,12 +287,12 @@ print("PASS: 统一注解绑定只读资源事实及数据范围，无操作枚�
 # CRUD 通知与辅助审计分离：业务写用例不直接依赖审计持久化。
 for source in system_java.glob("service/impl/*.java"):
     content = source.read_text(encoding="utf-8")
-    if "import io.ontoaxis.platform.audit.OperationAuditService;" in content:
-        assert "extends AbstractDataChangeListener" in content or "implements OperationAuditService" in content, f"普通业务服务不得直接调用辅助审计: {source}"
+    if "import io.ontoaxis.platform.audit.ChangeAuditLogService;" in content:
+        assert "extends AbstractDataChangeListener" in content or "implements ChangeAuditLogService" in content, f"普通业务服务不得直接调用辅助审计: {source}"
 crud_base = (platform_java / "repository/jpa/AbstractJpaRepository.java").read_text(encoding="utf-8")
-assert "Auditable" not in crud_base and "OperationAuditService" not in crud_base, "CRUD 父类不负责审计选择或持久化"
+assert "Auditable" not in crud_base and "ChangeAuditLogService" not in crud_base, "CRUD 父类不负责审计选择或持久化"
 assert "TransactionSynchronizationManager" not in crud_base, "业务模板不检查事务存在性"
-consumer = (system_java / "service/impl/SystemOperationAuditListener.java").read_text(encoding="utf-8")
+consumer = (system_java / "service/impl/SystemChangeAuditLogListener.java").read_text(encoding="utf-8")
 assert "instanceof Auditable" in consumer, "审计消费者须按业务数据标识选择处理"
 print("PASS: CRUD 统一通知，审计标识和持久化仅由独立消费者处理")
 
@@ -358,3 +358,14 @@ for name in ("Role","Menu","OperationType"):
     text=(system_java / f"repository/impl/Jpa{name}Repository.java").read_text(encoding="utf-8")
     assert "extends AbstractJpaRepository" in text, f"{name}必须实际复用通用CRUD"
 print("PASS: core通用实体与Repository由实际仓储接入，Service不再发布变更")
+
+# 事务由公开 Service 方法拥有，数据提供者/仓储不得自行开启事务。
+for source in (ROOT / "backend").glob("**/src/main/java/**/*.java"):
+    text = source.read_text(encoding="utf-8")
+    # 去掉注释，避免将 Javadoc 中的注解示例当作实际声明。
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    if re.search(r"@(?:org\.springframework\.transaction\.annotation\.)?Transactional\b", code):
+        package = re.search(r"(?m)^package\s+([\w.]+);", code)
+        assert package and "service" in package.group(1).split("."), f"事务只允许声明在Service实现方法: {source}"
+        assert not re.search(r"(?m)^@(?:org\.springframework\.transaction\.annotation\.)?Transactional\b", code), f"禁止类级事务: {source}"
+print("PASS: 生产事务声明仅归属Service方法")

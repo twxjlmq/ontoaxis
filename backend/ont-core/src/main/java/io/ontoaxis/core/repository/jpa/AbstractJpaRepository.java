@@ -36,13 +36,11 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.repository.query.FluentQuery;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 实现core的String主键CRUD，统一在实际写入后发布独立快照，不要求业务服务处理通知。
  * <p>
- * 普通查询复用JPA及一级缓存；仅变更历史采集使用独立数据库投影，避免把已修改对象当作旧值。
- * 完整单次/批量持久化用例使用REQUIRED事务，加入上层Service事务；内部步骤不检查事务状态。
+ * 普通查询复用JPA及一级缓存；仅变更历史采集使用独立数据库投影，避免把已修改对象当作旧值。 写入依赖上层 Service 完整用例的事务；仓储不声明、创建或检查事务。
  * </p>
  *
  * @param <T> 实体类型
@@ -77,7 +75,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public <S extends T> S save(S entity) {
 		return save(entity, null);
 	}
@@ -87,7 +84,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	 * @param entity 待保存实体
 	 * @param metadata 可信业务来源，可空表示普通技术变更
 	 */
-	@Transactional
 	public <S extends T> S save(S entity, DataChangeMetadataDTO metadata) {
 		Objects.requireNonNull(entity, "实体不能为空");
 		T before = entity.getId() == null ? null : readBeforeState(entity.getId());
@@ -105,7 +101,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public void update(T entity) {
 		update(entity, null);
 	}
@@ -115,7 +110,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	 * @param entity 更新后的独立实体
 	 * @param metadata 可信业务来源
 	 */
-	@Transactional
 	public void update(T entity, DataChangeMetadataDTO metadata) {
 		Objects.requireNonNull(entity, "实体不能为空");
 		mergeAndNotify(entity, readBeforeState(entity.getId()), metadata);
@@ -145,7 +139,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public void delete(String id) {
 		delete(id, (DataChangeMetadataDTO) null);
 	}
@@ -155,7 +148,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	 * @param id 稳定主键
 	 * @param metadata 可信业务来源
 	 */
-	@Transactional
 	public void delete(String id, DataChangeMetadataDTO metadata) {
 		T before = readBeforeState(id);
 		if (before == null)
@@ -170,14 +162,12 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public void delete(T entity) {
 		Objects.requireNonNull(entity, "实体不能为空");
 		delete(List.of(entity));
 	}
 
 	@Override
-	@Transactional
 	public void delete(String... ids) {
 		Objects.requireNonNull(ids, "标识集合不能为空");
 		checkBatch(ids.length);
@@ -188,7 +178,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public void delete(Collection<T> entities) {
 		checkEntities(entities);
 		if (entities.isEmpty())
@@ -234,13 +223,11 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public Collection<T> batchSave(Collection<T> entities) {
 		return saveAll(entities);
 	}
 
 	@Override
-	@Transactional
 	public void batchUpdate(Collection<T> entities) {
 		checkEntities(entities);
 		if (entities.isEmpty())
@@ -682,7 +669,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public <S extends T> List<S> saveAll(Iterable<S> entities) {
 		List<S> items = boundedInput(entities);
 		if (items.isEmpty())
@@ -726,7 +712,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public <S extends T> S saveAndFlush(S entity) {
 		S saved = save(entity);
 		flush();
@@ -734,7 +719,6 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public <S extends T> List<S> saveAllAndFlush(Iterable<S> entities) {
 		List<S> saved = saveAll(entities);
 		flush();
@@ -742,31 +726,26 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	}
 
 	@Override
-	@Transactional
 	public void flush() {
 		entities().flush();
 	}
 
 	@Override
-	@Transactional
 	public void deleteById(String id) {
 		delete(id);
 	}
 
 	@Override
-	@Transactional
 	public void deleteAllById(Iterable<? extends String> ids) {
 		delete(boundedInput(ids).toArray(String[]::new));
 	}
 
 	@Override
-	@Transactional
 	public void deleteAll(Iterable<? extends T> entities) {
 		delete(new ArrayList<T>(boundedInput(entities)));
 	}
 
 	@Override
-	@Transactional
 	public void deleteAll() {
 		List<T> items = entities().findAll(PageRequest.of(0, BATCH_LIMIT + 1)).getContent();
 		checkBatch(items.size());
@@ -777,19 +756,16 @@ public abstract class AbstractJpaRepository<T extends BaseEntity> extends JpaOpe
 	 * 逐实体执行删除，以保留关联清理、版本与事件；不采用绕过实体生命周期的批量JPQL。
 	 */
 	@Override
-	@Transactional
 	public void deleteAllInBatch(Iterable<T> entities) {
 		deleteAll(entities);
 	}
 
 	@Override
-	@Transactional
 	public void deleteAllByIdInBatch(Iterable<String> ids) {
 		deleteAllById(ids);
 	}
 
 	@Override
-	@Transactional
 	public void deleteAllInBatch() {
 		deleteAll();
 	}

@@ -1,31 +1,29 @@
 package io.ontoaxis.basic.integration.authorization;
 
-import java.util.HashSet;
 import java.util.Set;
 
+import io.ontoaxis.basic.service.MenuService;
 import io.ontoaxis.core.dto.PermissionResourceDTO;
 import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
-import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.basic.dto.MenuDTO;
-import io.ontoaxis.basic.repository.MenuRepository;
 
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.stereotype.Component;
 
 /**
- * 只读提供菜单当前版本与已绑定权限，不判断调用者权限或维护路由清单。
+ * 委托业务服务提供资源事实；不管理事务，也不判断当前用户权限。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
+@Component
 public class MenuPermissionDataProvider implements PermissionResourceDataProvider {
 
-	private final MenuRepository menuRepository;
+	private final MenuService menuService;
 
 	/**
-	 * @param menuRepository 本模块只读菜单事实来源
+	 * @param menuService 资源事实查询服务
 	 */
-	public MenuPermissionDataProvider(MenuRepository menuRepository) {
-		this.menuRepository = menuRepository;
+	public MenuPermissionDataProvider(MenuService menuService) {
+		this.menuService = menuService;
 	}
 
 	@Override
@@ -34,16 +32,8 @@ public class MenuPermissionDataProvider implements PermissionResourceDataProvide
 	}
 
 	@Override
-	@Transactional(readOnly = true)
 	public PermissionResourceDTO getResource(String resourceId) {
-		MenuDTO menu = this.menuRepository.findMenuById(resourceId)
-			.orElseThrow(() -> new BusinessException(404, "MENU_NOT_FOUND", "菜单不存在"));
-		Set<String> codes = new HashSet<>();
-		if (menu.accessPermissionCode() != null) {
-			codes.add(menu.accessPermissionCode());
-		}
-		menu.operations().forEach(operation -> codes.add(operation.permissionCode()));
-		return new PermissionResourceDTO(menu.id(), (long) menu.version(), null, null, null, false, codes, false);
+		return this.menuService.getPermissionResource(resourceId);
 	}
 
 }

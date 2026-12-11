@@ -1,8 +1,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchCapabilities } from '@ontoaxis/access'
-import { fetchNavigation } from '@ontoaxis/system'
-import { failureMessage, submitLogout } from '@ontoaxis/platform'
+import { fetchNavigation } from '@ontoaxis/basic'
+import { failureMessage, submitLogout } from '@ontoaxis/web'
 import {
     buildApplications,
     filterApplicationMenus,

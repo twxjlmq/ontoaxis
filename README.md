@@ -77,11 +77,11 @@ app是唯一启动装配模块。ont-basic是仅聚合的Maven工程，包含ont
 ```mermaid
 flowchart TB
     app["app"] --> core["ont-core"]
-    app --> platform["ont-web"]
+    app --> web["ont-web"]
     app --> access["ont-access"]
     app --> basicWeb["ont-basic-web"]
     basicWeb --> system
-    basicWeb --> platform
+    basicWeb --> web
     app --> connection
     app --> pipeline
     app --> dataset
@@ -93,7 +93,7 @@ flowchart TB
     app --> aip
     platform --> core
     access --> core
-    access --> platform
+    access --> web
 
     system["ont-basic-service"]
     system --> core
@@ -131,16 +131,16 @@ flowchart TB
 
 | 应用 / 平台包 | 职责与当前状态 |
 |---|---|
-| `apps/ontoaxis-web`（`@ontoaxis/web`） | Vue 应用与 Vite 构建入口；组合登录、工作台、角色/菜单路由及模块注册 |
+| `apps/ontoaxis-web`（`@ontoaxis/app`） | Vue 应用与 Vite 构建入口；组合登录、工作台、角色/菜单路由及模块注册 |
 | `@ontoaxis/contract` | OpenAPI / JSON Schema 生成契约；已提供当前会话类型，不手写后端 DTO 副本 |
-| `@ontoaxis/platform` | 请求调用器、错误处理、登录/退出导航与模块注册契约 |
+| `@ontoaxis/web` | 请求调用器、错误处理、登录/退出导航与模块注册契约 |
 | `@ontoaxis/ui` | 通用界面组件与交互约定，当前为空导出骨架 |
 | `@ontoaxis/renderer` | 配置驱动的页面/控件渲染能力，当前为空导出骨架 |
 
 | 业务包 | 职责 |
 |---|---|
 | `@ontoaxis/access` | 登录、当前用户、退出及本人有效权限查询 |
-| `@ontoaxis/system` | 角色、授权、成员、数据范围配置、菜单、字典、参数与通知 |
+| `@ontoaxis/basic` | 角色、授权、成员、数据范围配置、菜单、字典、参数与通知 |
 | `@ontoaxis/dataconnection` | 数据连接与接入 |
 | `@ontoaxis/pipeline` | 清洗规则、转换与质量 |
 | `@ontoaxis/dataset` | 数据集定义、构建与发布 |
@@ -155,17 +155,17 @@ access提供登录及本人权限查询，system提供角色/成员/授权、数
 
 ### 前端依赖图
 
-箭头表示 workspace 内部直接依赖，省略 Vue、Element Plus 等第三方包。图中的“11 个业务包”为上表业务包的集合，每个业务包当前均声明依赖四个平台包；`web` 直接依赖全部 15 个包。
+箭头表示 workspace 内部直接依赖，省略 Vue、Element Plus 等第三方包。图中的“11 个业务包”为上表业务包的集合，每个业务包当前均声明依赖四个基础包；`app` 直接依赖全部 15 个包。
 
 ```mermaid
 flowchart TB
-    web["@ontoaxis/web<br/>应用装配入口"] --> modules["11 个业务包<br/>access / system / dataconnection / pipeline / dataset<br/>object / logic / automation / wiki / workshop / aip"]
-    web --> contract["@ontoaxis/contract"]
-    web --> platform["@ontoaxis/platform"]
-    web --> ui["@ontoaxis/ui"]
-    web --> renderer["@ontoaxis/renderer"]
+    app["@ontoaxis/app<br/>应用装配入口"] --> modules["11 个业务包<br/>access / basic / dataconnection / pipeline / dataset<br/>object / logic / automation / wiki / workshop / aip"]
+    app --> contract["@ontoaxis/contract"]
+    app --> web["@ontoaxis/web"]
+    app --> ui["@ontoaxis/ui"]
+    app --> renderer["@ontoaxis/renderer"]
     modules --> contract
-    modules --> platform
+    modules --> web
     modules --> ui
     modules --> renderer
     platform --> contract

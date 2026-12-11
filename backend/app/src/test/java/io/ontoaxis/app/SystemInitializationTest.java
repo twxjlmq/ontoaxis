@@ -12,9 +12,8 @@ import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
-import io.ontoaxis.basic.config.OperationAuditConfiguration;
+import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.config.SystemInitializationConfiguration;
-import io.ontoaxis.basic.config.SystemRoleConfiguration;
 import io.ontoaxis.basic.service.AdministratorService;
 import io.ontoaxis.basic.service.RoleService;
 import org.flywaydb.core.Flyway;
@@ -139,12 +138,12 @@ class SystemInitializationTest {
 			var dslContext = context.getBean(DSLContext.class);
 			var initializer = context.getBean(IdentityInitializationService.class);
 			dslContext.execute(
-					"alter table sys_operation_audit add constraint reject_initial_audit check (operation <> 'ROLE_ASSIGNED')");
+					"alter table sys_change_audit_log add constraint reject_initial_audit check (operation <> 'ROLE_ASSIGNED')");
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
 			assertThat(count(context, "sys_subject_role")).isEqualTo(1);
 			assertThat(countInitialRoleAudit(context)).isZero();
-			dslContext.execute("alter table sys_operation_audit drop constraint reject_initial_audit");
+			dslContext.execute("alter table sys_change_audit_log drop constraint reject_initial_audit");
 			initializer.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "first", "ontoaxis"));
 			assertThat(initialized(context)).isTrue();
 			assertThat(count(context, "sys_subject_role")).isEqualTo(1);
@@ -304,7 +303,7 @@ class SystemInitializationTest {
 			roles.assignRole(ISSUER, "other", "system_admin");
 			assertThat(roles.hasRole(ISSUER, "other", "system_admin")).isTrue();
 			database.execute(
-					"alter table sys_operation_audit add constraint reject_standalone_grant check(actor_subject <> 'standalone-failed')");
+					"alter table sys_change_audit_log add constraint reject_standalone_grant check(actor_subject <> 'standalone-failed')");
 			roles.assignRole(ISSUER, "standalone-failed", "system_admin");
 			assertThat(roles.hasAnyRole(ISSUER, "standalone-failed")).isTrue();
 		});
@@ -319,7 +318,7 @@ class SystemInitializationTest {
 					"select c.oid, c.relname as name, obj_description(c.oid, 'pg_class') as description from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relname like 'sys_%'");
 			assertThat(tables).extracting(table -> table.get("name", String.class))
 				.contains("sys_role", "sys_permission", "sys_subject_role", "sys_role_permission",
-						"sys_operation_audit", "sys_initialization_state");
+						"sys_change_audit_log", "sys_initialization_state");
 			for (var table : tables) {
 				assertThat(table.get("description", String.class)).isNotBlank();
 			}
@@ -351,7 +350,9 @@ class SystemInitializationTest {
 					HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 					DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 					JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
-			.withUserConfiguration(TestConfiguration.class)
+			.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class,
+					() -> org.mockito.Mockito.mock(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class))
+			.withUserConfiguration(io.ontoaxis.web.config.CapabilityConfiguration.class, TestConfiguration.class)
 			.withPropertyValues("spring.datasource.url=" + postgres.getJdbcUrl(),
 					"spring.datasource.username=" + postgres.getUsername(),
 					"spring.datasource.password=" + postgres.getPassword(),
@@ -393,7 +394,7 @@ class SystemInitializationTest {
 	private int countInitialRoleAudit(AssertableApplicationContext context) {
 		return context.getBean(DSLContext.class)
 			.fetchOne(
-					"select count(*) from sys_operation_audit where resource_type='ROLE' and operation='ROLE_ASSIGNED'")
+					"select count(*) from sys_change_audit_log where resource_type='ROLE' and operation='ROLE_ASSIGNED'")
 			.get(0, Integer.class);
 	}
 
@@ -404,8 +405,7 @@ class SystemInitializationTest {
 	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ SystemRoleConfiguration.class, SystemInitializationConfiguration.class,
-			OperationAuditConfiguration.class })
+	@Import({ BasicConfiguration.class, SystemInitializationConfiguration.class })
 	static class TestConfiguration {
 
 		/**

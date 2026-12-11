@@ -2,6 +2,7 @@ package io.ontoaxis.basic.entity;
 
 import java.io.Serializable;
 
+import io.ontoaxis.core.entity.OntoEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -17,7 +18,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "sys_menu_operation", comment = "系统菜单操作权限表")
 @IdClass(SysMenuOperation.Key.class)
-public class SysMenuOperation implements io.ontoaxis.core.entity.Entity<SysMenuOperation.Key> {
+public class SysMenuOperation implements OntoEntity<SysMenuOperation.Key> {
 
 	/**
 	 * 所属菜单标识。

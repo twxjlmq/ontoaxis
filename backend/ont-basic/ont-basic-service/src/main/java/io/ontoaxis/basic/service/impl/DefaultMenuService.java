@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import io.ontoaxis.core.capability.CapabilityRegistry;
 import io.ontoaxis.core.dto.MenuOperationBindingDTO;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
 import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.dto.MenuCommandDTO;
@@ -75,6 +76,19 @@ public class DefaultMenuService implements MenuService {
 		Set<String> enabled = new HashSet<>(this.permissionRepository.findEnabledPermissionCodes(
 				definitions.stream().map(io.ontoaxis.core.capability.PermissionDefinition::code).toList()));
 		return definitions.stream().filter(definition -> enabled.contains(definition.code())).toList();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public PermissionResourceDTO getPermissionResource(String resourceId) {
+		MenuDTO menu = this.menuRepository.findMenuById(resourceId)
+			.orElseThrow(() -> new BusinessException(404, "MENU_NOT_FOUND", "菜单不存在"));
+		Set<String> codes = new HashSet<>();
+		if (menu.accessPermissionCode() != null) {
+			codes.add(menu.accessPermissionCode());
+		}
+		menu.operations().forEach(operation -> codes.add(operation.permissionCode()));
+		return new PermissionResourceDTO(menu.id(), (long) menu.version(), null, null, null, false, codes, false);
 	}
 
 	/**

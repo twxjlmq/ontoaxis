@@ -1,6 +1,8 @@
 package io.ontoaxis.app;
 
 import java.sql.DriverManager;
+import static io.ontoaxis.app.RepositoryTestTransactions.write;
+import static io.ontoaxis.app.RepositoryTestTransactions.writeResult;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,7 +78,7 @@ class RepositoryCrudIntegrationTest {
 			var entity = new TestEntity();
 			entity.setName("初始");
 			entity.setCreatorId("伪造");
-			repository.save(entity, metadata("CREATE", "first"));
+			write(context, () -> repository.save(entity, metadata("CREATE", "first")));
 			assertThat(entity.getCreatorId()).isEqualTo("first");
 			assertThat(entity.getCreator()).isEqualTo("first姓名");
 			assertThat(entity.getCreateTime()).isNotNull();
@@ -85,7 +87,7 @@ class RepositoryCrudIntegrationTest {
 			update.setName("更新");
 			update.setCreatorId("篡改");
 			update.setCreateTime(java.time.LocalDateTime.MIN);
-			repository.update(update, metadata("UPDATE", "second"));
+			write(context, () -> repository.update(update, metadata("UPDATE", "second")));
 			var saved = repository.find(entity.getId());
 			assertThat(saved.getCreatorId()).isEqualTo("first");
 			assertThat(saved.getCreateTime()).isEqualTo(created);
@@ -107,7 +109,7 @@ class RepositoryCrudIntegrationTest {
 			var recorder = context.getBean(Recorder.class);
 			var entity = new TestEntity();
 			entity.setName("数据库原值");
-			repository.save(entity);
+			write(context, () -> repository.save(entity));
 			recorder.events.clear();
 			var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
 			transaction.executeWithoutResult(status -> {
@@ -132,25 +134,27 @@ class RepositoryCrudIntegrationTest {
 			var recorder = context.getBean(Recorder.class);
 			var first = new TestEntity();
 			first.setName("原始");
-			first = repository.save(first);
+			var originalFirst = first;
+			first = writeResult(context, () -> repository.save(originalFirst));
 			first.setName("批量更新");
 			var second = new TestEntity();
 			second.setName("批量新增");
-			var saved = repository.saveAll(List.of(first, second));
+			var updatedFirst = first;
+			var saved = writeResult(context, () -> repository.saveAll(List.of(updatedFirst, second)));
 			assertThat(saved).hasSize(2);
 			assertThat(recorder.events).hasSize(3);
 			assertThat(recorder.events.get(1).before()).isEqualTo(new TestSnapshot(first.getId(), "原始", 0));
 			assertThat(repository.count()).isEqualTo(2);
-			repository.deleteAll(List.of(saved.getFirst()));
+			write(context, () -> repository.deleteAll(List.of(saved.getFirst())));
 			assertThat(recorder.events).hasSize(4);
-			repository.deleteAllInBatch();
+			write(context, () -> repository.deleteAllInBatch());
 			assertThat(recorder.events).hasSize(5);
 			assertThat(repository.count()).isZero();
-			repository.deleteAll();
+			write(context, () -> repository.deleteAll());
 			assertThat(recorder.events).hasSize(5);
 			var invalid = new TestEntity();
-			assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> repository.saveAndFlush(invalid)))
-				.isNotNull();
+			assertThat(org.assertj.core.api.Assertions
+				.catchThrowable(() -> writeResult(context, () -> repository.saveAndFlush(invalid)))).isNotNull();
 			assertThat(recorder.events).hasSize(5);
 			assertThat(repository.count()).isZero();
 		});
@@ -163,7 +167,8 @@ class RepositoryCrudIntegrationTest {
 			var repository = context.getBean(TestRepository.class);
 			var entity = new TestEntity();
 			entity.setName("原生查询");
-			entity = repository.save(entity);
+			var original = entity;
+			entity = writeResult(context, () -> repository.save(original));
 			String id = entity.getId();
 			var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
 			transaction.executeWithoutResult(status -> {

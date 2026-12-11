@@ -277,7 +277,8 @@ class PermissionInterceptionTest {
 		SecurityContextHolder.clearContext();
 		var repository = mock(io.ontoaxis.basic.repository.IdentityMappingRepository.class);
 		when(repository.findIdentities("", 1, 20)).thenReturn(new AccessPage<>(List.of(), 0));
-		assertThat(new DefaultIdentityDirectoryService(repository, false).findIdentities("", 1, 20).items()).isEmpty();
+		assertThat(new DefaultIdentityDirectoryService(repository, java.util.Optional.empty()).findIdentities("", 1, 20)
+			.items()).isEmpty();
 		assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
 	}
 

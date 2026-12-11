@@ -11,7 +11,7 @@ import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.app.config.LoginSecurityConfiguration;
 import io.ontoaxis.core.IdentityAdmissionService;
 import io.ontoaxis.web.controller.CsrfController;
-import io.ontoaxis.basic.config.SystemRoleConfiguration;
+import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.service.RoleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -225,9 +225,17 @@ class LoginSecurityTest {
 	@Configuration(proxyBeanMethods = false)
 	@EnableWebMvc
 	@EnableWebSecurity
-	@Import({ SystemRoleConfiguration.class, LoginSecurityConfiguration.class, SessionController.class,
-			CsrfController.class })
+	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, BasicConfiguration.class,
+			LoginSecurityConfiguration.class, SessionController.class, CsrfController.class })
 	static class TestConfiguration {
+
+		/**
+		 * @return 安全链测试不访问真实身份目录。
+		 */
+		@Bean
+		io.ontoaxis.core.security.identity.IdentityPlatformDirectory identityPlatformDirectory() {
+			return org.mockito.Mockito.mock(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class);
+		}
 
 		@Bean
 		io.ontoaxis.core.security.context.AuthorizationContextInitializer authorizationContextInitializer() {

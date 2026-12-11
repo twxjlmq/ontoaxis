@@ -8,7 +8,7 @@ frontend/packages/access/src/
 ├── api/authorization.ts  # 本人有效权限运行查询
 └── index.ts
 
-frontend/packages/system/src/
+frontend/packages/basic/src/
 ├── sysRole/                 # index、edit、authorization、members、api
 ├── menu/                 # 列表、编辑、操作配置及api
 ├── operation-type/       # 统一操作类型列表、编辑及api

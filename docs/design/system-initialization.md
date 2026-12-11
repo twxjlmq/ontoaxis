@@ -40,7 +40,7 @@ Spring Boot 正常启动时自动运行 Flyway 迁移，生成唯一待初始化
 | public.sys_subject_role | ont-basic-service | 身份 issuer/sub 与角色的关联 |
 | public.sys_permission | ont-basic-service | 功能权限定义 |
 | public.sys_role_permission | ont-basic-service | 角色与权限的关联 |
-| public.sys_operation_audit | ont-basic-service | 首次ROLE_ASSIGNED事件的稳定角色ID、操作者及目标身份、权限快照与时间 |
+| public.sys_change_audit_log | ont-basic-service | 首次ROLE_ASSIGNED事件的稳定角色ID、操作者及目标身份、权限快照与时间 |
 
 system通过本模块AdministratorService写入角色关联；access通过platform中立身份/授权数据契约读取结果，双方不相互编译依赖。
 系统状态行 SELECT FOR UPDATE、授权插入及完成标记更新使用同一业务事务；辅助审计由提交后的消费者独立记录。

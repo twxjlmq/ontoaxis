@@ -1,6 +1,6 @@
 import { h } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { RolesPage, MenusPage, OperationTypesPage } from '@ontoaxis/system'
+import { RolesPage, MenusPage, OperationTypesPage } from '@ontoaxis/basic'
 import SystemSettingsPage from '../settings/index.vue'
 
 /** 实际页面只在此处配置路由；菜单通过管理员填写的routePath引用。 */

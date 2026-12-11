@@ -70,7 +70,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { ElAlert, ElButton, ElTag } from 'element-plus'
 import type { components } from '@ontoaxis/contract/session'
-import { HttpError, navigateToLogin, submitLogout } from '@ontoaxis/platform'
+import { HttpError, navigateToLogin, submitLogout } from '@ontoaxis/web'
 import { fetchCurrentUser } from './api'
 
 defineOptions({ name: 'OntLoginPage' })

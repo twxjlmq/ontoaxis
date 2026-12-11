@@ -1,5 +1,5 @@
 {
-    "name": "@ontoaxis/web",
+    "name": "@ontoaxis/app",
     "private": true,
     "type": "module",
     "scripts": {
@@ -11,11 +11,11 @@
         "vue-router": "5.6.1",
         "element-plus": "2.14.9",
         "@ontoaxis/contract": "workspace:*",
-        "@ontoaxis/platform": "workspace:*",
+        "@ontoaxis/web": "workspace:*",
         "@ontoaxis/ui": "workspace:*",
         "@ontoaxis/renderer": "workspace:*",
         "@ontoaxis/access": "workspace:*",
-        "@ontoaxis/system": "workspace:*",
+        "@ontoaxis/basic": "workspace:*",
         "@ontoaxis/dataconnection": "workspace:*",
         "@ontoaxis/pipeline": "workspace:*",
         "@ontoaxis/dataset": "workspace:*",

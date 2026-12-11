@@ -205,16 +205,16 @@ frontend/
   apps/
     ontoaxis-web/              装配器
   packages/
-    contract/  platform/  ui/  renderer/
-    access/  system/  dataconnection/  pipeline/  dataset/  object/
+    contract/  web/  ui/  renderer/
+    access/  basic/  dataconnection/  pipeline/  dataset/  object/
     logic/  automation/  wiki/  workshop/  aip/
 ```
 
-**包名不加前缀、目录不嵌套。** `@ontoaxis/` 这个 scope 已经是命名空间，再套 `feature-` 是第二个命名空间；`packages/platform/ui` 这种再分层同样多余——路径短、glob 只有一条。
+**包名不加前缀、目录不嵌套。** `@ontoaxis/` 这个 scope 已经是命名空间，再套 `feature-` 是第二个命名空间；`packages/web/ui` 这种再分层同样多余——路径短、glob 只有一条。
 
-**平台包默认只有 `contract / platform / ui / renderer` 四个；增加平台包须通过 ADR 说明职责、调用方与现有包为何不适用。** 公共包保持职责单一，依赖边界由构建检查与评审共同约束。
+**平台包默认只有 `contract / web / ui / renderer` 四个；增加平台包须通过 ADR 说明职责、调用方与现有包为何不适用。** 公共包保持职责单一，依赖边界由构建检查与评审共同约束。
 
-前端platform与后端ont-web均表示各自运行环境的技术基础设施，不共享源码或运行时。后端ont-core专属领域基元，仅依赖JDK；前端contract承接各模块生成契约，不等同于后端core，也不新增前端core包。
+前端web与后端ont-web对应各自运行环境的Web基础设施；前端basic对应ont-basic-web的管理页面，后端业务实现仍归ont-basic-service。后端ont-core含持久化等服务端基础能力，前端不机械复制这些实现；contract负责生成契约。应用装配包为@ontoaxis/app，目录仍为apps/ontoaxis-web。
 
 ### 3.2 包表（1 个 app + 15 个包）
 
@@ -222,11 +222,11 @@ frontend/
 |---|---|---|
 | `apps/ontoaxis-web` | 装配层 | 聚合路由、聚合菜单、挂外壳、加载权限码；**跨模块组合流程也放这里**（如"接入 → 清洗 → 数据集"向导）。**不放单模块的业务实现**。 |
 | `packages/contract`<br>`@ontoaxis/contract` | 各模块公开HTTP/Schema契约 | **全部由生成得来**：OpenAPI 类型、对象类型与动作契约的 TS 定义。**零运行时依赖**——只有类型与常量，否则它会变成第二个 platform。 |
-| `packages/platform`<br>`@ontoaxis/platform` | ont-web（技术职责相近） | 模块注册表（`Module` 接口）、权限码表、错误码到提示的映射、同源 HTTP 调用器、CSRF 与会话失效处理、i18n。业务语义不进。 |
+| `packages/web`<br>`@ontoaxis/web` | ont-web（技术职责相近） | 模块注册表（`Module` 接口）、权限码表、错误码到提示的映射、同源 HTTP 调用器、CSRF 与会话失效处理、i18n。业务语义不进。 |
 | `packages/ui`<br>`@ontoaxis/ui` | — | design tokens、原子组件、表格 / 表单 / 图表封装。**不知道"采购订单"是什么**，只认 props。 |
 | `packages/renderer`<br>`@ontoaxis/renderer` | object + workshop | JSON Schema → 表单 / 表格 / 详情 / 关系图。**前端核心资产**，也是"加一个类型不发版"的唯一兑现处。 |
 | `packages/access`<br>`@ontoaxis/access` | ont-access | 登录、当前有效权限与个人安全运行入口；角色、身份显示映射和授权配置页面归 system，身份主数据以 Keycloak 为准。 |
-| `packages/system`<br>`@ontoaxis/system` | ont-basic-service | 角色、授权、身份引用、菜单及操作类型、字典、系统参数、个人偏好、站内通知与运行摘要；app组合系统管理和个人中心，不导入其他业务包。 |
+| `packages/basic`<br>`@ontoaxis/basic` | ont-basic-web | 角色、授权、身份引用、菜单及操作类型、字典、系统参数、个人偏好、站内通知与运行摘要；app组合系统管理和个人中心，不导入其他业务包。 |
 | `packages/dataconnection`<br>`@ontoaxis/dataconnection` | ont-dataconnection | 源与连接配置、抽取批次、失败明细与重试。 |
 | `packages/pipeline`<br>`@ontoaxis/pipeline` | ont-pipeline | 规则编辑、试跑与结果对照、规则版本差异。 |
 | `packages/dataset`<br>`@ontoaxis/dataset` | ont-dataset | 一行代表什么、字段口径、快照列表与预览。 |
@@ -243,7 +243,7 @@ frontend/
 
 前三条由工具强制，后两条靠评审：
 
-1. **依赖单向**——十一个业务包只能依赖 `contract / platform / ui / renderer` 这四个平台包；**业务包之间不得互相依赖**，代码里就是 package.json 里不出现对方包名。跨模块的组合流程放 `apps`，不制造模块间依赖。pnpm 约束依赖解析；CI 另检查 package.json、源码 import、相对路径与 TS 路径别名，防止声明依赖或绕路径穿透边界。
+1. **依赖单向**——十一个业务包只能依赖 `contract / web / ui / renderer` 这四个平台包；**业务包之间不得互相依赖**，代码里就是 package.json 里不出现对方包名。跨模块的组合流程放 `apps`，不制造模块间依赖。pnpm 约束依赖解析；CI 另检查 package.json、源码 import、相对路径与 TS 路径别名，防止声明依赖或绕路径穿透边界。
 2. **禁止深路径导入**——每个包只暴露 `exports` 里声明的入口，`@ontoaxis/object/src/…` 这类写法构建期就报错。
 3. **独立模块接入 = 新建一个包 + 在 app 的 `modules.ts` 注册**（路由、菜单、权限码）。app 不放单模块业务实现；独立模块接入不改现有业务页面，跨模块流程允许修改 app 中的编排与受影响调用方。
 4. **内部包不发布**——`private: true` + `workspace:*`，不推 npm；将来单独发布 `ui` / `renderer`，需补齐许可证、构建产物、公开 API 与兼容性检查。
@@ -255,7 +255,7 @@ frontend/
 |---|---|---|
 | ① **契约** | `@ontoaxis/contract`，按模块出子路径 | 接口的**形状**：请求 / 响应 / 错误码 / 对象类型 / 动作契约。**生成的，不手写**。取用方式 `@ontoaxis/contract/dataconnection`、`@ontoaxis/contract/object`。 |
 | ② **语义函数** | 各模块功能目录的 `api.ts`；模块基础能力可在 `src/api/` | 把生成的接口包成**本模块的语言**：`fetchSnapshot(batchId)`、`retryBatch(id)`、`precheckAction(objectId, action)`。页面只调这一层。 |
-| ③ **调用器** | `@ontoaxis/platform` | 唯一的 HTTP 出口：统一 Axios 实例（精确版本见 platform/package.json），同源 Cookie、CSRF、401/403、受控重试与超时、错误码 → 提示文案映射、traceId 透传。**模块包不许自己 `fetch`。** |
+| ③ **调用器** | `@ontoaxis/web` | 唯一的 HTTP 出口：统一 Axios 实例（精确版本见 platform/package.json），同源 Cookie、CSRF、401/403、受控重试与超时、错误码 → 提示文案映射、traceId 透传。**模块包不许自己 `fetch`。** |
 
 **`contract` 不按业务模块分别拆包**：统一生成入口与后端契约快照，避免维护多个生成流程。用 `exports` 子路径实现模块级取用——**包的粒度留给边界，目录的粒度留给分类**。
 
@@ -683,7 +683,7 @@ LLM Wiki 使用 ont-wiki 与 packages/wiki 独立开发，拥有知识目录、�
 
 ### 5.15 系统基础管理与访问凭据
 
-系统管理业务归新增的 ont-basic-service / packages/system，身份接入与授权归 ont-access / packages/access，
+系统管理业务归新增的 ont-basic-service / packages/basic，身份接入与授权归 ont-access / packages/access，
 认证技术接线与通用秘密保护归 ont-web；app 组合统一导航，不新增独立认证服务。
 完整分工见[系统基础能力需求](requirements/system.md)；身份契约见 [访问管理需求](requirements/access.md)。
 模块决策见 [ADR-0007](adr/0007-system-foundation.md)，身份与凭据边界继续遵循 [ADR-0004](adr/0004-foundational-identity-access.md)。
@@ -837,7 +837,7 @@ M2 必须在实际对象实现上重复这些一致性与故障验收；M6 补�
 | jCasbin | 优先验证的嵌入式授权候选，尚未正式引入 | 单对象、查询范围与撤权共同验证后决定，见 §5.13 |
 | OpenFGA / Cerbos | 当前不默认增加独立授权服务 | 关系授权或策略治理需求超出当前候选能力，且运维代价可接受时 ADR 评估 |
 | 嵌入式 Flowable | 不默认引入，也不禁用 | 明确需要多级、分支、会签、转办或超时等审批能力时，按 §5.12 评估与 ADR 决策 |
-| 前端 `feature-` 前缀 / `packages/platform/*` 嵌套 | 否。第二个命名空间 / 装饰性层级 | 不存在 |
+| 前端 `feature-` 前缀 / `packages/web/*` 嵌套 | 否。第二个命名空间 / 装饰性层级 | 不存在 |
 | 手写跨端契约副本 | 否。契约须生成 | 本地 UI 状态与组件类型不在禁令范围 |
 | 回落直连单源取数 | 否。两套取数 = 两套语义 | 不存在 |
 | Spring Data Neo4j 实体映射 | 否。同一个理由：类型运行时可变 | 不存在 |
@@ -891,7 +891,7 @@ M2 必须在实际对象实现上重复这些一致性与故障验收；M6 补�
 3. **不要跨模块读表**：不在 SQL 里 join 别的模块的表，不在代码里 import 别的模块的 DAO。
 4. **公共能力按职责归属**：允许职责单一的工具类，禁止无明确职责的公共堆放区；归属与准入见 §2.6。
 5. **业务动作不直接改图**：对象与关联由投影器维护；索引、约束、重建和修复走受控管理入口。
-6. **不要让模块包直接 `fetch`**：一律走 `@ontoaxis/platform` 的调用器。
+6. **不要让模块包直接 `fetch`**：一律走 `@ontoaxis/web` 的调用器。
 7. **不要手写跨端契约副本**：`contract` 里的一切由生成得来。
 8. **授权入口统一**：前端不复制规则；REST/MCP、审批与自动化共用 ont-access，执行时重校验，查询范围须在分页聚合前生效。详见 §5.13。
 9. **按需求评估框架与运行组件**：依据 §9/§5.10 审查，不以名称一律禁用；复杂审批优先评估嵌入式流程引擎，见 §5.12。
@@ -981,7 +981,7 @@ M0 的完成顺序（相关业务决策未确认时只做可丢弃 spike，不�
 | LLM Wiki | ont-wiki 独立知识模块，为 AIP 等提供语义与经过审核的知识；不替代可执行规则 |
 | 词条 | Wiki 中的知识记录，包含解释、来源、版本与适用范围，不直接替代业务计算 |
 | 契约（contract） | 接口的形状，前端由它生成，不手写 |
-| 平台包 | `contract / platform / ui / renderer` 四个，默认闭集，变更须 ADR |
+| 平台包 | `contract / web / ui / renderer` 四个，默认闭集，变更须 ADR |
 | M0 | 环境与版本验证，五个进程一起起来 |
 
 ---

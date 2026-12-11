@@ -2,6 +2,7 @@ package io.ontoaxis.basic.entity;
 
 import java.io.Serializable;
 
+import io.ontoaxis.core.entity.OntoEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -17,7 +18,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "sys_role_permission", comment = "系统角色权限关联表")
 @IdClass(SysRolePermission.Key.class)
-public class SysRolePermission implements io.ontoaxis.core.entity.Entity<SysRolePermission.Key> {
+public class SysRolePermission implements OntoEntity<SysRolePermission.Key> {
 
 	/** 被授权的业务角色UUID格式字符串主键。 */
 	@Id

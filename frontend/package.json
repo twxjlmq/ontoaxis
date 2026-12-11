@@ -6,9 +6,9 @@
         "node": ">=24 <25"
     },
     "scripts": {
-        "dev": "pnpm --filter @ontoaxis/web dev",
+        "dev": "pnpm --filter @ontoaxis/app dev",
         "typecheck": "pnpm typecheck:app && pnpm typecheck:e2e",
-        "build": "pnpm typecheck && pnpm --filter @ontoaxis/web build",
+        "build": "pnpm typecheck && pnpm --filter @ontoaxis/app build",
         "generate:contract": "node tools/contracts.mjs --update",
         "test:login": "playwright test --config playwright.config.ts",
         "prepare": "node tools/install-hooks.mjs",
@@ -22,7 +22,7 @@
         "format:check": "pnpm format:backend:check && pnpm format:frontend:check",
         "typecheck:app": "vue-tsc --noEmit -p tsconfig.json",
         "typecheck:e2e": "tsc --noEmit -p apps/ontoaxis-web/e2e/tsconfig.json",
-        "test:platform": "pnpm --filter @ontoaxis/platform test",
+        "test:web": "pnpm --filter @ontoaxis/web test",
         "check:contract": "node tools/contracts.mjs --check"
     },
     "devDependencies": {

@@ -22,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
-@Transactional(readOnly = true)
 public abstract class AbstractService<T extends BaseEntity, R extends BaseRepository<T>> implements BaseService<T> {
 
 	protected final R baseRepository;
@@ -35,11 +34,13 @@ public abstract class AbstractService<T extends BaseEntity, R extends BaseReposi
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	public T find(String id) {
 		return this.baseRepository.find(id);
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	public List<T> finds() {
 		return this.baseRepository.finds();
 	}

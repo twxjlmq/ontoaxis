@@ -78,7 +78,7 @@ LEFT JOIN public.sys_identity AS i
 
 同code删除重建的角色由稳定ID区分。审计不设置资源外键，删除资源后仍保留历史。修改菜单只记录MENU事件，不改变角色授权，也不再同时写一份菜单专用审计。
 
-system的通用及具体Repository在实际写入后采集独立前后快照，通过Spring的ApplicationEventPublisher提交变更；SystemOperationAuditListener选择白名单并调用OperationAuditService，SQL由system的OperationAuditRepository负责。角色审计与通用审计同归system，执行层access只消费中立授权接口。
+system的通用及具体Repository在实际写入后采集独立前后快照，通过Spring的ApplicationEventPublisher提交变更；SystemChangeAuditLogListener选择白名单并调用ChangeAuditLogService，SQL由system的ChangeAuditLogRepository负责。角色审计与通用审计同归system，执行层access只消费中立授权接口。
 
 成功变更提交后投递给辅助审计消费者：审计写入失败不影响业务提交；无实际变化的幂等增量命令不重复记录。运行日志也是独立的审计信息输出，不承诺每次变更都有数据库历史。
 
@@ -95,7 +95,7 @@ system的通用及具体Repository在实际写入后采集独立前后快照，�
 | IdentityMappingRepository | 外部身份引用的新增/更新和目录查询 |
 | 通用及具体Repository | 实际写入后统一发布独立快照，由消费者决定用途 |
 
-Repository不强制一表一类；统一管理审计由system的OperationAuditRepository负责，业务适配服务不冒充仓储。本模块内部必要只读join允许，但不得把无关领域的持久化重新集中进一个管理仓储。无通用授权事务锁；access在HTTP入口执行访问策略，Service负责纯业务用例、事务及跨仓储编排，目标业务版本保护授权后变化。
+Repository不强制一表一类；统一管理审计由system的ChangeAuditLogRepository负责，业务适配服务不冒充仓储。本模块内部必要只读join允许，但不得把无关领域的持久化重新集中进一个管理仓储。无通用授权事务锁；access在HTTP入口执行访问策略，Service负责纯业务用例、事务及跨仓储编排，目标业务版本保护授权后变化。
 
 ## String ID与数据库UUID
 

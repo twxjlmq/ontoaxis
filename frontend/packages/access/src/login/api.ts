@@ -1,5 +1,5 @@
 import type { components } from '@ontoaxis/contract/session'
-import { requestJson } from '@ontoaxis/platform'
+import { requestJson } from '@ontoaxis/web'
 
 /** 获取当前用户，并校验服务端响应的固定外层字段。 */
 export async function fetchCurrentUser(): Promise<

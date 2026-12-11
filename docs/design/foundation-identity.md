@@ -25,8 +25,8 @@
 | ont-access | 身份接入规则、登录后授权初始化、请求/方法门禁、当前用户、Keycloak只读目录适配及安全诊断 | 不复制密码/身份组成员目录，不直接写 Keycloak 库 |
 | ont-basic-service | 身份显示投影、角色/组业务映射、授权及范围配置、菜单、操作类型、字典、参数、偏好和通知 | 不承担 OAuth 回调、认证令牌或认证会话存储 |
 | app | 装配最终SecurityFilterChain、URL规则/链顺序、登录退出策略及access扩展，汇总接口与部署参数 | 不编写身份映射/权限业务规则 |
-| packages/platform | 同源请求、CSRF 获取/附加、401/403 处理及身份缓存清理 | 不保存、解析或刷新 Keycloak 登录令牌，不配置 secret |
-| packages/access | 登录引导、登录失败、无应用访问权限、身份源诊断和个人安全运行入口；角色及身份映射管理页面归packages/system | 不实现密码校验或 Keycloak 认证页面 |
+| packages/web | 同源请求、CSRF 获取/附加、401/403 处理及身份缓存清理 | 不保存、解析或刷新 Keycloak 登录令牌，不配置 secret |
+| packages/access | 登录引导、登录失败、无应用访问权限、身份源诊断和个人安全运行入口；角色及身份映射管理页面归packages/basic | 不实现密码校验或 Keycloak 认证页面 |
 | apps/ontoaxis-web | 注册页面路由、全局登录守卫与登录成功后的页面组合 | 不处理 OAuth code/verifier 或直接请求 token 端点 |
 
 access → platform；platform 定义 IdentityAdmissionService 等稳定扩展契约，access实现准入与运行时授权；system实现身份引用/授权数据提供端，app 装配。

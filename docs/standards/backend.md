@@ -39,7 +39,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 不默认以 Port 或 Adapter 等架构角色词替代业务职责；存在明确适配职责时 Adapter 可用，但须说明适配双方。确需 Port 风格的架构例外须说明边界和依据，不能把它当作 Spring 的强制规则。
 - B-02：命名必须让读者不跳转实现也能理解用途；方法采用业务动词 + 对象/结果，例如 findUserById、publishDatasetSnapshot，避免无上下文的 handle、process、doWork。
 - 仓储方法按实际持久化语义命名：集合查询使用 findRoles / findRoleMembers，存在性判断使用 existsIdentity，状态判断使用 hasDataSource / isAdministrator；单对象查询须注明不存在时返回空值还是抛错，getRoleByCode 表示必须存在。
-- 写入明确区分 insert、update、delete、replace；save 仅用于明确说明新增或更新语义的场景。禁止用 observe、audit、bump、known 等孤立词掩盖具体职责。审计持久化使用 insertOperation 等名称，注释须说明记录的是审计事件、包含哪些快照及故障隔离方式，不能只写“保存快照”或将其混同技术日志。
+- 写入明确区分 insert、update、delete、replace；save 仅用于明确说明新增或更新语义的场景。禁止用 observe、audit、bump、known 等孤立词掩盖具体职责。审计持久化使用 insertChangeLog 等名称，注释须说明记录的是审计事件、包含哪些快照及故障隔离方式，不能只写“保存快照”或将其混同技术日志。
 - 上述是本项目参考 Spring 习惯制定的语义规范，不要求 jOOQ 仓储遵循 Spring Data 方法名派生查询机制。实现框架观察回调时可沿用 observe 等既定接口名，持久层调用仍使用明确的业务命名。
 - 自定义类型的协作者成员变量默认使用类型的完整 lowerCamelCase 职责名，构造参数与字段同名，例如 UserRepository → userRepository、IdentityAdmissionService → identityAdmissionService。
   不把 UserRepository 缩写为 store、user 或 repo；同类多个依赖增加明确限定，如 sourceUserRepository、targetUserRepository。
@@ -93,10 +93,11 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
   配置仍归属原模块，不集中到 app，也不改变模块依赖方向；启动类保留在应用根包，测试内部配置可与测试放在一起。
   配置属性类型按实际配置职责归类；本条不要求仅声明 `@ConfigurationProperties` 的类型统一迁移。
 
+- 优先使用 Spring Boot 组件扫描和构造器注入，普通 Service、Repository、数据适配器及监听器通过 stereotype 自动注册；不为每项业务单独创建配置类。配置类仅承担实体/属性扫描、条件开关、框架定制和启动生命周期等确有必要的装配。基础模块以 BasicConfiguration 统一装配，首次初始化条件独立保留。
 - 配置注册、扫描及装配归属模块的 `@Configuration(proxyBeanMethods = false)` 类，或装配层明确的配置扫描入口。
   `@EnableConfigurationProperties` / `@ConfigurationPropertiesScan`、`@Import`、`@ComponentScan` 和 `@Bean` 不放在业务 Service/Repository/Controller 上。
 - 属性类型使用 `@ConfigurationProperties` 描述绑定，业务服务仅构造器注入属性 Bean，不负责注册自己依赖的配置；例如 AccessConfiguration 注册 IdentityAdmissionProperties，DefaultIdentityAdmissionService 只执行准入。
-- 单个模块已有配置类时优先归并相关装配，不为每一个属性类建立无必要的配置层；跨模块依赖方向仍须遵守。
+- 单个模块已有配置类时优先归并相关装配，不为每一个属性类建立无必要的配置层；跨模块依赖方向仍须遵守。新增配置类前必须说明现有扫描或配置不能承担的具体装配职责；已经扫描注册的普通组件不再用 @Bean 重复注册。
 - B-04：事务包围最小完整业务用例；明确回滚条件、隔离与锁策略，不以注解存在作为原子性证据。
 - 代理型事务注意同类自调用、实例创建和异步线程边界；集成测试验证实际回滚，而非仅检查注解。
 - PG 与 Neo4j、HTTP、Keycloak 不共享普通本地事务；先持久化事实，再投递或补偿外部效果。
@@ -175,7 +176,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 ## 普通管理操作审计复用
 
 - 角色、菜单、字典及系统参数等普通管理操作统一使用system的ont_operation_audit，不按业务表逐一建立审计表。专业业务执行事实保持所属模块职责。
-- platform定义公共OperationAuditService契约，业务模块显式筛选快照；system负责通用Repository与SQL。业务适配服务不得跨模块直接访问审计表，也不能把审计塞回角色或菜单仓储。
+- platform定义公共ChangeAuditLogService契约，业务模块显式筛选快照；system负责通用Repository与SQL。业务适配服务不得跨模块直接访问审计表，也不能把审计塞回角色或菜单仓储。
 - 普通管理审计为辅助能力，业务正确性与可用性优先。审计消费失败记录运行日志，不得导致业务失败或回滚。业务发布变更事实，各消费者独立决定记录到运行日志、数据库或其他位置；成功变更在业务提交成功后交付，不强制与审计强一致，不默认建设可靠消息或补偿机制。快照不含秘密，限制容量，消费失败不反向影响业务。
 - 稳定操作者来自可信认证上下文或初始化流程，禁止采用HTTP请求自报身份。详细字段与未实现范围见[统一管理操作审计](../design/operation-audit.md)。
 
@@ -245,7 +246,9 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 ## 业务事务与并发控制
 
 - 授权数据提供者只返回数据；权限控制只做身份、权限及数据范围判定，不获取全局锁，不要求或检查业务事务是否存在，不给所有写操作串行化。
-- 事务由组织完整业务流程的公开用例负责；需要原子性的流程使用@Transactional，默认REQUIRED，不需要事务的流程不机械添加。内部读取、校验、计算和持久化步骤不重复判断有没有锁或事务，也不逐步骤增加事务注解。
+- 事务只在组织完整业务流程的公开 Service 实现方法上声明；需要原子性的流程使用@Transactional，默认REQUIRED，不需要事务的流程不机械添加。禁止在类、Controller、Repository、数据提供者或辅助步骤声明事务。数据提供者需要多步一致读取时调用带只读事务的 Service 查询方法，不自行持有事务。内部读取、校验、计算和持久化步骤不重复判断有没有锁或事务，也不逐步骤增加事务注解。
+- 数据提供者通过构造器注入 Service 接口，调用 Spring 管理的代理 Bean；不通过自行 new 服务或同类自调用绕过事务代理，不在适配器中用 TransactionTemplate 补开事务。通用仓储只参与调用方事务，简单 CRUD 的事务由 AbstractService 公开方法负责。
+- 事务事件监听的 @TransactionalEventListener 仅选择消费时机，不开启事务，不属于上述 @Transactional 声明。提交后审计需要的新事务仍仅声明于审计 Service 方法。禁止为了调用仓储在适配器内引入 TransactionTemplate 或手工事务检查。
 - 并发控制由拥有业务不变量的完整用例统一管理。先选原子SQL、数据库唯一/外键/检查约束及必要的乐观版本；普通按ID修改/删除不额外叠加程序锁，检查实际影响行数并返回明确冲突或不存在结果。
 - 仅在先读后写、跨记录规则等确有需要时加显式锁，范围限定到目标记录或业务资源；获取锁、受保护流程及释放边界必须清晰完整，不在辅助步骤散落加锁/查锁逻辑。数据库锁随业务事务结束释放；程序锁必须覆盖其实际保护的业务提交范围。
 - 禁止为全部受保护写入提供通用全局授权锁，也不把数据库锁换成全局程序锁或Redis锁继续套用。引入额外锁须说明保护的不变量、资源粒度、生命周期及并发测试。
@@ -282,12 +285,12 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 ## 通用 CRUD、变更通知与可选审计
 
 - 实体写入由通用Repository实现统一触发变更事件；core的BaseRepository继承JpaRepository，AbstractJpaRepository统一覆盖原生保存、刷新、删除及补充update入口，移除AbstractJpaCrudRepository。Service不注入事件发布器、不继承通知父类、不调用通知服务或辅助审计。详见[通用仓储设计](../design/repository-crud.md)。
-- 父类直接注入 Spring 的 ApplicationEventPublisher 并 publishEvent，不新增同用途发布器接口；不包含审计标识判断、权限或全局锁。通用CRUD公开写/批量方法作为完整持久化用例使用REQUIRED事务，并加入Service外层事务；内部子步骤不检查锁/事务状态。业务Service保留完整用例事务、校验与并发规则。
+- 父类直接注入 Spring 的 ApplicationEventPublisher 并 publishEvent，不新增同用途发布器接口；不包含审计标识判断、权限或全局锁。通用仓储CRUD公开写/批量方法复用调用方Service事务，不声明或开启事务；基础AbstractService的公开写方法使用默认REQUIRED事务，内部子步骤不检查锁/事务状态。业务Service保留完整用例事务、校验与并发规则。
 - 业务 Model 实现 core.Auditable 表示允许审计；标识没有方法，不放在请求 VO、变更事件或审计 DTO 上。未标记的变更仍发布并供日志等其他消费者处理。
 - DataChangeEvent 携带不可变的前后资源快照和 DataChangeMetadataDTO；新增 before 为空，删除 after 为空，删除前采集旧值；消费者不得重查当前数据替代本次变更事实，不传完整请求、凭据或可变实体。
 - 提交后处理使用 Spring 的 @TransactionalEventListener(phase = AFTER_COMMIT, fallbackExecution = true)，无事务在写入成功后立即处理；写入失败不发布事件，事务回滚不消费成功变更。禁止在变更通知中手工使用 TransactionSynchronizationManager、注册提交回调或自行遍历监听器。
 - 各监听器继承 AbstractDataChangeListener，通过 handleChange 选择用途，公共入口隔离故障，不修改全局 ApplicationEventMulticaster 的错误处理或吞掉其他 Spring 生命周期事件异常。审计消费者检查标识并显式提取受支持 Model 白名单；未知 Model 不自动反射。运行日志独立于数据库审计，单消费者失败不阻断其他消费者或业务结果，异常日志不泄漏原始载荷。
-- 数据库审计在提交后使用独立 REQUIRES_NEW 事务保存，异常只回滚自身并在消费边界隔离；这是辅助消费者的持久化边界，不是业务用例的事务要求。业务不直接调用底层 OperationAuditService。审计实体持久化不递归触发管理审计。
+- 数据库审计在提交后调用审计Service方法，使用独立 REQUIRES_NEW 事务保存，异常只回滚自身并在消费边界隔离；这是辅助消费者的持久化边界，不是业务用例的事务要求。业务不直接调用底层 ChangeAuditLogService。审计实体持久化不递归触发管理审计。
 - 授权、成员等特殊操作按完整业务语义使用通用通知入口，幂等无变化不通知；不为每条关联表写入机械发布 CRUD 事件。不默认建设 outbox、可靠队列、补偿、重试或跨进程事件广播。
 
 ## Spring Security 方法授权扩展
@@ -303,7 +306,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - JPA通用技术能力归core.repository.jpa.AbstractJpaRepository，复用Spring Data的SimpleJpaRepository、事务感知EntityManager及参数绑定；实现仍放所属模块repository.impl。不得把业务Service改为继承JpaRepository或把权限逻辑放入持久层。
 - 可变JPA实体放模块扁平entity包，基础模块以Sys前缀命名；不可变业务快照放dto包；Controller只使用VO/DTO，变更事件不能保存托管实体引用。@Entity默认不指定name，JPQL使用实体类名；只有明确的名称冲突或外部契约理由才例外。实体使用显式表/字段映射，复合关联键使用JPA主键类型，外部接口ID仍是String。
 - Flyway是唯一DDL来源，Hibernate只校验；禁用Open Session in View，不依赖请求结束时才执行SQL。标量外键和批量JPQL优先，不默认建立跨聚合双向关联及CascadeType.ALL。
-- 同一PG数据源统一JpaTransactionManager，jOOQ接入Spring事务感知连接；业务Service按完整用例声明事务，通用仓储公开写入口使用REQUIRED加入或开启单次持久化事务，内部步骤不检查事务或扩大锁范围。外部数据源不宣称共同回滚。
+- 同一PG数据源统一JpaTransactionManager，jOOQ接入Spring事务感知连接；业务Service按完整用例声明事务，通用仓储公开写入口只复用调用方Service事务，不自行声明或开启事务，内部步骤不检查事务或扩大锁范围。外部数据源不宣称共同回滚。
 - 新增实体版本交给JPA初始化；条件更新明确匹配并推进版本。批量JPQL和受控native写入先flush再清理缓存；混合查询明确flush时机，禁止直接SQL更新托管实体后继续信任一级缓存。不要用save覆盖客户端未提交字段或完整授权集合。
 - 原子upsert仅用于已说明的并发幂等需求，参数化SQL放所属仓储，不拼接用户输入；保留数据库唯一约束，不能以先查再写替代并发保证。常规CRUD优先JPA，不以引入JPA为名把所有jOOQ语句简单改为native SQL。
 - 真实PG验证实体校验、提交/回滚、业务版本、目录幂等、授权和审计故障隔离；后续新增实体模块显式声明扫描归属并复验统一事务。详见[持久化协作设计](../design/jpa-jooq-persistence.md)。

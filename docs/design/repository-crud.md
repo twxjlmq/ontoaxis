@@ -32,7 +32,7 @@ find(id)直接返回findById(id).orElse(null)，finds()委托有界findAll；普
 
 ## 原生事件复用与边界
 
-复用 ApplicationEventPublisher、@TransactionalEventListener(AFTER_COMMIT, fallbackExecution=true)，不手工注册事务同步、不自建事件广播。写事务 REQUIRED 加入上层完整业务事务；内部步骤不检查事务是否存在、不套全局锁。
+复用 ApplicationEventPublisher、@TransactionalEventListener(AFTER_COMMIT, fallbackExecution=true)，不手工注册事务同步、不自建事件广播。事务仅在 Service 公开方法声明：AbstractService 的写用例默认 REQUIRED，读取按需要声明 readOnly。AbstractJpaRepository 不声明或开启事务，复用调用方 Service 的完整事务；内部步骤不检查事务是否存在、不套全局锁。直接仓储写入的技术测试显式提供调用方测试事务，不将测试辅助封装用于生产。
 
 Spring Data 的 @DomainEvents 要求聚合自行准备事件，并不能自动生成前后快照，且不覆盖 deleteById；因此不能直接替代本项目统一仓储通知。当前统一入口负责不可变快照，继续使用同一 Spring 原生事件通道，避免在实体和仓储重复发布。
 
@@ -47,7 +47,7 @@ Auditable 标识及资源白名单由独立监听器解释。数据库审计使�
 
 ## 基础模块实体归属与默认名称
 
-基础数据映射统一在io.ontoaxis.basic.entity，类名为SysRole、SysMenu、SysPermission、SysOperationType等；@Entity不显式指定name，JPQL使用默认的实体类名，@Table仍映射现有ont_*表。初始化状态及复合关联同样遵循该规则，实体扫描只覆盖明确的entity包。
+基础数据映射统一在io.ontoaxis.basic.entity，类名为SysRole、SysMenu、SysPermission、SysOperationType等；@Entity不显式指定name，JPQL使用默认的实体类名，@Table映射sys_*表且不指定schema。初始化状态及复合关联同样遵循该规则，实体扫描只覆盖明确的entity包。
 
 原model包已移除。原不可变角色、菜单、操作类型、身份及范围快照分别为RoleDTO、MenuDTO、OperationTypeDTO、IdentityDTO、RoleDataScopeSnapshotDTO，归dto包；不把这些快照改造成另一个表实体。实体负责映射，DTO负责传输/快照，VO负责HTTP契约。
 

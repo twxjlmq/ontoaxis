@@ -65,7 +65,7 @@ GET /api/system/navigation/list由access执行，主体取自可信会话，不�
 - 并发版本冲突、类型删除引用保护、停用保留旧引用、事务/审计回滚和迁移关联保留有测试。
 - 明暗主题、窄屏、弹窗重开、错误重试、深链刷新可用；授权故障不返回全部菜单。
 
-普通管理变更通过通用 CRUD 模板或完整用例发布事件；审计消费者检查 Auditable 后按白名单写 sys_operation_audit，按资源类型区分 ROLE、MENU、OPERATION_TYPE，不为每个表单建立审计表。审计失败不影响业务结果，详见 operation-audit.md。
+普通管理变更通过通用 CRUD 模板或完整用例发布事件；审计消费者检查 Auditable 后按白名单写 sys_change_audit_log，按资源类型区分 ROLE、MENU、OPERATION_TYPE，不为每个表单建立审计表。审计失败不影响业务结果，详见 operation-audit.md。
 
 授权维护须保留撤销通道：停用操作仍已被角色授予时允许取消；菜单或操作绑定被删除后，已有真实权限不会自动撤销，角色授权页单独列出未绑定的已有授权，允许管理员撤销但不在该区新增授权。不能因隐藏菜单配置而使仍有效的权限无法管理。
 
