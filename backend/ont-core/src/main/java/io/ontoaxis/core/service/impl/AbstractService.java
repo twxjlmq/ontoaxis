@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 实现基础实体服务，将持久化委托给仓储；不发布事件、不查询登录身份或执行授权。
  * <p>
  * 适用于简单实体用例；有业务不变量的服务应覆盖对应方法，组织完整事务和业务校验。
- * 变更通知由{@link io.ontoaxis.core.repository.jpa.AbstractJpaRepository}统一执行。
+ * 变更通知由{@link io.ontoaxis.core.repository.jpa.DefaultJpaRepository}统一执行。
  * </p>
  *
  * @param <T> 实体类型

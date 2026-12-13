@@ -7,41 +7,43 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.ontoaxis.core.security.context.AuthorizationContextInitializer;
+import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 
 /**
- * 登录认证后初始化应用授权，失败时撤销已保存认证会话并返回受控登录错误。
+ * 登录认证后检查应用授权是否可读取，失败时撤销已保存认证会话并返回受控登录错误。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
-public class AuthorizationInitializingSuccessHandler implements AuthenticationSuccessHandler {
+public class AuthorizationValidatingSuccessHandler implements AuthenticationSuccessHandler {
 
-	private static final Logger logger = LoggerFactory.getLogger(AuthorizationInitializingSuccessHandler.class);
+	private static final Logger logger = LoggerFactory.getLogger(AuthorizationValidatingSuccessHandler.class);
 
-	private final AuthorizationContextInitializer authorizationContextInitializer;
+	private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
+
+	private final AuthorizationDataProvider authorizationDataProvider;
 
 	private final AuthenticationSuccessHandler authenticationSuccessHandler;
 
 	private final String failureUrl;
 
 	/**
-	 * 创建认证后授权初始化处理器。
-	 * @param authorizationContextInitializer 必需的授权初始化器
-	 * @param authenticationSuccessHandler 初始化成功后的认证响应处理器
+	 * 建立登录成功后的应用授权校验。
+	 * @param authorizationDataProvider 系统授权配置数据来源
+	 * @param authenticationSuccessHandler 授权检查成功后的认证响应处理器
 	 * @param failureUrl 固定可信登录失败地址
 	 */
-	public AuthorizationInitializingSuccessHandler(AuthorizationContextInitializer authorizationContextInitializer,
+	public AuthorizationValidatingSuccessHandler(AuthorizationDataProvider authorizationDataProvider,
 			AuthenticationSuccessHandler authenticationSuccessHandler, String failureUrl) {
-		this.authorizationContextInitializer = Objects.requireNonNull(authorizationContextInitializer);
+		this.authorizationDataProvider = Objects.requireNonNull(authorizationDataProvider);
 		this.authenticationSuccessHandler = authenticationSuccessHandler;
 		this.failureUrl = failureUrl;
 	}
@@ -53,19 +55,13 @@ public class AuthorizationInitializingSuccessHandler implements AuthenticationSu
 			if (!(authentication.getPrincipal() instanceof OidcUser user)) {
 				throw new IllegalStateException("无效登录身份");
 			}
-			this.authorizationContextInitializer.initialize(AuthenticatedIdentity.fromOidcUser(user));
+			this.authorizationDataProvider.loadAuthorization(AuthenticatedIdentity.fromOidcUser(user));
 		}
 		catch (RuntimeException exception) {
-			logger.warn("登录授权初始化失败，分类={}", exception.getClass().getSimpleName());
-			SecurityContextHolder.clearContext();
-			if (request.getSession(false) != null) {
-				request.getSession(false).invalidate();
-			}
+			logger.warn("登录授权读取失败，分类={}", exception.getClass().getSimpleName());
+			this.logoutHandler.logout(request, response, authentication);
 			response.sendRedirect(this.failureUrl);
 			return;
-		}
-		finally {
-			this.authorizationContextInitializer.clear();
 		}
 		this.authenticationSuccessHandler.onAuthenticationSuccess(request, response, authentication);
 	}

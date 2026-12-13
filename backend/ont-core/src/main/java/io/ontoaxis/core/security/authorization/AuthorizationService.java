@@ -2,11 +2,11 @@ package io.ontoaxis.core.security.authorization;
 
 import java.util.Set;
 
-import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.security.permission.PermissionEvaluator;
 
 /**
- * 提供当前可信请求快照的功能权限判定。
+ * 根据当前可信身份的有效授权执行功能权限判断。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -14,9 +14,9 @@ import io.ontoaxis.core.security.permission.PermissionEvaluator;
 public interface AuthorizationService extends PermissionEvaluator {
 
 	/**
-	 * @return 当前请求的配置授权快照
+	 * @return 当前可信身份的有效授权
 	 */
-	AuthorizationSnapshotDTO currentSnapshot();
+	EffectiveAuthorizationDTO currentAuthorization();
 
 	/**
 	 * 校验权限，不满足时拒绝访问。

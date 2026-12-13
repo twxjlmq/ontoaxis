@@ -2,6 +2,8 @@ package io.ontoaxis.basic.entity;
 
 import io.ontoaxis.core.entity.AbstractRecordEntity;
 import jakarta.persistence.Column;
+import io.ontoaxis.core.Auditable;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -15,7 +17,7 @@ import jakarta.persistence.Version;
 @Entity
 @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
 @Table(name = "sys_role", comment = "系统角色表")
-public class SysRole extends AbstractRecordEntity {
+public class SysRole extends AbstractRecordEntity implements Auditable {
 
 	/**
 	 * 稳定角色编码，system_admin 为预置系统管理员角色。

@@ -106,6 +106,8 @@ class LoginSecurityTest {
 			.andExpect(jsonPath("$.data.username").value("ontoaxis"))
 			.andExpect(jsonPath("$.data.accessToken").doesNotExist())
 			.andExpect(header().string("Cache-Control", containsString("no-store")));
+		org.mockito.Mockito.verifyNoInteractions(this.webApplicationContext
+			.getBean(io.ontoaxis.core.security.authorization.AuthorizationDataProvider.class));
 	}
 
 	/** 白名单不匹配时，即使 OIDC 已认证也拒绝应用访问。 */
@@ -238,8 +240,9 @@ class LoginSecurityTest {
 		}
 
 		@Bean
-		io.ontoaxis.core.security.context.AuthorizationContextInitializer authorizationContextInitializer() {
-			return org.mockito.Mockito.mock(io.ontoaxis.core.security.context.AuthorizationContextInitializer.class);
+		@org.springframework.context.annotation.Primary
+		io.ontoaxis.core.security.authorization.AuthorizationDataProvider authorizationDataProvider() {
+			return org.mockito.Mockito.mock(io.ontoaxis.core.security.authorization.AuthorizationDataProvider.class);
 		}
 
 		/** 创建无网络发现的 client，避免测试依赖外部环境。 */

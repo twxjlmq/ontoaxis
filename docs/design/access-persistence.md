@@ -114,7 +114,7 @@ change不允许同一权限同时出现在新增和撤销集合，所有操作�
 
 服务按业务用例拆分，控制器不再依赖聚合AccessManagementService；具体契约及事务分工见[访问管理服务职责](access-services.md)。初始DDL按表组织，见[数据库脚本组织](database-scripts.md)。
 
-系统基础数据由system的Jpa仓储维护，复用platform.repository.jpa.AbstractJpaRepository；access不访问系统表。不可变业务快照与可变实体分离，详见[JPA与jOOQ协作](jpa-jooq-persistence.md)。
+系统基础数据由system的Jpa仓储维护，复用platform.repository.jpa.DefaultJpaRepository；access不访问系统表。不可变业务快照与可变实体分离，详见[JPA与jOOQ协作](jpa-jooq-persistence.md)。
 
 system仓储契约位于repository，Jpa实现位于repository.impl；配置显式装配实现，业务服务仅依赖契约，见[访问管理服务职责](access-services.md)。
 

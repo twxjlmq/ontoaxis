@@ -17,6 +17,22 @@ public record WriteMetadataDTO(AuthenticatedIdentity actor, Long expectedTargetV
 	}
 
 	/**
+	 * 将可信操作人写入基础模块实体的记录字段。
+	 * @param entity 支持创建人及更新人的业务实体
+	 * @param creating 是否为新增
+	 */
+	public void applyRecordActor(io.ontoaxis.core.entity.AbstractRecordEntity entity, boolean creating) {
+		String name = actor.displayName() == null || actor.displayName().isBlank() ? actor.username()
+				: actor.displayName();
+		if (creating) {
+			entity.setCreatorId(actor.subject());
+			entity.setCreator(name);
+		}
+		entity.setUpdaterId(actor.subject());
+		entity.setUpdater(name);
+	}
+
+	/**
 	 * 校验普通目标版本前置条件。
 	 * @param actualVersion 当前聚合版本，变化时要求调用方重新读取
 	 */

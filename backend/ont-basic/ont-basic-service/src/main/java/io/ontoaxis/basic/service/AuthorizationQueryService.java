@@ -1,6 +1,6 @@
 package io.ontoaxis.basic.service;
 
-import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.dto.PermissionResourceDTO;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
@@ -22,6 +22,6 @@ public interface AuthorizationQueryService {
 	 * @param identity 已验证的稳定身份
 	 * @return 当前配置的角色、操作权限及数据范围快照
 	 */
-	AuthorizationSnapshotDTO loadAuthorization(AuthenticatedIdentity identity);
+	EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity);
 
 }

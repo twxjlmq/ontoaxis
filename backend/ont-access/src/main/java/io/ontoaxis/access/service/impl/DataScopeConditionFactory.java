@@ -5,12 +5,15 @@ import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
 
+import org.springframework.stereotype.Component;
+
 /**
  * 将已解析的数据范围编译成绑定值的jOOQ条件，必须在分页、统计和写入之前合并。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
+@Component
 public class DataScopeConditionFactory {
 
 	/**

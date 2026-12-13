@@ -1,7 +1,7 @@
 package io.ontoaxis.basic.integration.authorization;
 
 import io.ontoaxis.basic.service.AuthorizationQueryService;
-import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
@@ -26,7 +26,7 @@ public class SystemAuthorizationDataProvider implements AuthorizationDataProvide
 	}
 
 	@Override
-	public AuthorizationSnapshotDTO loadAuthorization(AuthenticatedIdentity identity) {
+	public EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity) {
 		return this.authorizationQueryService.loadAuthorization(identity);
 	}
 

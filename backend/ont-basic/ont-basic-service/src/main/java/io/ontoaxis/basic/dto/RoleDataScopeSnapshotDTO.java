@@ -1,6 +1,5 @@
 package io.ontoaxis.basic.dto;
 
-import io.ontoaxis.core.Auditable;
 import io.ontoaxis.core.dto.RoleDataScopeDTO;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
 
@@ -12,5 +11,5 @@ import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
  * @author 乌草坡
  * @since 0.1.0
  */
-public record RoleDataScopeSnapshotDTO(RoleDataScopeDTO scope, RoleDataScopeTargetsDTO targets) implements Auditable {
+public record RoleDataScopeSnapshotDTO(RoleDataScopeDTO scope, RoleDataScopeTargetsDTO targets) {
 }

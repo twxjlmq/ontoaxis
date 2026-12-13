@@ -1,7 +1,5 @@
 package io.ontoaxis.basic.dto;
 
-import io.ontoaxis.core.Auditable;
-
 /**
  * 映射 sys_role 的角色定义及并发版本，不作为 HTTP 响应契约。
  *
@@ -14,6 +12,5 @@ import io.ontoaxis.core.Auditable;
  * @author 乌草坡
  * @since 0.1.0
  */
-public record RoleDTO(String id, String code, String name, boolean enabled, boolean builtin,
-		long version) implements Auditable {
+public record RoleDTO(String id, String code, String name, boolean enabled, boolean builtin, long version) {
 }

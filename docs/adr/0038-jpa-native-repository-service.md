@@ -11,3 +11,7 @@ BaseRepository 继承 JpaRepository，ID 边界为 String；实体实际 UUID/�
 不采用仅 @DomainEvents 的方案：其需要实体准备事件，不能自动提供历史快照或覆盖 deleteById。不采用仅实体生命周期回调的方案：它不能覆盖批量 SQL 和聚合关联历史。当前统一入口明确其覆盖范围，脏检查和显式批量 SQL 不自动通知。
 
 代价：为了删除快照与版本，事件仓储的 InBatch 删除实际走有界逐实体语义，不保留单语句批量删除性能；SQL 密集处理仍使用专用用例。详见[通用仓储设计](../design/repository-crud.md)。
+
+## 实现调整
+
+通用实现收敛为 DefaultJpaRepository，直接继承 SimpleJpaRepository。普通读操作和保存批量入口沿用原生实现，写入扩展只初始化缺省 ID 并发布 SaveEntityEvent、UpdateEntityEvent、DeleteEntityEvent。事件携带实际实体供应用内监听器只读使用。逐实体批量删除保留删除事件。业务版本、关联写入和审计快照由具体仓储负责。复合键和特殊查询直接使用 Spring 管理的 EntityManager，JpaOperations 已移除。基础模块通过 repositoryBaseClass 让 Spring Data 创建角色、菜单和操作类型仓储代理，片段承担这些实体的专用操作，工厂负责向基类注入事件发布器。

@@ -64,6 +64,8 @@ class AccessControllerRoutingTest {
 	/** 注册全部独立控制器，同时检查重复映射和装配依赖。 */
 	@BeforeEach
 	void configureControllers() {
+		var noStoreInterceptor = new org.springframework.web.servlet.mvc.WebContentInterceptor();
+		noStoreInterceptor.setCacheControl(org.springframework.http.CacheControl.noStore());
 		this.mockMvc = MockMvcBuilders
 			.standaloneSetup(new RoleController(this.roleManagementService, BusinessWriteFixtures.bindingContext()),
 					new PermissionController(this.rolePermissionService),
@@ -72,7 +74,7 @@ class AccessControllerRoutingTest {
 					new IdentityDirectoryController(this.identityDirectoryService),
 					new CurrentPermissionController(this.authorizationService))
 			.setControllerAdvice(new ApiExceptionHandler())
-			.addInterceptors(new io.ontoaxis.web.web.NoStoreInterceptor())
+			.addInterceptors(noStoreInterceptor)
 			.build();
 	}
 

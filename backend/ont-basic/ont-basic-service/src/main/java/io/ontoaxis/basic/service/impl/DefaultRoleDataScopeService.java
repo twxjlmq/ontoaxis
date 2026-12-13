@@ -17,7 +17,7 @@ import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
-import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.service.RoleDataScopeService;
 import io.ontoaxis.basic.service.RoleDataScopeWriter;
 
@@ -30,7 +30,7 @@ import io.ontoaxis.basic.service.RoleDataScopeWriter;
 @org.springframework.stereotype.Service
 public class DefaultRoleDataScopeService implements RoleDataScopeService {
 
-	private final RoleRepository roleRepository;
+	private final RoleRepositoryOperations roleRepository;
 
 	private final RoleDataScopeRepository roleDataScopeRepository;
 
@@ -49,7 +49,8 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 	 * @param identityPlatformDirectory 实时目录
 	 * @param roleDataScopeWriter 事务写入
 	 */
-	public DefaultRoleDataScopeService(RoleRepository roleRepository, RoleDataScopeRepository roleDataScopeRepository,
+	public DefaultRoleDataScopeService(RoleRepositoryOperations roleRepository,
+			RoleDataScopeRepository roleDataScopeRepository,
 			RoleDataScopeTargetRepository roleDataScopeTargetRepository,
 			IdentityPlatformDirectory identityPlatformDirectory, RoleDataScopeWriter roleDataScopeWriter) {
 		this.roleRepository = roleRepository;

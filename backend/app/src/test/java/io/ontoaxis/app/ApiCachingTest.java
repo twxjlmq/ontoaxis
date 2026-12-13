@@ -20,6 +20,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -68,6 +69,18 @@ class ApiCachingTest {
 		mvc.perform(get("/api/other/cache-test"))
 			.andExpect(status().isOk())
 			.andExpect(header().doesNotExist("Cache-Control"));
+	}
+
+	/**
+	 * @throws Exception MVC 框架错误映射执行失败
+	 */
+	@Test
+	void keepsMvcStatusAndHeadersWithTheApplicationErrorFormat() throws Exception {
+		var mvc = MockMvcBuilders.webAppContextSetup(this.applicationContext).build();
+		mvc.perform(post("/api/system/cache-test"))
+			.andExpect(status().isMethodNotAllowed())
+			.andExpect(header().string("Allow", org.hamcrest.Matchers.containsString("GET")))
+			.andExpect(jsonPath("$.code").value(405));
 	}
 
 	/**

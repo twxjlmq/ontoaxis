@@ -7,12 +7,12 @@ import java.util.Map;
 import java.util.Set;
 
 import io.ontoaxis.core.capability.PermissionDefinition;
-import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.dto.RoleDataScopeDTO;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
 import io.ontoaxis.basic.service.AuthorizationQueryService;
 import io.ontoaxis.basic.dto.RoleDTO;
-import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.PermissionRepository;
 import io.ontoaxis.core.dto.PermissionResourceDTO;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class DefaultAuthorizationQueryService implements AuthorizationQueryService {
 
-	private final RoleRepository roleRepository;
+	private final RoleRepositoryOperations roleRepository;
 
 	private final PermissionRepository permissionRepository;
 
@@ -58,9 +58,9 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 	 * @param roleDataScopeTargetRepository 自定义范围目标
 	 * @param permissionCatalogService 当前已实现的权限声明
 	 */
-	public DefaultAuthorizationQueryService(RoleRepository roleRepository, PermissionRepository permissionRepository,
-			RolePermissionRepository rolePermissionRepository, SubjectRoleRepository subjectRoleRepository,
-			RoleDataScopeRepository roleDataScopeRepository,
+	public DefaultAuthorizationQueryService(RoleRepositoryOperations roleRepository,
+			PermissionRepository permissionRepository, RolePermissionRepository rolePermissionRepository,
+			SubjectRoleRepository subjectRoleRepository, RoleDataScopeRepository roleDataScopeRepository,
 			RoleDataScopeTargetRepository roleDataScopeTargetRepository,
 			PermissionCatalogService permissionCatalogService) {
 		this.roleRepository = roleRepository;
@@ -74,7 +74,7 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 
 	@Override
 	@Transactional(readOnly = true)
-	public AuthorizationSnapshotDTO loadAuthorization(AuthenticatedIdentity identity) {
+	public EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity) {
 		Set<String> permissions = new HashSet<>(this.rolePermissionRepository.findEffectivePermissionCodes(identity));
 		permissions.retainAll(
 				this.permissionCatalogService.findDefinitions().stream().map(PermissionDefinition::code).toList());
@@ -89,7 +89,7 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 				}
 			}
 		}
-		return new AuthorizationSnapshotDTO(identity,
+		return new EffectiveAuthorizationDTO(identity,
 				this.subjectRoleRepository.findEffectiveRoleCodes(identity.issuer(), identity.subject()), permissions,
 				scopes, targets);
 	}

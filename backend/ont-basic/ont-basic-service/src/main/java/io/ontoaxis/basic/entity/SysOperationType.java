@@ -1,6 +1,8 @@
 package io.ontoaxis.basic.entity;
 
 import jakarta.persistence.Column;
+import io.ontoaxis.core.Auditable;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -14,7 +16,7 @@ import jakarta.persistence.Version;
 @Entity
 @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
 @Table(name = "sys_operation_type", comment = "系统操作类型表")
-public class SysOperationType extends io.ontoaxis.core.entity.AbstractRecordEntity {
+public class SysOperationType extends io.ontoaxis.core.entity.AbstractRecordEntity implements Auditable {
 
 	/** 不可变稳定语义编码。 */
 	@Column(name = "code", length = 64, nullable = false, comment = "不可变稳定语义编码")

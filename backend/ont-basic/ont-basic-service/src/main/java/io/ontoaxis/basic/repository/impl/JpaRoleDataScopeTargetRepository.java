@@ -1,41 +1,58 @@
 package io.ontoaxis.basic.repository.impl;
 
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.UUID;
 
-import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
-import io.ontoaxis.core.repository.jpa.JpaOperations;
-import io.ontoaxis.core.security.identity.DirectoryDepartment;
-import io.ontoaxis.core.security.identity.DirectoryUser;
-import io.ontoaxis.core.exception.BusinessException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+
 import io.ontoaxis.basic.entity.SysRoleDataScopeTarget;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
+import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.repository.UuidIdentifier;
+import io.ontoaxis.core.security.identity.DirectoryDepartment;
+import io.ontoaxis.core.security.identity.DirectoryUser;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
  * 使用JPA维护角色范围目标，返回不可变业务快照；事务与并发规则由完整业务用例负责。
  *
- * @see JpaOperations
  * @author 乌草坡
  * @since 0.1.0
  */
 @Repository("roleDataScopeTargetRepository")
-public class JpaRoleDataScopeTargetRepository extends JpaOperations<SysRoleDataScopeTarget, String>
-		implements RoleDataScopeTargetRepository {
+public class JpaRoleDataScopeTargetRepository implements RoleDataScopeTargetRepository {
+
+	private Optional<EntityManager> sharedEntityManager = Optional.empty();
 
 	/**
-	 * 复用Spring管理的共享实体工厂，不创建独立数据源。
+	 * @param factory 应用配置的实体工厂，可缺省
 	 */
-	public JpaRoleDataScopeTargetRepository() {
-		super(() -> new BusinessException(503, "DATABASE_REQUIRED", "数据权限需要业务数据库"));
+	@Autowired
+	void setEntityManagerFactory(Optional<EntityManagerFactory> factory) {
+		this.sharedEntityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
+	}
+
+	/**
+	 * @return Spring 管理的事务感知实体管理器
+	 */
+	private EntityManager entityManager() {
+		return this.sharedEntityManager
+			.orElseThrow(() -> new BusinessException(503, "DATABASE_REQUIRED", "数据权限需要业务数据库"));
 	}
 
 	@Override
 	public RoleDataScopeTargetsDTO findTargets(String roleId) {
-		var rows = query(
-				"select t from SysRoleDataScopeTarget t where t.roleId=:roleId order by t.targetType,t.targetId",
-				SysRoleDataScopeTarget.class, "roleId", stringIdentifier(roleId))
+		var rows = entityManager()
+			.createQuery(
+					"select t from SysRoleDataScopeTarget t where t.roleId=:roleId order by t.targetType,t.targetId",
+					SysRoleDataScopeTarget.class)
+			.setParameter("roleId", UuidIdentifier.normalize(roleId))
 			.setMaxResults(201)
 			.getResultList();
 		if (rows.size() > 200)
@@ -55,7 +72,11 @@ public class JpaRoleDataScopeTargetRepository extends JpaOperations<SysRoleDataS
 
 	@Override
 	public void replaceTargets(String roleId, RoleDataScopeTargetsDTO targets) {
-		update("delete from SysRoleDataScopeTarget t where t.roleId=:roleId", "roleId", stringIdentifier(roleId));
+		entityManager().flush();
+		entityManager().createQuery("delete from SysRoleDataScopeTarget t where t.roleId=:roleId")
+			.setParameter("roleId", UuidIdentifier.normalize(roleId))
+			.executeUpdate();
+		entityManager().clear();
 		for (var user : targets.users()) {
 			var target = newTarget(roleId, "USER", user.id(), user.displayName());
 			target.setUsername(user.username());
@@ -82,7 +103,7 @@ public class JpaRoleDataScopeTargetRepository extends JpaOperations<SysRoleDataS
 	private SysRoleDataScopeTarget newTarget(String roleId, String type, String id, String name) {
 		var target = new SysRoleDataScopeTarget();
 		target.setId(UUID.randomUUID().toString());
-		target.setRoleId(stringIdentifier(roleId));
+		target.setRoleId(UuidIdentifier.normalize(roleId));
 		target.setTargetType(type);
 		target.setTargetId(id);
 		target.setDisplayName(name);

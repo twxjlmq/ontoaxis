@@ -14,12 +14,15 @@ import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.authorization.NavigationDataProvider;
 
+import org.springframework.stereotype.Service;
+
 /**
  * 根据请求权限上下文过滤系统提供的导航配置。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
+@Service
 public class DefaultNavigationService implements NavigationService {
 
 	private final NavigationDataProvider navigationDataProvider;

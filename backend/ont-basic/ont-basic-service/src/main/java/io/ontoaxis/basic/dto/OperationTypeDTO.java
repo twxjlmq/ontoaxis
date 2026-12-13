@@ -1,7 +1,5 @@
 package io.ontoaxis.basic.dto;
 
-import io.ontoaxis.core.Auditable;
-
 /**
  * 映射 sys_operation_type 的操作语义定义与编辑版本。
  *
@@ -17,5 +15,5 @@ import io.ontoaxis.core.Auditable;
  * @since 0.1.0
  */
 public record OperationTypeDTO(String id, String code, String name, String description, boolean builtin,
-		boolean enabled, int sortOrder, int version) implements Auditable {
+		boolean enabled, int sortOrder, int version) {
 }

@@ -2,11 +2,15 @@ package io.ontoaxis.app;
 
 import java.util.Map;
 import java.util.Set;
+
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
-import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
@@ -43,85 +47,30 @@ class AuthorizationRuntimeContextTest {
 	}
 
 	@Test
-	void initializesAndReusesSnapshotWithinOneRequestThenRefreshesRevocation() {
+	void loadsOnFirstUseAndRefreshesRevocationOnNextRequest() {
 		AtomicReference<Set<String>> permissions = new AtomicReference<>(Set.of("system:role:read"));
 		AtomicInteger reads = new AtomicInteger();
 		DefaultAuthorizationService execution = execution(permissions, reads);
-		execution.initialize(IDENTITY);
-		assertThat(execution.currentSnapshot().roles()).containsExactly("reader");
-		assertThat(execution.currentPermissions()).containsExactly("system:role:read");
-		assertThat(reads.get()).isEqualTo(1);
-		permissions.set(Set.of());
-		assertThat(execution.currentPermissions()).containsExactly("system:role:read");
-		execution.clear();
-		execution.initialize(IDENTITY);
-		assertThat(execution.currentPermissions()).isEmpty();
-		assertThat(reads.get()).isEqualTo(2);
-		execution.clear();
-	}
-
-	@Test
-	void usesSameSnapshotForAllOperationsAndRefreshesAtNextRequest() {
-		AtomicReference<Set<String>> permissions = new AtomicReference<>(Set.of("system:role:create"));
-		AtomicInteger reads = new AtomicInteger();
-		DefaultAuthorizationService execution = execution(permissions, reads);
-		execution.initialize(IDENTITY);
-		permissions.set(Set.of());
-		try {
-			execution.checkPermission("system:role:create");
-			assertThat(reads.get()).isEqualTo(1);
-			assertThat(execution.currentPermissions()).containsExactly("system:role:create");
-			execution.clear();
-			execution.initialize(IDENTITY);
-			assertThatThrownBy(() -> execution.checkPermission("system:role:create"))
-				.isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.status()).isEqualTo(403));
-			assertThat(reads.get()).isEqualTo(2);
-			assertThat(execution.currentPermissions()).isEmpty();
-		}
-		finally {
-			execution.clear();
-		}
-	}
-
-	@Test
-	void requestFilterRefreshesAndClearsContextForEveryAuthenticatedRequest() throws Exception {
-		AtomicReference<Set<String>> permissions = new AtomicReference<>(Set.of("system:role:read"));
-		AtomicInteger reads = new AtomicInteger();
-		DefaultAuthorizationService execution = execution(permissions, reads);
-		var idToken = new org.springframework.security.oauth2.core.oidc.OidcIdToken("test", java.time.Instant.now(),
-				java.time.Instant.now().plusSeconds(60), Map.of("iss", IDENTITY.issuer(), "sub", IDENTITY.subject()));
-		var user = new org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser(
-				java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("OIDC_USER")),
-				idToken);
-		org.springframework.security.core.context.SecurityContextHolder.getContext()
-			.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(user,
-					"", user.getAuthorities()));
-		var filter = new io.ontoaxis.access.security.AuthorizationContextFilter(execution);
-		try {
-			filter.doFilter(new org.springframework.mock.web.MockHttpServletRequest(),
-					new org.springframework.mock.web.MockHttpServletResponse(), (request, response) -> {
-						assertThat(execution.currentPermissions()).containsExactly("system:role:read");
-						assertThat(execution.currentSnapshot().roles()).containsExactly("reader");
-					});
-			assertThat(reads.get()).isEqualTo(1);
+		inRequest(() -> {
+			assertThat(reads.get()).isZero();
+			assertThat(execution.currentAuthorization().roles()).containsExactly("reader");
 			permissions.set(Set.of());
-			filter.doFilter(new org.springframework.mock.web.MockHttpServletRequest(),
-					new org.springframework.mock.web.MockHttpServletResponse(),
-					(request, response) -> assertThat(execution.currentPermissions()).isEmpty());
+			execution.checkPermission("system:role:read");
+			assertThat(reads.get()).isEqualTo(1);
+		});
+		inRequest(() -> {
+			assertThatThrownBy(() -> execution.checkPermission("system:role:read"))
+				.isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.status()).isEqualTo(403));
+			assertThat(execution.currentPermissions()).isEmpty();
 			assertThat(reads.get()).isEqualTo(2);
-		}
-		finally {
-			org.springframework.security.core.context.SecurityContextHolder.clearContext();
-			execution.clear();
-		}
+		});
 	}
 
 	@Test
 	void failedLoginAuthorizationInvalidatesSavedAuthenticationSession() throws Exception {
-		var initializer = mock(io.ontoaxis.core.security.context.AuthorizationContextInitializer.class);
-		org.mockito.Mockito.doThrow(new IllegalStateException("private-upstream-detail"))
-			.when(initializer)
-			.initialize(org.mockito.ArgumentMatchers.any());
+		var provider = mock(AuthorizationDataProvider.class);
+		when(provider.loadAuthorization(org.mockito.ArgumentMatchers.any()))
+			.thenThrow(new IllegalStateException("private-upstream-detail"));
 		var request = new org.springframework.mock.web.MockHttpServletRequest();
 		var session = (org.springframework.mock.web.MockHttpSession) request.getSession();
 		var response = new org.springframework.mock.web.MockHttpServletResponse();
@@ -132,63 +81,28 @@ class AuthorizationRuntimeContextTest {
 				"", java.util.List.of());
 		org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
 		var delegate = mock(org.springframework.security.web.authentication.AuthenticationSuccessHandler.class);
-		new io.ontoaxis.access.security.AuthorizationInitializingSuccessHandler(initializer, delegate,
+		new io.ontoaxis.access.security.AuthorizationValidatingSuccessHandler(provider, delegate,
 				"/?loginError=authentication_failed")
 			.onAuthenticationSuccess(request, response, authentication);
 		assertThat(session.isInvalid()).isTrue();
 		assertThat(org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication())
 			.isNull();
 		assertThat(response.getRedirectedUrl()).isEqualTo("/?loginError=authentication_failed");
-		org.mockito.Mockito.verify(initializer).clear();
 		org.mockito.Mockito.verifyNoInteractions(delegate);
 	}
 
 	@Test
-	void filterInitializationFailureDeniesAndClearsWithoutCallingBusinessChain() throws Exception {
-		var initializer = mock(io.ontoaxis.core.security.context.AuthorizationContextInitializer.class);
-		org.mockito.Mockito.doThrow(new IllegalStateException("private-upstream-detail"))
-			.when(initializer)
-			.initialize(org.mockito.ArgumentMatchers.any());
-		var user = mock(org.springframework.security.oauth2.core.oidc.user.OidcUser.class);
-		when(user.getIssuer()).thenReturn(java.net.URI.create(IDENTITY.issuer()).toURL());
-		when(user.getSubject()).thenReturn(IDENTITY.subject());
-		org.springframework.security.core.context.SecurityContextHolder.getContext()
-			.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(user,
-					"", java.util.List.of()));
-		var response = new org.springframework.mock.web.MockHttpServletResponse();
-		try {
-			new io.ontoaxis.access.security.AuthorizationContextFilter(initializer)
-				.doFilter(new org.springframework.mock.web.MockHttpServletRequest(), response, (request, result) -> {
-					throw new AssertionError("不得进入业务链");
-				});
-			assertThat(response.getStatus()).isEqualTo(503);
-			assertThat(response.getContentAsString()).doesNotContain("private-upstream-detail");
-			org.mockito.Mockito.verify(initializer).clear();
-		}
-		finally {
-			org.springframework.security.core.context.SecurityContextHolder.clearContext();
-		}
-	}
-
-	@Test
-	void missingInitializerCannotCreateAnExecutableFilter() {
-		assertThatThrownBy(() -> new io.ontoaxis.access.security.AuthorizationContextFilter(null))
-			.isInstanceOf(NullPointerException.class);
-	}
-
-	@Test
-	void anonymousRequestDoesNotLoadContextAndChainFailureStillClearsThreadState() throws Exception {
-		var initializer = mock(io.ontoaxis.core.security.context.AuthorizationContextInitializer.class);
-		var filter = new io.ontoaxis.access.security.AuthorizationContextFilter(initializer);
-		org.springframework.security.core.context.SecurityContextHolder.clearContext();
-		assertThatThrownBy(() -> filter.doFilter(new org.springframework.mock.web.MockHttpServletRequest(),
-				new org.springframework.mock.web.MockHttpServletResponse(), (request, response) -> {
-					throw new jakarta.servlet.ServletException("business-failure");
-				}))
-			.isInstanceOf(jakarta.servlet.ServletException.class);
-		org.mockito.Mockito.verify(initializer, org.mockito.Mockito.never())
-			.initialize(org.mockito.ArgumentMatchers.any());
-		org.mockito.Mockito.verify(initializer).clear();
+	void authorizationLookupFailureDeniesAndKeepsUpstreamDetailPrivate() {
+		var provider = mock(AuthorizationDataProvider.class);
+		var identityProvider = mock(CurrentIdentityProvider.class);
+		when(identityProvider.getCurrentIdentity()).thenReturn(IDENTITY);
+		when(provider.loadAuthorization(IDENTITY)).thenThrow(new IllegalStateException("private-upstream-detail"));
+		var authorization = new DefaultAuthorizationService(provider, identityProvider);
+		inRequest(() -> assertThatThrownBy(() -> authorization.checkPermission("system:role:read"))
+			.isInstanceOfSatisfying(BusinessException.class, failure -> {
+				assertThat(failure.status()).isEqualTo(503);
+				assertThat(failure.getMessage()).doesNotContain("private-upstream-detail");
+			}));
 	}
 
 	@Test
@@ -196,18 +110,30 @@ class AuthorizationRuntimeContextTest {
 		var identities = mock(CurrentIdentityProvider.class);
 		var provider = mock(AuthorizationDataProvider.class);
 		var other = new AuthenticatedIdentity("https://another.invalid", IDENTITY.subject(), "user");
-		when(identities.getCurrentIdentity()).thenReturn(other);
+		when(identities.getCurrentIdentity()).thenReturn(IDENTITY, other);
 		when(provider.loadAuthorization(IDENTITY))
-			.thenReturn(new AuthorizationSnapshotDTO(IDENTITY, Set.of(), Set.of("read"), Map.of(), Map.of()));
+			.thenReturn(new EffectiveAuthorizationDTO(IDENTITY, Set.of(), Set.of("read"), Map.of(), Map.of()));
 		when(provider.loadAuthorization(other))
-			.thenReturn(new AuthorizationSnapshotDTO(other, Set.of(), Set.of(), Map.of(), Map.of()));
+			.thenReturn(new EffectiveAuthorizationDTO(other, Set.of(), Set.of(), Map.of(), Map.of()));
 		var execution = new DefaultAuthorizationService(provider, identities);
-		try {
-			execution.initialize(IDENTITY);
+		inRequest(() -> {
+			assertThat(execution.currentPermissions()).containsExactly("read");
 			assertThat(execution.currentPermissions()).isEmpty();
+		});
+	}
+
+	/**
+	 * @param action 使用 Spring MVC 请求属性的测试操作
+	 */
+	private void inRequest(Runnable action) {
+		var request = new ServletRequestAttributes(new MockHttpServletRequest());
+		RequestContextHolder.setRequestAttributes(request);
+		try {
+			action.run();
 		}
 		finally {
-			execution.clear();
+			RequestContextHolder.resetRequestAttributes();
+			request.requestCompleted();
 		}
 	}
 
@@ -216,9 +142,9 @@ class AuthorizationRuntimeContextTest {
 		when(identities.getCurrentIdentity()).thenReturn(IDENTITY);
 		return new DefaultAuthorizationService(new AuthorizationDataProvider() {
 			@Override
-			public AuthorizationSnapshotDTO loadAuthorization(AuthenticatedIdentity identity) {
+			public EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity) {
 				reads.incrementAndGet();
-				return new AuthorizationSnapshotDTO(identity, Set.of("reader"), permissions.get(), Map.of(), Map.of());
+				return new EffectiveAuthorizationDTO(identity, Set.of("reader"), permissions.get(), Map.of(), Map.of());
 			}
 
 		}, identities);

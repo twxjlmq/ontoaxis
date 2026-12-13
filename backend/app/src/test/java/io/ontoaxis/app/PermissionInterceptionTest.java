@@ -32,7 +32,6 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.Advisor;
 import org.springframework.aop.framework.ProxyFactory;
-import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -137,8 +136,10 @@ class PermissionInterceptionTest {
 		new ApplicationContextRunner().withUserConfiguration(PermissionInterceptionConfiguration.class)
 			.withBean(BusinessService.class)
 			.withBean(GuardedController.class)
-			.run(context -> assertThatThrownBy(context.getBean(GuardedController.class)::read)
-				.isInstanceOf(NoSuchBeanDefinitionException.class));
+			.run(context -> assertThat(context).hasFailed()
+				.getFailure()
+				.hasRootCauseInstanceOf(org.springframework.beans.factory.NoSuchBeanDefinitionException.class)
+				.hasStackTraceContaining("PermissionEvaluator"));
 	}
 
 	/** 越权编码不能以错误配置绕过权限解析。 */
@@ -514,9 +515,9 @@ class PermissionInterceptionTest {
 			return new DefaultAuthorizationService(
 					new io.ontoaxis.core.security.authorization.AuthorizationDataProvider() {
 						@Override
-						public io.ontoaxis.core.dto.AuthorizationSnapshotDTO loadAuthorization(
+						public io.ontoaxis.core.dto.EffectiveAuthorizationDTO loadAuthorization(
 								AuthenticatedIdentity identity) {
-							return new io.ontoaxis.core.dto.AuthorizationSnapshotDTO(identity, Set.of(),
+							return new io.ontoaxis.core.dto.EffectiveAuthorizationDTO(identity, Set.of(),
 									repository.findEffectivePermissionCodes(identity), java.util.Map.of(),
 									java.util.Map.of());
 						}

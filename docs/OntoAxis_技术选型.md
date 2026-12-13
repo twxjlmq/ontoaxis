@@ -471,7 +471,7 @@ ont_wiki_entry        词条：正文、向量、责任人、变更记录，由 
 - **依赖**：使用 `spring-boot-starter-data-jpa`、`spring-boot-starter-jooq`，版本由已锁定的Boot BOM管理；不额外指定Hibernate和Spring Data版本。jOOQ需核对目标版本的OSS许可证及PG/Trino方言支持。
 - **单一DDL来源**：Flyway继续拥有表结构、约束、索引、中文COMMENT和种子数据。Hibernate `ddl-auto=validate`，禁止create/update；不以实体注解替代数据库迁移。jOOQ仅在实际使用生成表的模块从所属Flyway DDL生成，产物只进入target。system不再生成或引用jOOQ表类，clean后可直接编译JPA实体与仓储。
 - **事务统一**：同一PG数据源使用Spring `JpaTransactionManager`，JPA与jOOQ必须取得同一事务连接。Boot默认接线须通过混合写入提交/回滚测试验证；禁止另配一套PG连接池和独立事务管理器假装原子性。Service完整用例声明 `@Transactional`，底层不检查事务存在性或重复加锁。Trino、Neo4j和外部系统仍是独立资源，不能并入PG本地事务承诺。
-- **通用仓储与服务**：BaseRepository复用JpaRepository，AbstractJpaRepository统一保存/删除事件，移除独立Crud基类；AbstractService实现BaseService，仅委托仓储。save遵循JPA新增/合并语义，update为项目补充。覆盖边界及批量删除取舍见[ADR-0038](adr/0038-jpa-native-repository-service.md)。
+- **通用仓储与服务**：BaseRepository 复用 JpaRepository。DefaultJpaRepository 直接继承 SimpleJpaRepository，在原生写入上补充缺省 ID 和独立的新增、更新、删除事件。AbstractService 实现 BaseService 并委托仓储。save 遵循 JPA 新增与合并语义，update 要求目标已存在。覆盖边界及批量删除取舍见[ADR-0038](adr/0038-jpa-native-repository-service.md)。
 - **基础实体约定**：基础表使用sys_前缀与默认schema，String/varchar(50)标识，按记录需求复用core实体基类；表和字段在实体及DDL中均有说明。开发期直接调整初始DDL，见[ADR-0039](adr/0039-basic-string-identifiers.md)。
 - **实体与快照**：JPA可变实体位于模块扁平entity包，基础模块采用Sys*类名和默认@Entity名称；不可变业务快照和变更事件载荷归*DTO，VO仍独立。使用标量外键及按用例批量查询，避免实体关系无限级联、N+1和向Controller暴露懒加载实体；关闭Open Session in View。
 - **并发与缓存**：JPA实体使用适用的 `@Version`，完整替换/显式条件更新仍保留预期版本匹配；普通新增的初始版本由JPA生成，不把客户端版本当新实体状态。JPQL批量写入需显式维护版本，执行前flush、执行后清理旧缓存。jOOQ读取同事务JPA待写数据前需flush；不允许绕过JPA写入已托管实体而继续依赖旧缓存。

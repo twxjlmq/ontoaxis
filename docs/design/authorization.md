@@ -182,13 +182,13 @@ Spring 方法授权拦截与事务拦截顺序须通过集成测试固定，不�
 
 ## 授权、事务及并发职责（当前决定）
 
-AuthorizationDataProvider只提供授权快照，NavigationDataProvider只提供菜单数据；access只执行授权判断，不获取全局授权锁、不检查或管理业务事务。所有读写入口统一使用请求级授权快照，撤权对下一请求生效。各完整业务用例用@Transactional默认REQUIRED管理必要事务，以原子SQL、约束、版本或限定资源的锁保护自身不变量，内部步骤不重复检查事务或锁。
+AuthorizationDataProvider 提供 EffectiveAuthorizationDTO，包含有效角色、权限和范围配置，NavigationDataProvider只提供菜单数据；access只执行授权判断，不获取全局授权锁、不检查或管理业务事务。需要授权的入口首次使用时读取有效授权，通过 Spring MVC 请求属性在同一请求内复用，撤权对下一请求生效。登录与认证会话仍由 Spring Security 管理。各完整业务用例用@Transactional默认REQUIRED管理必要事务，以原子SQL、约束、版本或限定资源的锁保护自身不变量，内部步骤不重复检查事务或锁。
 
 撤权后新请求拒绝；已经通过检查的在途操作允许完成，不承诺中断正在执行的事务。不得用全局程序锁或Redis锁替代原全局数据库授权锁。当前决定见[ADR-0028](../adr/0028-business-owned-transactions-concurrency.md)。
 
 ## Spring Security 原生方法授权装配
 
-PermissionInterceptionConfiguration 使用 @EnableMethodSecurity，注册 RequiresPermissionAuthorizationManager 和 Spring 原生 AuthorizationManagerBeforeMethodInterceptor，注解匹配使用 AnnotationMatchingPointcut(null, RequiresPermission.class, true)。Manager 通过 ObjectProvider 延迟获取功能权限和资源检查能力，不在基础设施创建时提前实例化业务数据来源。
+PermissionInterceptionConfiguration 使用 @EnableMethodSecurity，注册 RequiresPermissionAuthorizationManager 和 Spring 原生 AuthorizationManagerBeforeMethodInterceptor，注解匹配使用 AnnotationMatchingPointcut(null, RequiresPermission.class, true)。安全拦截器延迟查找 Manager，Manager 与资源检查器直接注入固定接口依赖。根据注解名称或权限编码选择资源事实提供者，按操作读取数据范围。
 
 Manager 的 authorize 接收 Supplier<Authentication> 和 MethodInvocation。当前认证来自 Spring Security，不从请求体获取用户；生产身份服务仍从同一安全上下文解析 issuer + subject。未认证/匿名主体不执行目标，认证缺失响应401；功能或数据范围拒绝返回显式拒绝决策，由原生拦截器产生 AuthorizationDeniedException 并适配403。资源不存在、存储不可用和配置错误保留原有异常语义；禁止返回 null 弃权或将配置错误降级放行。
 

@@ -287,26 +287,30 @@ print("PASS: 统一注解绑定只读资源事实及数据范围，无操作枚�
 # CRUD 通知与辅助审计分离：业务写用例不直接依赖审计持久化。
 for source in system_java.glob("service/impl/*.java"):
     content = source.read_text(encoding="utf-8")
-    if "import io.ontoaxis.platform.audit.ChangeAuditLogService;" in content:
-        assert "extends AbstractDataChangeListener" in content or "implements ChangeAuditLogService" in content, f"普通业务服务不得直接调用辅助审计: {source}"
-crud_base = (platform_java / "repository/jpa/AbstractJpaRepository.java").read_text(encoding="utf-8")
+    if "import io.ontoaxis.core.audit.ChangeAuditLogService;" in content:
+        assert "@TransactionalEventListener" in content or "implements ChangeAuditLogService" in content, f"普通业务服务不得直接调用辅助审计: {source}"
+crud_base = (platform_java / "repository/jpa/DefaultJpaRepository.java").read_text(encoding="utf-8")
 assert "Auditable" not in crud_base and "ChangeAuditLogService" not in crud_base, "CRUD 父类不负责审计选择或持久化"
 assert "TransactionSynchronizationManager" not in crud_base, "业务模板不检查事务存在性"
-consumer = (system_java / "service/impl/SystemChangeAuditLogListener.java").read_text(encoding="utf-8")
-assert "instanceof Auditable" in consumer, "审计消费者须按业务数据标识选择处理"
-print("PASS: CRUD 统一通知，审计标识和持久化仅由独立消费者处理")
+audit = (system_java / "event/SystemAuditEvents.java").read_text(encoding="utf-8")
+assert "Auditable.class.isAssignableFrom(entityType)" in audit, "审计数据由业务模块检查实体标识"
+assert not (system_java / "event/SystemChangeAuditEvent.java").exists(), "基础模块复用现有审计DTO"
+print("PASS: 实体变更和业务审计分离")
 
 # 变更投递复用 Spring，不自建分发器或事务同步。
-jpa_operations = (platform_java / "repository/jpa/JpaOperations.java").read_text(encoding="utf-8")
-assert "ApplicationEventPublisher" in jpa_operations and ".publishEvent(" in jpa_operations, "仓储使用Spring原生事件发布"
-assert "notifyChange(" in crud_base, "实体变更事件从统一JPA仓储入口发布"
+assert not (platform_java / "repository/jpa/JpaOperations.java").exists(), "通用仓储直接委托原生JPA，不继承额外操作层"
+assert "ApplicationEventPublisher" in crud_base and ".publishEvent(" in crud_base, "仓储使用Spring原生事件发布"
+for event_type in ("SaveEntityEvent", "UpdateEntityEvent", "DeleteEntityEvent"):
+    assert f"new {event_type}(" in crud_base, "JPA仓储发布独立实体事件类型"
+assert "DataChangeMetadataDTO" not in crud_base, "通用仓储不依赖模块审计元数据"
+assert not re.search(r"\b(BATCH_LIMIT|READ_LIMIT|unavailable)\b", crud_base), "通用仓储不定义固定限额或业务数据库缺失策略"
 for source in (platform_java / "event").glob("*.java"):
     content = source.read_text(encoding="utf-8")
     assert "TransactionSynchronizationManager" not in content and "registerSynchronization" not in content, f"事件时机交给 Spring: {source}"
 for name in ("DefaultDataChangePublisher", "DataChangePublisher", "DataChangeConsumer"):
     assert not (platform_java / "event" / (name + ".java")).exists(), "不恢复自定义事件发布分发体系"
-listener = (platform_java / "event/AbstractDataChangeListener.java").read_text(encoding="utf-8")
-assert "@TransactionalEventListener" in listener and "fallbackExecution = true" in listener, "监听入口声明原生提交后和无事务语义"
+for name in ("AbstractDataChangeListener", "LoggingDataChangeListener"):
+    assert not (platform_java / "event" / (name + ".java")).exists(), "监听器直接使用 Spring 注解，由具体模块按需注册"
 print("PASS: 变更通知使用 Spring 原生事件，无手工事务同步或消费者分发")
 
 # 授权由 Spring 原生方法安全执行；上下文适配不混入权限判断。
@@ -318,10 +322,15 @@ scope = (access_permission / "CheckedEntryContextInterceptor.java").read_text(en
 assert not re.search(r"PermissionEvaluator|AuthorizationService|ResourcePermissionChecker|SecurityContextHolder|checkPermission|resolveCurrentScope", scope), "入口作用域不重复鉴权"
 configuration = (ROOT / "backend/ont-access/src/main/java/io/ontoaxis/access/config/PermissionInterceptionConfiguration.java").read_text(encoding="utf-8")
 assert "AuthorizationManagerBeforeMethodInterceptor" in configuration and "AnnotationMatchingPointcut" in configuration, "原生拦截器匹配RequiresPermission入口"
+checker = (access_permission / "ResourcePermissionChecker.java").read_text(encoding="utf-8")
+assert "ObjectProvider" not in checker and "ObjectProvider" not in manager, "固定授权依赖直接构造注入"
+assert not (access_permission.parent / "AuthorizationContextFilter.java").exists(), "认证由Spring Security负责"
+authorization = (access_permission.parent.parent / "service/impl/DefaultAuthorizationService.java").read_text(encoding="utf-8")
+assert "RequestAttributes.SCOPE_REQUEST" in authorization and "ThreadLocal" not in authorization, "请求授权使用Spring MVC请求属性"
 print("PASS: 原生AuthorizationManager执行授权，入口上下文单独管理且无权限逻辑")
 
 # 固定系统数据使用JPA，SQL密集模块继续保留jOOQ设施。
-assert (ROOT / "backend/ont-core/src/main/java/io/ontoaxis/core/repository/jpa/AbstractJpaRepository.java").exists(), "JPA技术共性应归platform.repository.jpa"
+assert (ROOT / "backend/ont-core/src/main/java/io/ontoaxis/core/repository/jpa/DefaultJpaRepository.java").exists(), "JPA技术共性应归platform.repository.jpa"
 for source in system_java.rglob("*.java"):
     text = source.read_text(encoding="utf-8")
     assert "org.jooq" not in text and "io.ontoaxis.basic.jooq" not in text, f"系统基础数据不再引用jOOQ表或DSL: {source}"
@@ -341,22 +350,30 @@ assert not (platform_java / "service/impl/AbstractCrudService.java").exists(), "
 assert not (system_java / "service/RoleChangeService.java").exists(), "不通过通知Service绕回业务层"
 for source in (system_java / "service").rglob("*.java"):
     text=source.read_text(encoding="utf-8")
-    if "extends AbstractDataChangeListener" not in text:
-        assert not re.search(r"ApplicationEventPublisher|publishEvent|notifyChange|AbstractChangeRepository",text), f"业务Service不承担实体通知: {source}"
+    assert not re.search(r"ApplicationEventPublisher|publishEvent|notifyChange|AbstractChangeRepository",text), f"业务Service不承担实体通知: {source}"
 assert not (platform_java / "repository/jpa/AbstractJpaCrudRepository.java").exists(), "不保留重复的JPA CRUD继承层"
 generic_crud=crud_base
 assert "implements BaseRepository<T>" in generic_crud, "通用实现必须接入BaseRepository"
 base_contract=(platform_java / "repository/BaseRepository.java").read_text(encoding="utf-8")
-assert "extends JpaRepository<T, String>" in base_contract, "BaseRepository复用原生JPA契约"
-for entry in ("saveAndFlush", "saveAllAndFlush", "deleteById", "deleteAllById", "deleteAllInBatch", "deleteAllByIdInBatch"):
-    assert entry in generic_crud, f"统一仓储必须覆盖原生写入口: {entry}"
+assert "extends JpaRepository<T, String>" in base_contract, "BaseRepository继承原生JPA契约"
+assert "extends SimpleJpaRepository<T, String>" in generic_crud, "写入扩展直接继承Spring Data JPA"
+assert "super.save(entity)" in generic_crud and "super.delete(entity)" in generic_crud, "实际写入由JPA父类执行"
+assert not re.search(r"\b(findAll|findAllById|count|existsById)\s*\(", generic_crud), "原生查询直接继承，不重写"
+
 service_base=(platform_java / "service/impl/AbstractService.java").read_text(encoding="utf-8")
 assert "implements BaseService<T>" in service_base, "基础Service实现统一业务接口"
 assert not re.search(r"ApplicationEventPublisher|notifyChange|SecurityContextHolder", service_base), "基础Service不通知也不鉴权"
 assert "SecurityContextHolder" not in generic_crud and "TransactionSynchronizationManager" not in generic_crud, "通用仓储不猜测身份或检查事务"
-for name in ("Role","Menu","OperationType"):
-    text=(system_java / f"repository/impl/Jpa{name}Repository.java").read_text(encoding="utf-8")
-    assert "extends AbstractJpaRepository" in text, f"{name}必须实际复用通用CRUD"
+jpa_configuration = (system_java / "config/BasicJpaRepositoryConfiguration.java").read_text(encoding="utf-8")
+assert "repositoryBaseClass = DefaultJpaRepository.class" in jpa_configuration, "由Spring Data工厂应用统一仓储基类"
+assert "enableDefaultTransactions = false" in jpa_configuration, "事务入口仍由业务Service声明"
+for name in ("Role", "Menu", "OperationType"):
+    repository = (system_java / f"repository/{name}Repository.java").read_text(encoding="utf-8")
+    assert f"extends BaseRepository<Sys{name}>" in repository, f"{name}使用Spring Data仓储代理"
+    assert f"{name}RepositoryOperations" in repository, f"{name}专属操作作为仓储片段接入"
+    assert not (system_java / f"repository/impl/Jpa{name}Repository.java").exists(), f"{name}不维护整套CRUD实现"
+for source in (ROOT / "backend").glob("**/src/main/java/**/*.java"):
+    assert "new DefaultJpaRepository<>(" not in source.read_text(encoding="utf-8"), f"通用仓储由Spring Data工厂创建: {source}"
 print("PASS: core通用实体与Repository由实际仓储接入，Service不再发布变更")
 
 # 事务由公开 Service 方法拥有，数据提供者/仓储不得自行开启事务。

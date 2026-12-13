@@ -4,7 +4,6 @@ import java.util.HashSet;
 import java.util.Set;
 
 import io.ontoaxis.access.service.DataScopeService;
-import io.ontoaxis.access.service.impl.OidcIdentityProvider;
 import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.identity.DirectoryLookupBudget;
@@ -12,15 +11,16 @@ import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.core.security.policy.DataScopeMode;
 import io.ontoaxis.core.exception.BusinessException;
 
+import org.springframework.stereotype.Service;
+
 /**
  * 按操作关联的有效角色合并五种范围，目录未知时失败关闭；不跨角色串用全量范围。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
+@Service
 public class DefaultDataScopeService implements DataScopeService {
-
-	private final OidcIdentityProvider oidcIdentityProvider;
 
 	private final IdentityPlatformDirectory identityPlatformDirectory;
 
@@ -28,15 +28,11 @@ public class DefaultDataScopeService implements DataScopeService {
 
 	/**
 	 * 创建运行时范围解析器。
-	 * @param roleDataScopeRepository 范围定义
-	 * @param roleDataScopeTargetRepository 目标
-	 * @param oidcIdentityProvider 当前人
 	 * @param identityPlatformDirectory 实时目录
 	 * @param authorizationService 中央功能权限决策
 	 */
-	public DefaultDataScopeService(OidcIdentityProvider oidcIdentityProvider,
-			IdentityPlatformDirectory identityPlatformDirectory, AuthorizationService authorizationService) {
-		this.oidcIdentityProvider = oidcIdentityProvider;
+	public DefaultDataScopeService(IdentityPlatformDirectory identityPlatformDirectory,
+			AuthorizationService authorizationService) {
 		this.identityPlatformDirectory = identityPlatformDirectory;
 		this.authorizationService = authorizationService;
 	}
@@ -44,11 +40,11 @@ public class DefaultDataScopeService implements DataScopeService {
 	@Override
 	public ResolvedDataScopeDTO resolveCurrentScope(String permissionCode) {
 		// 中央范围引擎自身不产出越过功能授权的范围，业务入口仍使用RequiresPermission拦截。
-		var authorization = this.authorizationService.currentSnapshot();
+		var authorization = this.authorizationService.currentAuthorization();
 		if (!authorization.permissions().contains(permissionCode)) {
 			throw new BusinessException(403, "PERMISSION_DENIED", "没有操作权限");
 		}
-		var identity = this.oidcIdentityProvider.getCurrentIdentity();
+		var identity = authorization.identity();
 		var grants = authorization.scopes()
 			.getOrDefault(permissionCode, java.util.List.of())
 			.stream()

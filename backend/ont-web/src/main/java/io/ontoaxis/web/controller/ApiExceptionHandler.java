@@ -9,16 +9,16 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.method.annotation.HandlerMethodValidationException;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
  * 将业务校验、授权与持久层故障转换为安全 JSON 错误。
@@ -30,7 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
  * @since 0.1.0
  */
 @RestControllerAdvice
-public class ApiExceptionHandler {
+public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger logger = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
@@ -80,29 +80,32 @@ public class ApiExceptionHandler {
 	 * @param exception 输入异常
 	 * @return 固定的参数错误提示
 	 */
-	@ExceptionHandler({ BindException.class, ConstraintViolationException.class, HttpMessageNotReadableException.class,
-			HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class,
-			IllegalArgumentException.class })
+	@ExceptionHandler({ BindException.class, ConstraintViolationException.class, IllegalArgumentException.class })
 	public ResponseEntity<BaseResponse> handleValidation(Exception exception) {
 		return error(400, "INVALID_REQUEST", "请求参数不正确，请检查后重试。");
 	}
 
 	/**
-	 * 保留框架状态并替换内部错误原文。
-	 * @param exception 框架状态异常
-	 * @return 安全的通用状态提示
+	 * 保留 Spring MVC 计算的状态及响应头，使用系统的安全响应体。
+	 * @param exception 框架异常
+	 * @param body 框架原始响应体
+	 * @param headers 框架生成的响应头
+	 * @param status 框架确定的HTTP状态
+	 * @param request 当前请求
+	 * @return 统一响应体和原始HTTP语义
 	 */
-	@ExceptionHandler(ResponseStatusException.class)
-	public ResponseEntity<BaseResponse> handleStatus(ResponseStatusException exception) {
-		int status = exception.getStatusCode().value();
-		String code = switch (status) {
-			case 401 -> "UNAUTHENTICATED";
-			case 403 -> "ACCESS_DENIED";
-			case 404 -> "NOT_FOUND";
-			case 409 -> "CONFLICT";
-			default -> "REQUEST_FAILED";
+	@Override
+	protected ResponseEntity<Object> handleExceptionInternal(Exception exception, Object body, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		String message = switch (status.value()) {
+			case 400 -> "请求参数不正确，请检查后重试。";
+			case 404 -> "请求的资源不存在。";
+			case 405 -> "请求方法不受支持。";
+			case 409 -> "内容已变更或仍被引用，请刷新后重试。";
+			default -> "请求未能完成。";
 		};
-		return error(status, code, status == 409 ? "内容已变更或仍被引用，请刷新后重试。" : "请求未能完成。");
+		return super.handleExceptionInternal(exception, new BaseResponse(status.value(), message), headers, status,
+				request);
 	}
 
 	/**
@@ -125,27 +128,6 @@ public class ApiExceptionHandler {
 	public ResponseEntity<BaseResponse> handleStorage(Exception exception) {
 		logger.error("管理持久化操作失败，分类={}", exception.getClass().getSimpleName());
 		return error(503, "STORAGE_UNAVAILABLE", "暂时无法访问存储服务，请稍后重试。");
-	}
-
-	/**
-	 * 不存在的资源返回统一404。
-	 * @param exception 资源不存在异常
-	 * @return 基础错误响应
-	 */
-	@ExceptionHandler({ org.springframework.web.servlet.resource.NoResourceFoundException.class,
-			org.springframework.web.servlet.NoHandlerFoundException.class })
-	public ResponseEntity<BaseResponse> handleNotFound(Exception exception) {
-		return error(404, "NOT_FOUND", "请求的资源不存在。");
-	}
-
-	/**
-	 * 保留方法不支持的HTTP状态。
-	 * @param exception 不支持的请求方法
-	 * @return 基础错误响应
-	 */
-	@ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
-	public ResponseEntity<BaseResponse> handleMethod(Exception exception) {
-		return error(405, "METHOD_NOT_ALLOWED", "请求方法不受支持。");
 	}
 
 	/**

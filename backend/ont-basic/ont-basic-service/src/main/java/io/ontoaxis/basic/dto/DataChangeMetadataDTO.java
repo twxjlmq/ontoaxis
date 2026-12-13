@@ -1,11 +1,11 @@
-package io.ontoaxis.core.dto;
+package io.ontoaxis.basic.dto;
 
 import java.util.Map;
 
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
 /**
- * 承载变更来源、操作及可信操作者等事实，不指定消费者或存储方式。
+ * 承载基础模块审计所需的业务操作、可信身份和补充事实。
  *
  * @param resourceType 来源模块声明的资源类型
  * @param resourceId 稳定资源标识

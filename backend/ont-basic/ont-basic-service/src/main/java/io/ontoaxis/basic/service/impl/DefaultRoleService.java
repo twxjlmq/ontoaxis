@@ -3,7 +3,7 @@ package io.ontoaxis.basic.service.impl;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
-import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.service.RoleService;
 
@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class DefaultRoleService implements RoleService {
 
-	private final RoleRepository roleRepository;
+	private final RoleRepositoryOperations roleRepository;
 
 	private final SubjectRoleRepository subjectRoleRepository;
 
@@ -34,7 +34,7 @@ public class DefaultRoleService implements RoleService {
 	 * @param subjectRoleRepository 身份角色关联
 	 * @param rolePermissionRepository 有效权限查询
 	 */
-	public DefaultRoleService(RoleRepository roleRepository, SubjectRoleRepository subjectRoleRepository,
+	public DefaultRoleService(RoleRepositoryOperations roleRepository, SubjectRoleRepository subjectRoleRepository,
 			RolePermissionRepository rolePermissionRepository) {
 		this.roleRepository = roleRepository;
 		this.subjectRoleRepository = subjectRoleRepository;

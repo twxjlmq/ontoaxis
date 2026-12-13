@@ -7,11 +7,13 @@ import jakarta.persistence.MappedSuperclass;
 
 import io.ontoaxis.core.SupportRecordCreator;
 import io.ontoaxis.core.SupportRecordUpdater;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 /**
  * 为确有创建/更新信息列的实体提供可选JPA映射，不强制已有业务表新增字段。
  * <p>
- * 由通用仓储填入可信写入来源与时间，创建信息在更新时保留；这些显示字段不作为授权凭据。
+ * JPA 管理记录时间，创建字段在更新时保持不变。
  * </p>
  *
  * @author 乌草坡
@@ -22,15 +24,16 @@ public abstract class AbstractJpaRecordEntity extends AbstractJpaEntity
 		implements SupportRecordCreator, SupportRecordUpdater {
 
 	/** 创建人显示名称。 */
-	@Column(name = "creator", length = 255)
+	@Column(name = "creator", length = 255, updatable = false)
 	private String creator;
 
 	/** 创建人稳定主体标识。 */
-	@Column(name = "creator_id", length = 255)
+	@Column(name = "creator_id", length = 255, updatable = false)
 	private String creatorId;
 
 	/** 创建时间。 */
-	@Column(name = "create_time")
+	@CreationTimestamp
+	@Column(name = "create_time", updatable = false)
 	private LocalDateTime createTime;
 
 	/** 最近更新人显示名称。 */
@@ -42,6 +45,7 @@ public abstract class AbstractJpaRecordEntity extends AbstractJpaEntity
 	private String updaterId;
 
 	/** 最近更新时间。 */
+	@UpdateTimestamp
 	@Column(name = "update_time")
 	private LocalDateTime updateTime;
 

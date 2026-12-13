@@ -21,7 +21,7 @@ public interface CapableManageEntities<T extends BaseEntity> {
 	T find(String id);
 
 	/**
-	 * 读取有界实体集合，超过实现声明上限时拒绝；大列表必须使用业务分页查询。
+	 * 读取实体集合，大列表使用业务分页查询。
 	 * @return 实体对象列表
 	 */
 	List<T> finds();

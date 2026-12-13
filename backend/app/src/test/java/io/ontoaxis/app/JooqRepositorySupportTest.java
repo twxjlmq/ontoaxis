@@ -6,13 +6,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import io.ontoaxis.basic.repository.RoleRepository;
-import io.ontoaxis.basic.repository.impl.JpaRoleRepository;
+import io.ontoaxis.basic.repository.impl.RoleRepositoryOperationsImpl;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.repository.impl.JpaIdentityMappingRepository;
-import io.ontoaxis.basic.repository.impl.JpaMenuRepository;
+import io.ontoaxis.basic.repository.impl.MenuRepositoryOperationsImpl;
 import io.ontoaxis.basic.repository.impl.JpaChangeAuditLogRepository;
 import io.ontoaxis.basic.repository.impl.JpaPermissionRepository;
 import io.ontoaxis.basic.repository.impl.JpaRolePermissionRepository;
@@ -93,7 +93,7 @@ class JooqRepositorySupportTest {
 	/** 管理查询、菜单、审计和授权锁缺少数据库时仍使用各自原有状态与编码。 */
 	@Test
 	void preservesEachRepositoryDatabaseFailurePolicy() {
-		assertDatabaseFailure(() -> new JpaRoleRepository().getRoleById(ROLE_ID), 403, "DATABASE_REQUIRED");
+		assertDatabaseFailure(() -> new RoleRepositoryOperationsImpl().getRoleById(ROLE_ID), 403, "DATABASE_REQUIRED");
 		assertDatabaseFailure(() -> new JpaPermissionRepository().findEnabledPermissionCodes(java.util.List.of()), 403,
 				"DATABASE_REQUIRED");
 		assertDatabaseFailure(() -> new JpaIdentityMappingRepository().existsIdentity("issuer", "subject"), 403,
@@ -107,7 +107,8 @@ class JooqRepositorySupportTest {
 				() -> new JpaRolePermissionRepository(mock(RoleRepository.class)).findRolePermissionCodes(ROLE_ID), 403,
 				"DATABASE_REQUIRED");
 		assertDatabaseFailure(
-				() -> new JpaMenuRepository(mock(io.ontoaxis.core.repository.ResourceLockOperations.class)).findMenus(),
+				() -> new MenuRepositoryOperationsImpl(mock(io.ontoaxis.core.repository.ResourceLockOperations.class))
+					.findMenus(),
 				503, "MENU_UNAVAILABLE");
 		ChangeAuditLogDTO audit = new ChangeAuditLogDTO("ROLE", ROLE_ID, "CREATE",
 				new AuthenticatedIdentity("issuer", "subject", null), "测试事件", null, null, null, null);

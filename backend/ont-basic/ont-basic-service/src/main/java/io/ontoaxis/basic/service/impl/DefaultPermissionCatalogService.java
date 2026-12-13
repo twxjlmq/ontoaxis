@@ -8,7 +8,7 @@ import io.ontoaxis.core.capability.CapabilityRegistry;
 import io.ontoaxis.core.capability.PermissionDefinition;
 import io.ontoaxis.basic.repository.PermissionRepository;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
-import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.basic.service.RolePermissionService;
 
@@ -28,7 +28,7 @@ public class DefaultPermissionCatalogService implements PermissionCatalogService
 
 	private final PermissionRepository permissionRepository;
 
-	private final RoleRepository roleRepository;
+	private final RoleRepositoryOperations roleRepository;
 
 	private final RolePermissionRepository rolePermissionRepository;
 
@@ -44,8 +44,8 @@ public class DefaultPermissionCatalogService implements PermissionCatalogService
 	 * @param entityManagerFactory 可缺省的业务实体工厂
 	 * @param capabilityRegistry Controller 注解收集的可信权限目录
 	 */
-	public DefaultPermissionCatalogService(PermissionRepository permissionRepository, RoleRepository roleRepository,
-			RolePermissionRepository rolePermissionRepository,
+	public DefaultPermissionCatalogService(PermissionRepository permissionRepository,
+			RoleRepositoryOperations roleRepository, RolePermissionRepository rolePermissionRepository,
 			Optional<jakarta.persistence.EntityManagerFactory> entityManagerFactory,
 			Optional<CapabilityRegistry> capabilityRegistry) {
 		this.permissionRepository = permissionRepository;

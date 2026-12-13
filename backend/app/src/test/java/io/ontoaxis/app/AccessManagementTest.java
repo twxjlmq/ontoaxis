@@ -1,5 +1,8 @@
 package io.ontoaxis.app;
 
+import io.ontoaxis.basic.entity.SysSubjectRole;
+import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
+import io.ontoaxis.core.event.DataChangeEvent;
 import java.time.Instant;
 import static io.ontoaxis.app.RepositoryTestTransactions.write;
 import static io.ontoaxis.app.RepositoryTestTransactions.writeResult;
@@ -93,20 +96,15 @@ class AccessManagementTest {
 			.clean();
 	}
 
-	/** 业务角色仓储实际接入core通用CRUD，不能只添加未使用的基础类。 */
-	@Test
-	void exposesCoreCrudThroughRoleRepository() {
-		withContext(context -> assertThat(context.getBean(RoleRepository.class))
-			.isInstanceOf(io.ontoaxis.core.repository.BaseRepository.class));
-	}
-
-	/** 直接通用CRUD也能生成独立前后快照，删除缺失对象不重复通知。 */
+	/** 通用 CRUD 发布实体标识与增改删类型，删除缺失对象不重复通知。 */
 	@Test
 	@SuppressWarnings("unchecked")
 	void publishesCrudEventsWithoutCallingBusinessService() {
 		withContext(context -> {
 			var repository = (io.ontoaxis.core.service.BaseService<SysRole>) context.getBean("fixtureRoleService");
 			var events = context.getBean(RepositoryEvents.class);
+			assertThat(org.springframework.aop.support.AopUtils.isAopProxy(context.getBean(RoleRepository.class)))
+				.isTrue();
 			events.changes.clear();
 			var role = repositoryRole("repository_crud", "初始名称");
 			repository.save(role);
@@ -115,18 +113,16 @@ class AccessManagementTest {
 			var changed = repository.find(role.getId());
 			changed.setName("更新名称");
 			repository.update(changed);
-			assertThat(changed.getVersion()).isEqualTo(1);
+			assertThat(repository.find(role.getId()).getVersion()).isEqualTo(1);
 			changed.setName("后续内存修改");
 			assertThat(repository.find(role.getId()).getName()).isEqualTo("更新名称");
-			repository.delete(changed);
+			repository.delete(repository.find(role.getId()));
 			repository.delete(role.getId());
 			assertThat(repository.find(role.getId())).isNull();
-			assertThat(events.changes).hasSize(3);
-			assertThat(events.changes.get(0).before()).isNull();
-			assertThat(((io.ontoaxis.basic.dto.RoleDTO) events.changes.get(1).before()).name()).isEqualTo("初始名称");
-			assertThat(((io.ontoaxis.basic.dto.RoleDTO) events.changes.get(1).after()).name()).isEqualTo("更新名称");
-			assertThat(((io.ontoaxis.basic.dto.RoleDTO) events.changes.get(2).before()).name()).isEqualTo("更新名称");
-			assertThat(events.changes.get(2).after()).isNull();
+			assertThat(events.changes).extracting(DataChangeEvent::changeType)
+				.containsExactly(ChangeType.CREATE, ChangeType.UPDATE, ChangeType.DELETE);
+			assertThat(events.changes).extracting(change -> (Object) change.entity().getId())
+				.containsOnly(role.getId());
 		});
 	}
 
@@ -147,12 +143,17 @@ class AccessManagementTest {
 			repository.update(latest);
 			events.changes.clear();
 			stale.setName("陈旧修改");
-			assertThatThrownBy(() -> repository.update(stale)).isInstanceOfSatisfying(
-					io.ontoaxis.core.exception.BusinessException.class,
-					error -> assertThat(error.status()).isEqualTo(409));
-			assertThatThrownBy(() -> repository.delete(stale)).isInstanceOfSatisfying(
-					io.ontoaxis.core.exception.BusinessException.class,
-					error -> assertThat(error.status()).isEqualTo(409));
+			assertThatThrownBy(() -> repository.update(stale)).isInstanceOfAny(
+					jakarta.persistence.OptimisticLockException.class,
+					org.springframework.dao.OptimisticLockingFailureException.class);
+			assertThatThrownBy(() -> repository.delete(stale)).isInstanceOfAny(
+					jakarta.persistence.OptimisticLockException.class,
+					org.springframework.dao.OptimisticLockingFailureException.class);
+			var unsaved = repositoryRole("unsaved", "同 ID 的未保存角色");
+			unsaved.setId(first.getId());
+			repository.delete(unsaved);
+			assertThat(repository.find(first.getId()).getName()).isEqualTo("已更新");
+			assertThat(events.changes).isEmpty();
 			var good = repositoryRole("batch_rollback", "应回滚");
 			var duplicate = repositoryRole("batch_second", "重复编码");
 			assertThatThrownBy(() -> repository.batchSave(List.of(good, duplicate)))
@@ -165,7 +166,7 @@ class AccessManagementTest {
 			updateTwo.setName("批量修改二");
 			repository.batchUpdate(List.of(updateOne, updateTwo));
 			assertThat(events.changes).hasSize(2);
-			repository.delete(List.of(updateOne, updateTwo));
+			repository.delete(List.of(repository.find(first.getId()), repository.find(second.getId())));
 			assertThat(events.changes).hasSize(4);
 			var a = repositoryRole("varargs_a", "A");
 			var b = repositoryRole("varargs_b", "B");
@@ -176,38 +177,22 @@ class AccessManagementTest {
 		});
 	}
 
-	/** 只修改菜单关联或显式保存相同值时，实际版本推进必须与返回值一致。 */
+	/** 基础仓储沿用 JPA 列表和批量写入能力；角色业务仓储仍校验外部 ID 格式。 */
 	@Test
 	@SuppressWarnings("unchecked")
-	void advancesVersionWhenExplicitUpdateHasNoScalarChanges() {
+	void usesNativeRepositoryReadsAndBatchesWithoutFixedLimits() {
 		withContext(context -> {
 			var repository = (io.ontoaxis.core.service.BaseService<SysRole>) context.getBean("fixtureRoleService");
-			var role = repositoryRole("same_scalar", "相同值");
-			repository.save(role);
-			var unchanged = repository.find(role.getId());
-			repository.update(unchanged);
-			assertThat(unchanged.getVersion()).isEqualTo(1);
-			assertThat(repository.find(role.getId()).getVersion()).isEqualTo(1);
-		});
-	}
-
-	/** 通用finds有固定读取上限，单条查询和批量输入均拒绝无效主键或过大集合。 */
-	@Test
-	@SuppressWarnings("unchecked")
-	void boundsCommonRepositoryReadsAndBatches() {
-		withContext(context -> {
-			var repository = (io.ontoaxis.core.service.BaseService<SysRole>) context.getBean("fixtureRoleService");
-			assertThatThrownBy(() -> repository.find("1-1-1-1-1")).isInstanceOfSatisfying(
-					io.ontoaxis.core.exception.BusinessException.class,
-					error -> assertThat(error.status()).isEqualTo(400));
-			assertThatThrownBy(() -> repository.batchSave(java.util.stream.IntStream.range(0, 501)
-				.mapToObj(index -> repositoryRole("limit_" + index, "上限"))
-				.toList())).isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			assertThatThrownBy(() -> context.getBean(RoleRepository.class).getRoleById("1-1-1-1-1"))
+				.isInstanceOfSatisfying(io.ontoaxis.core.exception.BusinessException.class,
+						error -> assertThat(error.status()).isEqualTo(400));
+			var saved = repository.batchSave(java.util.stream.IntStream.range(0, 501)
+				.mapToObj(index -> repositoryRole("batch_" + index, "批量角色"))
+				.toList());
+			assertThat(saved).hasSize(501);
 			context.getBean(DSLContext.class)
-				.execute("insert into sys_role(code,name) select 'bulk_'||n,'批量角色' from generate_series(1,1001) n");
-			assertThatThrownBy(repository::finds).isInstanceOfSatisfying(
-					io.ontoaxis.core.exception.BusinessException.class,
-					error -> assertThat(error.code()).isEqualTo("ENTITY_READ_LIMIT"));
+				.execute("insert into sys_role(code,name) select 'bulk_'||n,'批量角色' from generate_series(1,501) n");
+			assertThat(repository.finds()).hasSizeGreaterThan(1000);
 		});
 	}
 
@@ -263,14 +248,14 @@ class AccessManagementTest {
 					List.of(repositoryRole("native_second", "第二个"), repositoryRole("native_third", "第三个"))));
 			assertThat(created).hasSize(2);
 			assertThat(repository.findById(first.getId())).isPresent();
-			assertThat(repository.existsById(first.getId())).isTrue();
+			assertThat(repository.find(first.getId())).isNotNull();
 			assertThat(events.changes).hasSize(4);
 			write(context, () -> repository.deleteById(first.getId()));
 			write(context, () -> repository.deleteById(first.getId()));
 			write(context, () -> repository.deleteAllByIdInBatch(List.of(created.getFirst().getId())));
 			write(context, () -> repository.deleteAllInBatch(List.of(created.getLast())));
 			assertThat(events.changes).hasSize(7);
-			assertThat(repository.findAllById(created.stream().map(SysRole::getId).toList())).isEmpty();
+			assertThat(created).allSatisfy(role -> assertThat(repository.find(role.getId())).isNull());
 		});
 	}
 
@@ -296,7 +281,7 @@ class AccessManagementTest {
 				status.setRollbackOnly();
 			});
 			assertThat(events.changes).hasSize(2);
-			assertThat(repository.findRoleByCode("rolled_back_native")).isEmpty();
+			assertThat(context.getBean(RoleRepository.class).findRoleByCode("rolled_back_native")).isEmpty();
 			service.delete(changed.getId());
 			assertThat(events.changes).hasSize(3);
 		});
@@ -339,12 +324,12 @@ class AccessManagementTest {
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
-	static class RepositoryEvents extends io.ontoaxis.core.event.AbstractDataChangeListener {
+	static class RepositoryEvents {
 
 		final List<io.ontoaxis.core.event.DataChangeEvent> changes = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-		@Override
-		protected void handleChange(io.ontoaxis.core.event.DataChangeEvent change) {
+		@org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+		public void onDataChange(io.ontoaxis.core.event.DataChangeEvent change) {
 			changes.add(change);
 		}
 
@@ -683,7 +668,6 @@ class AccessManagementTest {
 					.standaloneSetup(new io.ontoaxis.basic.controller.MenuController(menus,
 							BusinessWriteFixtures.bindingContext()))
 					.setControllerAdvice(new io.ontoaxis.web.controller.ApiExceptionHandler())
-					.addInterceptors(new io.ontoaxis.web.web.NoStoreInterceptor())
 					.build();
 				http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 					.get("/api/system/menu/permission-options"))
@@ -1077,6 +1061,17 @@ class AccessManagementTest {
 				.get(0, Long.class)).isEqualTo(1);
 			roleMemberService.revokeRoleMember(role.id(), ISSUER, "member", BusinessWriteFixtures.metadata());
 			roleMemberService.revokeRoleMember(role.id(), ISSUER, "member", BusinessWriteFixtures.metadata());
+			var memberChanges = context.getBean(RepositoryEvents.class).changes.stream()
+				.filter(event -> event.entity() instanceof SysSubjectRole member
+						&& role.id().equals(member.getRoleId()))
+				.toList();
+			assertThat(memberChanges).extracting(DataChangeEvent::changeType)
+				.containsExactly(ChangeType.CREATE, ChangeType.DELETE);
+			var granted = (SysSubjectRole) memberChanges.getFirst().entity();
+			var revoked = (SysSubjectRole) memberChanges.getLast().entity();
+			assertThat(revoked.getSubject()).isEqualTo("member");
+			assertThat(granted.getGrantedAt()).isNotNull();
+			assertThat(revoked.getGrantedAt()).isEqualTo(granted.getGrantedAt());
 			var changed = rolePermissionService.replaceRolePermissions(role.id(), List.of(), 0,
 					BusinessWriteFixtures.metadata());
 			assertThatThrownBy(() -> rolePermissionService.replaceRolePermissions(role.id(), List.of(), 0,
@@ -1509,7 +1504,6 @@ class AccessManagementTest {
 					context.getBean(io.ontoaxis.basic.controller.OperationTypeController.class) };
 			var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controllers)
 				.setControllerAdvice(new io.ontoaxis.web.controller.ApiExceptionHandler())
-				.addInterceptors(new io.ontoaxis.web.web.NoStoreInterceptor())
 				.build();
 			var request = json == null ? org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
 					: org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)

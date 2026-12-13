@@ -2,15 +2,14 @@ package io.ontoaxis.basic.config;
 
 import io.ontoaxis.basic.entity.SysRole;
 import io.ontoaxis.basic.service.PermissionCatalogService;
-import io.ontoaxis.core.config.DataChangeConfiguration;
 
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
 
 /**
  * 定义基础模块的扫描与持久化边界，普通组件由 Spring 自动注入。
@@ -26,7 +25,7 @@ import org.springframework.context.annotation.Import;
 @ComponentScan(basePackages = { "io.ontoaxis.basic.repository.impl", "io.ontoaxis.basic.service.impl",
 		"io.ontoaxis.basic.integration.authorization" })
 @EntityScan(basePackageClasses = SysRole.class)
-@Import(DataChangeConfiguration.class)
+@ImportAutoConfiguration(BasicJpaRepositoryConfiguration.class)
 public class BasicConfiguration {
 
 	/**

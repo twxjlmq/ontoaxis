@@ -1,6 +1,8 @@
 package io.ontoaxis.basic.entity;
 
 import jakarta.persistence.Column;
+import io.ontoaxis.core.Auditable;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -14,7 +16,7 @@ import jakarta.persistence.Version;
 @Entity
 @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
 @Table(name = "sys_role_data_scope", comment = "系统角色数据范围表")
-public class SysRoleDataScope extends io.ontoaxis.core.entity.AbstractRecordEntity {
+public class SysRoleDataScope extends io.ontoaxis.core.entity.AbstractRecordEntity implements Auditable {
 
 	/** 所属角色，角色删除时级联移除范围。 */
 	@Column(name = "role_id", length = 50, nullable = false, comment = "所属角色，角色删除时级联移除范围")

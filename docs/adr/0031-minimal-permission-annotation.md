@@ -17,3 +17,7 @@
 ## 验证
 
 验证自动唯一匹配、显式优先且错误不回退、代理兼容、缺失/重复来源、错误目标、真实 HTTP 数据范围拒绝、角色提权拒绝、菜单配置不授予权限，以及请求内快照一致与下一请求撤权生效。相关规则见[后端规范](../standards/backend.md#requirespermission-的目标参数与数据范围)。
+
+## 请求授权装配调整
+
+认证和会话继续由 Spring Security 管理。应用权限首次使用时读取，有效授权在 Spring MVC 请求属性内复用，下一请求重新读取。移除 AuthorizationContextFilter 和应用授权 ThreadLocal，固定授权依赖使用构造注入。

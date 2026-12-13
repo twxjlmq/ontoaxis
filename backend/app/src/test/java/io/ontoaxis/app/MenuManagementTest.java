@@ -332,9 +332,11 @@ class MenuManagementTest {
 				.hasMessageContaining("其他操作");
 			assertThatThrownBy(() -> service.delete("system", BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("子菜单");
+			var noStoreInterceptor = new org.springframework.web.servlet.mvc.WebContentInterceptor();
+			noStoreInterceptor.setCacheControl(org.springframework.http.CacheControl.noStore());
 			assertThatCode(() -> MockMvcBuilders
 				.standaloneSetup(new MenuController(service, BusinessWriteFixtures.bindingContext()))
-				.addInterceptors(new io.ontoaxis.web.web.NoStoreInterceptor())
+				.addInterceptors(noStoreInterceptor)
 				.build()
 				.perform(post("/api/system/menu/{id}/delete", menu.id()))
 				.andExpect(status().isOk())
@@ -762,6 +764,11 @@ class MenuManagementTest {
 			AuthorizationService authorization = mock(AuthorizationService.class);
 			when(authorization.currentPermissions()).thenReturn(Set.of(MenuPermissions.MANAGE_PERMISSION));
 			return authorization;
+		}
+
+		@Bean
+		io.ontoaxis.access.service.DataScopeService dataScopeService() {
+			return org.mockito.Mockito.mock(io.ontoaxis.access.service.DataScopeService.class);
 		}
 
 		@Bean

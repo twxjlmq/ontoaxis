@@ -8,8 +8,8 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.dto.OperationTypeCommandDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
-import io.ontoaxis.basic.repository.MenuRepository;
-import io.ontoaxis.basic.repository.OperationTypeRepository;
+import io.ontoaxis.basic.repository.MenuRepositoryOperations;
+import io.ontoaxis.basic.repository.OperationTypeRepositoryOperations;
 import io.ontoaxis.basic.service.OperationTypeService;
 
 import org.springframework.transaction.annotation.Transactional;
@@ -23,16 +23,17 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class DefaultOperationTypeService implements OperationTypeService {
 
-	private final OperationTypeRepository operationTypeRepository;
+	private final OperationTypeRepositoryOperations operationTypeRepository;
 
-	private final MenuRepository menuRepository;
+	private final MenuRepositoryOperations menuRepository;
 
 	/**
 	 * 创建操作类型用例。
 	 * @param operationTypeRepository 类型仓储
 	 * @param menuRepository 引用配置事务锁
 	 */
-	public DefaultOperationTypeService(OperationTypeRepository operationTypeRepository, MenuRepository menuRepository) {
+	public DefaultOperationTypeService(OperationTypeRepositoryOperations operationTypeRepository,
+			MenuRepositoryOperations menuRepository) {
 		this.operationTypeRepository = operationTypeRepository;
 		this.menuRepository = menuRepository;
 	}

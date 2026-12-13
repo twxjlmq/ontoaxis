@@ -5,13 +5,12 @@ import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.ontoaxis.access.security.AuthorizationContextFilter;
-import io.ontoaxis.access.security.AuthorizationInitializingSuccessHandler;
+import io.ontoaxis.access.security.AuthorizationValidatingSuccessHandler;
 import io.ontoaxis.web.AdmittedOidcUserService;
 import io.ontoaxis.web.IdentityAdmissionFilter;
 import io.ontoaxis.core.IdentityAdmissionService;
 import io.ontoaxis.web.config.LoginRedirectProperties;
-import io.ontoaxis.core.security.context.AuthorizationContextInitializer;
+import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.core.security.identity.IdentityObservationService;
 import io.ontoaxis.web.security.login.OidcLoginDiagnostics;
@@ -34,7 +33,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.context.NullSecurityContextRepository;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 
 /**
@@ -106,6 +104,7 @@ public class LoginSecurityConfiguration {
 	 * @param identityAdmissionService access 实现的准入规则
 	 * @param identityInitializationService 显式开启的可信身份初始化扩展
 	 * @param identityObservationService 已验证身份的最小展示映射
+	 * @param authorizationDataProvider 登录成功时校验的业务授权来源
 	 * @param loginRedirectProperties 固定前端返回地址
 	 * @param oidcLoginDiagnostics 授权请求及登录结果的安全诊断
 	 * @param loginAuthenticationSuccessHandler 使用固定返回地址的登录成功处理器
@@ -119,8 +118,8 @@ public class LoginSecurityConfiguration {
 			IdentityAdmissionService identityAdmissionService,
 			Optional<IdentityInitializationService> identityInitializationService,
 			Optional<IdentityObservationService> identityObservationService,
-			AuthorizationContextInitializer authorizationContextInitializer,
-			LoginRedirectProperties loginRedirectProperties, OidcLoginDiagnostics oidcLoginDiagnostics,
+			AuthorizationDataProvider authorizationDataProvider, LoginRedirectProperties loginRedirectProperties,
+			OidcLoginDiagnostics oidcLoginDiagnostics,
 			SimpleUrlAuthenticationSuccessHandler loginAuthenticationSuccessHandler,
 			@Value("${ontoaxis.identity.max-authentication-age-seconds:1800}") long maxAuthenticationAgeSeconds)
 			throws Exception {
@@ -135,7 +134,6 @@ public class LoginSecurityConfiguration {
 			.getRedirectUri()
 			.replace("/login/oauth2/code/keycloak", "/"));
 		http.requestCache(cache -> cache.requestCache(new NullRequestCache()))
-			.csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
 			.authorizeHttpRequests(authorize -> authorize
 				.requestMatchers("/", "/api/session/csrf", "/oauth2/authorization/keycloak",
 						"/login/oauth2/code/keycloak")
@@ -151,7 +149,7 @@ public class LoginSecurityConfiguration {
 				.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
 				.userInfoEndpoint(info -> info.oidcUserService(new AdmittedOidcUserService(identityAdmissionService,
 						identityInitializationService, identityObservationService)))
-				.successHandler(new AuthorizationInitializingSuccessHandler(authorizationContextInitializer,
+				.successHandler(new AuthorizationValidatingSuccessHandler(authorizationDataProvider,
 						(request, response, authentication) -> {
 							oidcLoginDiagnostics.logAuthenticationSuccess(request);
 							loginAuthenticationSuccessHandler.onAuthenticationSuccess(request, response,
@@ -170,8 +168,6 @@ public class LoginSecurityConfiguration {
 						(request, response, exception) -> writeError(response, 401, "UNAUTHENTICATED"))
 				.accessDeniedHandler((request, response, exception) -> writeError(response, 403, "ACCESS_DENIED")))
 			.addFilterBefore(new IdentityAdmissionFilter(identityAdmissionService, maxAuthenticationAgeSeconds),
-					AuthorizationFilter.class)
-			.addFilterBefore(new AuthorizationContextFilter(authorizationContextInitializer),
 					AuthorizationFilter.class);
 		return http.build();
 	}

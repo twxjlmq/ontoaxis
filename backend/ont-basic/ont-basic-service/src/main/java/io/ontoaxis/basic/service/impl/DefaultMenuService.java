@@ -18,8 +18,8 @@ import io.ontoaxis.basic.dto.MenuOperationDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
-import io.ontoaxis.basic.repository.MenuRepository;
-import io.ontoaxis.basic.repository.OperationTypeRepository;
+import io.ontoaxis.basic.repository.MenuRepositoryOperations;
+import io.ontoaxis.basic.repository.OperationTypeRepositoryOperations;
 import io.ontoaxis.basic.repository.PermissionRepository;
 import io.ontoaxis.basic.service.MenuService;
 
@@ -37,11 +37,11 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class DefaultMenuService implements MenuService {
 
-	private final MenuRepository menuRepository;
+	private final MenuRepositoryOperations menuRepository;
 
 	private final CapabilityRegistry capabilityRegistry;
 
-	private final OperationTypeRepository operationTypeRepository;
+	private final OperationTypeRepositoryOperations operationTypeRepository;
 
 	private final PermissionRepository permissionRepository;
 
@@ -52,8 +52,8 @@ public class DefaultMenuService implements MenuService {
 	 * @param operationTypeRepository 类型事实仓储
 	 * @param permissionRepository 已启用权限事实
 	 */
-	public DefaultMenuService(MenuRepository menuRepository, CapabilityRegistry capabilityRegistry,
-			OperationTypeRepository operationTypeRepository, PermissionRepository permissionRepository) {
+	public DefaultMenuService(MenuRepositoryOperations menuRepository, CapabilityRegistry capabilityRegistry,
+			OperationTypeRepositoryOperations operationTypeRepository, PermissionRepository permissionRepository) {
 		this.menuRepository = menuRepository;
 		this.capabilityRegistry = capabilityRegistry;
 		this.operationTypeRepository = operationTypeRepository;

@@ -11,12 +11,15 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
+import org.springframework.stereotype.Component;
+
 /**
  * 解析经过认证的OIDC主体，并按OAuth2客户端配置核验可信签发者。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
+@Component
 public class OidcIdentityProvider implements io.ontoaxis.core.security.identity.CurrentIdentityProvider {
 
 	private final Optional<ClientRegistrationRepository> clientRegistrationRepository;

@@ -26,9 +26,8 @@ const httpClient = axios.create({
     timeout: 30_000,
     // Fetch adapter缺省凭据策略为same-origin，避免开启跨域凭据。
     withXSRFToken: false,
-    responseType: 'text',
-    // 统一在requestJson中严格解析；禁止Axios静默将非法JSON作为字符串返回。
-    transformResponse: [(data: unknown) => data],
+    responseType: 'json',
+    transitional: { silentJSONParsing: false },
     headers: { Accept: 'application/json' },
     fetchOptions: { redirect: 'error', cache: 'no-store' },
 })
@@ -38,7 +37,7 @@ httpClient.interceptors.response.use(
     (error: unknown) => {
         if (axios.isAxiosError(error)) {
             const status = error.response?.status
-            if (status !== undefined) {
+            if (status !== undefined && (status < 200 || status >= 300)) {
                 if (status === 401 || status === 403) {
                     window.dispatchEvent(
                         new CustomEvent('ont-session-invalid', {
@@ -47,6 +46,9 @@ httpClient.interceptors.response.use(
                     )
                 }
                 return Promise.reject(new HttpError(status))
+            }
+            if (error.code === 'ERR_BAD_RESPONSE') {
+                return Promise.reject(new Error('Invalid JSON response'))
             }
             if (axios.isCancel(error)) {
                 return Promise.reject(new Error('Request cancelled'))
@@ -87,7 +89,7 @@ export async function requestJson(
     }
     // CSRF查询与业务请求均继承取消信号；每次写入重新取得当前会话token。
     const csrf = body === undefined ? null : await fetchCsrfToken(options)
-    const response = await httpClient.request<string>({
+    const response = await httpClient.request<unknown>({
         url: target.href,
         method: body === undefined ? 'GET' : 'POST',
         data: body === undefined ? undefined : JSON.stringify(body),
@@ -100,12 +102,7 @@ export async function requestJson(
               }
             : undefined,
     })
-    let result: unknown
-    try {
-        result = JSON.parse(response.data)
-    } catch {
-        throw new Error('Invalid JSON response')
-    }
+    const result = response.data
     if (
         typeof result !== 'object' ||
         result === null ||

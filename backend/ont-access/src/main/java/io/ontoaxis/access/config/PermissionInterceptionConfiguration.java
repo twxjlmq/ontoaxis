@@ -42,15 +42,14 @@ public class PermissionInterceptionConfiguration {
 
 	/**
 	 * 装配授权决策，不在本类实现鉴权规则或提前创建业务数据来源。
-	 * @param permissionEvaluators 功能权限判定
-	 * @param resourcePermissionCheckers 目标事实及数据范围检查
+	 * @param permissionEvaluator 功能权限判定
+	 * @param resourcePermissionChecker 目标事实及数据范围检查
 	 * @return Spring 方法授权管理器
 	 */
 	@Bean
 	RequiresPermissionAuthorizationManager requiresPermissionAuthorizationManager(
-			ObjectProvider<PermissionEvaluator> permissionEvaluators,
-			ObjectProvider<ResourcePermissionChecker> resourcePermissionCheckers) {
-		return new RequiresPermissionAuthorizationManager(permissionEvaluators, resourcePermissionCheckers);
+			PermissionEvaluator permissionEvaluator, ResourcePermissionChecker resourcePermissionChecker) {
+		return new RequiresPermissionAuthorizationManager(permissionEvaluator, resourcePermissionChecker);
 	}
 
 	/**
@@ -89,15 +88,14 @@ public class PermissionInterceptionConfiguration {
 	/**
 	 * 统一资源检查只按注解声明定位数据，不要求其它功能预先注册策略。
 	 * @param beanFactory 显式数据来源 Bean 查找
-	 * @param authorizationServices 当前可信授权
-	 * @param dataScopeServices 数据范围计算
+	 * @param authorizationService 当前可信授权
+	 * @param dataScopeService 数据范围计算
 	 * @return 统一资源检查器
 	 */
 	@Bean
 	ResourcePermissionChecker resourcePermissionChecker(BeanFactory beanFactory,
-			ObjectProvider<AuthorizationService> authorizationServices,
-			ObjectProvider<DataScopeService> dataScopeServices) {
-		return new ResourcePermissionChecker(beanFactory, authorizationServices, dataScopeServices);
+			AuthorizationService authorizationService, DataScopeService dataScopeService) {
+		return new ResourcePermissionChecker(beanFactory, authorizationService, dataScopeService);
 	}
 
 	/**

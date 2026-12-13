@@ -2,32 +2,46 @@ package io.ontoaxis.basic.repository.impl;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 
-import io.ontoaxis.core.dto.ChangeAuditLogDTO;
-import io.ontoaxis.core.repository.jpa.JpaOperations;
-import io.ontoaxis.core.exception.BusinessException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+
 import io.ontoaxis.basic.entity.SysChangeAuditLog;
 import io.ontoaxis.basic.repository.ChangeAuditLogRepository;
+import io.ontoaxis.core.dto.ChangeAuditLogDTO;
+import io.ontoaxis.core.exception.BusinessException;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
  * 使用JPA维护普通操作审计，返回不可变业务快照；事务与并发规则由完整业务用例负责。
  *
- * @see JpaOperations
  * @author 乌草坡
  * @since 0.1.0
  */
 @Repository("changeAuditLogRepository")
-public class JpaChangeAuditLogRepository extends JpaOperations<SysChangeAuditLog, String>
-		implements ChangeAuditLogRepository {
+public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
+
+	private Optional<EntityManager> sharedEntityManager = Optional.empty();
 
 	/**
-	 * 复用Spring管理的共享实体工厂，不创建独立数据源。
+	 * @param factory 应用配置的实体工厂，可缺省
 	 */
-	public JpaChangeAuditLogRepository() {
-		super(() -> new BusinessException(503, "AUDIT_UNAVAILABLE", "操作审计需要业务数据库"));
+	@Autowired
+	void setEntityManagerFactory(Optional<EntityManagerFactory> factory) {
+		this.sharedEntityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
+	}
+
+	/**
+	 * @return Spring 管理的事务感知实体管理器
+	 */
+	private EntityManager entityManager() {
+		return this.sharedEntityManager
+			.orElseThrow(() -> new BusinessException(503, "AUDIT_UNAVAILABLE", "操作审计需要业务数据库"));
 	}
 
 	@Override
@@ -46,7 +60,8 @@ public class JpaChangeAuditLogRepository extends JpaOperations<SysChangeAuditLog
 		row.setPreviousState(previousJson);
 		row.setResultingState(resultingJson);
 		row.setOccurredAt(OffsetDateTime.now(ZoneOffset.UTC));
-		persist(row);
+		entityManager().persist(row);
+		entityManager().flush();
 	}
 
 }

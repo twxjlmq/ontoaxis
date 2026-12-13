@@ -47,7 +47,7 @@ public final class RoleManagementAuthorization {
 	 * @return 当前主体是否为系统管理员
 	 */
 	public boolean administrator() {
-		return this.authorizationServices.getObject().currentSnapshot().roles().contains("system_admin");
+		return this.authorizationServices.getObject().currentAuthorization().roles().contains("system_admin");
 	}
 
 	/**
@@ -102,7 +102,7 @@ public final class RoleManagementAuthorization {
 	 * @return 当前请求有效权限，不自行刷新
 	 */
 	private Set<String> permissions() {
-		return this.authorizationServices.getObject().currentSnapshot().permissions();
+		return this.authorizationServices.getObject().currentAuthorization().permissions();
 	}
 
 	/**

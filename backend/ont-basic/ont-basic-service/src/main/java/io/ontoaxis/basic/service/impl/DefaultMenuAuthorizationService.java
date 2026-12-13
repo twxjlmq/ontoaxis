@@ -5,7 +5,7 @@ import java.util.List;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.dto.AuthorizationMenuDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
-import io.ontoaxis.basic.repository.MenuRepository;
+import io.ontoaxis.basic.repository.MenuRepositoryOperations;
 import io.ontoaxis.basic.service.MenuAuthorizationService;
 
 /**
@@ -17,13 +17,13 @@ import io.ontoaxis.basic.service.MenuAuthorizationService;
 @org.springframework.stereotype.Service
 public class DefaultMenuAuthorizationService implements MenuAuthorizationService {
 
-	private final MenuRepository menuRepository;
+	private final MenuRepositoryOperations menuRepository;
 
 	/**
 	 * 装配目录查询。
 	 * @param menuRepository 本模块菜单仓储
 	 */
-	public DefaultMenuAuthorizationService(MenuRepository menuRepository) {
+	public DefaultMenuAuthorizationService(MenuRepositoryOperations menuRepository) {
 		this.menuRepository = menuRepository;
 	}
 

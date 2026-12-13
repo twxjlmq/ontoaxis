@@ -11,7 +11,6 @@ import org.aopalliance.intercept.MethodInvocation;
 
 import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.aop.support.AopUtils;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
@@ -32,21 +31,21 @@ import org.springframework.security.core.Authentication;
  */
 public final class RequiresPermissionAuthorizationManager implements AuthorizationManager<MethodInvocation> {
 
-	private final ObjectProvider<PermissionEvaluator> permissionEvaluators;
+	private final PermissionEvaluator permissionEvaluator;
 
-	private final ObjectProvider<ResourcePermissionChecker> resourcePermissionCheckers;
+	private final ResourcePermissionChecker resourcePermissionChecker;
 
 	private final AuthenticationTrustResolver authenticationTrustResolver = new AuthenticationTrustResolverImpl();
 
 	/**
-	 * 延迟获取授权能力，避免基础设施注册时提前创建业务 Bean。
-	 * @param permissionEvaluators 功能权限执行能力
-	 * @param resourcePermissionCheckers 只读资源与数据范围检查
+	 * 装配功能权限判定与单条资源权限检查。
+	 * @param permissionEvaluator 功能权限执行能力
+	 * @param resourcePermissionChecker 只读资源与数据范围检查
 	 */
-	public RequiresPermissionAuthorizationManager(ObjectProvider<PermissionEvaluator> permissionEvaluators,
-			ObjectProvider<ResourcePermissionChecker> resourcePermissionCheckers) {
-		this.permissionEvaluators = permissionEvaluators;
-		this.resourcePermissionCheckers = resourcePermissionCheckers;
+	public RequiresPermissionAuthorizationManager(PermissionEvaluator permissionEvaluator,
+			ResourcePermissionChecker resourcePermissionChecker) {
+		this.permissionEvaluator = permissionEvaluator;
+		this.resourcePermissionChecker = resourcePermissionChecker;
 	}
 
 	/**
@@ -75,9 +74,9 @@ public final class RequiresPermissionAuthorizationManager implements Authorizati
 			throw new IllegalStateException("权限声明缺失或编码不合法");
 		}
 		try {
-			this.permissionEvaluators.getObject().checkPermission(permission.value());
-			CheckedEntryDTO checked = this.resourcePermissionCheckers.getObject()
-				.check(permission, entryMethod, invocation.getArguments());
+			this.permissionEvaluator.checkPermission(permission.value());
+			CheckedEntryDTO checked = this.resourcePermissionChecker.check(permission, entryMethod,
+					invocation.getArguments());
 			CheckedEntryInvocationAttributes.setEntry(invocation, checked);
 			return new AuthorizationDecision(true);
 		}

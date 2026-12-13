@@ -7,7 +7,7 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
-import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.service.RoleManagementService;
 
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class DefaultRoleManagementService implements RoleManagementService {
 
-	private final RoleRepository roleRepository;
+	private final RoleRepositoryOperations roleRepository;
 
 	private final SubjectRoleRepository subjectRoleRepository;
 
@@ -34,7 +34,8 @@ public class DefaultRoleManagementService implements RoleManagementService {
 	 * @param roleRepository 角色定义持久化
 	 * @param subjectRoleRepository 身份角色关联
 	 */
-	public DefaultRoleManagementService(RoleRepository roleRepository, SubjectRoleRepository subjectRoleRepository) {
+	public DefaultRoleManagementService(RoleRepositoryOperations roleRepository,
+			SubjectRoleRepository subjectRoleRepository) {
 		this.roleRepository = roleRepository;
 		this.subjectRoleRepository = subjectRoleRepository;
 	}

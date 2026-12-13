@@ -6,7 +6,7 @@ import io.ontoaxis.core.security.policy.DataScopeMode;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
-import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.service.RoleDataScopeWriter;
 
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class DefaultRoleDataScopeWriter implements RoleDataScopeWriter {
 
-	private final RoleRepository roleRepository;
+	private final RoleRepositoryOperations roleRepository;
 
 	private final RoleDataScopeRepository roleDataScopeRepository;
 
@@ -29,7 +29,8 @@ public class DefaultRoleDataScopeWriter implements RoleDataScopeWriter {
 	 * @param roleRepository 角色
 	 * @param roleDataScopeRepository 范围
 	 */
-	public DefaultRoleDataScopeWriter(RoleRepository roleRepository, RoleDataScopeRepository roleDataScopeRepository) {
+	public DefaultRoleDataScopeWriter(RoleRepositoryOperations roleRepository,
+			RoleDataScopeRepository roleDataScopeRepository) {
 		this.roleRepository = roleRepository;
 		this.roleDataScopeRepository = roleDataScopeRepository;
 	}

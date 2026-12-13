@@ -33,7 +33,7 @@ code必须是整型HTTP状态码，msg为公开字符串。当前成功HTTP200�
 
 分页响应示例：{"code":200,"msg":"成功","data":{"items":[],"total":0,"page":1,"pageSize":20}}。
 
-错误示例：HTTP403，{"code":403,"msg":"当前请求未获授权或安全校验未通过。"}。错误不含data、SQL、完整异常或身份令牌。四种响应使用只读普通类继承：BaseResponse集中维护code/msg及默认值；DataResponse<T>继承BaseResponse并定义一次data；ListResponse<T>继承DataResponse<List<T>>，PageResponse<T>继承DataResponse<PageData<T>>。PageData仍为record。具体类型由Controller显式声明，不依靠全局自动包装猜测返回值。普通成功接口直接返回四种响应对象；动态状态、下载、重定向及特殊头才使用ResponseEntity，不能用自定义JSON包装替代HTTP语义。会话、访问控制和管理API的no-store由app按路径装配platform.NoStoreInterceptor统一设置，安全过滤链提前返回仍由安全链设置；Controller不重复维护缓存头。
+错误示例：HTTP403，{"code":403,"msg":"当前请求未获授权或安全校验未通过。"}。错误不含data、SQL、完整异常或身份令牌。四种响应使用只读普通类继承：BaseResponse集中维护code/msg及默认值；DataResponse<T>继承BaseResponse并定义一次data；ListResponse<T>继承DataResponse<List<T>>，PageResponse<T>继承DataResponse<PageData<T>>。PageData仍为record。具体类型由Controller显式声明，不依靠全局自动包装猜测返回值。普通成功接口直接返回四种响应对象；动态状态、下载、重定向及特殊头才使用ResponseEntity，不能用自定义JSON包装替代HTTP语义。会话、访问控制和管理API的no-store由app按路径装配Spring MVC 的 WebContentInterceptor统一设置，安全过滤链提前返回仍由安全链设置；Controller不重复维护缓存头。
 
 ## 错误与前端
 
@@ -55,3 +55,5 @@ BaseResponse
 BaseResponse无参构造器统一初始化200/成功；子类的成功构造器经super调用该路径，不重复设置默认状态。明确状态的构造器保留code/msg参数并交给父类初始化。公共字段private final，只提供final getCode/getMsg/getData，不提供setter，子类不覆盖公共序列化属性。
 
 ListResponse固定输入列表快照；PageData继续固定分页列表。DataResponse仅保证数据引用只读，任意T的深度不可变性由业务数据对象自身保证。普通getter按Jackson属性名输出code/msg/data，线上的整型状态、JSON字段与分页结构保持不变；Java内部读取改用getter，不保留record访问器别名。
+
+框架异常由 ResponseEntityExceptionHandler 处理。应用沿用框架确定的 HTTP 状态和响应头，例如 405 的 Allow，只将响应体转换成 BaseResponse 并使用安全提示。业务、权限和存储异常继续使用应用的映射。

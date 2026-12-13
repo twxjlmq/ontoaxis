@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import io.ontoaxis.access.service.DataScopeService;
-import io.ontoaxis.core.dto.AuthorizationSnapshotDTO;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.dto.CheckedEntryDTO;
 import io.ontoaxis.core.dto.PermissionResourceDTO;
 import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
@@ -14,7 +14,6 @@ import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.core.exception.BusinessException;
 
 import org.springframework.beans.factory.BeanFactory;
-import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * 统一取得注解目标并校验数据范围，不承担敏感管理策略或业务版本校验。
@@ -27,26 +26,25 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 public final class ResourcePermissionChecker {
 
-	private final BeanFactory beanFactory;
+	private final ResourceDataProviderResolver resourceDataProviderResolver;
 
-	private final ObjectProvider<AuthorizationService> authorizationServices;
+	private final AuthorizationService authorizationService;
 
-	private final ObjectProvider<DataScopeService> dataScopeServices;
+	private final DataScopeService dataScopeService;
 
 	private final PermissionParameterResolver permissionParameterResolver = new PermissionParameterResolver();
 
 	/**
 	 * 注入访问能力和资源 Bean 的查找入口，避免提前创建业务数据来源。
 	 * @param beanFactory 按显式名称或资源标识查找可信提供者
-	 * @param authorizationServices 当前可信授权快照
-	 * @param dataScopeServices 按操作权限合并角色范围
+	 * @param authorizationService 当前可信有效授权
+	 * @param dataScopeService 按操作权限合并角色范围
 	 */
-	public ResourcePermissionChecker(BeanFactory beanFactory,
-			ObjectProvider<AuthorizationService> authorizationServices,
-			ObjectProvider<DataScopeService> dataScopeServices) {
-		this.beanFactory = beanFactory;
-		this.authorizationServices = authorizationServices;
-		this.dataScopeServices = dataScopeServices;
+	public ResourcePermissionChecker(BeanFactory beanFactory, AuthorizationService authorizationService,
+			DataScopeService dataScopeService) {
+		this.resourceDataProviderResolver = new ResourceDataProviderResolver(beanFactory);
+		this.authorizationService = authorizationService;
+		this.dataScopeService = dataScopeService;
 	}
 
 	/**
@@ -57,11 +55,11 @@ public final class ResourcePermissionChecker {
 	 * @return 当前调用的检查结果
 	 */
 	public CheckedEntryDTO check(RequiresPermission permission, Method method, Object[] arguments) {
-		AuthorizationSnapshotDTO authorization = this.authorizationServices.getObject().currentSnapshot();
+		EffectiveAuthorizationDTO authorization = this.authorizationService.currentAuthorization();
 		boolean administrator = authorization.roles().contains("system_admin");
 		PermissionResourceDTO resource = loadResource(permission, method, arguments);
 		if (resource != null && resource.dataScoped()) {
-			ResolvedDataScopeDTO scope = this.dataScopeServices.getObject().resolveCurrentScope(permission.value());
+			ResolvedDataScopeDTO scope = this.dataScopeService.resolveCurrentScope(permission.value());
 			if (!scope.allows(resource.ownerIssuer(), resource.ownerSubject(), resource.departmentId())) {
 				throw new BusinessException(403, "DATA_PERMISSION_DENIED", "没有该记录的数据操作权限");
 			}
@@ -85,7 +83,7 @@ public final class ResourcePermissionChecker {
 			return null;
 		}
 		String resourceId = this.permissionParameterResolver.stringValue(permission.resourceId(), method, arguments);
-		PermissionResourceDTO resource = new ResourceDataProviderResolver(this.beanFactory)
+		PermissionResourceDTO resource = this.resourceDataProviderResolver
 			.resolve(permission.value(), permission.dataProvider())
 			.getResource(resourceId);
 

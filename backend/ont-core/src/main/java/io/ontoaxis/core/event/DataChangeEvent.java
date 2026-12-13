@@ -1,15 +1,49 @@
 package io.ontoaxis.core.event;
 
-import io.ontoaxis.core.dto.DataChangeMetadataDTO;
+import io.ontoaxis.core.entity.OntoEntity;
 
 /**
- * 描述一次数据变更，载荷使用已采集的不可变快照，不在消费时重查当前业务状态。
+ * 实体持久化变更的公共订阅契约。
  *
- * @param before 变更前快照，新增时为空
- * @param after 变更后快照，删除时为空
- * @param metadata 可信来源和操作事实
  * @author 乌草坡
  * @since 0.1.0
  */
-public record DataChangeEvent(Object before, Object after, DataChangeMetadataDTO metadata) {
+public sealed interface DataChangeEvent permits SaveEntityEvent, UpdateEntityEvent, DeleteEntityEvent {
+
+	/**
+	 * @return 本次写入或删除的实体，值可随持久化过程变化，仅供读取
+	 */
+	OntoEntity<?> entity();
+
+	/**
+	 * @return 持久化操作类型
+	 */
+	ChangeType changeType();
+
+	/**
+	 * 根据已知的持久化操作构造对应事件，适用于以原生 SQL 写入的业务仓储。
+	 * @param entity 实际写入或删除的实体
+	 * @param changeType 持久化操作
+	 * @return 对应操作的事件
+	 */
+	static DataChangeEvent of(OntoEntity<?> entity, ChangeType changeType) {
+		return switch (changeType) {
+			case CREATE -> new SaveEntityEvent(entity);
+			case UPDATE -> new UpdateEntityEvent(entity);
+			case DELETE -> new DeleteEntityEvent(entity);
+		};
+	}
+
+	/**
+	 * 持久化变更类型。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	enum ChangeType {
+
+		CREATE, UPDATE, DELETE
+
+	}
+
 }

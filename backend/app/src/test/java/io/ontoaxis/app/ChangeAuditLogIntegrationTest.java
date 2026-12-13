@@ -6,6 +6,9 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import io.ontoaxis.basic.entity.SysRole;
+import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
+import io.ontoaxis.basic.event.SystemAuditEvents;
+import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
 import io.ontoaxis.core.audit.ChangeAuditLogService;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
@@ -261,17 +264,19 @@ class ChangeAuditLogIntegrationTest {
 		});
 	}
 
-	/** 未标记的数据仍通知其他消费者；数据库审计故障与其他消费者故障不影响业务或后续消费者。 */
+	/** 未标记的数据仍通知其他消费者；数据库审计故障不影响业务或其他消费者。 */
 	@Test
-	void markerAndConsumerFailuresDoNotAffectBusinessOrOtherConsumers() {
+	void auditFailureDoesNotAffectBusinessOrOtherConsumers() {
 		withContext(context -> {
 			var dsl = context.getBean(DSLContext.class);
 			var notified = context.getBean(RecordingChangeListener.class).notifications;
 			org.springframework.context.ApplicationEventPublisher publisher = context;
 			var crud = new ChangeFixture(publisher);
-			transaction(context).executeWithoutResult(status -> crud.create("未标记对象", () -> {
-			}));
-			assertThat(notified.get()).isEqualTo(1);
+			var unmarked = new io.ontoaxis.basic.dto.RoleDTO(UUID.randomUUID().toString(), "fixture", "未标记实体的同形快照",
+					true, false, 0);
+			SystemAuditEvents.publish(publisher, io.ontoaxis.basic.entity.SysIdentity.class, null, unmarked,
+					ChangeFixture.metadata("CREATE", unmarked));
+			assertThat(notified.get()).isZero();
 			assertThat(auditCount(dsl)).isZero();
 			dsl.execute("alter table sys_change_audit_log add constraint reject_consumer check(operation <> 'CREATE')");
 			String id = UUID.randomUUID().toString();
@@ -279,46 +284,30 @@ class ChangeAuditLogIntegrationTest {
 			transaction(context).executeWithoutResult(status -> crud.create(model, () -> dsl
 				.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id, model.name())));
 			assertThat(businessCount(dsl)).isEqualTo(1);
-			assertThat(notified.get()).isEqualTo(2);
+			assertThat(notified.get()).isEqualTo(1);
 			assertThat(auditCount(dsl)).isZero();
 			dsl.execute("alter table sys_change_audit_log drop constraint reject_consumer");
-			publisher.publishEvent(
-					new io.ontoaxis.core.event.DataChangeEvent(null, model, ChangeFixture.metadata("CREATE", model)));
+			SystemAuditEvents.publish(publisher, SysRole.class, null, model, ChangeFixture.metadata("CREATE", model));
 			assertThat(auditCount(dsl)).isEqualTo(1);
-			assertThat(notified.get()).isEqualTo(3);
+			assertThat(notified.get()).isEqualTo(1);
 		});
-	}
-
-	/** 实际写入失败不发布事件；发布辅助能力失败不能改变成功写入的返回结果。 */
-	@Test
-	void failedWritesDoNotNotifyAndNotificationFailureKeepsResult() {
-		var changes = new java.util.ArrayList<io.ontoaxis.core.event.DataChangeEvent>();
-		var crud = new ChangeFixture(event -> changes.add((io.ontoaxis.core.event.DataChangeEvent) event));
-		assertThatThrownBy(() -> crud.create("数据", () -> {
-			throw new IllegalArgumentException("write failed");
-		})).isInstanceOf(IllegalArgumentException.class);
-		assertThat(changes).isEmpty();
-		var broken = new ChangeFixture(change -> {
-			throw new IllegalStateException("notify failed");
-		});
-		assertThat(broken.create("业务结果", () -> {
-		})).isEqualTo("业务结果");
 	}
 
 	/**
-	 * 通过真实模板调用持久化动作，不需要审计标识即可发布变更。
+	 * 用轻量测试仓储验证真实框架发布入口及提交后监听。
 	 *
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
-	static class ChangeFixture extends io.ontoaxis.core.repository.jpa.JpaOperations<SysRole, java.util.UUID> {
+	static class ChangeFixture {
+
+		private final org.springframework.context.ApplicationEventPublisher publisher;
 
 		/**
 		 * @param publisher 测试发布能力
 		 */
 		ChangeFixture(org.springframework.context.ApplicationEventPublisher publisher) {
-			super(() -> new IllegalStateException("测试数据库未配置"));
-			setApplicationEventPublisher(publisher);
+			this.publisher = publisher;
 		}
 
 		/**
@@ -327,7 +316,9 @@ class ChangeAuditLogIntegrationTest {
 		 * @return 业务结果
 		 */
 		Object create(Object model, Runnable writer) {
-			return insert(model, ignored -> writer.run(), metadata("CREATE", model));
+			writer.run();
+			notifyAndAudit(ChangeType.CREATE, null, model);
+			return model;
 		}
 
 		/**
@@ -337,10 +328,9 @@ class ChangeAuditLogIntegrationTest {
 		 * @return 新值
 		 */
 		Object modify(Object before, Object after, Runnable writer) {
-			return update(before, () -> {
-				writer.run();
-				return after;
-			}, ignored -> metadata("UPDATE", after));
+			writer.run();
+			notifyAndAudit(ChangeType.UPDATE, before, after);
+			return after;
 		}
 
 		/**
@@ -348,7 +338,22 @@ class ChangeAuditLogIntegrationTest {
 		 * @param writer 实际删除
 		 */
 		void remove(Object before, Runnable writer) {
-			delete(before, writer, metadata("DELETE", before));
+			writer.run();
+			notifyAndAudit(ChangeType.DELETE, before, null);
+		}
+
+		/**
+		 * 发布测试用的通用变更事件与基础模块审计事件。
+		 * @param changeType 持久化操作
+		 * @param before 前快照
+		 * @param after 后快照
+		 */
+		private void notifyAndAudit(ChangeType changeType, Object before, Object after) {
+			var details = metadata(changeType.name(), after == null ? before : after);
+			var entity = new SysRole();
+			entity.setId(details.resourceId());
+			this.publisher.publishEvent(io.ontoaxis.core.event.DataChangeEvent.of(entity, changeType));
+			SystemAuditEvents.publish(this.publisher, SysRole.class, before, after, details);
 		}
 
 		/**
@@ -356,29 +361,21 @@ class ChangeAuditLogIntegrationTest {
 		 * @param model 业务快照
 		 * @return 变更上下文
 		 */
-		static io.ontoaxis.core.dto.DataChangeMetadataDTO metadata(String operation, Object model) {
+		static DataChangeMetadataDTO metadata(String operation, Object model) {
 			String id = model instanceof io.ontoaxis.basic.dto.RoleDTO role ? role.id() : "unmarked";
-			return new io.ontoaxis.core.dto.DataChangeMetadataDTO("ROLE", id, operation, ACTOR, null, null, Map.of());
+			return new DataChangeMetadataDTO("ROLE", id, operation, ACTOR, null, null, Map.of());
 		}
 
 	}
 
 	/**
-	 * 注册真实 Spring 监听器，验证继承的事务监听注解及逐监听器故障隔离。
+	 * 注册真实 Spring 监听器，验证直接订阅 Spring 事务事件。
 	 *
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
 	@org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
 	static class ListenerTestConfiguration {
-
-		/**
-		 * @return 主动抛出异常的辅助监听器
-		 */
-		@org.springframework.context.annotation.Bean
-		FailingChangeListener failingChangeListener() {
-			return new FailingChangeListener();
-		}
 
 		/**
 		 * @return 独立观察变更次数的监听器
@@ -391,32 +388,17 @@ class ChangeAuditLogIntegrationTest {
 	}
 
 	/**
-	 * 模拟辅助处理失败，异常必须由监听入口隔离。
-	 *
-	 * @author 乌草坡
-	 * @since 0.1.0
-	 */
-	static class FailingChangeListener extends io.ontoaxis.core.event.AbstractDataChangeListener {
-
-		@Override
-		protected void handleChange(io.ontoaxis.core.event.DataChangeEvent change) {
-			throw new IllegalStateException("private-message");
-		}
-
-	}
-
-	/**
 	 * 记录实际由 Spring 投递的通知次数，不依赖其他监听器执行结果。
 	 *
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
-	static class RecordingChangeListener extends io.ontoaxis.core.event.AbstractDataChangeListener {
+	static class RecordingChangeListener {
 
 		private final java.util.concurrent.atomic.AtomicInteger notifications = new java.util.concurrent.atomic.AtomicInteger();
 
-		@Override
-		protected void handleChange(io.ontoaxis.core.event.DataChangeEvent change) {
+		@org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+		public void onDataChange(io.ontoaxis.core.event.DataChangeEvent change) {
 			this.notifications.incrementAndGet();
 		}
 
@@ -435,7 +417,7 @@ class ChangeAuditLogIntegrationTest {
 			.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class,
 					() -> org.mockito.Mockito.mock(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class))
 			.withUserConfiguration(io.ontoaxis.web.config.CapabilityConfiguration.class, BasicConfiguration.class,
-					io.ontoaxis.core.config.DataChangeConfiguration.class, ListenerTestConfiguration.class)
+					ListenerTestConfiguration.class)
 			.withPropertyValues("spring.datasource.url=" + postgres.getJdbcUrl(),
 					"spring.datasource.username=" + postgres.getUsername(),
 					"spring.datasource.password=" + postgres.getPassword())

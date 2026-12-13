@@ -2,6 +2,7 @@ package io.ontoaxis.access.config;
 
 import java.util.Optional;
 
+import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.integration.keycloak.KeycloakIdentityPlatformDirectory;
 import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 
@@ -12,13 +13,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 
 /**
- * 独立装配身份平台只读目录，缺少注册时保持应用可启动。
+ * 注册身份准入、目录配置和默认目录适配器，允许应用替换目录实现。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(IdentityPlatformProperties.class)
+@EnableConfigurationProperties({ IdentityAdmissionProperties.class, IdentityPlatformProperties.class })
 public class IdentityPlatformConfiguration {
 
 	/**

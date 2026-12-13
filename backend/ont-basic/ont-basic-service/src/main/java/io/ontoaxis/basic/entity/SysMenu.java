@@ -2,6 +2,8 @@ package io.ontoaxis.basic.entity;
 
 import io.ontoaxis.core.entity.AbstractRecordEntity;
 import jakarta.persistence.Column;
+import io.ontoaxis.core.Auditable;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -17,7 +19,7 @@ import org.hibernate.annotations.ColumnDefault;
 @Entity
 @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
 @Table(name = "sys_menu", comment = "系统菜单表")
-public class SysMenu extends AbstractRecordEntity {
+public class SysMenu extends AbstractRecordEntity implements Auditable {
 
 	/**
 	 * 父目录标识，根节点为空。

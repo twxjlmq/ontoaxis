@@ -9,7 +9,7 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
-import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.basic.service.RolePermissionService;
 
@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class DefaultRolePermissionService implements RolePermissionService {
 
-	private final RoleRepository roleRepository;
+	private final RoleRepositoryOperations roleRepository;
 
 	private final RolePermissionRepository rolePermissionRepository;
 
@@ -39,7 +39,7 @@ public class DefaultRolePermissionService implements RolePermissionService {
 	 * @param rolePermissionRepository 角色权限关联
 	 * @param permissionCatalogService 代码声明权限目录
 	 */
-	public DefaultRolePermissionService(RoleRepository roleRepository,
+	public DefaultRolePermissionService(RoleRepositoryOperations roleRepository,
 			RolePermissionRepository rolePermissionRepository, PermissionCatalogService permissionCatalogService) {
 		this.roleRepository = roleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;

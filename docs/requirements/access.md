@@ -30,7 +30,7 @@
 
 ## 该怎么实现
 
-**1. 基础模块与页面归属。** ont-access仅负责身份接入、登录后授权初始化、请求/方法拦截及数据范围执行。
+**1. 基础模块与页面归属。** ont-access仅负责身份接入、登录成功后的业务授权检查、请求/方法拦截及数据范围执行。
 角色、权限目录、成员和授权关系、身份显示映射及范围配置由ont-basic-service管理；前端packages/basic承载这些配置页面，packages/access保留登录与本人有效权限查询。
 两模块通过platform中立端口由app装配，不相互依赖，不让业务Service主动拼接角色菜单查询完成鉴权。
 具体分工见[当前边界](../design/access-system-boundary.md)和[ADR-0026](../adr/0026-system-authorization-data-access-execution.md)。

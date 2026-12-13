@@ -17,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 
 /**
  * 对会话中的身份逐次重检本地准入，避免仅在登录时验证。
@@ -31,6 +32,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class IdentityAdmissionFilter extends OncePerRequestFilter {
 
 	private static final Logger logger = LoggerFactory.getLogger(IdentityAdmissionFilter.class);
+
+	private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 
 	private final IdentityAdmissionService identityAdmissionService;
 
@@ -58,11 +61,13 @@ public class IdentityAdmissionFilter extends OncePerRequestFilter {
 		if (authentication != null && authentication.getPrincipal() instanceof OidcUser oidcUser) {
 			if (oidcUser.getIssuedAt() == null
 					|| !oidcUser.getIssuedAt().plusSeconds(this.maxAuthenticationAgeSeconds).isAfter(Instant.now())) {
-				rejectSession(request, response, HttpServletResponse.SC_UNAUTHORIZED, "AUTHENTICATION_EXPIRED");
+				rejectSession(request, response, authentication, HttpServletResponse.SC_UNAUTHORIZED,
+						"AUTHENTICATION_EXPIRED");
 				return;
 			}
 			if (!this.identityAdmissionService.isAdmitted(oidcUser.getIssuer().toString(), oidcUser.getSubject())) {
-				rejectSession(request, response, HttpServletResponse.SC_FORBIDDEN, "IDENTITY_NOT_ADMITTED");
+				rejectSession(request, response, authentication, HttpServletResponse.SC_FORBIDDEN,
+						"IDENTITY_NOT_ADMITTED");
 				return;
 			}
 		}
@@ -73,17 +78,15 @@ public class IdentityAdmissionFilter extends OncePerRequestFilter {
 	 * 清理无效会话并返回不包含身份秘密的错误。
 	 * @param request 当前请求
 	 * @param response 当前响应
+	 * @param authentication 当前认证
 	 * @param status HTTP 状态
 	 * @param code 受控错误编码
 	 * @throws IOException 写入失败
 	 */
-	private void rejectSession(HttpServletRequest request, HttpServletResponse response, int status, String code)
-			throws IOException {
+	private void rejectSession(HttpServletRequest request, HttpServletResponse response, Authentication authentication,
+			int status, String code) throws IOException {
 
-		SecurityContextHolder.clearContext();
-		if (request.getSession(false) != null) {
-			request.getSession(false).invalidate();
-		}
+		this.logoutHandler.logout(request, response, authentication);
 		logger.debug("准入会话被拒绝 status={} businessCode={}", status, code);
 		response.setStatus(status);
 		response.setContentType("application/json;charset=UTF-8");

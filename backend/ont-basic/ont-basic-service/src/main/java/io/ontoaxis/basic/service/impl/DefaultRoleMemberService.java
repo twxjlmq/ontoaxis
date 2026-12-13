@@ -7,7 +7,7 @@ import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.IdentityDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.repository.IdentityMappingRepository;
-import io.ontoaxis.basic.repository.RoleRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.service.RoleMemberService;
 
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class DefaultRoleMemberService implements RoleMemberService {
 
-	private final RoleRepository roleRepository;
+	private final RoleRepositoryOperations roleRepository;
 
 	private final SubjectRoleRepository subjectRoleRepository;
 
@@ -37,8 +37,8 @@ public class DefaultRoleMemberService implements RoleMemberService {
 	 * @param subjectRoleRepository 身份角色关联
 	 * @param identityMappingRepository 已登记身份查询
 	 */
-	public DefaultRoleMemberService(RoleRepository roleRepository, SubjectRoleRepository subjectRoleRepository,
-			IdentityMappingRepository identityMappingRepository) {
+	public DefaultRoleMemberService(RoleRepositoryOperations roleRepository,
+			SubjectRoleRepository subjectRoleRepository, IdentityMappingRepository identityMappingRepository) {
 		this.roleRepository = roleRepository;
 		this.subjectRoleRepository = subjectRoleRepository;
 		this.identityMappingRepository = identityMappingRepository;

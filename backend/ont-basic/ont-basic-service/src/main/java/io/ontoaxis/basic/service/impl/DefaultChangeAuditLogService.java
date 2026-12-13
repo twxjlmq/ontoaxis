@@ -61,9 +61,6 @@ public class DefaultChangeAuditLogService implements ChangeAuditLogService {
 		byte[] json;
 		try {
 			json = this.jsonMapper.writeValueAsBytes(snapshot);
-			if (!this.jsonMapper.readTree(json).isObject()) {
-				throw new BusinessException(400, "INVALID_AUDIT_SNAPSHOT", "审计快照必须为JSON对象");
-			}
 		}
 		catch (JacksonException exception) {
 			throw new BusinessException(400, "INVALID_AUDIT_SNAPSHOT", "审计快照无法序列化");
