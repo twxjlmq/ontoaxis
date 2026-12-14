@@ -1,19 +1,19 @@
 package io.ontoaxis.access.security.permission;
 
 import java.lang.reflect.Method;
-import java.util.Objects;
-import java.util.UUID;
 
 import io.ontoaxis.access.service.DataScopeService;
+import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
-import io.ontoaxis.core.dto.CheckedEntryDTO;
 import io.ontoaxis.core.dto.PermissionResourceDTO;
 import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
-import io.ontoaxis.core.security.authorization.AuthorizationService;
-import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.permission.PermissionTargetId;
+import io.ontoaxis.core.security.permission.RequiresPermission;
 
 import org.springframework.beans.factory.BeanFactory;
+import org.springframework.stereotype.Component;
 
 /**
  * 统一取得注解目标并校验数据范围，不承担敏感管理策略或业务版本校验。
@@ -24,6 +24,7 @@ import org.springframework.beans.factory.BeanFactory;
  * @author 乌草坡
  * @since 0.1.0
  */
+@Component
 public final class ResourcePermissionChecker {
 
 	private final ResourceDataProviderResolver resourceDataProviderResolver;
@@ -54,7 +55,7 @@ public final class ResourcePermissionChecker {
 	 * @param arguments 已绑定参数
 	 * @return 当前调用的检查结果
 	 */
-	public CheckedEntryDTO check(RequiresPermission permission, Method method, Object[] arguments) {
+	public AuthorizationMetadataDTO check(RequiresPermission permission, Method method, Object[] arguments) {
 		EffectiveAuthorizationDTO authorization = this.authorizationService.currentAuthorization();
 		boolean administrator = authorization.roles().contains("system_admin");
 		PermissionResourceDTO resource = loadResource(permission, method, arguments);
@@ -64,7 +65,7 @@ public final class ResourcePermissionChecker {
 				throw new BusinessException(403, "DATA_PERMISSION_DENIED", "没有该记录的数据操作权限");
 			}
 		}
-		return new CheckedEntryDTO(authorization.identity(), resource == null ? null : resource.id(),
+		return new AuthorizationMetadataDTO(authorization.identity(), resource == null ? null : resource.id(),
 				resource == null ? null : resource.version(), resource != null && administrator && !resource.builtin());
 	}
 
@@ -87,25 +88,10 @@ public final class ResourcePermissionChecker {
 			.resolve(permission.value(), permission.dataProvider())
 			.getResource(resourceId);
 
-		if (resource == null || !sameTarget(resourceId, resource.id())) {
+		if (resource == null || !PermissionTargetId.matches(resourceId, resource.id())) {
 			throw new IllegalStateException("资源数据来源返回的目标与请求不一致");
 		}
 		return resource;
-	}
-
-	/**
-	 * @param left 请求标识 @param right 数据来源标识 @return 字符串相等或同一 UUID
-	 */
-	private boolean sameTarget(String left, String right) {
-		if (Objects.equals(left, right)) {
-			return true;
-		}
-		try {
-			return UUID.fromString(left).equals(UUID.fromString(right));
-		}
-		catch (RuntimeException exception) {
-			return false;
-		}
 	}
 
 }

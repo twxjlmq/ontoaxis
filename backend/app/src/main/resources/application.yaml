@@ -1,6 +1,8 @@
 spring:
   config:
-    import: optional:file:./.local/application-login.properties
+    import:
+      - classpath:openapi.yaml
+      - optional:file:./.local/application-login.properties
   application:
     name: ontoaxis
   datasource:
@@ -50,11 +52,6 @@ springdoc:
     enabled: ${ONTOAXIS_API_DOCS_ENABLED:true}
   swagger-ui:
     enabled: ${ONTOAXIS_API_DOCS_ENABLED:true}
-  default-flat-param-object: true
-  default-produces-media-type: application/json
-  default-consumes-media-type: application/json
-  override-with-generic-response: false
-  writer-with-order-by-keys: true
 info:
   app:
     version: '@project.version@'

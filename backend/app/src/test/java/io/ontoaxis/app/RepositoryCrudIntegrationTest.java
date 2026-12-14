@@ -8,7 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
-import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityManager;
 
 import io.ontoaxis.core.event.DataChangeEvent;
 import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
@@ -119,8 +119,7 @@ class RepositoryCrudIntegrationTest {
 			recorder.events.clear();
 			var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
 			transaction.executeWithoutResult(status -> {
-				var manager = org.springframework.orm.jpa.SharedEntityManagerCreator
-					.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
+				var manager = context.getBean(EntityManager.class);
 				var managed = manager.find(TestEntity.class, entity.getId());
 				managed.setName("托管修改");
 				repository.update(managed);
@@ -180,8 +179,7 @@ class RepositoryCrudIntegrationTest {
 			String id = entity.getId();
 			var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
 			transaction.executeWithoutResult(status -> {
-				var manager = org.springframework.orm.jpa.SharedEntityManagerCreator
-					.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
+				var manager = context.getBean(EntityManager.class);
 				var managed = manager.find(TestEntity.class, id);
 				assertThat(repository.find(id)).isSameAs(managed);
 				assertThat(repository.finds()).containsExactly(managed);

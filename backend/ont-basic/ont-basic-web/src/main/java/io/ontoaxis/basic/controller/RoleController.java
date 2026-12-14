@@ -3,8 +3,7 @@ package io.ontoaxis.basic.controller;
 import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
-import io.ontoaxis.core.security.context.CheckedEntryContext;
+import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.web.web.BaseResponse;
@@ -45,17 +44,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/role")
 public class RoleController {
 
-	private final CheckedEntryContext checkedEntryContext;
+	private final AuthorizationMetadataContext authorizationContext;
 
 	private final RoleManagementService roleManagementService;
 
 	/**
 	 * 创建角色定义的查询、创建、修改和删除控制器。
 	 * @param roleManagementService 对应的业务服务
-	 * @param checkedEntryContext 已校验的服务端入口上下文
+	 * @param authorizationContext 已校验的服务端入口上下文
 	 */
-	public RoleController(RoleManagementService roleManagementService, CheckedEntryContext checkedEntryContext) {
-		this.checkedEntryContext = checkedEntryContext;
+	public RoleController(RoleManagementService roleManagementService,
+			AuthorizationMetadataContext authorizationContext) {
+		this.authorizationContext = authorizationContext;
 		this.roleManagementService = roleManagementService;
 	}
 
@@ -84,8 +84,9 @@ public class RoleController {
 	@PostMapping("/create")
 	@RequiresPermission(value = RolePermissions.CREATE_PERMISSION, label = "新增角色")
 	public DataResponse<RoleVO> create(@Valid @RequestBody CreateRoleVO request) {
+		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
 		return DataResponse.success(RoleVO.fromDTO(
-				this.roleManagementService.createRole(request.code(), request.name(), request.enabled(), metadata())));
+				this.roleManagementService.createRole(request.code(), request.name(), request.enabled(), metadata)));
 	}
 
 	/**
@@ -102,8 +103,10 @@ public class RoleController {
 	public DataResponse<RoleVO> update(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId,
 			@Valid @RequestBody UpdateRoleVO request) {
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
 		return DataResponse.success(RoleVO.fromDTO(this.roleManagementService.updateRole(roleId, request.name(),
-				request.enabled(), request.version(), metadataFor(roleId))));
+				request.enabled(), request.version(), metadata)));
 	}
 
 	/**
@@ -118,27 +121,10 @@ public class RoleController {
 			dataProvider = "rolePermissionDataProvider", resourceId = "#roleId")
 	public BaseResponse delete(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId) {
-		this.roleManagementService.deleteRole(roleId, metadataFor(roleId));
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
+		this.roleManagementService.deleteRole(roleId, metadata);
 		return BaseResponse.success();
-	}
-
-	/**
-	 * 获取入口已校验的审计元数据。
-	 * @return 服务端写入元数据
-	 */
-	private WriteMetadataDTO metadata() {
-		CheckedEntryDTO entry = this.checkedEntryContext.current();
-		return new WriteMetadataDTO(entry.actor(), entry.targetVersion());
-	}
-
-	/**
-	 * 获取与目标匹配的入口元数据。
-	 * @param id 当前请求目标标识
-	 * @return 服务端写入元数据
-	 */
-	private WriteMetadataDTO metadataFor(String id) {
-		CheckedEntryDTO entry = this.checkedEntryContext.currentFor(id);
-		return new WriteMetadataDTO(entry.actor(), entry.targetVersion());
 	}
 
 }

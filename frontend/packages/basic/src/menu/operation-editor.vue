@@ -91,6 +91,7 @@
     </div>
 </template>
 <script lang="ts" setup>
+import type { Permission } from '../permission'
 import { ref } from 'vue'
 import {
     ElFormItem,
@@ -101,7 +102,7 @@ import {
     ElSwitch,
     ElButton,
 } from 'element-plus'
-import type { MenuOperationInput, Permission } from './api'
+import type { MenuOperationInput } from './api'
 import type { OperationType } from '../operation-type/api'
 const props = defineProps<{
     modelValue: MenuOperationInput[]

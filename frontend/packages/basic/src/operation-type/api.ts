@@ -9,38 +9,41 @@ import {
 } from '@ontoaxis/web'
 export type OperationType = components['schemas']['OperationTypeVO']
 export type OperationTypeInput = components['schemas']['SaveOperationTypeVO']
-export function operationType(value: unknown): OperationType {
-    const v = record(value)
+function parseOperationType(value: unknown): OperationType {
+    const data = record(value)
     return {
-        id: string(v.id),
-        code: string(v.code),
-        name: string(v.name),
-        description: string(v.description),
-        builtin: boolean(v.builtin),
-        enabled: boolean(v.enabled),
-        sortOrder: integer(v.sortOrder),
-        version: integer(v.version),
+        id: string(data.id),
+        code: string(data.code),
+        name: string(data.name),
+        description: string(data.description),
+        builtin: boolean(data.builtin),
+        enabled: boolean(data.enabled),
+        sortOrder: integer(data.sortOrder),
+        version: integer(data.version),
     }
 }
 export async function fetchOperationTypes(query: string, page: number) {
-    const v = record(
+    const data = record(
         await requestJson(
             `/api/system/operation-type/list?query=${encodeURIComponent(query)}&page=${page}&pageSize=20`
         )
     )
-    return { items: list(v.items, operationType), total: integer(v.total) }
+    return {
+        items: list(data.items, parseOperationType),
+        total: integer(data.total),
+    }
 }
 export async function fetchOperationTypeOptions() {
     return list(
         await requestJson('/api/system/operation-type/options'),
-        operationType
+        parseOperationType
     )
 }
 export async function saveOperationType(
     id: string | null,
     body: OperationTypeInput
 ) {
-    return operationType(
+    return parseOperationType(
         await requestJson(
             id
                 ? `/api/system/operation-type/${encodeURIComponent(id)}/update`

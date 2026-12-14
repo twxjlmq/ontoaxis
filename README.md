@@ -91,7 +91,7 @@ flowchart TB
     app --> wiki
     app --> workshop
     app --> aip
-    platform --> core
+    web --> core
     access --> core
     access --> web
 
@@ -151,7 +151,7 @@ flowchart TB
 | `@ontoaxis/workshop` | 业务页面与应用配置 |
 | `@ontoaxis/aip` | AI 交互与工具协作 |
 
-access提供登录及本人权限查询，system提供角色/成员/授权、数据范围配置和菜单管理；app 组合工作台与受控路由。其他业务包仍为模块骨架，表中职责表示后续功能归属；实例、字段和数据范围授权仍按设计逐模块实现。
+access提供登录及本人权限查询，basic提供角色/成员/授权、数据范围配置和菜单管理；app 组合工作台与受控路由。其他业务包仍为模块骨架，表中职责表示后续功能归属；实例、字段和数据范围授权仍按设计逐模块实现。
 
 ### 前端依赖图
 
@@ -168,7 +168,7 @@ flowchart TB
     modules --> web
     modules --> ui
     modules --> renderer
-    platform --> contract
+    web --> contract
 ```
 
 前后端通过 HTTP 与生成契约协作，不存在 Java 模块对前端源码包的构建依赖。前端类型来源为 `docs/contracts/session.openapi.json` 与 `management.openapi.json`，统一通过 `pnpm --dir frontend generate:contract` 生成到 contract 包。
@@ -241,19 +241,19 @@ pnpm --dir frontend format:check
 初始化 Git 后执行 `pnpm --dir frontend hooks:install`，提交前自动格式化暂存的 Java/前端文件并执行前端类型检查。
 安装依赖时也会自动安装钩子；当前未初始化 Git 时会提示跳过。规则、单端命令及 CI 入口见[格式化说明](docs/standards/formatting.md)。
 
-## 骨架检查
+## 模块边界与迁移检查
 
 ```powershell
 python scripts/check-boundaries.py
+python scripts/check-migrations.py
 ```
 
-检查 Maven 声明依赖方向、core/platform 边界与前端业务包声明依赖；不能替代源码 import/DAO 引用检查。
-构建验证记录见 [工程骨架复查](docs/reviews/2026-12-04-project-scaffold-review.md)。
+第一条命令检查 Maven 和前端包依赖、关键源码引用、Spring 装配、权限入口及事务声明。第二条命令检查 Flyway 迁移脚本。实际代理、授权和数据库回滚行为由后端集成测试验证。
 
 ## 已配置与后续验证
 
 基础依赖包括 WebMVC、Validation、Actuator、jOOQ、Flyway、PG Driver、Neo4j Driver、OAuth2 Client/Resource Server。
-系统基础数据已接入JPA/Hibernate及Flyway，Hibernate只校验表结构，开发不依赖system的jOOQ生成表。jOOQ保留用于数据处理和SQL密集场景；当前未接入Trino等第二DSLContext或图库业务配置，详见[持久化协作设计](docs/design/jpa-jooq-persistence.md)。
+系统基础数据已接入JPA/Hibernate及Flyway，Hibernate只校验表结构，开发不依赖 basic 的 jOOQ 生成表。jOOQ保留用于数据处理和SQL密集场景；当前未接入Trino等第二DSLContext或图库业务配置，详见[持久化协作设计](docs/design/jpa-jooq-persistence.md)。
 会话契约已接入 OpenAPI 类型生成，登录安全链及 Playwright 用例已接入；测试入口见登录实现说明。
 Trino JDBC、Spring AI、springdoc、ArchUnit 和静态检查工具在对应 M0 验证/依赖审查后接入。
 jCasbin、Flowable 仍是候选，不提前引入。完成构建不等于数据连接、真实登录或 M0 全部验收通过。
@@ -272,9 +272,9 @@ jCasbin、Flowable 仍是候选，不提前引入。完成构建不等于数据�
 
 前端开发端口固定为5175，并启用strictPort；占用时启动直接报错，不自动更换端口。修改端口时须同时修改登录成功返回地址和测试入口，不能仅按终端自动分配的端口访问。
 
-模块职责遵循[ADR-0026](docs/adr/0026-system-authorization-data-access-execution.md)：system拥有授权配置数据，access负责登录后上下文和访问执行，两者通过platform中立契约由app装配，不相互编译依赖。角色页面为`/system/roles`，管理API归`/api/system`。
+依照[模块拆分决策](docs/adr/0037-core-web-basic-modules.md)，basic 管理授权配置，access 执行访问检查。app 通过 core 中的接口装配两者。角色页面为`/system/roles`，管理API归`/api/system`。
 
-菜单配置采用站内前端路由与统一操作类型，角色按菜单及操作授权。配置数据归system，运行时拦截归access；具体规则见[菜单与操作类型设计](docs/design/operation-type-menu-configuration.md)。
+菜单配置采用站内前端路由与统一操作类型，角色按菜单及操作授权。配置数据归 basic，运行时拦截归 access。具体规则见[菜单与操作类型设计](docs/design/operation-type-menu-configuration.md)。
 
 ## 接口文档与契约
 

@@ -1,11 +1,12 @@
 package io.ontoaxis.basic.service;
 
 import java.util.List;
-import io.ontoaxis.core.dto.PermissionResourceDTO;
 
 import io.ontoaxis.basic.dto.MenuCommandDTO;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
+import io.ontoaxis.core.capability.PermissionDefinition;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
 
 /**
  * 维护系统菜单树、动态页面路由及操作关联的公开用例契约。
@@ -31,7 +32,7 @@ public interface MenuService {
 	 * 读取菜单配置可用的已注册且启用后端能力，不要求角色管理权限。
 	 * @return 权限候选
 	 */
-	java.util.List<io.ontoaxis.core.capability.PermissionDefinition> findPermissionOptions();
+	List<PermissionDefinition> findPermissionOptions();
 
 	/**
 	 * 新增菜单并审计。

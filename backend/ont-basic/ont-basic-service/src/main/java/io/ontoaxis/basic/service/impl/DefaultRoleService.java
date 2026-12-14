@@ -1,12 +1,13 @@
 package io.ontoaxis.basic.service.impl;
 
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.service.RoleService;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultRoleService implements RoleService {
 
 	private final RoleRepositoryOperations roleRepository;

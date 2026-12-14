@@ -2,6 +2,7 @@ package io.ontoaxis.access.security.permission;
 
 import java.util.List;
 
+import io.ontoaxis.core.capability.PermissionDefinition;
 import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
 
 import org.springframework.beans.factory.BeanFactory;
@@ -40,7 +41,7 @@ public final class ResourceDataProviderResolver {
 		if (!(this.beanFactory instanceof ListableBeanFactory listable)) {
 			throw new IllegalStateException("自动匹配需要可枚举Bean工厂");
 		}
-		if (!permissionCode.matches("[a-z][a-z0-9-]*:[a-z][a-z0-9-]*:[a-z][a-z0-9-]*")) {
+		if (!PermissionDefinition.isValidCode(permissionCode)) {
 			throw new IllegalStateException("权限编码不合法");
 		}
 		String resourceType = permissionCode.substring(0, permissionCode.lastIndexOf(':'));

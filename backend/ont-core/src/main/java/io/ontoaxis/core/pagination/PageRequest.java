@@ -3,6 +3,7 @@ package io.ontoaxis.core.pagination;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
+import io.ontoaxis.core.exception.BusinessException;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -20,14 +21,12 @@ public class PageRequest {
 	/** 默认页码，从一开始。 */
 	public static final int DEFAULT_PAGE = 1;
 
-	/** 默认页码，从一开始。 */
 	/** 默认每页条数。 */
 	public static final int DEFAULT_PAGE_SIZE = 20;
 
 	/** 最大允许页码，限制偏移范围。 */
 	public static final int MAX_PAGE = 100000;
 
-	/** 最大允许页码，限制偏移范围。 */
 	/** 最大每页条数。 */
 	public static final int MAX_PAGE_SIZE = 100;
 
@@ -73,6 +72,19 @@ public class PageRequest {
 	 */
 	public void setPageSize(int pageSize) {
 		this.pageSize = pageSize;
+	}
+
+	/**
+	 * 校验角色和身份搜索的直接服务调用，与请求绑定共用分页上限。
+	 * @param query 搜索关键词，可为空字符串
+	 * @param page 页码，从一开始
+	 * @param pageSize 每页条数
+	 */
+	public static void validateSearch(String query, int page, int pageSize) {
+		if (query == null || query.length() > 128 || page < 1 || page > MAX_PAGE || pageSize < 1
+				|| pageSize > MAX_PAGE_SIZE) {
+			throw new BusinessException(400, "INVALID_INPUT", "分页或搜索条件不合法");
+		}
 	}
 
 }

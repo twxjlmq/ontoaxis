@@ -99,6 +99,7 @@
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
+import type { Permission } from '../permission'
 import { ref, computed, onMounted } from 'vue'
 import {
     ElTabs,
@@ -121,7 +122,6 @@ import {
     fetchRolePermissions,
     changePermissions,
     type Role,
-    type Permission,
 } from './api'
 
 defineOptions({ name: 'OntRoleAuthorization' })

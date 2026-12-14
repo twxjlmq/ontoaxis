@@ -70,7 +70,7 @@ class CapabilityRegistryTest {
 		});
 		definition.setLazyInit(true);
 		factory.registerBeanDefinition("controller", definition);
-		var registry = new CapabilityRegistry(new PermissionAnnotationScanner(factory));
+		var registry = new CapabilityRegistry(new PermissionAnnotationScanner(factory)::scan);
 		assertThatThrownBy(registry::permissions).isInstanceOf(IllegalStateException.class);
 		registry.afterSingletonsInstantiated();
 		assertThat(registry.permissions()).hasSize(1);
@@ -86,7 +86,7 @@ class CapabilityRegistryTest {
 		var definition = new RootBeanDefinition(ReadEndpoint.class, () -> (ReadEndpoint) proxy.getProxy());
 		definition.setAttribute(AutoProxyUtils.ORIGINAL_TARGET_CLASS_ATTRIBUTE, InterfaceController.class);
 		factory.registerBeanDefinition("controller", definition);
-		var registry = new CapabilityRegistry(new PermissionAnnotationScanner(factory));
+		var registry = new CapabilityRegistry(new PermissionAnnotationScanner(factory)::scan);
 		registry.afterSingletonsInstantiated();
 		assertThat(registry.permissions())
 			.containsExactly(new PermissionDefinition("test:interface:read", "查看接口资源", "test"));

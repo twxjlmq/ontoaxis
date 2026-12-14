@@ -13,7 +13,6 @@ import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.basic.config.BasicConfiguration;
-import io.ontoaxis.basic.config.SystemInitializationConfiguration;
 import io.ontoaxis.basic.service.AdministratorService;
 import io.ontoaxis.basic.service.RoleService;
 import org.flywaydb.core.Flyway;
@@ -405,7 +404,7 @@ class SystemInitializationTest {
 	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ BasicConfiguration.class, SystemInitializationConfiguration.class })
+	@Import(BasicConfiguration.class)
 	static class TestConfiguration {
 
 		/**

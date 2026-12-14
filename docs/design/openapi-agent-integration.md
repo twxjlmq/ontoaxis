@@ -26,7 +26,9 @@ pnpm --dir frontend generate:contract
 pnpm --dir frontend check:contract
 ```
 
-生成命令先在独立测试配置下装配实际 MVC 和 springdoc，再更新 `docs/contracts/session.openapi.json`、`management.openapi.json`，最后通过 openapi-typescript 更新 frontend/packages/contract 中的生成类型。测试不依赖运行中的业务数据库和 Keycloak；数据库启动同步在文档测试中替换，不替代实际数据库集成测试。
+运行配置和契约测试共同导入 `backend/app/src/main/resources/openapi.yaml`。分组路径和默认媒体类型由 springdoc 属性统一定义，`OpenApiConfiguration` 通过全局定制器处理所有分组的操作说明。
+
+生成命令先在独立测试配置下装配实际 MVC 和 springdoc，再更新 `docs/contracts/session.openapi.json`、`management.openapi.json`，最后通过 openapi-typescript 更新 frontend/packages/contract 中的生成类型。测试使用离线 OIDC 客户端和真实的权限目录服务。无数据库时不装配目录同步任务，数据库写入和回滚由 PostgreSQL 集成测试验证。
 
 普通 Maven test/verify 会验证 OpenAPI 与快照一致，不修改源文件；只有显式 `-Dontoaxis.openapi.update=true` 才更新快照。`check:contract` 同时比较 OpenAPI 和重新生成的 TypeScript，失败时不改文件，可直接用于 CI。接口或注解变更后，运行生成命令，审查快照及类型差异，再提交。禁止手写快照或直接修改生成类型来绕过失败。
 

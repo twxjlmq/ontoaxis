@@ -1,28 +1,34 @@
 package io.ontoaxis.basic.service.impl;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
-import io.ontoaxis.core.capability.CapabilityRegistry;
-import io.ontoaxis.core.dto.MenuOperationBindingDTO;
-import io.ontoaxis.core.dto.PermissionResourceDTO;
-import io.ontoaxis.core.enums.MenuType;
-import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.dto.MenuCommandDTO;
-import io.ontoaxis.basic.dto.MenuOperationDTO;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
+import io.ontoaxis.basic.dto.MenuOperationDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.MenuRepositoryOperations;
 import io.ontoaxis.basic.repository.OperationTypeRepositoryOperations;
 import io.ontoaxis.basic.repository.PermissionRepository;
 import io.ontoaxis.basic.service.MenuService;
+import io.ontoaxis.basic.service.PermissionCatalogService;
+import io.ontoaxis.core.capability.PermissionDefinition;
+import io.ontoaxis.core.dto.MenuOperationBindingDTO;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
+import io.ontoaxis.core.enums.MenuType;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.util.InternalRoutePathUtils;
 
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -34,12 +40,12 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultMenuService implements MenuService {
 
 	private final MenuRepositoryOperations menuRepository;
 
-	private final CapabilityRegistry capabilityRegistry;
+	private final PermissionCatalogService permissionCatalogService;
 
 	private final OperationTypeRepositoryOperations operationTypeRepository;
 
@@ -48,33 +54,33 @@ public class DefaultMenuService implements MenuService {
 	/**
 	 * 创建菜单用例。
 	 * @param menuRepository 菜单仓储
-	 * @param capabilityRegistry 可信入口目录
+	 * @param permissionCatalogService 可信入口目录
 	 * @param operationTypeRepository 类型事实仓储
 	 * @param permissionRepository 已启用权限事实
 	 */
-	public DefaultMenuService(MenuRepositoryOperations menuRepository, CapabilityRegistry capabilityRegistry,
+	public DefaultMenuService(MenuRepositoryOperations menuRepository,
+			PermissionCatalogService permissionCatalogService,
 			OperationTypeRepositoryOperations operationTypeRepository, PermissionRepository permissionRepository) {
 		this.menuRepository = menuRepository;
-		this.capabilityRegistry = capabilityRegistry;
+		this.permissionCatalogService = permissionCatalogService;
 		this.operationTypeRepository = operationTypeRepository;
 		this.permissionRepository = permissionRepository;
-
 	}
 
 	/**
 	 * 查询全量管理配置。
 	 * @return 全部菜单
 	 */
+	@Override
 	public List<MenuDTO> listMenus() {
 		return this.menuRepository.findMenus();
 	}
 
 	@Override
-	public java.util.List<io.ontoaxis.core.capability.PermissionDefinition> findPermissionOptions() {
-		java.util.List<io.ontoaxis.core.capability.PermissionDefinition> definitions = this.capabilityRegistry
-			.permissions();
-		Set<String> enabled = new HashSet<>(this.permissionRepository.findEnabledPermissionCodes(
-				definitions.stream().map(io.ontoaxis.core.capability.PermissionDefinition::code).toList()));
+	public List<PermissionDefinition> findPermissionOptions() {
+		List<PermissionDefinition> definitions = this.permissionCatalogService.findDefinitions();
+		Set<String> enabled = new HashSet<>(this.permissionRepository
+			.findEnabledPermissionCodes(definitions.stream().map(PermissionDefinition::code).toList()));
 		return definitions.stream().filter(definition -> enabled.contains(definition.code())).toList();
 	}
 
@@ -97,10 +103,11 @@ public class DefaultMenuService implements MenuService {
 	 * @param metadata 服务端审计身份及目标版本前置条件
 	 * @return 新菜单
 	 */
+	@Override
 	@Transactional
 	public MenuDTO create(MenuCommandDTO command, WriteMetadataDTO metadata) {
-		lockForWrite();
-		MenuDTO menu = candidate(UUID.randomUUID().toString(), command, 0, null);
+		this.menuRepository.lockTree();
+		MenuDTO menu = buildValidatedMenu(UUID.randomUUID().toString(), command, 0, null);
 		List<MenuDTO> menus = new ArrayList<>(this.menuRepository.findMenus());
 		menus.add(menu);
 		validateTree(menus);
@@ -115,14 +122,15 @@ public class DefaultMenuService implements MenuService {
 	 * @param metadata 服务端审计身份及目标版本前置条件
 	 * @return 新版本菜单
 	 */
+	@Override
 	@Transactional
 	public MenuDTO update(String id, MenuCommandDTO command, WriteMetadataDTO metadata) {
-		lockForWrite();
+		this.menuRepository.lockTree();
 		List<MenuDTO> menus = new ArrayList<>(this.menuRepository.findMenus());
 		MenuDTO before = findMenu(menus, id);
 		metadata.verifyVersion(before.version());
 		checkVersion(command.version(), before);
-		MenuDTO after = candidate(id, command, Math.addExact(before.version(), 1), before);
+		MenuDTO after = buildValidatedMenu(id, command, Math.addExact(before.version(), 1), before);
 		menus.remove(before);
 		menus.add(after);
 		validateTree(menus);
@@ -137,9 +145,10 @@ public class DefaultMenuService implements MenuService {
 	 * @param id 菜单标识
 	 * @param metadata 服务端审计身份及目标版本前置条件
 	 */
+	@Override
 	@Transactional
 	public void delete(String id, WriteMetadataDTO metadata) {
-		lockForWrite();
+		this.menuRepository.lockTree();
 		List<MenuDTO> menus = this.menuRepository.findMenus();
 		MenuDTO before = findMenu(menus, id);
 		metadata.verifyVersion(before.version());
@@ -152,13 +161,6 @@ public class DefaultMenuService implements MenuService {
 	}
 
 	/**
-	 * 在完整菜单写用例内锁定菜单树，维护容量及环路约束。
-	 */
-	private void lockForWrite() {
-		this.menuRepository.lockTree();
-	}
-
-	/**
 	 * 校验完整输入。
 	 * @param id 标识
 	 * @param command 输入
@@ -166,7 +168,7 @@ public class DefaultMenuService implements MenuService {
 	 * @param before 可空旧配置，用于保留原停用类型引用
 	 * @return 不可变配置
 	 */
-	private MenuDTO candidate(String id, MenuCommandDTO command, int version, MenuDTO before) {
+	private MenuDTO buildValidatedMenu(String id, MenuCommandDTO command, int version, MenuDTO before) {
 		if (command == null || command.name() == null || command.name().isBlank() || command.name().length() > 80
 				|| command.sortOrder() == null || command.sortOrder() < 0 || command.sortOrder() > 100000
 				|| command.enabled() == null || !MenuIconCatalog.supports(command.icon())
@@ -176,16 +178,16 @@ public class DefaultMenuService implements MenuService {
 		if (command.parentId() != null && (command.parentId().isBlank() || command.parentId().length() > 36)) {
 			throw invalid("父目录标识无效");
 		}
-		if ((command.menuType().canContainChildren()) && command.entryCode() != null) {
+		if (command.menuType().canContainChildren() && command.entryCode() != null) {
 			throw invalid("目录不能绑定入口");
 		}
 
-		if ((command.menuType().canContainChildren()) && (command.routePath() != null
+		if (command.menuType().canContainChildren() && (command.routePath() != null
 				|| command.accessPermissionCode() != null || !command.operations().isEmpty())) {
 			throw invalid("目录不能配置页面路由或功能操作");
 		}
-		if ((command.menuType() == MenuType.PAGE)) {
-			if (!validRoute(command.routePath())) {
+		if (command.menuType() == MenuType.PAGE) {
+			if (!InternalRoutePathUtils.isValid(command.routePath())) {
 				throw invalid("请输入合法站内绝对路由，不含协议、参数或路径跳转");
 			}
 			if (command.accessPermissionCode() == null || !command.accessPermissionCode().endsWith(":read")) {
@@ -198,11 +200,7 @@ public class DefaultMenuService implements MenuService {
 			permissions.add(command.accessPermissionCode());
 		}
 		operations.forEach(operation -> permissions.add(operation.permissionCode()));
-		Set<String> declared = this.capabilityRegistry.permissions()
-			.stream()
-			.map(io.ontoaxis.core.capability.PermissionDefinition::code)
-			.collect(java.util.stream.Collectors.toSet());
-		if (!declared.containsAll(permissions)
+		if (!this.permissionCatalogService.findDeclaredCodes().containsAll(permissions)
 				|| !new HashSet<>(this.permissionRepository.findEnabledPermissionCodes(new ArrayList<>(permissions)))
 					.containsAll(permissions)) {
 			throw invalid("菜单绑定必须选择已注册且启用的权限");
@@ -221,15 +219,6 @@ public class DefaultMenuService implements MenuService {
 	}
 
 	/**
-	 * 验证站内路径，不维护前端路由实现清单。
-	 * @param route 路由
-	 * @return 是否安全站内绝对路径
-	 */
-	private boolean validRoute(String route) {
-		return io.ontoaxis.core.util.InternalRoutePathUtils.isValid(route);
-	}
-
-	/**
 	 * 解析类型事实并验证新增引用；停用类型的原菜单引用仍可保留。
 	 * @param command 当前输入
 	 * @param before 可空旧菜单
@@ -243,8 +232,8 @@ public class DefaultMenuService implements MenuService {
 				: before.operations()
 					.stream()
 					.map(MenuOperationBindingDTO::operationTypeId)
-					.collect(java.util.stream.Collectors.toSet());
-		Set<String> seen = new HashSet<>();
+					.collect(Collectors.toSet());
+		Map<String, MenuOperationDTO> operationsByType = new LinkedHashMap<>();
 		List<MenuOperationBindingDTO> result = new ArrayList<>();
 		for (MenuOperationDTO input : command.operations()) {
 			if (input == null || input.operationTypeId() == null) {
@@ -254,16 +243,17 @@ public class DefaultMenuService implements MenuService {
 			try {
 				typeId = UUID.fromString(input.operationTypeId()).toString();
 			}
-			catch (RuntimeException exception) {
+			catch (IllegalArgumentException exception) {
 				throw invalid("操作类型标识不正确");
 			}
-			if (!seen.add(typeId)) {
+			if (operationsByType.putIfAbsent(typeId, input) != null) {
 				throw invalid("同一菜单不能重复配置操作类型");
 			}
 		}
-		Map<String, OperationTypeDTO> types = this.operationTypeRepository.findByIds(seen);
-		for (MenuOperationDTO input : command.operations()) {
-			OperationTypeDTO type = types.get(UUID.fromString(input.operationTypeId()).toString());
+		Map<String, OperationTypeDTO> types = this.operationTypeRepository.findByIds(operationsByType.keySet());
+		for (var entry : operationsByType.entrySet()) {
+			MenuOperationDTO input = entry.getValue();
+			OperationTypeDTO type = types.get(entry.getKey());
 			if (type == null) {
 				throw invalid("操作类型不存在");
 			}
@@ -280,7 +270,7 @@ public class DefaultMenuService implements MenuService {
 					input.enabled(), input.sortOrder()));
 		}
 		return result.stream()
-			.sorted(java.util.Comparator.comparingInt(MenuOperationBindingDTO::sortOrder)
+			.sorted(Comparator.comparingInt(MenuOperationBindingDTO::sortOrder)
 				.thenComparing(MenuOperationBindingDTO::operationCode))
 			.toList();
 	}
@@ -315,7 +305,7 @@ public class DefaultMenuService implements MenuService {
 					break;
 				}
 				cursor = byId.get(cursor.parentId());
-				if (cursor == null || !(cursor.menuType().canContainChildren())) {
+				if (cursor == null || !cursor.menuType().canContainChildren()) {
 					throw invalid("父菜单必须是有效目录");
 				}
 			}

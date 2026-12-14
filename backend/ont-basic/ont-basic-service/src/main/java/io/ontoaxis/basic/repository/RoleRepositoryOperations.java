@@ -52,8 +52,10 @@ public interface RoleRepositoryOperations {
 	 * @param name 角色显示名称
 	 * @param enabled 角色启用状态
 	 * @param version 预期聚合版本
+	 * @param metadata 可信写入来源
+	 * @return 更新后的角色快照
 	 */
-	void updateRole(String roleId, String name, boolean enabled, long version, WriteMetadataDTO metadata);
+	RoleDTO updateRole(String roleId, String name, boolean enabled, long version, WriteMetadataDTO metadata);
 
 	/**
 	 * 在权限变化后按预期版本递增聚合版本。

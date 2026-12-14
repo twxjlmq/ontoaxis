@@ -1,15 +1,14 @@
 package io.ontoaxis.basic.repository.impl;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.LockModeType;
-
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
@@ -22,12 +21,10 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.repository.UuidIdentifier;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -39,21 +36,20 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepositoryOperations {
 
-	private Optional<EntityManager> entityManager = Optional.empty();
+	private final Optional<EntityManager> entityManager;
 
-	private ObjectProvider<OperationTypeRepository> repositoryProvider;
+	private final ObjectProvider<OperationTypeRepository> repositoryProvider;
 
-	private ApplicationEventPublisher eventPublisher;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/**
-	 * @param factory 可缺省的 Spring JPA 实体工厂
-	 * @param repositoryProvider Spring Data 仓储，调用时获取以避免片段装配循环
-	 * @param eventPublisher 基础模块审计事件发布器
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
+	 * @param repositoryProvider 延迟获取当前片段所属的 Spring Data 仓储，避免循环依赖
+	 * @param eventPublisher 实体变更及审计事件发布器
 	 */
-	@Autowired
-	void configureJpa(Optional<EntityManagerFactory> factory,
+	public OperationTypeRepositoryOperationsImpl(Optional<EntityManager> entityManager,
 			ObjectProvider<OperationTypeRepository> repositoryProvider, ApplicationEventPublisher eventPublisher) {
-		this.entityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
+		this.entityManager = entityManager;
 		this.repositoryProvider = repositoryProvider;
 		this.eventPublisher = eventPublisher;
 	}
@@ -61,19 +57,22 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 	/**
 	 * @return 基础模块使用的实体仓储
 	 */
-	private OperationTypeRepository entities() {
-		entityManager();
+	private OperationTypeRepository requireRepository() {
+		requireEntityManager();
 		return this.repositoryProvider.getObject();
 	}
 
-	private EntityManager entityManager() {
+	/**
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
+	 */
+	private EntityManager requireEntityManager() {
 		return this.entityManager
 			.orElseThrow(() -> new BusinessException(503, "OPERATION_TYPE_UNAVAILABLE", "操作类型服务暂不可用，请配置业务数据库"));
 	}
 
 	@Override
 	public AccessPage<OperationTypeDTO> findTypes(String q, int page, int pageSize) {
-		var result = entities().findAll(
+		var result = requireRepository().findAll(
 				(root, query, builder) -> builder.or(
 						builder.gt(builder.locate(builder.lower(root.get("code")), q.toLowerCase(Locale.ROOT)), 0),
 						builder.gt(builder.locate(builder.lower(root.get("name")), q.toLowerCase(Locale.ROOT)), 0)),
@@ -83,7 +82,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public List<OperationTypeDTO> findOperationTypes() {
-		var rows = entities().findFirst501ByOrderBySortOrderAscCodeAsc();
+		var rows = requireRepository().findFirst501ByOrderBySortOrderAscCodeAsc();
 		if (rows.size() > 500)
 			throw new BusinessException(503, "OPERATION_TYPE_LIMIT", "操作类型目录超出上限");
 		return rows.stream().map(this::snapshot).toList();
@@ -91,14 +90,14 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public Optional<OperationTypeDTO> findOperationTypeById(String id) {
-		return entities().findById(UuidIdentifier.normalize(id)).map(this::snapshot);
+		return requireRepository().findById(UuidIdentifier.normalize(id)).map(this::snapshot);
 	}
 
 	@Override
 	public Map<String, OperationTypeDTO> findByIds(Set<String> ids) {
 		if (ids.size() > 50)
 			throw new IllegalArgumentException("操作类型数量超出上限");
-		return entities().findAllById(ids.stream().map(UuidIdentifier::normalize).toList())
+		return requireRepository().findAllById(ids.stream().map(UuidIdentifier::normalize).toList())
 			.stream()
 			.map(this::snapshot)
 			.collect(Collectors.toUnmodifiableMap(OperationTypeDTO::id, java.util.function.Function.identity()));
@@ -106,7 +105,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public boolean existsCode(String code) {
-		return entities().existsByCode(code);
+		return requireRepository().existsByCode(code);
 	}
 
 	@Override
@@ -120,7 +119,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 		row.setEnabled(type.enabled());
 		row.setSortOrder(type.sortOrder());
 		metadata.applyRecordActor(row, true);
-		entities().saveAndFlush(row);
+		requireRepository().saveAndFlush(row);
 		var after = snapshot(row);
 		SystemAuditEvents.publish(this.eventPublisher, SysOperationType.class, null, after,
 				changeMetadata(after, "CREATE", metadata));
@@ -128,7 +127,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public boolean update(OperationTypeDTO type, int expectedVersion, WriteMetadataDTO metadata) {
-		var row = entities().find(UuidIdentifier.normalize(type.id()));
+		var row = requireRepository().find(UuidIdentifier.normalize(type.id()));
 		if (row == null || row.getVersion() != expectedVersion)
 			return false;
 		var before = snapshot(row);
@@ -137,9 +136,9 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 		row.setEnabled(type.enabled());
 		row.setSortOrder(type.sortOrder());
 		metadata.applyRecordActor(row, false);
-		entities().saveAndFlush(row);
+		requireRepository().saveAndFlush(row);
 		if (row.getVersion() == expectedVersion)
-			entityManager().lock(row, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+			requireEntityManager().lock(row, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		var after = snapshot(row);
 		SystemAuditEvents.publish(this.eventPublisher, SysOperationType.class, before, after,
 				changeMetadata(after, "UPDATE", metadata));
@@ -148,7 +147,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public boolean isReferenced(String id) {
-		return entityManager()
+		return requireEntityManager()
 			.createQuery("select count(m) from SysMenuOperation m where m.operationTypeId=:id", Long.class)
 			.setParameter("id", UuidIdentifier.normalize(id))
 			.getSingleResult() > 0;
@@ -156,11 +155,11 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public boolean deleteType(String id, WriteMetadataDTO metadata) {
-		var row = entities().find(UuidIdentifier.normalize(id));
+		var row = requireRepository().find(UuidIdentifier.normalize(id));
 		if (row == null)
 			return false;
 		var before = snapshot(row);
-		entities().delete(row);
+		requireRepository().delete(row);
 		SystemAuditEvents.publish(this.eventPublisher, SysOperationType.class, before, null,
 				changeMetadata(before, "DELETE", metadata));
 		return true;

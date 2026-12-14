@@ -4,22 +4,24 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-import io.ontoaxis.core.dto.RoleDataScopeDTO;
-import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
-import io.ontoaxis.core.security.identity.DirectoryDepartment;
-import io.ontoaxis.core.security.identity.DirectoryLookupBudget;
-import io.ontoaxis.core.security.identity.DirectoryUser;
-import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
-import io.ontoaxis.core.security.policy.DataScopeMode;
-import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.dto.RoleDataScopeDetailsDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
-import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.service.RoleDataScopeService;
 import io.ontoaxis.basic.service.RoleDataScopeWriter;
+import io.ontoaxis.core.dto.RoleDataScopeDTO;
+import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.security.identity.DirectoryDepartment;
+import io.ontoaxis.core.security.identity.DirectoryLookupBudget;
+import io.ontoaxis.core.security.identity.DirectoryUser;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
+import io.ontoaxis.core.security.policy.DataScopeMode;
+
+import org.springframework.stereotype.Service;
 
 /**
  * 管理角色数据范围；外部目录查验与事务写入分离，防止长时间占用业务事务。
@@ -27,7 +29,7 @@ import io.ontoaxis.basic.service.RoleDataScopeWriter;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultRoleDataScopeService implements RoleDataScopeService {
 
 	private final RoleRepositoryOperations roleRepository;

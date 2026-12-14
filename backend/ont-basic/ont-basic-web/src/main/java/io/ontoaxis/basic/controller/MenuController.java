@@ -2,10 +2,9 @@ package io.ontoaxis.basic.controller;
 
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
 import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.core.enums.EnumUtils;
-import io.ontoaxis.core.security.context.CheckedEntryContext;
+import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.core.vo.ValueLabelDescriptionVO;
 import io.ontoaxis.web.web.BaseResponse;
@@ -38,17 +37,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/menu")
 public class MenuController {
 
-	private final CheckedEntryContext checkedEntryContext;
+	private final AuthorizationMetadataContext authorizationContext;
 
 	private final MenuService menuService;
 
 	/**
 	 * 创建菜单管理接口。
 	 * @param menuService 菜单用例
-	 * @param checkedEntryContext 已校验的服务端入口上下文
+	 * @param authorizationContext 已校验的服务端入口上下文
 	 */
-	public MenuController(MenuService menuService, CheckedEntryContext checkedEntryContext) {
-		this.checkedEntryContext = checkedEntryContext;
+	public MenuController(MenuService menuService, AuthorizationMetadataContext authorizationContext) {
+		this.authorizationContext = authorizationContext;
 		this.menuService = menuService;
 	}
 
@@ -94,7 +93,8 @@ public class MenuController {
 	@PostMapping("/create")
 	@RequiresPermission(value = MenuPermissions.CREATE_PERMISSION, label = "新增菜单")
 	public DataResponse<MenuVO> create(@Valid @RequestBody SaveMenuVO command) {
-		return DataResponse.success(MenuVO.fromDTO(this.menuService.create(command.toDTO(), metadata())));
+		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
+		return DataResponse.success(MenuVO.fromDTO(this.menuService.create(command.toDTO(), metadata)));
 	}
 
 	/**
@@ -109,7 +109,9 @@ public class MenuController {
 	public DataResponse<MenuVO> update(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("id") String id,
 			@Valid @RequestBody SaveMenuVO command) {
-		return DataResponse.success(MenuVO.fromDTO(this.menuService.update(id, command.toDTO(), metadataFor(id))));
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(id));
+		return DataResponse.success(MenuVO.fromDTO(this.menuService.update(id, command.toDTO(), metadata)));
 	}
 
 	/**
@@ -121,27 +123,10 @@ public class MenuController {
 	@PostMapping("/{id}/delete")
 	@RequiresPermission(value = MenuPermissions.DELETE_PERMISSION, label = "删除菜单", resourceId = "#id")
 	public BaseResponse delete(@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("id") String id) {
-		this.menuService.delete(id, metadataFor(id));
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(id));
+		this.menuService.delete(id, metadata);
 		return BaseResponse.success();
-	}
-
-	/**
-	 * 获取入口已校验的审计元数据。
-	 * @return 服务端写入元数据
-	 */
-	private WriteMetadataDTO metadata() {
-		CheckedEntryDTO entry = this.checkedEntryContext.current();
-		return new WriteMetadataDTO(entry.actor(), entry.targetVersion());
-	}
-
-	/**
-	 * 获取与目标匹配的入口元数据。
-	 * @param id 当前请求目标标识
-	 * @return 服务端写入元数据
-	 */
-	private WriteMetadataDTO metadataFor(String id) {
-		CheckedEntryDTO entry = this.checkedEntryContext.currentFor(id);
-		return new WriteMetadataDTO(entry.actor(), entry.targetVersion());
 	}
 
 }

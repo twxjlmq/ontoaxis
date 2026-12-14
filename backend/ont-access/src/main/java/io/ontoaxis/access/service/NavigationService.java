@@ -15,6 +15,6 @@ public interface NavigationService {
 	/**
 	 * @return 当前主体可访问且祖先链有效的菜单节点
 	 */
-	List<NavigationItemDTO> navigation();
+	List<NavigationItemDTO> findVisibleMenus();
 
 }

@@ -47,58 +47,54 @@
             row-key="id"
             default-expand-all
             empty-text="暂无菜单">
-            <el-table-column
+            <menu-column
                 prop="name"
                 label="名称"
                 min-width="180">
-                <template #default="scope">
-                    <span>{{ menu(scope.row).name }}</span>
+                <template #default="{ row }">
+                    <span>{{ row.name }}</span>
                     <el-tag
-                        v-if="
-                            menu(scope.row).menuType === 'PAGE' &&
-                            !menu(scope.row).routePath
-                        "
+                        v-if="row.menuType === 'PAGE' && !row.routePath"
                         type="warning"
                         effect="plain">
                         待配置路由
                     </el-tag>
                 </template>
-            </el-table-column>
-            <el-table-column
+            </menu-column>
+            <menu-column
                 label="类型"
                 width="100">
-                <template #default="scope">
+                <template #default="{ row }">
                     {{
                         typeOptions.find(
-                            (option) =>
-                                option.value === menu(scope.row).menuType
-                        )?.label ?? menu(scope.row).menuType
+                            (option) => option.value === row.menuType
+                        )?.label ?? row.menuType
                     }}
                 </template>
-            </el-table-column>
-            <el-table-column
+            </menu-column>
+            <menu-column
                 label="图标"
                 width="72">
-                <template #default="scope">
-                    <ont-icon :name="menu(scope.row).icon" />
+                <template #default="{ row }">
+                    <ont-icon :name="row.icon" />
                 </template>
-            </el-table-column>
-            <el-table-column
+            </menu-column>
+            <menu-column
                 prop="sortOrder"
                 align="center"
                 label="排序"
                 width="80" />
-            <el-table-column
+            <menu-column
                 label="状态"
                 width="110">
-                <template #default="scope">
-                    <ont-status-tag :enabled="menu(scope.row).enabled" />
+                <template #default="{ row }">
+                    <ont-status-tag :enabled="row.enabled" />
                 </template>
-            </el-table-column>
-            <el-table-column
+            </menu-column>
+            <menu-column
                 label="操作"
                 width="140">
-                <template #default="scope">
+                <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
                             v-if="canManageMenu('update')"
@@ -107,7 +103,7 @@
                             :disabled="busy || failed"
                             @click="
                                 () => {
-                                    editing = menu(scope.row)
+                                    editing = row
                                     showEditor = true
                                 }
                             ">
@@ -118,12 +114,12 @@
                             link
                             type="danger"
                             :disabled="busy || failed"
-                            @click="remove(menu(scope.row))">
+                            @click="remove(row)">
                             删除
                         </el-button>
                     </ont-row-actions>
                 </template>
-            </el-table-column>
+            </menu-column>
         </ont-data-table>
         <template #footer>共 {{ menus.length }} 项菜单</template>
         <template #overlays>
@@ -149,7 +145,6 @@
     </ont-list-page>
 </template>
 <script lang="ts" setup>
-import { menu } from './api'
 import {
     OntIcon,
     OntListPage,
@@ -174,7 +169,10 @@ import {
     type MenuTypeOption,
 } from './api'
 import MenuEditor from './edit.vue'
+import { groupOrderedMenus } from './tree'
 import { useMenuCapabilities } from './use-menu-capabilities'
+
+const MenuColumn = ElTableColumn<Menu>
 
 defineOptions({ name: 'OntMenuPage' })
 
@@ -191,17 +189,15 @@ const menus = ref<Menu[]>([]),
     error = ref(''),
     showEditor = ref(false),
     editing = ref<Menu | null>(null)
-type Node = Menu & { children: Node[] }
+type MenuNode = Menu & { children: MenuNode[] }
 const tree = computed(() => {
-    function children(parentId: string | null, seen: Set<string>): Node[] {
-        return menus.value
-            .filter((m) => m.parentId === parentId && !seen.has(m.id))
-            .sort(
-                (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)
-            )
-            .map((m) => ({
-                ...m,
-                children: children(m.id, new Set([...seen, m.id])),
+    const groups = groupOrderedMenus(menus.value)
+    function children(parentId: string | null, seen: Set<string>): MenuNode[] {
+        return (groups.get(parentId) ?? [])
+            .filter((menu) => !seen.has(menu.id))
+            .map((menu) => ({
+                ...menu,
+                children: children(menu.id, new Set([...seen, menu.id])),
             }))
     }
     return children(null, new Set())

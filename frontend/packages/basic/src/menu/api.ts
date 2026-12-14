@@ -1,3 +1,4 @@
+import { parsePermission, type Permission } from '../permission'
 import type { components } from '@ontoaxis/contract/management'
 import {
     requestJson,
@@ -9,53 +10,45 @@ import {
     list,
 } from '@ontoaxis/web'
 export type Menu = components['schemas']['MenuVO']
-export type Permission = components['schemas']['PermissionDefinition']
 export type MenuOperation = components['schemas']['MenuOperationBindingDTO']
 export type MenuOperationInput = components['schemas']['MenuOperationVO']
-export function menu(value: unknown): Menu {
-    const v = record(value)
-    const menuType = parseMenuType(v.menuType)
+function parseMenu(value: unknown): Menu {
+    const data = record(value)
+    const menuType = parseMenuType(data.menuType)
     return {
-        id: string(v.id),
-        parentId: nullableString(v.parentId),
+        id: string(data.id),
+        parentId: nullableString(data.parentId),
         menuType,
-        name: string(v.name),
-        icon: string(v.icon),
-        sortOrder: integer(v.sortOrder),
-        enabled: boolean(v.enabled),
-        entryCode: nullableString(v.entryCode),
-        routePath: nullableString(v.routePath),
-        accessPermissionCode: nullableString(v.accessPermissionCode),
-        operations: list(v.operations, menuOperation),
-        version: integer(v.version),
+        name: string(data.name),
+        icon: string(data.icon),
+        sortOrder: integer(data.sortOrder),
+        enabled: boolean(data.enabled),
+        entryCode: nullableString(data.entryCode),
+        routePath: nullableString(data.routePath),
+        accessPermissionCode: nullableString(data.accessPermissionCode),
+        operations: list(data.operations, parseMenuOperation),
+        version: integer(data.version),
     }
 }
-export async function fetchMenus(navigation = false) {
-    return list(
-        await requestJson(
-            navigation ? '/api/system/navigation/list' : '/api/system/menu/list'
-        ),
-        menu
-    )
+export async function fetchMenus() {
+    return list(await requestJson('/api/system/menu/list'), parseMenu)
 }
+
+export async function fetchNavigation() {
+    return list(await requestJson('/api/system/navigation/list'), parseMenu)
+}
+
 export async function fetchPermissionOptions(): Promise<Permission[]> {
     return list(
         await requestJson('/api/system/menu/permission-options'),
-        (value) => {
-            const v = record(value)
-            return {
-                code: string(v.code),
-                name: string(v.name),
-                module: string(v.module),
-            }
-        }
+        parsePermission
     )
 }
 export async function saveMenu(
     id: string | null,
     body: components['schemas']['SaveMenuVO']
 ) {
-    return menu(
+    return parseMenu(
         await requestJson(
             id
                 ? `/api/system/menu/${encodeURIComponent(id)}/update`
@@ -71,15 +64,15 @@ export async function deleteMenu(value: Menu) {
     )
 }
 
-export function menuOperation(value: unknown): MenuOperation {
-    const v = record(value)
+export function parseMenuOperation(value: unknown): MenuOperation {
+    const data = record(value)
     return {
-        operationTypeId: string(v.operationTypeId),
-        operationCode: string(v.operationCode),
-        name: string(v.name),
-        permissionCode: string(v.permissionCode),
-        enabled: boolean(v.enabled),
-        sortOrder: integer(v.sortOrder),
+        operationTypeId: string(data.operationTypeId),
+        operationCode: string(data.operationCode),
+        name: string(data.name),
+        permissionCode: string(data.permissionCode),
+        enabled: boolean(data.enabled),
+        sortOrder: integer(data.sortOrder),
     }
 }
 

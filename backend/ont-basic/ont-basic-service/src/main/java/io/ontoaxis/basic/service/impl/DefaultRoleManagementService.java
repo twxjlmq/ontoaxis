@@ -2,15 +2,16 @@ package io.ontoaxis.basic.service.impl;
 
 import java.util.UUID;
 
-import io.ontoaxis.core.pagination.AccessPage;
-import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.service.RoleManagementService;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.core.pagination.PageRequest;
 
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultRoleManagementService implements RoleManagementService {
 
 	private final RoleRepositoryOperations roleRepository;
@@ -49,7 +50,7 @@ public class DefaultRoleManagementService implements RoleManagementService {
 	 */
 	@Override
 	public AccessPage<RoleDTO> findRoles(String q, int page, int pageSize) {
-		validatePagination(q, page, pageSize);
+		PageRequest.validateSearch(q, page, pageSize);
 		return this.roleRepository.findRoles(q, page, pageSize);
 	}
 
@@ -101,10 +102,9 @@ public class DefaultRoleManagementService implements RoleManagementService {
 	public RoleDTO updateRole(String roleId, String name, boolean enabled, long version, WriteMetadataDTO metadata) {
 		RoleDTO before = this.roleRepository.getRoleByIdForUpdate(roleId);
 		metadata.verifyVersion(before.version());
-		getEditableRole(roleId, version, true);
+		before.verifyEditable(version);
 		validateRoleName(name);
-		this.roleRepository.updateRole(roleId, name, enabled, version, metadata);
-		return this.roleRepository.getRoleById(roleId);
+		return this.roleRepository.updateRole(roleId, name, enabled, version, metadata);
 	}
 
 	/**
@@ -115,8 +115,8 @@ public class DefaultRoleManagementService implements RoleManagementService {
 	@Override
 	@Transactional
 	public void deleteRole(String roleId, WriteMetadataDTO metadata) {
-		metadata.verifyVersion(this.roleRepository.getRoleByIdForUpdate(roleId).version());
-		RoleDTO role = this.roleRepository.getRoleById(roleId);
+		RoleDTO role = this.roleRepository.getRoleByIdForUpdate(roleId);
+		metadata.verifyVersion(role.version());
 		if (role.builtin()) {
 			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色不能删除");
 		}
@@ -124,39 +124,7 @@ public class DefaultRoleManagementService implements RoleManagementService {
 		if (!this.subjectRoleRepository.findRoleMembers(roleId).isEmpty()) {
 			throw new BusinessException(409, "ROLE_HAS_MEMBERS", "请先撤销角色成员");
 		}
-		this.roleRepository.deleteRole(roleId, metadata);
-
-	}
-
-	/**
-	 * 限制搜索长度、分页大小及偏移范围。
-	 * @param q 按编码或名称匹配的搜索词
-	 * @param page 从一开始的页码
-	 * @param size 每页数量，一至一百
-	 */
-	private void validatePagination(String q, int page, int size) {
-		if (q == null || q.length() > 128 || page < 1 || page > PageRequest.MAX_PAGE || size < 1
-				|| size > PageRequest.MAX_PAGE_SIZE) {
-			invalidInput("分页或搜索条件不合法");
-		}
-	}
-
-	/**
-	 * 校验角色当前版本以及内置角色保护。
-	 * @param roleId UUID格式的角色独立字符串标识
-	 * @param version 客户端读取的预期角色版本
-	 * @param protect 是否拒绝修改内置角色
-	 * @return 操作后的角色快照；幂等无变化时返回原角色
-	 */
-	private RoleDTO getEditableRole(String roleId, long version, boolean protect) {
-		RoleDTO role = this.roleRepository.getRoleById(roleId);
-		if (role.version() != version) {
-			throw new BusinessException(409, "VERSION_CONFLICT", "角色已被修改，请刷新");
-		}
-		if (protect && role.builtin()) {
-			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色不能修改");
-		}
-		return role;
+		this.roleRepository.deleteRole(role.id(), metadata);
 	}
 
 	/**

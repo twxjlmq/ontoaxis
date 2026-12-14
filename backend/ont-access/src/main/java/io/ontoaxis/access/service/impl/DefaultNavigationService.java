@@ -1,6 +1,5 @@
 package io.ontoaxis.access.service.impl;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +12,7 @@ import io.ontoaxis.core.dto.NavigationItemDTO;
 import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.authorization.NavigationDataProvider;
+import io.ontoaxis.core.util.InternalRoutePathUtils;
 
 import org.springframework.stereotype.Service;
 
@@ -44,7 +44,7 @@ public class DefaultNavigationService implements NavigationService {
 	 * @return 具有有效入口和启用祖先的当前导航
 	 */
 	@Override
-	public List<NavigationItemDTO> navigation() {
+	public List<NavigationItemDTO> findVisibleMenus() {
 
 		Set<String> permissions = this.authorizationService.currentPermissions();
 		List<NavigationItemDTO> menus = this.navigationDataProvider.findMenus();
@@ -54,41 +54,36 @@ public class DefaultNavigationService implements NavigationService {
 		Set<String> visible = new HashSet<>();
 		for (NavigationItemDTO menu : menus) {
 
-			if (!(menu.menuType() == MenuType.PAGE)
-					|| !io.ontoaxis.core.util.InternalRoutePathUtils.isValid(menu.routePath())
+			if (menu.menuType() != MenuType.PAGE || !InternalRoutePathUtils.isValid(menu.routePath())
 					|| menu.accessPermissionCode() == null || !permissions.contains(menu.accessPermissionCode())) {
 				continue;
 			}
 
-			List<String> ancestors = new ArrayList<>();
-			NavigationItemDTO cursor = menu;
-			Set<String> visited = new HashSet<>();
-			boolean valid = true;
-			while (cursor != null) {
-				if (!cursor.enabled() || !visited.add(cursor.id()) || visited.size() > 8) {
-					valid = false;
-					break;
-				}
-				ancestors.add(cursor.id());
-				if (cursor.parentId() == null) {
-					// 仅有有效应用祖先的页面进入导航，不为存储中的游离页面生成应用。
-					if (cursor.menuType() != MenuType.APPLICATION) {
-						valid = false;
-					}
-					break;
-				}
-				cursor = byId.get(cursor.parentId());
-				if (cursor == null || !(cursor.menuType().canContainChildren())) {
-					valid = false;
-					break;
-				}
-			}
-			if (valid) {
-				visible.addAll(ancestors);
-			}
+			visible.addAll(visiblePath(menu, byId));
 		}
 		return menus.stream().filter(menu -> visible.contains(menu.id())).toList();
 
+	}
+
+	/**
+	 * 整条父链必须启用并能在八层内到达应用根节点，否则隐藏该页面。
+	 * @param page 已通过页面权限检查的菜单
+	 * @param byId 本次导航的菜单索引
+	 * @return 页面与父节点标识，无效路径返回空集
+	 */
+	private Set<String> visiblePath(NavigationItemDTO page, Map<String, NavigationItemDTO> byId) {
+		Set<String> path = new HashSet<>();
+		NavigationItemDTO current = page;
+		while (current.enabled() && path.add(current.id()) && path.size() <= 8) {
+			if (current.parentId() == null) {
+				return current.menuType() == MenuType.APPLICATION ? path : Set.of();
+			}
+			current = byId.get(current.parentId());
+			if (current == null || !current.menuType().canContainChildren()) {
+				return Set.of();
+			}
+		}
+		return Set.of();
 	}
 
 }

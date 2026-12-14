@@ -2,8 +2,7 @@ package io.ontoaxis.basic.controller;
 
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
-import io.ontoaxis.core.security.context.CheckedEntryContext;
+import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.web.web.BaseResponse;
@@ -42,17 +41,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/operation-type")
 public class OperationTypeController {
 
-	private final CheckedEntryContext checkedEntryContext;
+	private final AuthorizationMetadataContext authorizationContext;
 
 	private final OperationTypeService operationTypeService;
 
 	/**
 	 * 读取操作类型分页。
 	 * @param operationTypeService 受权限保护的目录业务用例
-	 * @param checkedEntryContext 已校验的服务端入口上下文
+	 * @param authorizationContext 已校验的服务端入口上下文
 	 */
-	public OperationTypeController(OperationTypeService operationTypeService, CheckedEntryContext checkedEntryContext) {
-		this.checkedEntryContext = checkedEntryContext;
+	public OperationTypeController(OperationTypeService operationTypeService,
+			AuthorizationMetadataContext authorizationContext) {
+		this.authorizationContext = authorizationContext;
 		this.operationTypeService = operationTypeService;
 	}
 
@@ -82,8 +82,8 @@ public class OperationTypeController {
 	@GetMapping("/options")
 	@RequiresPermission(value = MenuPermissions.READ_PERMISSION, label = "查看菜单")
 	public ListResponse<OperationTypeVO> options() {
-		return ListResponse
-			.success(this.operationTypeService.options().stream().map(OperationTypeVO::fromDTO).toList());
+		return ListResponse.success(
+				this.operationTypeService.findOperationTypeOptions().stream().map(OperationTypeVO::fromDTO).toList());
 	}
 
 	/**
@@ -95,8 +95,9 @@ public class OperationTypeController {
 	@PostMapping("/create")
 	@RequiresPermission(value = OperationTypePermissions.CREATE_PERMISSION, label = "新增操作类型")
 	public DataResponse<OperationTypeVO> create(@Valid @RequestBody SaveOperationTypeVO command) {
+		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
 		return DataResponse
-			.success(OperationTypeVO.fromDTO(this.operationTypeService.create(command.toDTO(), metadata())));
+			.success(OperationTypeVO.fromDTO(this.operationTypeService.create(command.toDTO(), metadata)));
 	}
 
 	/**
@@ -111,8 +112,9 @@ public class OperationTypeController {
 	public DataResponse<OperationTypeVO> update(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable String id,
 			@Valid @RequestBody SaveOperationTypeVO command) {
+		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
 		return DataResponse
-			.success(OperationTypeVO.fromDTO(this.operationTypeService.update(id, command.toDTO(), metadata())));
+			.success(OperationTypeVO.fromDTO(this.operationTypeService.update(id, command.toDTO(), metadata)));
 	}
 
 	/**
@@ -124,17 +126,9 @@ public class OperationTypeController {
 	@PostMapping("/{id}/delete")
 	@RequiresPermission(value = OperationTypePermissions.DELETE_PERMISSION, label = "删除操作类型")
 	public BaseResponse delete(@Parameter(description = "目标资源稳定ID", required = true) @PathVariable String id) {
-		this.operationTypeService.delete(id, metadata());
+		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
+		this.operationTypeService.delete(id, metadata);
 		return BaseResponse.success();
-	}
-
-	/**
-	 * 获取入口已校验的审计元数据。
-	 * @return 服务端写入元数据
-	 */
-	private WriteMetadataDTO metadata() {
-		CheckedEntryDTO entry = this.checkedEntryContext.current();
-		return new WriteMetadataDTO(entry.actor(), entry.targetVersion());
 	}
 
 }

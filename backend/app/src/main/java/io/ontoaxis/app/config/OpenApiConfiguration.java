@@ -2,8 +2,8 @@ package io.ontoaxis.app.config;
 
 import java.util.List;
 
-import io.ontoaxis.web.controller.CsrfController;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.CsrfController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
@@ -16,8 +16,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
-import org.springdoc.core.customizers.OperationCustomizer;
-import org.springdoc.core.models.GroupedOpenApi;
+import org.springdoc.core.customizers.GlobalOperationCustomizer;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -65,41 +64,11 @@ public class OpenApiConfiguration {
 	}
 
 	/**
-	 * @return 会话公开契约，不把框架登录回调和令牌端点导出为业务工具
-	 */
-	@Bean
-	GroupedOpenApi sessionOpenApi() {
-		return group("session", "/api/session/**");
-	}
-
-	/**
-	 * @return 系统管理及当前权限、导航契约
-	 */
-	@Bean
-	GroupedOpenApi managementOpenApi() {
-		return group("management", "/api/system/**", "/api/access/**");
-	}
-
-	/**
-	 * 分组仅筛选实际 Controller，不手写接口或 Schema 副本。
-	 * @param name 稳定分组名
-	 * @param paths 当前分组路径范围
-	 * @return 带公共错误语义的分组
-	 */
-	private GroupedOpenApi group(String name, String... paths) {
-		return GroupedOpenApi.builder()
-			.group(name)
-			.pathsToMatch(paths)
-			.addOperationCustomizer(operationDocumentation())
-			.build();
-	}
-
-	/**
 	 * 汇总公共拒绝状态及稳定权限编码说明，不改变 Controller 响应类型。
 	 * @return 文档定制器
 	 */
 	@Bean
-	OperationCustomizer operationDocumentation() {
+	GlobalOperationCustomizer operationDocumentation() {
 		return (operation, method) -> {
 			for (String code : List.of("400", "401", "403", "404", "409")) {
 				if (!operation.getResponses().containsKey(code)) {

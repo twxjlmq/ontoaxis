@@ -1,21 +1,29 @@
 package io.ontoaxis.basic.config;
 
-import io.ontoaxis.basic.entity.SysRole;
-import io.ontoaxis.basic.service.PermissionCatalogService;
+import java.util.Optional;
 
-import org.springframework.boot.ApplicationRunner;
+import jakarta.persistence.EntityManagerFactory;
+
+import io.ontoaxis.basic.entity.SysRole;
+import io.ontoaxis.basic.repository.SystemInitializationRepository;
+import io.ontoaxis.basic.service.AdministratorService;
+import io.ontoaxis.basic.service.impl.DefaultSystemInitializationService;
+import io.ontoaxis.core.security.identity.IdentityInitializationService;
+
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 
 /**
  * 定义基础模块的扫描与持久化边界，普通组件由 Spring 自动注入。
  * <p>
- * 仅保留实体映射、启动权限目录同步及 Hibernate 校验；首次初始化开关由 {@link SystemInitializationConfiguration}
- * 独立管理。不按角色、菜单等业务逐个创建配置类。
+ * 首次初始化仅在显式开启并配置数据库时注册，不影响普通服务与权限目录同步。
  * </p>
  *
  * @author 乌草坡
@@ -24,6 +32,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(basePackages = { "io.ontoaxis.basic.repository.impl", "io.ontoaxis.basic.service.impl",
 		"io.ontoaxis.basic.integration.authorization" })
+@EnableConfigurationProperties(SystemInitializationProperties.class)
 @EntityScan(basePackageClasses = SysRole.class)
 @ImportAutoConfiguration(BasicJpaRepositoryConfiguration.class)
 public class BasicConfiguration {
@@ -37,13 +46,23 @@ public class BasicConfiguration {
 	}
 
 	/**
-	 * 在应用启动时同步可信代码声明，不经用户管理入口执行。
-	 * @param permissionCatalogService 代码声明目录及同步服务
-	 * @return 启动同步任务
+	 * 仅为开启首次初始化的应用装配管理员引导服务。
+	 * @param properties 已验证的初始化配置
+	 * @param entityManagerFactory 业务 PostgreSQL 上下文
+	 * @param systemInitializationRepository 状态行持久化
+	 * @param administratorService 本枢管理员授权能力
+	 * @param clientRegistrationRepository 可信 OIDC 身份源配置
+	 * @return 仅在认证后运行的一次性初始化扩展
 	 */
 	@Bean
-	ApplicationRunner systemCapabilitySynchronization(PermissionCatalogService permissionCatalogService) {
-		return arguments -> permissionCatalogService.synchronizeCapabilities();
+	@ConditionalOnProperty(prefix = "ontoaxis.system.initialization", name = "enabled", havingValue = "true")
+	IdentityInitializationService identityInitializationService(SystemInitializationProperties properties,
+			Optional<EntityManagerFactory> entityManagerFactory,
+			SystemInitializationRepository systemInitializationRepository, AdministratorService administratorService,
+			ClientRegistrationRepository clientRegistrationRepository) {
+		entityManagerFactory.orElseThrow(() -> new IllegalStateException("首次初始化必须启用 PostgreSQL，请配置业务数据源"));
+		return new DefaultSystemInitializationService(properties, systemInitializationRepository, administratorService,
+				clientRegistrationRepository);
 	}
 
 }

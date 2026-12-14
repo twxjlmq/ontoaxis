@@ -2,9 +2,8 @@ package io.ontoaxis.basic.service;
 
 import java.util.List;
 
-import io.ontoaxis.core.capability.PermissionDefinition;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 
 /**
  * 管理角色权限查询、幂等增量变更及带版本的显式整批替换。
@@ -13,12 +12,6 @@ import io.ontoaxis.basic.dto.RoleDTO;
  * @since 0.1.0
  */
 public interface RolePermissionService {
-
-	/**
-	 * 执行权限目录查询用例。
-	 * @return 代码注册的可信权限定义列表
-	 */
-	List<PermissionDefinition> findPermissions();
 
 	/**
 	 * 查询目标角色已配置的权限。

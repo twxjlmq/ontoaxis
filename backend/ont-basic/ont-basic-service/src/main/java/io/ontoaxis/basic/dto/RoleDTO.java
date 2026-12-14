@@ -1,5 +1,7 @@
 package io.ontoaxis.basic.dto;
 
+import io.ontoaxis.core.exception.BusinessException;
+
 /**
  * 映射 sys_role 的角色定义及并发版本，不作为 HTTP 响应契约。
  *
@@ -13,4 +15,18 @@ package io.ontoaxis.basic.dto;
  * @since 0.1.0
  */
 public record RoleDTO(String id, String code, String name, boolean enabled, boolean builtin, long version) {
+
+	/**
+	 * 在加锁后的角色快照上校验显式修改或完整权限替换的前置条件。
+	 * @param expectedVersion 客户端提交的角色版本
+	 */
+	public void verifyEditable(long expectedVersion) {
+		if (version != expectedVersion) {
+			throw new BusinessException(409, "VERSION_CONFLICT", "角色已被修改，请刷新");
+		}
+		if (builtin) {
+			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色不能修改");
+		}
+	}
+
 }

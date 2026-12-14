@@ -38,7 +38,7 @@ public class NavigationController {
 	@Operation(operationId = "navigationList", summary = "读取当前会话可见导航。")
 	@GetMapping("/list")
 	public ListResponse<NavigationItemDTO> list() {
-		return ListResponse.success(this.navigationService.navigation());
+		return ListResponse.success(this.navigationService.findVisibleMenus());
 	}
 
 }

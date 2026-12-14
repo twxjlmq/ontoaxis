@@ -3,6 +3,8 @@ package io.ontoaxis.basic.service.impl;
 import io.ontoaxis.basic.service.AdministratorService;
 import io.ontoaxis.basic.service.RoleService;
 
+import org.springframework.stereotype.Service;
+
 /**
  * 查询本枢管理员身份，并将首次授权和审计加入初始化事务。
  *
@@ -13,7 +15,7 @@ import io.ontoaxis.basic.service.RoleService;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultAdministratorService implements AdministratorService {
 
 	private static final String SYSTEM_ADMIN_ROLE = "system_admin";

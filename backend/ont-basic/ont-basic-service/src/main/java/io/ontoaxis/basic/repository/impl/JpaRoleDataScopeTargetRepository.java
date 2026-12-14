@@ -5,7 +5,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
 
 import io.ontoaxis.basic.entity.SysRoleDataScopeTarget;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
@@ -15,8 +14,6 @@ import io.ontoaxis.core.repository.UuidIdentifier;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
 import io.ontoaxis.core.security.identity.DirectoryUser;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -28,27 +25,25 @@ import org.springframework.stereotype.Repository;
 @Repository("roleDataScopeTargetRepository")
 public class JpaRoleDataScopeTargetRepository implements RoleDataScopeTargetRepository {
 
-	private Optional<EntityManager> sharedEntityManager = Optional.empty();
+	private final Optional<EntityManager> entityManager;
 
 	/**
-	 * @param factory 应用配置的实体工厂，可缺省
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
 	 */
-	@Autowired
-	void setEntityManagerFactory(Optional<EntityManagerFactory> factory) {
-		this.sharedEntityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
+	public JpaRoleDataScopeTargetRepository(Optional<EntityManager> entityManager) {
+		this.entityManager = entityManager;
 	}
 
 	/**
-	 * @return Spring 管理的事务感知实体管理器
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
 	 */
-	private EntityManager entityManager() {
-		return this.sharedEntityManager
-			.orElseThrow(() -> new BusinessException(503, "DATABASE_REQUIRED", "数据权限需要业务数据库"));
+	private EntityManager requireEntityManager() {
+		return this.entityManager.orElseThrow(() -> new BusinessException(503, "DATABASE_REQUIRED", "数据权限需要业务数据库"));
 	}
 
 	@Override
 	public RoleDataScopeTargetsDTO findTargets(String roleId) {
-		var rows = entityManager()
+		var rows = requireEntityManager()
 			.createQuery(
 					"select t from SysRoleDataScopeTarget t where t.roleId=:roleId order by t.targetType,t.targetId",
 					SysRoleDataScopeTarget.class)
@@ -72,25 +67,25 @@ public class JpaRoleDataScopeTargetRepository implements RoleDataScopeTargetRepo
 
 	@Override
 	public void replaceTargets(String roleId, RoleDataScopeTargetsDTO targets) {
-		entityManager().flush();
-		entityManager().createQuery("delete from SysRoleDataScopeTarget t where t.roleId=:roleId")
+		requireEntityManager().flush();
+		requireEntityManager().createQuery("delete from SysRoleDataScopeTarget t where t.roleId=:roleId")
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
 			.executeUpdate();
-		entityManager().clear();
+		requireEntityManager().clear();
 		for (var user : targets.users()) {
 			var target = newTarget(roleId, "USER", user.id(), user.displayName());
 			target.setUsername(user.username());
 			target.setEnabled(user.enabled());
-			entityManager().persist(target);
+			requireEntityManager().persist(target);
 		}
 		for (var department : targets.departments()) {
 			var target = newTarget(roleId, "DEPARTMENT", department.id(), department.name());
 			target.setParentId(department.parentId());
 			target.setPath(department.path());
 			target.setHasChildren(department.hasChildren());
-			entityManager().persist(target);
+			requireEntityManager().persist(target);
 		}
-		entityManager().flush();
+		requireEntityManager().flush();
 	}
 
 	/**

@@ -1,12 +1,14 @@
 package io.ontoaxis.basic.repository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.core.dto.RoleDataScopeDTO;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 
 /**
  * 保存角色数据范围定义，并只读取确实授予指定操作的有效角色范围。
@@ -24,19 +26,13 @@ public interface RoleDataScopeRepository {
 	Optional<RoleDataScopeDTO> findByRoleId(String roleId);
 
 	/**
-	 * 按预期版本创建或更新定义。
-	 * @param scope 已验证快照
-	 * @param expectedVersion 预期版本，零为首次配置
-	 */
-	void saveRoleDataScope(RoleDataScopeDTO scope, long expectedVersion);
-
-	/**
-	 * 查询该操作的有效角色范围。
+	 * 批量读取有效角色范围。没有授权的操作对应空列表，不与其他操作共享范围。
 	 * @param identity 可信身份
-	 * @param permissionCode 已声明操作
-	 * @return 有界角色范围
+	 * @param permissionCodes 已声明的有效权限编码
+	 * @return 按权限编码独立分组的角色范围
 	 */
-	List<RoleDataScopeDTO> findEffectiveScopes(AuthenticatedIdentity identity, String permissionCode);
+	Map<String, List<RoleDataScopeDTO>> findEffectiveScopes(AuthenticatedIdentity identity,
+			Set<String> permissionCodes);
 
 	/**
 	 * @param scope 新配置

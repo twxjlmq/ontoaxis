@@ -1,6 +1,6 @@
 package io.ontoaxis.access.security.permission;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
+import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
 import org.aopalliance.intercept.MethodInvocation;
 
 import org.springframework.aop.ProxyMethodInvocation;
@@ -11,11 +11,11 @@ import org.springframework.aop.ProxyMethodInvocation;
  * @author 乌草坡
  * @since 0.1.0
  */
-final class CheckedEntryInvocationAttributes {
+final class AuthorizationInvocationAttributes {
 
-	private static final String ATTRIBUTE = CheckedEntryInvocationAttributes.class.getName() + ".entry";
+	private static final String ATTRIBUTE = AuthorizationInvocationAttributes.class.getName() + ".entry";
 
-	private CheckedEntryInvocationAttributes() {
+	private AuthorizationInvocationAttributes() {
 	}
 
 	/**
@@ -23,7 +23,7 @@ final class CheckedEntryInvocationAttributes {
 	 * @param invocation 当前 Spring 调用
 	 * @param entry 可信操作者与目标事实
 	 */
-	static void setEntry(MethodInvocation invocation, CheckedEntryDTO entry) {
+	static void setMetadata(MethodInvocation invocation, AuthorizationMetadataDTO entry) {
 		requireProxyInvocation(invocation).setUserAttribute(ATTRIBUTE, entry);
 	}
 
@@ -32,11 +32,11 @@ final class CheckedEntryInvocationAttributes {
 	 * @param invocation 当前 Spring 调用
 	 * @return 已通过授权检查的入口事实
 	 */
-	static CheckedEntryDTO removeEntry(MethodInvocation invocation) {
+	static AuthorizationMetadataDTO takeMetadata(MethodInvocation invocation) {
 		ProxyMethodInvocation proxy = requireProxyInvocation(invocation);
 		Object entry = proxy.getUserAttribute(ATTRIBUTE);
 		proxy.setUserAttribute(ATTRIBUTE, null);
-		if (!(entry instanceof CheckedEntryDTO checked)) {
+		if (!(entry instanceof AuthorizationMetadataDTO checked)) {
 			throw new IllegalStateException("缺少原生方法授权结果");
 		}
 		return checked;

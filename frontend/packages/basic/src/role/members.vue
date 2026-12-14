@@ -30,32 +30,32 @@
                 v-else
                 :data="members"
                 empty-text="暂无角色成员">
-                <el-table-column
+                <identity-column
                     label="姓名/昵称"
                     min-width="150">
-                    <template #default="scope">
-                        {{ getIdentityDisplayName(identity(scope.row)) }}
+                    <template #default="{ row }">
+                        {{ getIdentityDisplayName(row) }}
                     </template>
-                </el-table-column>
-                <el-table-column
+                </identity-column>
+                <identity-column
                     prop="username"
                     label="用户名"
                     min-width="110"
                     show-overflow-tooltip />
-                <el-table-column
+                <identity-column
                     prop="issuer"
                     label="身份来源"
                     min-width="180"
                     show-overflow-tooltip />
-                <el-table-column
+                <identity-column
                     prop="subject"
                     label="身份标识"
                     show-overflow-tooltip
                     min-width="180" />
-                <el-table-column
+                <identity-column
                     label="操作"
                     width="80">
-                    <template #default="scope">
+                    <template #default="{ row }">
                         <ont-row-actions>
                             <el-button
                                 link
@@ -64,12 +64,12 @@
                                     busy ||
                                     !canOperate('/system/roles', 'members')
                                 "
-                                @click="change(identity(scope.row), 'revoke')">
+                                @click="change(row, 'revoke')">
                                 撤销
                             </el-button>
                         </ont-row-actions>
                     </template>
-                </el-table-column>
+                </identity-column>
             </ont-data-table>
         </section>
         <section class="ont-dialog-section">
@@ -154,7 +154,6 @@
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
-import { identity } from './api'
 import {
     usePermissions,
     OntDataTable,
@@ -185,6 +184,8 @@ import {
     type Role,
     type Identity,
 } from './api'
+
+const IdentityColumn = ElTableColumn<Identity>
 
 defineOptions({ name: 'OntRoleMembers' })
 

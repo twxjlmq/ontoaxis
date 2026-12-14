@@ -1,19 +1,19 @@
 package io.ontoaxis.basic.service;
 
-import io.ontoaxis.core.security.identity.IdentityObservationService;
-import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.basic.dto.IdentityDTO;
+import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.core.security.identity.IdentityMappingService;
 
 /**
  * 提供外部身份显示目录查询及可信身份登记契约，不管理身份平台账号。
  * <p>
- * 登录观察回调继承自IdentityObservationService，登记不授予应用权限。
+ * 登录登记回调继承自IdentityMappingService，登记不授予应用权限。
  * </p>
  *
  * @author 乌草坡
  * @since 0.1.0
  */
-public interface IdentityDirectoryService extends IdentityObservationService {
+public interface IdentityDirectoryService extends IdentityMappingService {
 
 	/**
 	 * 在当前管理权限下查询已登记身份。

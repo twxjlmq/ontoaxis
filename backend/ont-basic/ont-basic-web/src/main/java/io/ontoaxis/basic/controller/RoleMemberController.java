@@ -3,8 +3,7 @@ package io.ontoaxis.basic.controller;
 import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
-import io.ontoaxis.core.security.context.CheckedEntryContext;
+import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.ListResponse;
@@ -39,17 +38,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/role/{roleId}/member")
 public class RoleMemberController {
 
-	private final CheckedEntryContext checkedEntryContext;
+	private final AuthorizationMetadataContext authorizationContext;
 
 	private final RoleMemberService roleMemberService;
 
 	/**
 	 * 创建角色成员的查询、分配和撤销控制器。
 	 * @param roleMemberService 对应的业务服务
-	 * @param checkedEntryContext 已校验的服务端入口上下文
+	 * @param authorizationContext 已校验的服务端入口上下文
 	 */
-	public RoleMemberController(RoleMemberService roleMemberService, CheckedEntryContext checkedEntryContext) {
-		this.checkedEntryContext = checkedEntryContext;
+	public RoleMemberController(RoleMemberService roleMemberService,
+			AuthorizationMetadataContext authorizationContext) {
+		this.authorizationContext = authorizationContext;
 		this.roleMemberService = roleMemberService;
 	}
 
@@ -81,8 +81,10 @@ public class RoleMemberController {
 	public DataResponse<RoleVO> assign(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId,
 			@Valid @RequestBody RoleMemberVO request) {
-		return DataResponse.success(RoleVO.fromDTO(this.roleMemberService.assignRoleMember(roleId, request.issuer(),
-				request.subject(), metadataFor(roleId))));
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
+		return DataResponse.success(RoleVO
+			.fromDTO(this.roleMemberService.assignRoleMember(roleId, request.issuer(), request.subject(), metadata)));
 	}
 
 	/**
@@ -99,18 +101,10 @@ public class RoleMemberController {
 	public DataResponse<RoleVO> revoke(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId,
 			@Valid @RequestBody RoleMemberVO request) {
-		return DataResponse.success(RoleVO.fromDTO(this.roleMemberService.revokeRoleMember(roleId, request.issuer(),
-				request.subject(), metadataFor(roleId))));
-	}
-
-	/**
-	 * 获取与目标匹配的入口元数据。
-	 * @param id 当前请求目标标识
-	 * @return 服务端写入元数据
-	 */
-	private WriteMetadataDTO metadataFor(String id) {
-		CheckedEntryDTO entry = this.checkedEntryContext.currentFor(id);
-		return new WriteMetadataDTO(entry.actor(), entry.targetVersion());
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
+		return DataResponse.success(RoleVO
+			.fromDTO(this.roleMemberService.revokeRoleMember(roleId, request.issuer(), request.subject(), metadata)));
 	}
 
 }

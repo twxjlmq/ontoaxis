@@ -137,7 +137,7 @@ export function useWorkspace() {
         try {
             const [codes, menus] = await Promise.allSettled([
                 fetchCapabilities(),
-                fetchNavigation(true),
+                fetchNavigation(),
             ])
             if (current !== sequence) return
             if (codes.status === 'rejected') throw codes.reason

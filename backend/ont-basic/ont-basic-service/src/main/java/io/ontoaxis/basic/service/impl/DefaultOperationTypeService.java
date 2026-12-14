@@ -3,15 +3,16 @@ package io.ontoaxis.basic.service.impl;
 import java.util.List;
 import java.util.UUID;
 
-import io.ontoaxis.core.pagination.AccessPage;
-import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.dto.OperationTypeCommandDTO;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.MenuRepositoryOperations;
 import io.ontoaxis.basic.repository.OperationTypeRepositoryOperations;
 import io.ontoaxis.basic.service.OperationTypeService;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.pagination.AccessPage;
 
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -20,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultOperationTypeService implements OperationTypeService {
 
 	private final OperationTypeRepositoryOperations operationTypeRepository;
@@ -47,7 +48,7 @@ public class DefaultOperationTypeService implements OperationTypeService {
 	}
 
 	@Override
-	public List<OperationTypeDTO> options() {
+	public List<OperationTypeDTO> findOperationTypeOptions() {
 		return this.operationTypeRepository.findOperationTypes();
 	}
 
@@ -111,10 +112,13 @@ public class DefaultOperationTypeService implements OperationTypeService {
 	 * @return 存在的目录项
 	 */
 	private OperationTypeDTO getType(String id) {
+		if (id == null) {
+			throw invalid("操作类型标识不正确");
+		}
 		try {
 			UUID.fromString(id);
 		}
-		catch (RuntimeException exception) {
+		catch (IllegalArgumentException exception) {
 			throw invalid("操作类型标识不正确");
 		}
 		return this.operationTypeRepository.findOperationTypeById(id)

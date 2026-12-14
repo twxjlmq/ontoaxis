@@ -3,13 +3,14 @@ package io.ontoaxis.basic.service.impl;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import io.ontoaxis.basic.repository.ChangeAuditLogRepository;
 import io.ontoaxis.core.audit.ChangeAuditLogService;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.basic.repository.ChangeAuditLogRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultChangeAuditLogService implements ChangeAuditLogService {
 
 	private static final int MAX_SNAPSHOT_BYTES = 131072;

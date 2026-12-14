@@ -1,10 +1,10 @@
 package io.ontoaxis.basic.controller;
 
+import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.core.capability.PermissionDefinition;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.web.ListResponse;
-import io.ontoaxis.basic.capability.RolePermissions;
-import io.ontoaxis.basic.service.RolePermissionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -26,14 +26,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/permission")
 public class PermissionController {
 
-	private final RolePermissionService rolePermissionService;
+	private final PermissionCatalogService permissionCatalogService;
 
 	/**
 	 * 创建代码注册权限目录的查询控制器。
-	 * @param rolePermissionService 对应的业务服务
+	 * @param permissionCatalogService 当前应用已注册的权限目录
 	 */
-	public PermissionController(RolePermissionService rolePermissionService) {
-		this.rolePermissionService = rolePermissionService;
+	public PermissionController(PermissionCatalogService permissionCatalogService) {
+		this.permissionCatalogService = permissionCatalogService;
 	}
 
 	/**
@@ -44,7 +44,7 @@ public class PermissionController {
 	@GetMapping("/list")
 	@RequiresPermission(value = RolePermissions.MANAGE_PERMISSION, label = "配置角色授权")
 	public ListResponse<PermissionDefinition> list() {
-		return ListResponse.success(this.rolePermissionService.findPermissions());
+		return ListResponse.success(this.permissionCatalogService.findDefinitions());
 	}
 
 }

@@ -23,7 +23,7 @@ public class CapabilityConfiguration {
 	 */
 	@Bean
 	CapabilityRegistry capabilityRegistry(ConfigurableListableBeanFactory beanFactory) {
-		return new CapabilityRegistry(new PermissionAnnotationScanner(beanFactory));
+		return new CapabilityRegistry(new PermissionAnnotationScanner(beanFactory)::scan);
 	}
 
 }

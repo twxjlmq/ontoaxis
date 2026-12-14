@@ -1,13 +1,12 @@
 package io.ontoaxis.web.capability;
 
-import io.ontoaxis.core.capability.PermissionDefinition;
-
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import io.ontoaxis.core.capability.PermissionDefinition;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 
 import org.springframework.aop.framework.autoproxy.AutoProxyUtils;
@@ -27,13 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * @author 乌草坡
  * @since 0.1.0
  */
-public final class PermissionAnnotationScanner
-		implements java.util.function.Supplier<List<io.ontoaxis.core.capability.PermissionDefinition>> {
-
-	@Override
-	public List<io.ontoaxis.core.capability.PermissionDefinition> get() {
-		return scan();
-	}
+public final class PermissionAnnotationScanner {
 
 	private final ConfigurableListableBeanFactory beanFactory;
 

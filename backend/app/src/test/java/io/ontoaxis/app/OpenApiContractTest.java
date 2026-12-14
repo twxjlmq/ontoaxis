@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-import io.ontoaxis.basic.service.PermissionCatalogService;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -23,7 +22,6 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -44,10 +42,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(classes = { OntoAxisApplication.class, OpenApiContractTest.IdentityConfiguration.class },
 		properties = "spring.config.location=classpath:application-openapi-test.yaml")
 class OpenApiContractTest {
-
-	// 文档生成不执行数据库启动同步；实际同步由真实PG集成测试覆盖。
-	@MockitoBean
-	private PermissionCatalogService permissionCatalogService;
 
 	@Autowired
 	private WebApplicationContext applicationContext;
@@ -101,7 +95,8 @@ class OpenApiContractTest {
 					assertThat(operation.path("summary").asString()).isNotBlank();
 				}
 			}
-			assertThat(json).doesNotContain("OidcUser", "HttpServletRequest", "WriteMetadataDTO", "CheckedEntryDTO");
+			assertThat(json).doesNotContain("OidcUser", "HttpServletRequest", "WriteMetadataDTO",
+					"AuthorizationMetadataDTO");
 			Path snapshot = Path.of("../../docs/contracts/" + group + ".openapi.json");
 			if (Boolean.getBoolean("ontoaxis.openapi.update")) {
 				Object canonical = canonical(this.jsonMapper.readValue(json, Object.class));

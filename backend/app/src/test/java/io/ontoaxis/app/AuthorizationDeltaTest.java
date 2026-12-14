@@ -1,5 +1,6 @@
 package io.ontoaxis.app;
 
+import org.springframework.context.annotation.ComponentScan;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +16,6 @@ import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.capability.RolePermissions;
 import io.ontoaxis.basic.config.BasicConfiguration;
-import io.ontoaxis.basic.config.SystemInitializationConfiguration;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
 import io.ontoaxis.basic.service.PermissionCatalogService;
@@ -220,7 +220,7 @@ class AuthorizationDeltaTest {
 					BusinessWriteFixtures.metadata());
 			rolePermissionService.grantRolePermissions(manager.id(), List.of(RolePermissions.MANAGE_PERMISSION, ONE),
 					BusinessWriteFixtures.metadata());
-			identityDirectoryService.observe(new AuthenticatedIdentity(ISSUER, "limited", "受限管理者"));
+			identityDirectoryService.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "limited", "受限管理者"));
 			roleMemberService.assignRoleMember(manager.id(), ISSUER, "limited", BusinessWriteFixtures.metadata());
 			login("limited");
 			assertThatThrownBy(
@@ -352,7 +352,7 @@ class AuthorizationDeltaTest {
 					var identityDirectoryService = context.getBean(IdentityDirectoryService.class);
 					var permissionCatalogService = context.getBean(PermissionCatalogService.class);
 					permissionCatalogService.synchronizeCapabilities();
-					identityDirectoryService.observe(new AuthenticatedIdentity(ISSUER, "second", "第二管理员"));
+					identityDirectoryService.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "second", "第二管理员"));
 					roleMemberService.assignRoleMember(roleId(context, "system_admin"), ISSUER, "second",
 							BusinessWriteFixtures.metadata());
 					assertions.accept(context);
@@ -370,9 +370,11 @@ class AuthorizationDeltaTest {
 	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
+	@ComponentScan("io.ontoaxis.access.service.impl")
 	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class,
 			io.ontoaxis.basic.controller.RolePermissionController.class, BasicConfiguration.class,
-			io.ontoaxis.access.config.AccessAuthorizationConfiguration.class, SystemInitializationConfiguration.class })
+			io.ontoaxis.access.config.IdentityPlatformConfiguration.class,
+			io.ontoaxis.access.config.PermissionInterceptionConfiguration.class })
 	static class TestConfiguration {
 
 		@Bean

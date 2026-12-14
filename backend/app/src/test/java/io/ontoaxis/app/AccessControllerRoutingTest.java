@@ -5,9 +5,6 @@ import java.util.Map;
 import java.util.Set;
 
 import io.ontoaxis.access.controller.CurrentPermissionController;
-import io.ontoaxis.web.controller.ApiExceptionHandler;
-import io.ontoaxis.core.security.authorization.AuthorizationService;
-import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.basic.controller.IdentityDirectoryController;
 import io.ontoaxis.basic.controller.PermissionController;
 import io.ontoaxis.basic.controller.RoleController;
@@ -15,9 +12,13 @@ import io.ontoaxis.basic.controller.RoleMemberController;
 import io.ontoaxis.basic.controller.RolePermissionController;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
+import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.basic.service.RoleManagementService;
 import io.ontoaxis.basic.service.RoleMemberService;
 import io.ontoaxis.basic.service.RolePermissionService;
+import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.web.controller.ApiExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -51,6 +52,8 @@ class AccessControllerRoutingTest {
 
 	private final RoleManagementService roleManagementService = mock(RoleManagementService.class);
 
+	private final PermissionCatalogService permissionCatalogService = mock(PermissionCatalogService.class);
+
 	private final RolePermissionService rolePermissionService = mock(RolePermissionService.class);
 
 	private final RoleMemberService roleMemberService = mock(RoleMemberService.class);
@@ -68,7 +71,7 @@ class AccessControllerRoutingTest {
 		noStoreInterceptor.setCacheControl(org.springframework.http.CacheControl.noStore());
 		this.mockMvc = MockMvcBuilders
 			.standaloneSetup(new RoleController(this.roleManagementService, BusinessWriteFixtures.bindingContext()),
-					new PermissionController(this.rolePermissionService),
+					new PermissionController(this.permissionCatalogService),
 					new RolePermissionController(this.rolePermissionService, BusinessWriteFixtures.bindingContext()),
 					new RoleMemberController(this.roleMemberService, BusinessWriteFixtures.bindingContext()),
 					new IdentityDirectoryController(this.identityDirectoryService),
@@ -82,7 +85,7 @@ class AccessControllerRoutingTest {
 	@Test
 	void preservesReadRoutesAndUncachedResponses() throws Exception {
 		when(this.roleManagementService.findRoles("", 1, 20)).thenReturn(new AccessPage<>(List.of(), 0));
-		when(this.rolePermissionService.findPermissions()).thenReturn(List.of());
+		when(this.permissionCatalogService.findDefinitions()).thenReturn(List.of());
 		when(this.rolePermissionService.findRolePermissions(ROLE_ID)).thenReturn(List.of());
 		when(this.roleMemberService.findRoleMembers(ROLE_ID)).thenReturn(List.of());
 		when(this.identityDirectoryService.findIdentities("", 1, 20)).thenReturn(new AccessPage<>(List.of(), 0));
@@ -216,7 +219,7 @@ class AccessControllerRoutingTest {
 			.andExpect(jsonPath("$.code").value(200))
 			.andExpect(jsonPath("$.data").doesNotExist())
 			.andExpect(jsonPath("$.success").doesNotExist());
-		when(this.rolePermissionService.findPermissions()).thenReturn(List.of());
+		when(this.permissionCatalogService.findDefinitions()).thenReturn(List.of());
 		this.mockMvc.perform(get("/api/system/permission/list"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data").isArray());

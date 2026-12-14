@@ -19,12 +19,6 @@ public interface AuthorizationService extends PermissionEvaluator {
 	EffectiveAuthorizationDTO currentAuthorization();
 
 	/**
-	 * 校验权限，不满足时拒绝访问。
-	 * @param code 稳定权限编码
-	 */
-	void requirePermission(String code);
-
-	/**
 	 * 查询当前有效且仍由模块声明的权限。
 	 * @return 当前权限编码
 	 */

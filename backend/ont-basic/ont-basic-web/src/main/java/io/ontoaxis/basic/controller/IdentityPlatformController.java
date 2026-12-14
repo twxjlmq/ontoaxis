@@ -2,15 +2,15 @@ package io.ontoaxis.basic.controller;
 
 import jakarta.validation.Valid;
 
+import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
 import io.ontoaxis.core.security.identity.DirectoryUser;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.core.security.permission.RequiresPermission;
-import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.web.web.ListResponse;
-import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.web.web.PageResponse;
-import io.ontoaxis.basic.capability.RolePermissions;
-import io.ontoaxis.basic.service.IdentityPlatformManagementService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,14 +32,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/identity-platform")
 public class IdentityPlatformController {
 
-	private final IdentityPlatformManagementService identityPlatformManagementService;
+	private final IdentityPlatformDirectory identityPlatformDirectory;
 
 	/**
 	 * 创建身份目录管理能力。
-	 * @param identityPlatformManagementService 受控候选查询服务
+	 * @param identityPlatformDirectory 身份平台公开的只读目录
 	 */
-	public IdentityPlatformController(IdentityPlatformManagementService identityPlatformManagementService) {
-		this.identityPlatformManagementService = identityPlatformManagementService;
+	public IdentityPlatformController(IdentityPlatformDirectory identityPlatformDirectory) {
+		this.identityPlatformDirectory = identityPlatformDirectory;
 	}
 
 	/**
@@ -54,7 +54,7 @@ public class IdentityPlatformController {
 	public PageResponse<DirectoryUser> users(
 			@Parameter(description = "搜索关键词") @RequestParam(defaultValue = "") String q,
 			@Valid @ModelAttribute PageRequest pageRequest) {
-		AccessPage<DirectoryUser> result = this.identityPlatformManagementService.findUsers(q, pageRequest.getPage(),
+		AccessPage<DirectoryUser> result = this.identityPlatformDirectory.findUsers(q, pageRequest.getPage(),
 				pageRequest.getPageSize());
 		return PageResponse.success(result.items(), result.total(), pageRequest);
 	}
@@ -69,7 +69,7 @@ public class IdentityPlatformController {
 	@RequiresPermission(value = RolePermissions.MANAGE_PERMISSION, label = "配置角色授权")
 	public ListResponse<DirectoryDepartment> departments(
 			@Parameter(description = "父部门标识") @RequestParam(required = false) String parentId) {
-		return ListResponse.success(this.identityPlatformManagementService.findDepartments(parentId));
+		return ListResponse.success(this.identityPlatformDirectory.findDepartments(parentId));
 	}
 
 }

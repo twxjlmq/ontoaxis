@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.IdentityDTO;
@@ -18,15 +17,13 @@ import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
-import io.ontoaxis.core.event.DataChangeEvent;
 import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
+import io.ontoaxis.core.event.DataChangeEvent;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.UuidIdentifier;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -38,43 +35,38 @@ import org.springframework.stereotype.Repository;
 @Repository("subjectRoleRepository")
 public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 
-	@Autowired
-	private ApplicationEventPublisher applicationEventPublisher;
+	private final Optional<EntityManager> entityManager;
 
-	private Optional<EntityManager> sharedEntityManager = Optional.empty();
-
-	/**
-	 * @param factory 应用配置的实体工厂，可缺省
-	 */
-	@Autowired
-	void setEntityManagerFactory(Optional<EntityManagerFactory> factory) {
-		this.sharedEntityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
-	}
-
-	/**
-	 * @return Spring 管理的事务感知实体管理器
-	 */
-	private EntityManager entityManager() {
-		return this.sharedEntityManager
-			.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"));
-	}
+	private final ApplicationEventPublisher eventPublisher;
 
 	private final RoleRepositoryOperations roleRepository;
 
 	private final RolePermissionRepository rolePermissionRepository;
 
 	/**
-	 * 复用Spring管理的共享实体工厂，不创建独立数据源。
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
+	 * @param eventPublisher 实体变更及审计事件发布器
+	 * @param roleRepository 角色定义仓储
+	 * @param rolePermissionRepository 角色权限关联仓储
 	 */
-	public JpaSubjectRoleRepository(RoleRepositoryOperations roleRepository,
-			RolePermissionRepository rolePermissionRepository) {
+	public JpaSubjectRoleRepository(Optional<EntityManager> entityManager, ApplicationEventPublisher eventPublisher,
+			RoleRepositoryOperations roleRepository, RolePermissionRepository rolePermissionRepository) {
+		this.entityManager = entityManager;
+		this.eventPublisher = eventPublisher;
 		this.roleRepository = roleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
 	}
 
+	/**
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
+	 */
+	private EntityManager requireEntityManager() {
+		return this.entityManager.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"));
+	}
+
 	@Override
 	public boolean isAdministrator(AuthenticatedIdentity identity) {
-		return entityManager().createQuery(
+		return requireEntityManager().createQuery(
 				"select count(s) from SysSubjectRole s join SysRole r on r.id=s.roleId where r.enabled=true and r.code='system_admin' and s.issuer=:issuer and s.subject=:subject",
 				Long.class)
 			.setParameter("issuer", identity.issuer())
@@ -84,7 +76,7 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 
 	@Override
 	public List<IdentityDTO> findRoleMembers(String roleId) {
-		var rows = entityManager().createQuery(
+		var rows = requireEntityManager().createQuery(
 				"select s.issuer,s.subject,i.username,i.displayName from SysSubjectRole s left join SysIdentity i on i.issuer=s.issuer and i.subject=s.subject where s.roleId=:roleId order by s.issuer,s.subject",
 				Object[].class)
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
@@ -103,8 +95,8 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 	 * @return 新建关联，已存在时为空
 	 */
 	private Optional<SysSubjectRole> insertMember(SysSubjectRole.Key member) {
-		entityManager().flush();
-		var inserted = entityManager().createNativeQuery(
+		requireEntityManager().flush();
+		var inserted = requireEntityManager().createNativeQuery(
 				"insert into sys_subject_role(role_id,issuer,subject,granted_at) values (:roleId,:issuer,:subject,:grantedAt) on conflict do nothing returning *",
 				SysSubjectRole.class)
 			.setParameter("roleId", member.roleId())
@@ -112,7 +104,7 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 			.setParameter("subject", member.subject())
 			.setParameter("grantedAt", OffsetDateTime.now())
 			.getResultList();
-		entityManager().clear();
+		requireEntityManager().clear();
 		return inserted.stream().findFirst().map(SysSubjectRole.class::cast);
 	}
 
@@ -121,23 +113,23 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 	 * @return 实际删除的关联，不存在时为空
 	 */
 	private Optional<SysSubjectRole> deleteMember(SysSubjectRole.Key member) {
-		entityManager().flush();
-		var deleted = entityManager().createNativeQuery(
+		requireEntityManager().flush();
+		var deleted = requireEntityManager().createNativeQuery(
 				"delete from sys_subject_role where role_id=:roleId and issuer=:issuer and subject=:subject returning *",
 				SysSubjectRole.class)
 			.setParameter("roleId", member.roleId())
 			.setParameter("issuer", member.issuer())
 			.setParameter("subject", member.subject())
 			.getResultList();
-		entityManager().clear();
+		requireEntityManager().clear();
 		return deleted.stream().findFirst().map(SysSubjectRole.class::cast);
 	}
 
 	@Override
 	public Set<String> findEffectiveRoleCodes(String issuer, String subject) {
-		if (this.sharedEntityManager.isEmpty() || issuer == null || subject == null)
+		if (this.entityManager.isEmpty() || issuer == null || subject == null)
 			return Set.of();
-		return new HashSet<>(entityManager().createQuery(
+		return new HashSet<>(requireEntityManager().createQuery(
 				"select r.code from SysRole r join SysSubjectRole s on s.roleId=r.id where r.enabled=true and s.issuer=:issuer and s.subject=:subject",
 				String.class)
 			.setParameter("issuer", issuer)
@@ -190,11 +182,10 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 		String roleId = member.getRoleId();
 		var role = this.roleRepository.getRoleById(roleId);
 		var target = new AuthenticatedIdentity(member.getIssuer(), member.getSubject(), null);
-		this.applicationEventPublisher.publishEvent(DataChangeEvent.of(member, changeType));
-		SystemAuditEvents.publish(this.applicationEventPublisher, SysSubjectRole.class, null, role,
-				new DataChangeMetadataDTO("ROLE", roleId, operation, actor, target, role.version(),
-						Map.of("permissionCodes",
-								List.copyOf(this.rolePermissionRepository.findRolePermissionCodes(roleId)))));
+		this.eventPublisher.publishEvent(DataChangeEvent.of(member, changeType));
+		SystemAuditEvents.publish(this.eventPublisher, SysSubjectRole.class, null, role, new DataChangeMetadataDTO(
+				"ROLE", roleId, operation, actor, target, role.version(),
+				Map.of("permissionCodes", List.copyOf(this.rolePermissionRepository.findRolePermissionCodes(roleId)))));
 	}
 
 }

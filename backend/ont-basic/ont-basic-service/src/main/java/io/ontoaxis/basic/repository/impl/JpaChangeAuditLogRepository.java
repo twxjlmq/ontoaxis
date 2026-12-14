@@ -6,15 +6,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
 
 import io.ontoaxis.basic.entity.SysChangeAuditLog;
 import io.ontoaxis.basic.repository.ChangeAuditLogRepository;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.exception.BusinessException;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -26,22 +23,20 @@ import org.springframework.stereotype.Repository;
 @Repository("changeAuditLogRepository")
 public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 
-	private Optional<EntityManager> sharedEntityManager = Optional.empty();
+	private final Optional<EntityManager> entityManager;
 
 	/**
-	 * @param factory 应用配置的实体工厂，可缺省
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
 	 */
-	@Autowired
-	void setEntityManagerFactory(Optional<EntityManagerFactory> factory) {
-		this.sharedEntityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
+	public JpaChangeAuditLogRepository(Optional<EntityManager> entityManager) {
+		this.entityManager = entityManager;
 	}
 
 	/**
-	 * @return Spring 管理的事务感知实体管理器
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
 	 */
-	private EntityManager entityManager() {
-		return this.sharedEntityManager
-			.orElseThrow(() -> new BusinessException(503, "AUDIT_UNAVAILABLE", "操作审计需要业务数据库"));
+	private EntityManager requireEntityManager() {
+		return this.entityManager.orElseThrow(() -> new BusinessException(503, "AUDIT_UNAVAILABLE", "操作审计需要业务数据库"));
 	}
 
 	@Override
@@ -60,8 +55,8 @@ public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 		row.setPreviousState(previousJson);
 		row.setResultingState(resultingJson);
 		row.setOccurredAt(OffsetDateTime.now(ZoneOffset.UTC));
-		entityManager().persist(row);
-		entityManager().flush();
+		requireEntityManager().persist(row);
+		requireEntityManager().flush();
 	}
 
 }

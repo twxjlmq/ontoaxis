@@ -30,54 +30,54 @@
         <ont-data-table
             :data="roles"
             empty-text="暂无角色">
-            <el-table-column
+            <role-column
                 prop="code"
                 label="编码"
                 min-width="180"
                 show-overflow-tooltip>
-                <template #default="scope">
+                <template #default="{ row }">
                     <span class="ont-role-code">
-                        {{ role(scope.row).code }}
+                        {{ row.code }}
                     </span>
                 </template>
-            </el-table-column>
-            <el-table-column
+            </role-column>
+            <role-column
                 prop="name"
                 label="名称"
                 min-width="200"
                 show-overflow-tooltip>
-                <template #default="scope">
+                <template #default="{ row }">
                     <div class="ont-role-name">
-                        <span>{{ role(scope.row).name }}</span>
+                        <span>{{ row.name }}</span>
                         <el-tag
-                            v-if="role(scope.row).builtin"
+                            v-if="row.builtin"
                             type="info"
                             effect="plain">
                             内置
                         </el-tag>
                     </div>
                 </template>
-            </el-table-column>
-            <el-table-column
+            </role-column>
+            <role-column
                 label="状态"
                 width="110">
-                <template #default="scope">
-                    <ont-status-tag :enabled="role(scope.row).enabled" />
+                <template #default="{ row }">
+                    <ont-status-tag :enabled="row.enabled" />
                 </template>
-            </el-table-column>
-            <el-table-column
+            </role-column>
+            <role-column
                 label="操作"
                 width="240">
-                <template #default="scope">
+                <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
                             v-if="canOperate('/system/roles', 'update')"
                             link
                             type="primary"
-                            :disabled="role(scope.row).builtin || busy"
+                            :disabled="row.builtin || busy"
                             @click="
                                 () => {
-                                    editing = role(scope.row)
+                                    editing = row
                                     showEditor = true
                                 }
                             ">
@@ -87,27 +87,27 @@
                             link
                             type="primary"
                             v-if="canOperate('/system/roles', 'authorize')"
-                            @click="authorizing = role(scope.row)">
+                            @click="authorizing = row">
                             授权
                         </el-button>
                         <el-button
                             link
                             type="primary"
                             v-if="canOperate('/system/roles', 'members')"
-                            @click="memberRole = role(scope.row)">
+                            @click="memberRole = row">
                             成员
                         </el-button>
                         <el-button
                             v-if="canOperate('/system/roles', 'delete')"
                             link
                             type="danger"
-                            :disabled="role(scope.row).builtin || busy"
-                            @click="remove(role(scope.row))">
+                            :disabled="row.builtin || busy"
+                            @click="remove(row)">
                             删除
                         </el-button>
                     </ont-row-actions>
                 </template>
-            </el-table-column>
+            </role-column>
         </ont-data-table>
         <template #overlays>
             <role-editor
@@ -149,7 +149,6 @@
     </ont-list-page>
 </template>
 <script lang="ts" setup>
-import { role } from './api'
 import { ref, onMounted } from 'vue'
 import { ElButton, ElTag, ElTableColumn, ElMessageBox } from 'element-plus'
 import { failureMessage } from '@ontoaxis/web'
@@ -164,6 +163,8 @@ import { fetchRoles, deleteRole, type Role } from './api'
 import RoleEditor from './edit.vue'
 import RoleAuthorization from './authorization.vue'
 import RoleMembers from './members.vue'
+
+const RoleColumn = ElTableColumn<Role>
 
 defineOptions({ name: 'OntRolePage' })
 

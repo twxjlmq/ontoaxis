@@ -3,10 +3,11 @@ package io.ontoaxis.access.security.permission;
 import java.lang.reflect.Method;
 import java.util.function.Supplier;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
+import io.ontoaxis.core.capability.PermissionDefinition;
+import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
+import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.permission.PermissionEvaluator;
 import io.ontoaxis.core.security.permission.RequiresPermission;
-import io.ontoaxis.core.exception.BusinessException;
 import org.aopalliance.intercept.MethodInvocation;
 
 import org.springframework.aop.framework.AopProxyUtils;
@@ -19,6 +20,7 @@ import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Component;
 
 /**
  * 根据入口声明、当前认证主体及可信资源事实作出方法授权决策，不执行目标方法。
@@ -29,6 +31,7 @@ import org.springframework.security.core.Authentication;
  * @author 乌草坡
  * @since 0.1.0
  */
+@Component
 public final class RequiresPermissionAuthorizationManager implements AuthorizationManager<MethodInvocation> {
 
 	private final PermissionEvaluator permissionEvaluator;
@@ -69,15 +72,14 @@ public final class RequiresPermissionAuthorizationManager implements Authorizati
 		if (permission == null) {
 			permission = AnnotatedElementUtils.findMergedAnnotation(invocation.getMethod(), RequiresPermission.class);
 		}
-		if (permission == null || permission.value().length() > 128
-				|| !permission.value().matches("[a-z][a-z0-9-]*:[a-z][a-z0-9-]*:[a-z][a-z0-9-]*")) {
+		if (permission == null || !PermissionDefinition.isValidCode(permission.value())) {
 			throw new IllegalStateException("权限声明缺失或编码不合法");
 		}
 		try {
 			this.permissionEvaluator.checkPermission(permission.value());
-			CheckedEntryDTO checked = this.resourcePermissionChecker.check(permission, entryMethod,
+			AuthorizationMetadataDTO checked = this.resourcePermissionChecker.check(permission, entryMethod,
 					invocation.getArguments());
-			CheckedEntryInvocationAttributes.setEntry(invocation, checked);
+			AuthorizationInvocationAttributes.setMetadata(invocation, checked);
 			return new AuthorizationDecision(true);
 		}
 		catch (BusinessException exception) {

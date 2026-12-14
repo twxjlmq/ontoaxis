@@ -4,9 +4,9 @@
 
 ## 职责
 
-system的角色、权限、成员、最小身份映射、初始化、菜单/路由/操作绑定、操作类型、数据范围/目标与普通操作审计全部采用JPA。JpaXXXRepository由Spring统一注册并通过接口注入，实现原有公开Repository接口，业务Service和Controller无需感知持久化框架。access保持原生AuthorizationManager及平台契约，不依赖system实体。
+basic 的角色、权限、成员、最小身份映射、初始化、菜单/路由/操作绑定、操作类型、数据范围/目标与普通操作审计全部采用JPA。角色、菜单和操作类型通过 Spring Data 代理和仓储片段实现。身份映射只声明所需的查询和原子写入方法。复杂关联及加锁操作由所属模块仓储实现。access 通过 core 契约读取授权数据，不依赖 basic 实体。
 
-数据清洗和动态数据查询按场景使用jOOQ，platform保留jOOQ starter、Spring事务接入和AbstractJooqRepository；尚未实现的Trino等能力不宣称已经接入。不能为简单CRUD继续保留旧system.jooq源码或两套写实现。
+数据清洗和动态数据查询按场景使用jOOQ，core 保留 jOOQ starter、Spring事务接入和AbstractJooqRepository；尚未实现的Trino等能力不宣称已经接入。不能为简单CRUD继续保留旧system.jooq源码或两套写实现。
 
 ## 数据对象
 
@@ -18,11 +18,13 @@ SysRole等是entity包中的可变JPA实体，字段映射默认 schema 下的 s
 
 Boot BOM管理JPA/Hibernate版本，core提供技术依赖和通用仓储支持，basic的BasicConfiguration声明实体扫描、组件扫描及validate缺省设置，不手工创建事务管理器、连接池或SessionFactory。后续其他实体模块须显式合并扫描归属，禁止通过实体关系绕过模块接口。
 
+权限拦截仅开启方法安全，Spring Boot 根据事务管理器自动启用事务代理。BasicJpaRepositoryConfiguration 在存在实体工厂时注册 Spring Data 仓储和权限目录启动同步任务。
+
 Flyway先迁移，Hibernate启动校验。spring.jpa.hibernate.ddl-auto=validate，spring.jpa.open-in-view=false。缺少数据库的准入查询保持无授权结果，管理操作仍拒绝；开启首次初始化但缺少实体工厂时启动失败，不补建内存状态。
 
 ## 事务与一致性
 
-同一PG使用JpaTransactionManager。JPA通过SharedEntityManagerCreator参与当前事务，jOOQ通过Boot装配的事务感知连接参与同一事务；两者的完整业务用例都在公开 Service 实现方法上由@Transactional控制。Repository及数据提供者不声明事务；需要一致读取的提供者调用Service查询用例，仓储发布事件仍参与调用方事务。测试使用独立PG，验证混合写提交和回滚，不读取部署凭据。Trino、Neo4j和远端API不参与PG本地事务。
+同一PG使用JpaTransactionManager。JPA 仓储直接注入 Spring Data 注册的共享 EntityManager，参与当前事务，jOOQ通过Boot装配的事务感知连接参与同一事务；两者的完整业务用例都在公开 Service 实现方法上由@Transactional控制。仓储和独立适配器不声明事务。查询 Service 可直接实现只读契约，独立适配器通过 Service 代理调用查询用例，仓储发布事件仍参与调用方事务。测试使用独立PG，验证混合写提交和回滚，不读取部署凭据。Trino、Neo4j和远端API不参与PG本地事务。
 
 新增的@Version由JPA初始化；角色、菜单、操作类型、数据范围的条件更新继续显式匹配预期版本。批量JPQL不自动维护版本或一级缓存，必须先flush、执行明确条件、清理旧缓存。锁定角色与初始化状态时读取并刷新真实状态；锁仍由完整业务用例选择，不新增授权全局锁。
 
@@ -38,7 +40,7 @@ persist后刷新确保约束在业务写入时暴露，也让同事务jOOQ查询
 
 ## 开发流程
 
-系统增表：更新所属Flyway脚本和中文说明，新增Sys*实体及仓储，校验结构和真实PG行为；不用先生成jOOQ源码。SQL模块：按所属DDL/运行时元数据选择生成表或受控动态DSL；生成产物仅在target，不引用system私有表。
+系统增表：更新所属Flyway脚本和中文说明，新增Sys*实体及仓储，校验结构和真实PG行为；不用先生成jOOQ源码。SQL模块：按所属DDL/运行时元数据选择生成表或受控动态DSL；生成产物仅在target，不引用 basic 私有表。
 
 验收包含schema validation、混合事务、分页/特殊搜索字符、重复写、版本竞争、并发初始化、权限及审计故障；契约生成与真实Keycloak登录/角色菜单管理需回归。
 
@@ -49,4 +51,4 @@ persist后刷新确保约束在业务写入时暴露，也让同事务jOOQ查询
 
 基础模块的数据库映射在entity包，使用Sys*实体及默认@Entity名称；不再使用model/PersistenceModel包。JPQL使用实体类名，表结构仍由@Table显式对应既有Flyway定义。不可变传输和事件快照归DTO。find/finds直接复用原生JPA查询与缓存；写入前数据库快照是私有历史采集能力，不混入普通查询。完整规则见[后端规范](../standards/backend.md#jpa查询复用与实体名称)。
 
-基础模块不再按菜单、角色、操作类型及审计分别定义配置类。普通服务、仓储、授权数据适配器和审计监听器通过扫描注入；SystemInitializationConfiguration只保留显式首次初始化开关及属性绑定。
+基础模块不再按菜单、角色、操作类型及审计分别定义配置类。普通服务、仓储、授权数据适配器和审计监听器通过扫描注入；BasicConfiguration 绑定初始化属性，仅在显式开启时创建首次初始化服务。

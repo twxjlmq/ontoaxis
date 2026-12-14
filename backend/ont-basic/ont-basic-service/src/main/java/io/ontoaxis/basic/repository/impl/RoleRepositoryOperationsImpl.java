@@ -1,13 +1,11 @@
 package io.ontoaxis.basic.repository.impl;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
-
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
@@ -21,12 +19,10 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.repository.UuidIdentifier;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -38,21 +34,20 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 
-	private Optional<EntityManager> entityManager = Optional.empty();
+	private final Optional<EntityManager> entityManager;
 
-	private ObjectProvider<RoleRepository> repositoryProvider;
+	private final ObjectProvider<RoleRepository> repositoryProvider;
 
-	private ApplicationEventPublisher eventPublisher;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/**
-	 * @param factory 可缺省的 Spring JPA 实体工厂
-	 * @param repositoryProvider Spring Data 仓储，调用时获取以避免片段装配循环
-	 * @param eventPublisher 基础模块审计事件发布器
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
+	 * @param repositoryProvider 延迟获取当前片段所属的 Spring Data 仓储，避免循环依赖
+	 * @param eventPublisher 实体变更及审计事件发布器
 	 */
-	@Autowired
-	void configureJpa(Optional<EntityManagerFactory> factory, ObjectProvider<RoleRepository> repositoryProvider,
-			ApplicationEventPublisher eventPublisher) {
-		this.entityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
+	public RoleRepositoryOperationsImpl(Optional<EntityManager> entityManager,
+			ObjectProvider<RoleRepository> repositoryProvider, ApplicationEventPublisher eventPublisher) {
+		this.entityManager = entityManager;
 		this.repositoryProvider = repositoryProvider;
 		this.eventPublisher = eventPublisher;
 	}
@@ -60,38 +55,41 @@ public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 	/**
 	 * @return 基础模块使用的实体仓储
 	 */
-	private RoleRepository entities() {
-		entityManager();
+	private RoleRepository requireRepository() {
+		requireEntityManager();
 		return this.repositoryProvider.getObject();
 	}
 
-	private EntityManager entityManager() {
+	/**
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
+	 */
+	private EntityManager requireEntityManager() {
 		return this.entityManager.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"));
 	}
 
 	@Override
 	public RoleDTO getRoleById(String roleId) {
-		return entities().findById(UuidIdentifier.normalize(roleId))
+		return requireRepository().findById(UuidIdentifier.normalize(roleId))
 			.map(this::snapshot)
 			.orElseThrow(() -> new BusinessException(404, "ROLE_NOT_FOUND", "角色不存在"));
 	}
 
 	@Override
 	public RoleDTO getRoleByIdForUpdate(String roleId) {
-		var rows = entityManager().createQuery("select r from SysRole r where r.id=:id", SysRole.class)
+		var rows = requireEntityManager().createQuery("select r from SysRole r where r.id=:id", SysRole.class)
 			.setParameter("id", UuidIdentifier.normalize(roleId))
 			.setLockMode(LockModeType.PESSIMISTIC_WRITE)
 			.getResultList();
 		if (rows.isEmpty())
 			throw new BusinessException(404, "ROLE_NOT_FOUND", "角色不存在");
 		// 锁定查询必须刷新已有一级缓存，确保同事务JDBC写入后也验证数据库实际版本。
-		entityManager().refresh(rows.getFirst(), LockModeType.PESSIMISTIC_WRITE);
+		requireEntityManager().refresh(rows.getFirst(), LockModeType.PESSIMISTIC_WRITE);
 		return snapshot(rows.getFirst());
 	}
 
 	@Override
 	public AccessPage<RoleDTO> findRoles(String q, int page, int size) {
-		var result = entities().findAll(
+		var result = requireRepository().findAll(
 				(root, query, builder) -> builder.or(
 						builder.gt(builder.locate(builder.lower(root.get("code")), q.toLowerCase(Locale.ROOT)), 0),
 						builder.gt(builder.locate(builder.lower(root.get("name")), q.toLowerCase(Locale.ROOT)), 0)),
@@ -109,7 +107,7 @@ public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 		role.setEnabled(enabled);
 		role.setBuiltin(false);
 		metadata.applyRecordActor(role, true);
-		entities().saveAndFlush(role);
+		requireRepository().saveAndFlush(role);
 		var after = snapshot(role);
 		SystemAuditEvents.publish(this.eventPublisher, SysRole.class, null, after,
 				changeMetadata(role, "ROLE_CREATED", metadata));
@@ -117,42 +115,44 @@ public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 	}
 
 	@Override
-	public void updateRole(String roleId, String name, boolean enabled, long version, WriteMetadataDTO metadata) {
-		var entity = entities().find(UuidIdentifier.normalize(roleId));
+	public RoleDTO updateRole(String roleId, String name, boolean enabled, long version, WriteMetadataDTO metadata) {
+		var entity = requireRepository().find(UuidIdentifier.normalize(roleId));
 		if (entity == null || entity.getVersion() != version)
 			throw new BusinessException(409, "VERSION_CONFLICT", "角色已被修改，请刷新");
 		var before = snapshot(entity);
 		entity.setName(name);
 		entity.setEnabled(enabled);
 		metadata.applyRecordActor(entity, false);
-		entities().saveAndFlush(entity);
+		requireRepository().saveAndFlush(entity);
 		if (entity.getVersion() == version)
-			entityManager().lock(entity, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-		SystemAuditEvents.publish(this.eventPublisher, SysRole.class, before, snapshot(entity),
+			requireEntityManager().lock(entity, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+		RoleDTO after = snapshot(entity);
+		SystemAuditEvents.publish(this.eventPublisher, SysRole.class, before, after,
 				changeMetadata(entity, "ROLE_UPDATED", metadata));
+		return after;
 	}
 
 	@Override
 	public void incrementRoleVersion(String roleId, long version) {
-		entityManager().flush();
-		int changed = entityManager()
+		requireEntityManager().flush();
+		int changed = requireEntityManager()
 			.createQuery("update SysRole r set r.version=r.version+1 where r.id=:id and r.version=:version")
 			.setParameter("id", UuidIdentifier.normalize(roleId))
 			.setParameter("version", version)
 			.executeUpdate();
-		entityManager().clear();
+		requireEntityManager().clear();
 		assertChanged(changed);
 	}
 
 	@Override
 	public void deleteRole(String roleId, WriteMetadataDTO metadata) {
-		var entity = entities().find(UuidIdentifier.normalize(roleId));
+		var entity = requireRepository().find(UuidIdentifier.normalize(roleId));
 		if (entity == null)
 			throw new BusinessException(404, "ROLE_NOT_FOUND", "角色不存在");
 		var before = snapshot(entity);
 		var auditDetails = changeMetadata(entity, "ROLE_DELETED", metadata);
 		prepareDelete(roleId);
-		entities().deleteById(roleId);
+		requireRepository().deleteById(roleId);
 		SystemAuditEvents.publish(this.eventPublisher, SysRole.class, before, null, auditDetails);
 	}
 
@@ -160,11 +160,11 @@ public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 	 * @param roleId 其权限关联须先删除的角色
 	 */
 	private void prepareDelete(String roleId) {
-		entityManager().flush();
-		entityManager().createQuery("delete from SysRolePermission rp where rp.roleId=:id")
+		requireEntityManager().flush();
+		requireEntityManager().createQuery("delete from SysRolePermission rp where rp.roleId=:id")
 			.setParameter("id", roleId)
 			.executeUpdate();
-		entityManager().clear();
+		requireEntityManager().clear();
 	}
 
 	/**
@@ -174,7 +174,7 @@ public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 	 * @return 不可变来源信息
 	 */
 	private DataChangeMetadataDTO changeMetadata(SysRole entity, String operation, WriteMetadataDTO metadata) {
-		List<String> codes = metadata == null ? List.of() : entityManager().createQuery(
+		List<String> codes = metadata == null ? List.of() : requireEntityManager().createQuery(
 				"select p.code from SysPermission p join SysRolePermission rp on rp.permissionId=p.id where rp.roleId=:id order by p.code",
 				String.class)
 			.setParameter("id", UuidIdentifier.normalize(entity.getId()))
@@ -186,7 +186,7 @@ public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 
 	@Override
 	public Optional<RoleDTO> findRoleByCode(String code) {
-		return entities().findByCode(code).map(this::snapshot);
+		return requireRepository().findByCode(code).map(this::snapshot);
 	}
 
 	/**

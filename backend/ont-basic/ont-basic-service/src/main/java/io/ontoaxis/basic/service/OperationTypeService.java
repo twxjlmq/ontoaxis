@@ -36,7 +36,7 @@ public interface OperationTypeService {
 	 * 菜单编辑读取包括停用项的有界目录。
 	 * @return 类型候选
 	 */
-	List<OperationTypeDTO> options();
+	List<OperationTypeDTO> findOperationTypeOptions();
 
 	/**
 	 * 新增操作类型。

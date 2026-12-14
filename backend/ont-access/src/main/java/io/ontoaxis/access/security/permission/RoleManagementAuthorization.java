@@ -9,8 +9,9 @@ import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 
-import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
 
 /**
  * 敏感角色管理入口的独立方法授权，供Spring Security PreAuthorize拦截调用。
@@ -21,25 +22,26 @@ import org.springframework.beans.factory.ObjectProvider;
  * @author 乌草坡
  * @since 0.1.0
  */
+@Component
 public final class RoleManagementAuthorization {
 
-	private final BeanFactory beanFactory;
+	private final ObjectProvider<PermissionResourceDataProvider> roleResources;
 
-	private final ObjectProvider<AuthorizationService> authorizationServices;
+	private final AuthorizationService authorizationService;
 
 	private final ObjectProvider<CurrentIdentityProvider> identityProviders;
 
 	/**
-	 * 延迟读取当前请求授权和角色事实，避免提前创建业务Bean。
-	 * @param beanFactory 只读角色事实提供者
-	 * @param authorizationServices 当前请求授权
+	 * 按需取得角色数据来源和身份源，支持未装配角色管理的模块。
+	 * @param roleResources 只读角色事实提供者
+	 * @param authorizationService 当前请求授权
 	 * @param identityProviders 受信任身份源
 	 */
-	public RoleManagementAuthorization(BeanFactory beanFactory,
-			ObjectProvider<AuthorizationService> authorizationServices,
-			ObjectProvider<CurrentIdentityProvider> identityProviders) {
-		this.beanFactory = beanFactory;
-		this.authorizationServices = authorizationServices;
+	public RoleManagementAuthorization(
+			@Qualifier("rolePermissionDataProvider") ObjectProvider<PermissionResourceDataProvider> roleResources,
+			AuthorizationService authorizationService, ObjectProvider<CurrentIdentityProvider> identityProviders) {
+		this.roleResources = roleResources;
+		this.authorizationService = authorizationService;
 		this.identityProviders = identityProviders;
 	}
 
@@ -47,7 +49,7 @@ public final class RoleManagementAuthorization {
 	 * @return 当前主体是否为系统管理员
 	 */
 	public boolean administrator() {
-		return this.authorizationServices.getObject().currentAuthorization().roles().contains("system_admin");
+		return this.authorizationService.currentAuthorization().roles().contains("system_admin");
 	}
 
 	/**
@@ -102,7 +104,7 @@ public final class RoleManagementAuthorization {
 	 * @return 当前请求有效权限，不自行刷新
 	 */
 	private Set<String> permissions() {
-		return this.authorizationServices.getObject().currentAuthorization().permissions();
+		return this.authorizationService.currentPermissions();
 	}
 
 	/**
@@ -110,8 +112,7 @@ public final class RoleManagementAuthorization {
 	 * @return 模块公开的只读角色事实
 	 */
 	private PermissionResourceDTO resource(String roleId) {
-		return this.beanFactory.getBean("rolePermissionDataProvider", PermissionResourceDataProvider.class)
-			.getResource(roleId);
+		return this.roleResources.getObject().getResource(roleId);
 	}
 
 }

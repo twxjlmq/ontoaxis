@@ -1,15 +1,14 @@
 package io.ontoaxis.basic.repository.impl;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.LockModeType;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
@@ -27,9 +26,7 @@ import io.ontoaxis.core.repository.ResourceLockOperations;
 import io.ontoaxis.core.repository.UuidIdentifier;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -43,31 +40,25 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 
 	private static final String MENU_TREE_LOCK_KEY = "menu:tree";
 
+	private final Optional<EntityManager> entityManager;
+
 	private final ResourceLockOperations resourceLockOperations;
 
-	/**
-	 * 复用Spring管理的共享实体工厂，不创建独立数据源。
-	 * @param resourceLockOperations 统一资源行锁技术仓储
-	 */
-	public MenuRepositoryOperationsImpl(ResourceLockOperations resourceLockOperations) {
-		this.resourceLockOperations = resourceLockOperations;
-	}
+	private final ObjectProvider<MenuRepository> repositoryProvider;
 
-	private Optional<EntityManager> entityManager = Optional.empty();
-
-	private ObjectProvider<MenuRepository> repositoryProvider;
-
-	private ApplicationEventPublisher eventPublisher;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/**
-	 * @param factory 可缺省的 Spring JPA 实体工厂
-	 * @param repositoryProvider Spring Data 仓储，调用时获取以避免片段装配循环
-	 * @param eventPublisher 基础模块审计事件发布器
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
+	 * @param resourceLockOperations 菜单树并发控制
+	 * @param repositoryProvider 延迟获取当前片段所属的 Spring Data 仓储，避免循环依赖
+	 * @param eventPublisher 实体变更及审计事件发布器
 	 */
-	@Autowired
-	void configureJpa(Optional<EntityManagerFactory> factory, ObjectProvider<MenuRepository> repositoryProvider,
+	public MenuRepositoryOperationsImpl(Optional<EntityManager> entityManager,
+			ResourceLockOperations resourceLockOperations, ObjectProvider<MenuRepository> repositoryProvider,
 			ApplicationEventPublisher eventPublisher) {
-		this.entityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
+		this.entityManager = entityManager;
+		this.resourceLockOperations = resourceLockOperations;
 		this.repositoryProvider = repositoryProvider;
 		this.eventPublisher = eventPublisher;
 	}
@@ -75,12 +66,15 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	/**
 	 * @return 基础模块使用的实体仓储
 	 */
-	private MenuRepository entities() {
-		entityManager();
+	private MenuRepository requireRepository() {
+		requireEntityManager();
 		return this.repositoryProvider.getObject();
 	}
 
-	private EntityManager entityManager() {
+	/**
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
+	 */
+	private EntityManager requireEntityManager() {
 		return this.entityManager
 			.orElseThrow(() -> new BusinessException(503, "MENU_UNAVAILABLE", "菜单服务暂不可用，请配置业务数据库"));
 	}
@@ -92,7 +86,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 
 	@Override
 	public List<MenuDTO> findMenus() {
-		var rows = entities().findFirst501ByOrderBySortOrderAscIdAsc();
+		var rows = requireRepository().findFirst501ByOrderBySortOrderAscIdAsc();
 		if (rows.size() > 500)
 			throw new BusinessException(503, "MENU_LIMIT", "菜单配置超过读取上限");
 		return loadMenuBindings(rows.stream().map(this::snapshot).toList());
@@ -100,7 +94,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 
 	@Override
 	public Optional<MenuDTO> findMenuById(String id) {
-		return entities().findById(validateMenuId(id))
+		return requireRepository().findById(validateMenuId(id))
 			.map(menu -> loadMenuBindings(List.of(snapshot(menu))).getFirst());
 	}
 
@@ -113,13 +107,13 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 		if (menus.isEmpty())
 			return List.of();
 		var ids = menus.stream().map(MenuDTO::id).toList();
-		var routes = entityManager()
+		var routes = requireEntityManager()
 			.createQuery("select r from SysMenuRoute r where r.menuId in :ids", SysMenuRoute.class)
 			.setParameter("ids", ids)
 			.getResultList()
 			.stream()
 			.collect(Collectors.toMap(SysMenuRoute::getMenuId, java.util.function.Function.identity()));
-		var rows = entityManager().createQuery(
+		var rows = requireEntityManager().createQuery(
 				"select m.menuId,m.operationTypeId,t.code,m.name,m.permissionCode,m.enabled,m.sortOrder from SysMenuOperation m join SysOperationType t on t.id=m.operationTypeId where m.menuId in :ids order by m.sortOrder,t.code",
 				Object[].class)
 			.setParameter("ids", ids)
@@ -145,7 +139,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	public void insert(MenuDTO menu, WriteMetadataDTO metadata) {
 		var row = entity(menu, null);
 		metadata.applyRecordActor(row, true);
-		var saved = entities().saveAndFlush(row);
+		var saved = requireRepository().saveAndFlush(row);
 		row.setVersion(saved.getVersion());
 		var after = snapshot(row);
 		replaceBindings(after);
@@ -160,10 +154,10 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 			return false;
 		var row = entity(menu, expectedVersion);
 		metadata.applyRecordActor(row, false);
-		var saved = entities().saveAndFlush(row);
+		var saved = requireRepository().saveAndFlush(row);
 		// 关联单独变化时，也要推进菜单聚合版本。
 		if (saved.getVersion() == expectedVersion)
-			entityManager().lock(saved, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+			requireEntityManager().lock(saved, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		row.setVersion(saved.getVersion());
 		var after = snapshot(row);
 		replaceBindings(after);
@@ -177,7 +171,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 		var before = findMenuById(id).orElse(null);
 		if (before == null)
 			return false;
-		entities().deleteById(id);
+		requireRepository().deleteById(id);
 		SystemAuditEvents.publish(this.eventPublisher, SysMenu.class, before, null,
 				changeMetadata(before, "DELETE", metadata));
 		return true;
@@ -240,22 +234,22 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	 * @param menu 调用方菜单树事务中整体替换路由与操作绑定。
 	 */
 	private void replaceBindings(MenuDTO menu) {
-		entityManager().flush();
-		entityManager().createQuery("delete from SysMenuOperation m where m.menuId=:id")
+		requireEntityManager().flush();
+		requireEntityManager().createQuery("delete from SysMenuOperation m where m.menuId=:id")
 			.setParameter("id", menu.id())
 			.executeUpdate();
-		entityManager().clear();
-		entityManager().flush();
-		entityManager().createQuery("delete from SysMenuRoute r where r.menuId=:id")
+		requireEntityManager().clear();
+		requireEntityManager().flush();
+		requireEntityManager().createQuery("delete from SysMenuRoute r where r.menuId=:id")
 			.setParameter("id", menu.id())
 			.executeUpdate();
-		entityManager().clear();
+		requireEntityManager().clear();
 		if (menu.routePath() != null) {
 			var route = new SysMenuRoute();
 			route.setMenuId(menu.id());
 			route.setRoutePath(menu.routePath());
 			route.setAccessPermissionCode(menu.accessPermissionCode());
-			entityManager().persist(route);
+			requireEntityManager().persist(route);
 		}
 		for (var operation : menu.operations()) {
 			var row = new SysMenuOperation();
@@ -265,9 +259,9 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 			row.setPermissionCode(operation.permissionCode());
 			row.setEnabled(operation.enabled());
 			row.setSortOrder(operation.sortOrder());
-			entityManager().persist(row);
+			requireEntityManager().persist(row);
 		}
-		entityManager().flush();
+		requireEntityManager().flush();
 	}
 
 }

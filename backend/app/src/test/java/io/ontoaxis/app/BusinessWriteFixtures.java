@@ -1,7 +1,7 @@
 package io.ontoaxis.app;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
-import io.ontoaxis.core.security.context.CheckedEntryContext;
+import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
+import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 
@@ -27,16 +27,16 @@ abstract class BusinessWriteFixtures {
 		return new WriteMetadataDTO(actor, null);
 	}
 
-	static CheckedEntryContext bindingContext() {
-		return new CheckedEntryContext() {
+	static AuthorizationMetadataContext bindingContext() {
+		return new AuthorizationMetadataContext() {
 			@Override
-			public CheckedEntryDTO current() {
-				return new CheckedEntryDTO(metadata().actor(), null, null, false);
+			public AuthorizationMetadataDTO requireCurrent() {
+				return new AuthorizationMetadataDTO(metadata().actor(), null, null, false);
 			}
 
 			@Override
-			public CheckedEntryDTO currentFor(String id) {
-				return new CheckedEntryDTO(metadata().actor(), id, null, false);
+			public AuthorizationMetadataDTO requireMatchingTarget(String id) {
+				return new AuthorizationMetadataDTO(metadata().actor(), id, null, false);
 			}
 		};
 	}

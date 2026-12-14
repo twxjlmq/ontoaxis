@@ -1,7 +1,8 @@
 package io.ontoaxis.basic.dto;
 
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
 import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
 /**
  * 提供写用例审计事实及普通状态版本前置条件，不承载授权规则。
@@ -14,6 +15,15 @@ import io.ontoaxis.core.exception.BusinessException;
 public record WriteMetadataDTO(AuthenticatedIdentity actor, Long expectedTargetVersion) {
 	public WriteMetadataDTO {
 		java.util.Objects.requireNonNull(actor, "审计主体不能为空");
+	}
+
+	/**
+	 * 从入口授权结果提取写入所需的审计身份和版本前置条件。
+	 * @param metadata 当前调用的授权元数据
+	 * @return 业务写入元数据
+	 */
+	public static WriteMetadataDTO fromAuthorization(AuthorizationMetadataDTO metadata) {
+		return new WriteMetadataDTO(metadata.actor(), metadata.targetVersion());
 	}
 
 	/**

@@ -24,66 +24,65 @@
         <ont-data-table
             :data="items"
             empty-text="暂无操作类型">
-            <el-table-column
+            <operation-type-column
                 prop="code"
                 label="编码"
                 min-width="140" />
-            <el-table-column
+            <operation-type-column
                 prop="name"
                 label="名称"
                 min-width="140" />
-            <el-table-column
+            <operation-type-column
                 prop="description"
                 label="说明"
                 min-width="220"
                 show-overflow-tooltip />
-            <el-table-column
+            <operation-type-column
                 label="来源"
                 width="90">
-                <template #default="scope">
+                <template #default="{ row }">
                     <el-tag
-                        v-if="operationType(scope.row).builtin"
+                        v-if="row.builtin"
                         type="info">
                         内置
                     </el-tag>
                     <span v-else>自定义</span>
                 </template>
-            </el-table-column>
-            <el-table-column
+            </operation-type-column>
+            <operation-type-column
                 label="状态"
                 width="100">
-                <template #default="scope">
-                    <ont-status-tag
-                        :enabled="operationType(scope.row).enabled" />
+                <template #default="{ row }">
+                    <ont-status-tag :enabled="row.enabled" />
                 </template>
-            </el-table-column>
-            <el-table-column
+            </operation-type-column>
+            <operation-type-column
                 prop="sortOrder"
                 label="排序"
                 width="80" />
-            <el-table-column
+            <operation-type-column
                 label="操作"
                 width="140">
-                <template #default="scope">
+                <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
                             v-if="canOperate(path, 'update')"
                             link
                             type="primary"
-                            @click="openEditor(operationType(scope.row))">
+                            @click="openEditor(row)">
                             编辑
                         </el-button>
                         <el-button
                             v-if="canOperate(path, 'delete')"
                             link
                             type="danger"
-                            :disabled="operationType(scope.row).builtin || busy"
-                            @click="remove(operationType(scope.row))">
+                            :disabled="row.builtin || busy"
+                            @click="remove(row)">
                             删除
                         </el-button>
                     </ont-row-actions>
                 </template>
-            </el-table-column>
+            </operation-type-column>
         </ont-data-table>
         <template #overlays>
             <operation-editor
@@ -111,10 +110,11 @@ import { failureMessage } from '@ontoaxis/web'
 import {
     fetchOperationTypes,
     deleteOperationType,
-    operationType,
     type OperationType,
 } from './api'
 import OperationEditor from './edit.vue'
+
+const OperationTypeColumn = ElTableColumn<OperationType>
 defineOptions({ name: 'OntOperationTypePage' })
 const { canOperate } = usePermissions(),
     path = '/system/operation-types'

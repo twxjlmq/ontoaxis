@@ -1,3 +1,4 @@
+import type { Permission } from '../permission'
 import { reactive, ref, computed, onMounted } from 'vue'
 import { useMenuCapabilities } from './use-menu-capabilities'
 import { failureMessage } from '@ontoaxis/web'
@@ -8,7 +9,6 @@ import {
     fetchMenuTypeOptions,
     type MenuTypeOption,
     type Menu,
-    type Permission,
 } from './api'
 import {
     fetchOperationTypeOptions,
@@ -75,6 +75,9 @@ export function useMenuEditor(
     const readPermissions = computed(() =>
         permissions.value.filter((item) => item.code.endsWith(':read'))
     )
+    const menusById = computed(
+        () => new Map(props.menus.map((menu) => [menu.id, menu]))
+    )
     const parents = computed(() =>
         props.menus.filter(
             (item) => item.menuType !== 'PAGE' && !isDescendant(item)
@@ -86,7 +89,10 @@ export function useMenuEditor(
         while (cursor) {
             if (cursor.id === props.menu?.id || seen.has(cursor.id)) return true
             seen.add(cursor.id)
-            cursor = props.menus.find((item) => item.id === cursor?.parentId)
+            cursor =
+                cursor.parentId === null
+                    ? undefined
+                    : menusById.value.get(cursor.parentId)
         }
         return false
     }

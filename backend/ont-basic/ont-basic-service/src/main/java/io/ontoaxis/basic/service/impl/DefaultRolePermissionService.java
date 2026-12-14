@@ -1,18 +1,19 @@
 package io.ontoaxis.basic.service.impl;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import io.ontoaxis.core.capability.PermissionDefinition;
-import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.basic.service.RolePermissionService;
+import io.ontoaxis.core.exception.BusinessException;
 
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultRolePermissionService implements RolePermissionService {
 
 	private final RoleRepositoryOperations roleRepository;
@@ -44,15 +45,6 @@ public class DefaultRolePermissionService implements RolePermissionService {
 		this.roleRepository = roleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
 		this.permissionCatalogService = permissionCatalogService;
-	}
-
-	/**
-	 * 执行权限目录查询用例。
-	 * @return 代码注册的可信权限定义列表
-	 */
-	@Override
-	public List<PermissionDefinition> findPermissions() {
-		return this.permissionCatalogService.findDefinitions();
 	}
 
 	/**
@@ -78,19 +70,16 @@ public class DefaultRolePermissionService implements RolePermissionService {
 	@Transactional
 	public RoleDTO replaceRolePermissions(String roleId, List<String> permissionCodes, long version,
 			WriteMetadataDTO metadata) {
-		metadata.verifyVersion(this.roleRepository.getRoleByIdForUpdate(roleId).version());
-		getEditableRole(roleId, version, true);
+		RoleDTO role = this.roleRepository.getRoleByIdForUpdate(roleId);
+		metadata.verifyVersion(role.version());
+		role.verifyEditable(version);
 		if (permissionCodes == null || permissionCodes.size() > 500
 				|| permissionCodes.stream().anyMatch(p -> p == null || p.length() > 128)) {
 			invalidInput("权限列表不合法");
 		}
-		Set<String> declared = new HashSet<>(
-				this.permissionCatalogService.findDefinitions().stream().map(PermissionDefinition::code).toList());
-		if (!declared.containsAll(permissionCodes)) {
-			invalidInput("包含未注册的权限");
-		}
-		return this.rolePermissionRepository.replacePermissionConfiguration(roleId, new HashSet<>(permissionCodes),
-				version, metadata);
+		validateRegisteredPermissions(permissionCodes);
+		return this.rolePermissionRepository.replacePermissionConfiguration(role, new HashSet<>(permissionCodes),
+				metadata);
 	}
 
 	/**
@@ -103,8 +92,7 @@ public class DefaultRolePermissionService implements RolePermissionService {
 	@Override
 	@Transactional
 	public RoleDTO grantRolePermissions(String roleId, List<String> permissionCodes, WriteMetadataDTO metadata) {
-		metadata.verifyVersion(this.roleRepository.getRoleByIdForUpdate(roleId).version());
-		return changePermissionsInTransaction(roleId, permissionCodes, List.of(), metadata);
+		return applyPermissionChanges(roleId, permissionCodes, List.of(), metadata);
 	}
 
 	/**
@@ -117,8 +105,7 @@ public class DefaultRolePermissionService implements RolePermissionService {
 	@Override
 	@Transactional
 	public RoleDTO revokeRolePermissions(String roleId, List<String> permissionCodes, WriteMetadataDTO metadata) {
-		metadata.verifyVersion(this.roleRepository.getRoleByIdForUpdate(roleId).version());
-		return changePermissionsInTransaction(roleId, List.of(), permissionCodes, metadata);
+		return applyPermissionChanges(roleId, List.of(), permissionCodes, metadata);
 	}
 
 	/**
@@ -133,8 +120,7 @@ public class DefaultRolePermissionService implements RolePermissionService {
 	@Transactional
 	public RoleDTO changeRolePermissions(String roleId, List<String> grantedPermissionCodes,
 			List<String> revokedPermissionCodes, WriteMetadataDTO metadata) {
-		metadata.verifyVersion(this.roleRepository.getRoleByIdForUpdate(roleId).version());
-		return changePermissionsInTransaction(roleId, grantedPermissionCodes, revokedPermissionCodes, metadata);
+		return applyPermissionChanges(roleId, grantedPermissionCodes, revokedPermissionCodes, metadata);
 	}
 
 	/**
@@ -145,55 +131,42 @@ public class DefaultRolePermissionService implements RolePermissionService {
 	 * @param metadata 服务端审计身份及目标版本前置条件
 	 * @return 最新角色及版本，无变化返回原版本
 	 */
-	private RoleDTO changePermissionsInTransaction(String roleId, List<String> granted, List<String> revoked,
+	private RoleDTO applyPermissionChanges(String roleId, List<String> granted, List<String> revoked,
 			WriteMetadataDTO metadata) {
-		RoleDTO role = this.roleRepository.getRoleById(roleId);
+		RoleDTO role = this.roleRepository.getRoleByIdForUpdate(roleId);
+		metadata.verifyVersion(role.version());
 		if (role.builtin()) {
 			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色不能修改");
 		}
 		validatePermissionCodes(granted);
 		validatePermissionCodes(revoked);
-		Set<String> overlap = new HashSet<>(granted);
-		overlap.retainAll(revoked);
-		if (!overlap.isEmpty()) {
+		Set<String> additions = new HashSet<>(granted);
+		Set<String> removals = new HashSet<>(revoked);
+		if (!Collections.disjoint(additions, removals)) {
 			invalidInput("新增和撤销权限不能重叠");
 		}
-		Set<String> declared = new HashSet<>(
-				this.permissionCatalogService.findDefinitions().stream().map(PermissionDefinition::code).toList());
-		if (!declared.containsAll(granted)) {
-			invalidInput("包含未注册的权限");
-		}
-		Set<String> current = new HashSet<>(this.rolePermissionRepository.findRolePermissionCodes(roleId));
-		Set<String> changed = new HashSet<>(current);
-		changed.addAll(granted);
-		changed.removeAll(revoked);
-		if (changed.equals(current)) {
+		validateRegisteredPermissions(granted);
+		List<String> previousCodes = this.rolePermissionRepository.findRolePermissionCodes(role.id());
+		Set<String> current = new HashSet<>(previousCodes);
+		additions.removeAll(current);
+		removals.retainAll(current);
+		if (additions.isEmpty() && removals.isEmpty()) {
 			return role;
 		}
-		Set<String> actualGranted = new HashSet<>(changed);
-		actualGranted.removeAll(current);
-		Set<String> actualRevoked = new HashSet<>(current);
-		actualRevoked.removeAll(changed);
-		return this.rolePermissionRepository.changePermissions(roleId, actualGranted, actualRevoked, role.version(),
-				metadata);
+		return this.rolePermissionRepository.changePermissions(role, previousCodes, additions, removals, metadata);
 	}
 
 	/**
-	 * 校验角色当前版本以及内置角色保护。
-	 * @param roleId UUID格式的角色独立字符串标识
-	 * @param version 客户端读取的预期角色版本
-	 * @param protect 是否拒绝修改内置角色
-	 * @return 操作后的角色快照；幂等无变化时返回原角色
+	 * 仅新增和替换操作要求权限仍在目录中，允许撤销已下线的编码。
+	 * @param codes 要授予的权限编码
 	 */
-	private RoleDTO getEditableRole(String roleId, long version, boolean protect) {
-		RoleDTO role = this.roleRepository.getRoleById(roleId);
-		if (role.version() != version) {
-			throw new BusinessException(409, "VERSION_CONFLICT", "角色已被修改，请刷新");
+	private void validateRegisteredPermissions(List<String> codes) {
+		if (codes.isEmpty()) {
+			return;
 		}
-		if (protect && role.builtin()) {
-			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色不能修改");
+		if (!this.permissionCatalogService.findDeclaredCodes().containsAll(codes)) {
+			invalidInput("包含未注册的权限");
 		}
-		return role;
 	}
 
 	/**
@@ -204,6 +177,9 @@ public class DefaultRolePermissionService implements RolePermissionService {
 		throw new BusinessException(400, "INVALID_INPUT", message);
 	}
 
+	/**
+	 * @param codes 增量授权或撤销的权限编码
+	 */
 	private void validatePermissionCodes(List<String> codes) {
 		if (codes == null || codes.size() > 500
 				|| codes.stream().anyMatch(code -> code == null || code.isBlank() || code.length() > 128)) {

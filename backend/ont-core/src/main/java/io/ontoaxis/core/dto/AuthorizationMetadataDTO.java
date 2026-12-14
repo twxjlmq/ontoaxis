@@ -12,5 +12,6 @@ import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
  * @author 乌草坡
  * @since 0.1.0
  */
-public record CheckedEntryDTO(AuthenticatedIdentity actor, String targetId, Long targetVersion, boolean scopeEditable) {
+public record AuthorizationMetadataDTO(AuthenticatedIdentity actor, String targetId, Long targetVersion,
+		boolean scopeEditable) {
 }

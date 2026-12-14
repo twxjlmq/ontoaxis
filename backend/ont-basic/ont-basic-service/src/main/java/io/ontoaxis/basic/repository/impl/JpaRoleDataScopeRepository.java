@@ -1,11 +1,14 @@
 package io.ontoaxis.basic.repository.impl;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.Tuple;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDataScopeSnapshotDTO;
@@ -16,16 +19,14 @@ import io.ontoaxis.basic.repository.RoleDataScopeRepository;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
 import io.ontoaxis.core.dto.RoleDataScopeDTO;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
-import io.ontoaxis.core.event.DataChangeEvent;
 import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
+import io.ontoaxis.core.event.DataChangeEvent;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.UuidIdentifier;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.policy.DataScopeMode;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -37,39 +38,39 @@ import org.springframework.stereotype.Repository;
 @Repository("roleDataScopeRepository")
 public class JpaRoleDataScopeRepository implements RoleDataScopeRepository {
 
-	private java.util.Optional<EntityManager> sharedEntityManager = java.util.Optional.empty();
+	// 限制单次查询的最坏结果规模，同时保留每个权限独立的角色上限。
+	private static final int PERMISSIONS_PER_BATCH = 32;
 
-	/**
-	 * @param factory 应用配置的实体工厂，可缺省
-	 */
-	@Autowired
-	void setEntityManagerFactory(java.util.Optional<EntityManagerFactory> factory) {
-		this.sharedEntityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
-	}
+	private static final int MAX_ROLES_PER_PERMISSION = 500;
 
-	/**
-	 * @return Spring 管理的事务感知实体管理器
-	 */
-	private EntityManager entityManager() {
-		return this.sharedEntityManager
-			.orElseThrow(() -> new BusinessException(503, "DATABASE_REQUIRED", "数据权限需要业务数据库"));
-	}
+	private final Optional<EntityManager> entityManager;
 
 	private final RoleDataScopeTargetRepository roleDataScopeTargetRepository;
 
-	@Autowired
-	private ApplicationEventPublisher applicationEventPublisher;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/**
-	 * 复用Spring管理的共享实体工厂，不创建独立数据源。
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
+	 * @param roleDataScopeTargetRepository 角色数据范围目标仓储
+	 * @param eventPublisher 实体变更及审计事件发布器
 	 */
-	public JpaRoleDataScopeRepository(RoleDataScopeTargetRepository roleDataScopeTargetRepository) {
+	public JpaRoleDataScopeRepository(Optional<EntityManager> entityManager,
+			RoleDataScopeTargetRepository roleDataScopeTargetRepository, ApplicationEventPublisher eventPublisher) {
+		this.entityManager = entityManager;
 		this.roleDataScopeTargetRepository = roleDataScopeTargetRepository;
+		this.eventPublisher = eventPublisher;
+	}
+
+	/**
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
+	 */
+	private EntityManager requireEntityManager() {
+		return this.entityManager.orElseThrow(() -> new BusinessException(503, "DATABASE_REQUIRED", "数据权限需要业务数据库"));
 	}
 
 	@Override
 	public Optional<RoleDataScopeDTO> findByRoleId(String roleId) {
-		return entityManager()
+		return requireEntityManager()
 			.createQuery("select s from SysRoleDataScope s where s.roleId=:roleId", SysRoleDataScope.class)
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
 			.getResultList()
@@ -79,52 +80,78 @@ public class JpaRoleDataScopeRepository implements RoleDataScopeRepository {
 					row.getVersion()));
 	}
 
-	@Override
-	public void saveRoleDataScope(RoleDataScopeDTO scope, long expectedVersion) {
+	/**
+	 * 首次写入使用唯一约束，后续更新按版本比较。
+	 * @param scope 新范围
+	 * @param expectedVersion 更新前版本，首次写入为零
+	 */
+	private void saveRoleDataScope(RoleDataScopeDTO scope, long expectedVersion) {
+		EntityManager manager = requireEntityManager();
+		manager.flush();
 		int changed;
 		if (expectedVersion == 0) {
-			entityManager().flush();
-			changed = entityManager().createNativeQuery(
+			changed = manager.createNativeQuery(
 					"insert into sys_role_data_scope(role_id,issuer,mode,version) values (:roleId,:issuer,:mode,1) on conflict do nothing")
 				.setParameter("roleId", UuidIdentifier.normalize(scope.roleId()))
 				.setParameter("issuer", scope.issuer())
 				.setParameter("mode", scope.mode().name())
 				.executeUpdate();
-			entityManager().clear();
 		}
 		else {
-			entityManager().flush();
-			changed = entityManager().createQuery(
+			changed = manager.createQuery(
 					"update SysRoleDataScope s set s.issuer=:issuer,s.mode=:mode,s.version=s.version+1 where s.roleId=:roleId and s.version=:version")
 				.setParameter("issuer", scope.issuer())
 				.setParameter("mode", scope.mode().name())
 				.setParameter("roleId", UuidIdentifier.normalize(scope.roleId()))
 				.setParameter("version", expectedVersion)
 				.executeUpdate();
-			entityManager().clear();
 		}
+		manager.clear();
 		if (changed != 1)
 			throw new BusinessException(409, "VERSION_CONFLICT", "数据权限已被修改，请刷新后重试");
 	}
 
 	@Override
-	public List<RoleDataScopeDTO> findEffectiveScopes(AuthenticatedIdentity identity, String permissionCode) {
-		var rows = entityManager().createQuery(
-				"select r.id,r.code,d.issuer,d.mode,d.version from SysSubjectRole s join SysRole r on r.id=s.roleId join SysRolePermission rp on rp.roleId=r.id join SysPermission p on p.id=rp.permissionId left join SysRoleDataScope d on d.roleId=r.id where s.issuer=:issuer and s.subject=:subject and r.enabled=true and p.enabled=true and p.code=:permission",
-				Object[].class)
-			.setParameter("issuer", identity.issuer())
-			.setParameter("subject", identity.subject())
-			.setParameter("permission", permissionCode)
-			.setMaxResults(501)
-			.getResultList();
-		if (rows.size() > 500)
-			throw new BusinessException(503, "DATA_SCOPE_LIMIT", "有效角色数量超出数据权限计算上限");
-		return rows.stream()
-			.map(row -> new RoleDataScopeDTO(row[0].toString(), row[2] == null ? identity.issuer() : (String) row[2],
-					row[3] == null ? ("system_admin".equals(row[1]) ? DataScopeMode.ALL : DataScopeMode.SELF)
-							: DataScopeMode.valueOf((String) row[3]),
-					row[4] == null ? 0 : (Long) row[4]))
-			.toList();
+	public Map<String, List<RoleDataScopeDTO>> findEffectiveScopes(AuthenticatedIdentity identity,
+			Set<String> permissionCodes) {
+		Map<String, List<RoleDataScopeDTO>> scopes = new HashMap<>();
+		List<String> codes = List.copyOf(permissionCodes);
+		for (String code : codes) {
+			scopes.put(code, new ArrayList<>());
+		}
+		for (int start = 0; start < codes.size(); start += PERMISSIONS_PER_BATCH) {
+			List<String> batch = codes.subList(start, Math.min(start + PERMISSIONS_PER_BATCH, codes.size()));
+			var rows = requireEntityManager().createQuery("""
+					select p.code as permissionCode, r.id as roleId, r.code as roleCode,
+						d.issuer as issuer, d.mode as scopeMode, d.version as scopeVersion
+					from SysSubjectRole s
+					join SysRole r on r.id = s.roleId
+					join SysRolePermission rp on rp.roleId = r.id
+					join SysPermission p on p.id = rp.permissionId
+					left join SysRoleDataScope d on d.roleId = r.id
+					where s.issuer = :issuer and s.subject = :subject
+						and r.enabled = true and p.enabled = true and p.code in :codes
+					""", Tuple.class)
+				.setParameter("issuer", identity.issuer())
+				.setParameter("subject", identity.subject())
+				.setParameter("codes", batch)
+				.setMaxResults(batch.size() * MAX_ROLES_PER_PERMISSION + 1)
+				.getResultList();
+			for (Tuple row : rows) {
+				List<RoleDataScopeDTO> grants = scopes.get(row.get("permissionCode", String.class));
+				if (grants.size() >= MAX_ROLES_PER_PERMISSION) {
+					throw new BusinessException(503, "DATA_SCOPE_LIMIT", "有效角色数量超出数据权限计算上限");
+				}
+				String mode = row.get("scopeMode", String.class);
+				DataScopeMode defaultMode = "system_admin".equals(row.get("roleCode")) ? DataScopeMode.ALL
+						: DataScopeMode.SELF;
+				grants.add(new RoleDataScopeDTO(row.get("roleId", String.class),
+						row.get("issuer") == null ? identity.issuer() : row.get("issuer", String.class),
+						mode == null ? defaultMode : DataScopeMode.valueOf(mode),
+						row.get("scopeVersion") == null ? 0L : row.get("scopeVersion", Long.class)));
+			}
+		}
+		return scopes;
 	}
 
 	@Override
@@ -132,18 +159,21 @@ public class JpaRoleDataScopeRepository implements RoleDataScopeRepository {
 			WriteMetadataDTO metadata) {
 		var existing = findByRoleId(scope.roleId());
 		var previous = existing.orElse(new RoleDataScopeDTO(scope.roleId(), scope.issuer(), DataScopeMode.SELF, 0));
+		if (previous.version() != version) {
+			throw new BusinessException(409, "VERSION_CONFLICT", "数据权限已被修改，请刷新后重试");
+		}
 		var before = new RoleDataScopeSnapshotDTO(previous,
 				this.roleDataScopeTargetRepository.findTargets(scope.roleId()));
 		saveRoleDataScope(scope, version);
 		this.roleDataScopeTargetRepository.replaceTargets(scope.roleId(), targets);
 		var after = new RoleDataScopeSnapshotDTO(scope, targets);
 		var changeType = existing.isEmpty() ? ChangeType.CREATE : ChangeType.UPDATE;
-		var entity = entityManager()
+		var entity = requireEntityManager()
 			.createQuery("select s from SysRoleDataScope s where s.roleId=:roleId", SysRoleDataScope.class)
 			.setParameter("roleId", UuidIdentifier.normalize(scope.roleId()))
 			.getSingleResult();
-		this.applicationEventPublisher.publishEvent(DataChangeEvent.of(entity, changeType));
-		SystemAuditEvents.publish(this.applicationEventPublisher, SysRoleDataScope.class, before, after,
+		this.eventPublisher.publishEvent(DataChangeEvent.of(entity, changeType));
+		SystemAuditEvents.publish(this.eventPublisher, SysRoleDataScope.class, before, after,
 				new DataChangeMetadataDTO("ROLE_DATA_SCOPE", scope.roleId(), "ROLE_DATA_SCOPE_UPDATED",
 						metadata.actor(), null, scope.version(), Map.of()));
 	}

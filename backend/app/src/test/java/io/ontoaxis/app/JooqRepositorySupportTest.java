@@ -5,21 +5,29 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import io.ontoaxis.basic.repository.RoleRepository;
-import io.ontoaxis.basic.repository.impl.RoleRepositoryOperationsImpl;
-import io.ontoaxis.core.dto.ChangeAuditLogDTO;
-import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.basic.repository.impl.JpaIdentityMappingRepository;
-import io.ontoaxis.basic.repository.impl.MenuRepositoryOperationsImpl;
+import io.ontoaxis.access.config.PermissionInterceptionConfiguration;
+import io.ontoaxis.access.service.DataScopeService;
 import io.ontoaxis.basic.repository.impl.JpaChangeAuditLogRepository;
 import io.ontoaxis.basic.repository.impl.JpaPermissionRepository;
 import io.ontoaxis.basic.repository.impl.JpaRolePermissionRepository;
 import io.ontoaxis.basic.repository.impl.JpaSubjectRoleRepository;
+import io.ontoaxis.basic.repository.impl.MenuRepositoryOperationsImpl;
+import io.ontoaxis.basic.repository.impl.RoleRepositoryOperationsImpl;
+import io.ontoaxis.basic.service.impl.DefaultIdentityDirectoryService;
+import io.ontoaxis.core.dto.ChangeAuditLogDTO;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -80,40 +88,56 @@ class JooqRepositorySupportTest {
 		}
 	}
 
-	/** 验证缺少数据库上下文时准入查询的空结果与授权锁可用性契约。 */
+	/**
+	 * 使用实际仓储组件验证无数据库装配，准入查询返回空集，管理操作保留各自的错误语义。
+	 */
 	@Test
-	void preservesEmptyAdmissionResultsWithoutDatabase() {
-		assertThat(new JpaSubjectRoleRepository(mock(RoleRepository.class),
-				mock(io.ontoaxis.basic.repository.RolePermissionRepository.class))
-			.findEffectiveRoleCodes("issuer", "subject")).isEmpty();
-		assertThat(new JpaRolePermissionRepository(mock(RoleRepository.class))
-			.findEffectivePermissionCodes(new AuthenticatedIdentity("issuer", "subject", null))).isEmpty();
+	void preservesDatabasePoliciesWithoutDataSource() {
+		new ApplicationContextRunner().withUserConfiguration(RepositoryConfiguration.class).run(context -> {
+			assertThat(context).hasNotFailed();
+			var members = context.getBean(JpaSubjectRoleRepository.class);
+			var permissions = context.getBean(JpaRolePermissionRepository.class);
+			var actor = new AuthenticatedIdentity("issuer", "subject", null);
+			assertThat(members.findEffectiveRoleCodes(actor.issuer(), actor.subject())).isEmpty();
+			assertThat(permissions.findEffectivePermissionCodes(actor)).isEmpty();
+			assertDatabaseFailure(() -> context.getBean(RoleRepositoryOperationsImpl.class).getRoleById(ROLE_ID), 403,
+					"DATABASE_REQUIRED");
+			assertDatabaseFailure(() -> context.getBean(JpaPermissionRepository.class)
+				.findEnabledPermissionCodes(java.util.List.of()), 403, "DATABASE_REQUIRED");
+			assertDatabaseFailure(() -> members.findRoleMembers(ROLE_ID), 403, "DATABASE_REQUIRED");
+			assertDatabaseFailure(() -> permissions.findRolePermissionCodes(ROLE_ID), 403, "DATABASE_REQUIRED");
+			assertDatabaseFailure(() -> context.getBean(MenuRepositoryOperationsImpl.class).findMenus(), 503,
+					"MENU_UNAVAILABLE");
+			var audit = new ChangeAuditLogDTO("ROLE", ROLE_ID, "CREATE", actor, "测试事件", null, null, null, null);
+			assertDatabaseFailure(
+					() -> context.getBean(JpaChangeAuditLogRepository.class).insertChangeLog(audit, null, null), 503,
+					"AUDIT_UNAVAILABLE");
+		});
 	}
 
-	/** 管理查询、菜单、审计和授权锁缺少数据库时仍使用各自原有状态与编码。 */
+	/** 未配置业务数据库时登录跳过身份登记，管理端查询仍返回明确的业务错误。 */
 	@Test
-	void preservesEachRepositoryDatabaseFailurePolicy() {
-		assertDatabaseFailure(() -> new RoleRepositoryOperationsImpl().getRoleById(ROLE_ID), 403, "DATABASE_REQUIRED");
-		assertDatabaseFailure(() -> new JpaPermissionRepository().findEnabledPermissionCodes(java.util.List.of()), 403,
-				"DATABASE_REQUIRED");
-		assertDatabaseFailure(() -> new JpaIdentityMappingRepository().existsIdentity("issuer", "subject"), 403,
-				"DATABASE_REQUIRED");
-		assertDatabaseFailure(
-				() -> new JpaSubjectRoleRepository(mock(RoleRepository.class),
-						mock(io.ontoaxis.basic.repository.RolePermissionRepository.class))
-					.findRoleMembers(ROLE_ID),
-				403, "DATABASE_REQUIRED");
-		assertDatabaseFailure(
-				() -> new JpaRolePermissionRepository(mock(RoleRepository.class)).findRolePermissionCodes(ROLE_ID), 403,
-				"DATABASE_REQUIRED");
-		assertDatabaseFailure(
-				() -> new MenuRepositoryOperationsImpl(mock(io.ontoaxis.core.repository.ResourceLockOperations.class))
-					.findMenus(),
-				503, "MENU_UNAVAILABLE");
-		ChangeAuditLogDTO audit = new ChangeAuditLogDTO("ROLE", ROLE_ID, "CREATE",
-				new AuthenticatedIdentity("issuer", "subject", null), "测试事件", null, null, null, null);
-		assertDatabaseFailure(() -> new JpaChangeAuditLogRepository().insertChangeLog(audit, null, null), 503,
-				"AUDIT_UNAVAILABLE");
+	void skipsIdentitySyncButRejectsDirectorySearchWithoutDatabase() {
+		new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(TransactionAutoConfiguration.class))
+			.withUserConfiguration(PermissionInterceptionConfiguration.class)
+			.withBean(AuthorizationService.class, () -> mock(AuthorizationService.class))
+			.withBean(DataScopeService.class, () -> mock(DataScopeService.class))
+			.withBean(DefaultIdentityDirectoryService.class)
+			.run(context -> {
+				assertThat(context).hasNotFailed();
+				var directory = context.getBean(DefaultIdentityDirectoryService.class);
+				directory.syncVerifiedIdentity(new AuthenticatedIdentity("issuer", "subject", null));
+				assertDatabaseFailure(() -> directory.findIdentities("", 1, 20), 403, "DATABASE_REQUIRED");
+			});
+	}
+
+	/**
+	 * 单独加载基础数据仓储，不提供数据库或替代实体管理器。
+	 */
+	@Configuration(proxyBeanMethods = false)
+	@ComponentScan(basePackageClasses = JpaPermissionRepository.class)
+	static class RepositoryConfiguration {
+
 	}
 
 	/** 必需上下文模式构造时拒绝null，正常上下文保持同一实例。 */

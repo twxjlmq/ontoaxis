@@ -4,15 +4,12 @@ import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
 
 import io.ontoaxis.basic.entity.SysPermission;
 import io.ontoaxis.basic.repository.PermissionRepository;
 import io.ontoaxis.core.capability.PermissionDefinition;
 import io.ontoaxis.core.exception.BusinessException;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -24,30 +21,28 @@ import org.springframework.stereotype.Repository;
 @Repository("permissionRepository")
 public class JpaPermissionRepository implements PermissionRepository {
 
-	private Optional<EntityManager> sharedEntityManager = Optional.empty();
+	private final Optional<EntityManager> entityManager;
 
 	/**
-	 * @param factory 应用配置的实体工厂，可缺省
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
 	 */
-	@Autowired
-	void setEntityManagerFactory(Optional<EntityManagerFactory> factory) {
-		this.sharedEntityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
+	public JpaPermissionRepository(Optional<EntityManager> entityManager) {
+		this.entityManager = entityManager;
 	}
 
 	/**
-	 * @return Spring 管理的事务感知实体管理器
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
 	 */
-	private EntityManager entityManager() {
-		return this.sharedEntityManager
-			.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"));
+	private EntityManager requireEntityManager() {
+		return this.entityManager.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"));
 	}
 
 	@Override
 	public List<String> findEnabledPermissionCodes(List<String> codes) {
-		entityManager();
+		requireEntityManager();
 		if (codes.isEmpty())
 			return List.of();
-		return entityManager()
+		return requireEntityManager()
 			.createQuery("select p.code from SysPermission p where p.enabled=true and p.code in :codes", String.class)
 			.setParameter("codes", codes)
 			.getResultList();
@@ -57,13 +52,13 @@ public class JpaPermissionRepository implements PermissionRepository {
 	public void synchronizePermissionDefinitions(List<PermissionDefinition> definitions) {
 		// 并发启动时原子upsert只更新名称，绝不重置停用状态、主键或普通角色授权。
 		for (var definition : definitions) {
-			entityManager().flush();
-			entityManager().createNativeQuery(
+			requireEntityManager().flush();
+			requireEntityManager().createNativeQuery(
 					"insert into sys_permission(code,name) values (:code,:name) on conflict(code) do update set name=excluded.name")
 				.setParameter("code", definition.code())
 				.setParameter("name", definition.name())
 				.executeUpdate();
-			entityManager().clear();
+			requireEntityManager().clear();
 		}
 	}
 

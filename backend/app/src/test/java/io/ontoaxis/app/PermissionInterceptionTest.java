@@ -3,39 +3,43 @@ package io.ontoaxis.app;
 import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import io.ontoaxis.access.config.PermissionInterceptionConfiguration;
 import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
 import io.ontoaxis.access.service.impl.OidcIdentityProvider;
-import io.ontoaxis.core.capability.PermissionDefinition;
-import io.ontoaxis.core.dto.PermissionResourceDTO;
-import io.ontoaxis.core.security.authorization.AuthorizationService;
-import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
-import io.ontoaxis.core.security.context.CheckedEntryContext;
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.core.security.permission.RequiresPermission;
-import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.basic.capability.MenuPermissions;
 import io.ontoaxis.basic.capability.OperationTypePermissions;
 import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.basic.repository.IdentityMappingRepository;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
-import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.basic.service.impl.DefaultIdentityDirectoryService;
 import io.ontoaxis.basic.service.impl.DefaultMenuService;
 import io.ontoaxis.basic.service.impl.DefaultRoleManagementService;
 import io.ontoaxis.basic.service.impl.DefaultRoleMemberService;
 import io.ontoaxis.basic.service.impl.DefaultRolePermissionService;
+import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
+import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.permission.RequiresPermission;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.Advisor;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.TransactionDefinition;
@@ -64,7 +68,10 @@ class PermissionInterceptionTest {
 
 	private static final String PERMISSION = "system:menu:read";
 
+	private static final String TARGET_UUID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+
 	private final ApplicationContextRunner contexts = new ApplicationContextRunner()
+		.withConfiguration(AutoConfigurations.of(TransactionAutoConfiguration.class))
 		.withUserConfiguration(PermissionInterceptionConfiguration.class, TestConfiguration.class);
 
 	/** 每个入口测试均提供由 Spring Security 持有的认证主体，授权能力替身不替代认证。 */
@@ -80,6 +87,25 @@ class PermissionInterceptionTest {
 	@AfterEach
 	void clearAuthentication() {
 		SecurityContextHolder.clearContext();
+	}
+
+	/**
+	 * 仅允许复用同一目标的授权元数据，兼容大小写不同的 UUID。
+	 */
+	@Test
+	void requiresMatchingAuthorizationTarget() {
+		String id = TARGET_UUID;
+		var metadata = new AuthorizationMetadataDTO(BusinessWriteFixtures.metadata().actor(), id, 7L, true);
+		AuthorizationMetadataContext context = () -> metadata;
+		assertThat(context.requireMatchingTarget(id)).isSameAs(metadata);
+		AuthorizationMetadataContext named = () -> new AuthorizationMetadataDTO(metadata.actor(), "Menu", 7L, false);
+		assertThatThrownBy(() -> named.requireMatchingTarget("menu")).isInstanceOf(IllegalStateException.class);
+		assertThat(context.requireMatchingTarget(id.toUpperCase(java.util.Locale.ROOT))).isSameAs(metadata);
+		assertThatThrownBy(() -> context.requireMatchingTarget("other")).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> context.requireMatchingTarget(null)).isInstanceOf(IllegalStateException.class);
+		AuthorizationMetadataContext untargeted = BusinessWriteFixtures.bindingContext()::requireCurrent;
+		assertThat(untargeted.requireMatchingTarget(null).targetId()).isNull();
+		assertThatThrownBy(() -> untargeted.requireMatchingTarget(id)).isInstanceOf(IllegalStateException.class);
 	}
 
 	/** 权限判定不拥有事务；业务自行声明的事务仍包围业务方法。 */
@@ -161,7 +187,7 @@ class PermissionInterceptionTest {
 			var factory = new ProxyFactory(new InterfaceGuardService());
 			factory.setProxyTargetClass(true);
 			factory.addAdvisor(context.getBean("requiresPermissionInterceptor", Advisor.class));
-			factory.addAdvisor(context.getBean("checkedEntryContextAdvisor", Advisor.class));
+			factory.addAdvisor(context.getBean("authorizationContextAdvisor", Advisor.class));
 			var service = (InterfaceGuard) factory.getProxy();
 			assertThatThrownBy(service::read).isInstanceOf(AuthorizationDeniedException.class);
 		});
@@ -182,7 +208,8 @@ class PermissionInterceptionTest {
 			assertThatThrownBy(controller::read).isInstanceOf(
 					org.springframework.security.authentication.AuthenticationCredentialsNotFoundException.class);
 			assertThat(controller.calls()).isZero();
-			assertThatThrownBy(context.getBean(CheckedEntryContext.class)::current).hasMessageContaining("缺少入口");
+			assertThatThrownBy(context.getBean(AuthorizationMetadataContext.class)::requireCurrent)
+				.hasMessageContaining("缺少入口");
 		});
 	}
 
@@ -197,7 +224,8 @@ class PermissionInterceptionTest {
 			assertThatThrownBy(context.getBean(GuardedController.class)::read)
 				.isInstanceOf(AuthorizationDeniedException.class);
 			assertThat(context.getBean(DeniedEventRecorder.class).events).hasSize(1);
-			assertThatThrownBy(context.getBean(CheckedEntryContext.class)::current).hasMessageContaining("缺少入口");
+			assertThatThrownBy(context.getBean(AuthorizationMetadataContext.class)::requireCurrent)
+				.hasMessageContaining("缺少入口");
 		});
 	}
 
@@ -276,10 +304,10 @@ class PermissionInterceptionTest {
 				assertThat(method.getAnnotation(RequiresPermission.class)).as(type.getName() + "." + method.getName())
 					.isNull();
 		SecurityContextHolder.clearContext();
-		var repository = mock(io.ontoaxis.basic.repository.IdentityMappingRepository.class);
-		when(repository.findIdentities("", 1, 20)).thenReturn(new AccessPage<>(List.of(), 0));
-		assertThat(new DefaultIdentityDirectoryService(repository, java.util.Optional.empty()).findIdentities("", 1, 20)
-			.items()).isEmpty();
+		var repository = mock(IdentityMappingRepository.class);
+		when(repository.findIdentities("", PageRequest.of(0, 20))).thenReturn(Page.empty());
+		assertThat(new DefaultIdentityDirectoryService(Optional.of(repository)).findIdentities("", 1, 20).items())
+			.isEmpty();
 		assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
 	}
 
@@ -291,7 +319,8 @@ class PermissionInterceptionTest {
 			assertThatThrownBy(() -> controller.mismatched("mismatch-target")).isInstanceOf(IllegalStateException.class)
 				.hasMessageContaining("目标与请求不一致");
 			assertThat(controller.calls()).isZero();
-			assertThatThrownBy(context.getBean(CheckedEntryContext.class)::current).hasMessageContaining("缺少入口检查上下文");
+			assertThatThrownBy(context.getBean(AuthorizationMetadataContext.class)::requireCurrent)
+				.hasMessageContaining("缺少入口授权上下文");
 		});
 	}
 
@@ -302,7 +331,8 @@ class PermissionInterceptionTest {
 			var controller = context.getBean(TargetController.class);
 			controller.missingVersion("no-version");
 			assertThat(controller.calls()).isEqualTo(1);
-			assertThatThrownBy(context.getBean(CheckedEntryContext.class)::current).hasMessageContaining("缺少入口");
+			assertThatThrownBy(context.getBean(AuthorizationMetadataContext.class)::requireCurrent)
+				.hasMessageContaining("缺少入口");
 		});
 	}
 
@@ -312,10 +342,10 @@ class PermissionInterceptionTest {
 		this.contexts.run(context -> {
 			var controller = context.getBean(TargetController.class);
 			assertThat(controller.outer("outer", controller).targetVersion()).isEqualTo(42L);
-			assertThatThrownBy(context.getBean(CheckedEntryContext.class)::current)
+			assertThatThrownBy(context.getBean(AuthorizationMetadataContext.class)::requireCurrent)
 				.isInstanceOf(IllegalStateException.class);
 			assertThatThrownBy(() -> controller.fail("target")).isInstanceOf(IllegalArgumentException.class);
-			assertThatThrownBy(context.getBean(CheckedEntryContext.class)::current)
+			assertThatThrownBy(context.getBean(AuthorizationMetadataContext.class)::requireCurrent)
 				.isInstanceOf(IllegalStateException.class);
 		});
 	}
@@ -328,11 +358,13 @@ class PermissionInterceptionTest {
 		this.contexts.run(context -> {
 			var controller = context.getBean(TargetController.class);
 			assertThat(controller.automatic("target").targetId()).isEqualTo("target");
+			assertThat(controller.automatic(TARGET_UUID.toUpperCase(java.util.Locale.ROOT)).targetId())
+				.isEqualTo(TARGET_UUID);
 			assertThatThrownBy(() -> controller.automatic("outside")).isInstanceOf(AuthorizationDeniedException.class);
 			assertThatThrownBy(controller::providerWithoutTarget).isInstanceOf(IllegalStateException.class)
 				.hasMessageContaining("缺少目标参数");
-			assertThat(controller.calls()).isEqualTo(1);
-			assertThatThrownBy(context.getBean(CheckedEntryContext.class)::current)
+			assertThat(controller.calls()).isEqualTo(2);
+			assertThatThrownBy(context.getBean(AuthorizationMetadataContext.class)::requireCurrent)
 				.isInstanceOf(IllegalStateException.class);
 		});
 	}
@@ -472,7 +504,7 @@ class PermissionInterceptionTest {
 		}
 
 		@Bean
-		TargetController targetController(CheckedEntryContext context) {
+		TargetController targetController(AuthorizationMetadataContext context) {
 			return new TargetController(context);
 		}
 
@@ -510,8 +542,6 @@ class PermissionInterceptionTest {
 			var identityProvider = mock(OidcIdentityProvider.class);
 			when(identityProvider.getCurrentIdentity())
 				.thenReturn(new AuthenticatedIdentity("https://idp.invalid", "user", "user"));
-			var catalog = mock(PermissionCatalogService.class);
-			when(catalog.findDefinitions()).thenReturn(List.of(new PermissionDefinition(PERMISSION, "管理菜单", "system")));
 			return new DefaultAuthorizationService(
 					new io.ontoaxis.core.security.authorization.AuthorizationDataProvider() {
 						@Override
@@ -575,20 +605,20 @@ class PermissionInterceptionTest {
 	 */
 	public static class TargetController {
 
-		private final CheckedEntryContext context;
+		private final AuthorizationMetadataContext context;
 
 		private int calls;
 
-		public TargetController(CheckedEntryContext context) {
+		public TargetController(AuthorizationMetadataContext context) {
 			this.context = context;
 		}
 
 		@RequiresPermission(value = PERMISSION, label = "查看菜单", dataProvider = "testResourceDataProvider",
 				resourceId = "#id")
-		public io.ontoaxis.core.dto.CheckedEntryDTO outer(String id, TargetController nested) {
-			var outer = this.context.currentFor(id);
+		public AuthorizationMetadataDTO outer(String id, TargetController nested) {
+			var outer = this.context.requireMatchingTarget(id);
 			assertThatThrownBy(() -> nested.fail("inner")).isInstanceOf(IllegalArgumentException.class);
-			assertThat(this.context.current()).isSameAs(outer);
+			assertThat(this.context.requireCurrent()).isSameAs(outer);
 			return outer;
 		}
 
@@ -596,7 +626,7 @@ class PermissionInterceptionTest {
 				resourceId = "#id")
 		public void fail(String id) {
 			this.calls++;
-			assertThat(this.context.currentFor(id).targetId()).isEqualTo(id);
+			assertThat(this.context.requireMatchingTarget(id).targetId()).isEqualTo(id);
 			throw new IllegalArgumentException("target body failed");
 		}
 
@@ -619,9 +649,9 @@ class PermissionInterceptionTest {
 		 * @param id 测试记录标识 @return 已检查的目标
 		 */
 		@RequiresPermission(value = PERMISSION, label = "查看菜单", resourceId = "#id")
-		public io.ontoaxis.core.dto.CheckedEntryDTO automatic(String id) {
+		public AuthorizationMetadataDTO automatic(String id) {
 			this.calls++;
-			return this.context.currentFor(id);
+			return this.context.requireMatchingTarget(id);
 		}
 
 		/** 无目标却配置提供者，必须明确拒绝。 */
@@ -651,7 +681,8 @@ class PermissionInterceptionTest {
 
 		@Override
 		public PermissionResourceDTO getResource(String resourceId) {
-			return new PermissionResourceDTO(resourceId.equals("mismatch-target") ? "other" : resourceId,
+			String id = TARGET_UUID.equalsIgnoreCase(resourceId) ? TARGET_UUID : resourceId;
+			return new PermissionResourceDTO(resourceId.equals("mismatch-target") ? "other" : id,
 					resourceId.equals("no-version") ? null : 42L, "https://idp.invalid",
 					resourceId.equals("outside") ? "other" : "user", null, false, Set.of());
 		}

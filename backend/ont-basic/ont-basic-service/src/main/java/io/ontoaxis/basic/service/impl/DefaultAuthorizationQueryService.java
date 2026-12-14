@@ -6,23 +6,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import io.ontoaxis.core.capability.PermissionDefinition;
-import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
-import io.ontoaxis.core.dto.RoleDataScopeDTO;
-import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
-import io.ontoaxis.basic.service.AuthorizationQueryService;
 import io.ontoaxis.basic.dto.RoleDTO;
-import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.PermissionRepository;
-import io.ontoaxis.core.dto.PermissionResourceDTO;
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.core.security.policy.DataScopeMode;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
+import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
+import io.ontoaxis.basic.service.AuthorizationQueryService;
 import io.ontoaxis.basic.service.PermissionCatalogService;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.dto.PermissionResourceDTO;
+import io.ontoaxis.core.dto.RoleDataScopeDTO;
+import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.policy.DataScopeMode;
 
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultAuthorizationQueryService implements AuthorizationQueryService {
 
 	private final RoleRepositoryOperations roleRepository;
@@ -76,13 +76,11 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 	@Transactional(readOnly = true)
 	public EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity) {
 		Set<String> permissions = new HashSet<>(this.rolePermissionRepository.findEffectivePermissionCodes(identity));
-		permissions.retainAll(
-				this.permissionCatalogService.findDefinitions().stream().map(PermissionDefinition::code).toList());
-		Map<String, List<RoleDataScopeDTO>> scopes = new HashMap<>();
+		permissions.retainAll(this.permissionCatalogService.findDeclaredCodes());
+		Map<String, List<RoleDataScopeDTO>> scopes = this.roleDataScopeRepository.findEffectiveScopes(identity,
+				permissions);
 		Map<String, RoleDataScopeTargetsDTO> targets = new HashMap<>();
-		for (String permission : permissions) {
-			List<RoleDataScopeDTO> grants = this.roleDataScopeRepository.findEffectiveScopes(identity, permission);
-			scopes.put(permission, grants);
+		for (List<RoleDataScopeDTO> grants : scopes.values()) {
 			for (RoleDataScopeDTO grant : grants) {
 				if (grant.mode() == DataScopeMode.CUSTOM) {
 					targets.computeIfAbsent(grant.roleId(), this.roleDataScopeTargetRepository::findTargets);
@@ -100,8 +98,7 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 		RoleDTO role = this.roleRepository.getRoleById(resourceId);
 		Set<String> codes = new HashSet<>(this.permissionRepository
 			.findEnabledPermissionCodes(this.rolePermissionRepository.findRolePermissionCodes(resourceId)));
-		codes.retainAll(
-				this.permissionCatalogService.findDefinitions().stream().map(PermissionDefinition::code).toList());
+		codes.retainAll(this.permissionCatalogService.findDeclaredCodes());
 		return new PermissionResourceDTO(role.id(), role.version(), null, null, null, role.builtin(), codes, false);
 	}
 

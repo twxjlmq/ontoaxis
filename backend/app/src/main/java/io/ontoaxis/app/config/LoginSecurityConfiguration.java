@@ -6,13 +6,13 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.ontoaxis.access.security.AuthorizationValidatingSuccessHandler;
-import io.ontoaxis.web.AdmittedOidcUserService;
-import io.ontoaxis.web.IdentityAdmissionFilter;
 import io.ontoaxis.core.IdentityAdmissionService;
-import io.ontoaxis.web.config.LoginRedirectProperties;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
-import io.ontoaxis.core.security.identity.IdentityObservationService;
+import io.ontoaxis.core.security.identity.IdentityMappingService;
+import io.ontoaxis.web.AdmittedOidcUserService;
+import io.ontoaxis.web.IdentityAdmissionFilter;
+import io.ontoaxis.web.config.LoginRedirectProperties;
 import io.ontoaxis.web.security.login.OidcLoginDiagnostics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.ExceptionHandlingConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -76,10 +77,7 @@ public class LoginSecurityConfiguration {
 			.requestCache(cache -> cache.requestCache(new NullRequestCache()))
 			.csrf(csrf -> csrf.disable())
 			.authorizeHttpRequests(authorize -> authorize.anyRequest().denyAll())
-			.exceptionHandling(errors -> errors
-				.authenticationEntryPoint(
-						(request, response, exception) -> writeError(response, 401, "UNAUTHENTICATED"))
-				.accessDeniedHandler((request, response, exception) -> writeError(response, 403, "ACCESS_DENIED")));
+			.exceptionHandling(LoginSecurityConfiguration::configureApiErrors);
 		return http.build();
 	}
 
@@ -103,7 +101,7 @@ public class LoginSecurityConfiguration {
 	 * @param clientRegistrationRepository 受信任的服务端 OIDC client
 	 * @param identityAdmissionService access 实现的准入规则
 	 * @param identityInitializationService 显式开启的可信身份初始化扩展
-	 * @param identityObservationService 已验证身份的最小展示映射
+	 * @param identityMappingService 已验证身份的最小展示映射
 	 * @param authorizationDataProvider 登录成功时校验的业务授权来源
 	 * @param loginRedirectProperties 固定前端返回地址
 	 * @param oidcLoginDiagnostics 授权请求及登录结果的安全诊断
@@ -117,7 +115,7 @@ public class LoginSecurityConfiguration {
 	SecurityFilterChain browserFilterChain(HttpSecurity http, ClientRegistrationRepository clientRegistrationRepository,
 			IdentityAdmissionService identityAdmissionService,
 			Optional<IdentityInitializationService> identityInitializationService,
-			Optional<IdentityObservationService> identityObservationService,
+			Optional<IdentityMappingService> identityMappingService,
 			AuthorizationDataProvider authorizationDataProvider, LoginRedirectProperties loginRedirectProperties,
 			OidcLoginDiagnostics oidcLoginDiagnostics,
 			SimpleUrlAuthenticationSuccessHandler loginAuthenticationSuccessHandler,
@@ -148,7 +146,7 @@ public class LoginSecurityConfiguration {
 					.authorizationRequestRepository(oidcLoginDiagnostics))
 				.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
 				.userInfoEndpoint(info -> info.oidcUserService(new AdmittedOidcUserService(identityAdmissionService,
-						identityInitializationService, identityObservationService)))
+						identityInitializationService, identityMappingService)))
 				.successHandler(new AuthorizationValidatingSuccessHandler(authorizationDataProvider,
 						(request, response, authentication) -> {
 							oidcLoginDiagnostics.logAuthenticationSuccess(request);
@@ -163,13 +161,19 @@ public class LoginSecurityConfiguration {
 					response.sendRedirect(loginRedirectProperties.successUrl() + "?loginError=authentication_failed");
 				}))
 			.logout(logout -> logout.logoutSuccessHandler(logoutHandler))
-			.exceptionHandling(errors -> errors
-				.authenticationEntryPoint(
-						(request, response, exception) -> writeError(response, 401, "UNAUTHENTICATED"))
-				.accessDeniedHandler((request, response, exception) -> writeError(response, 403, "ACCESS_DENIED")))
+			.exceptionHandling(LoginSecurityConfiguration::configureApiErrors)
 			.addFilterBefore(new IdentityAdmissionFilter(identityAdmissionService, maxAuthenticationAgeSeconds),
 					AuthorizationFilter.class);
 		return http.build();
+	}
+
+	/**
+	 * 两条安全链统一返回会话失效和权限拒绝响应。
+	 * @param errors 当前安全链的异常处理配置
+	 */
+	private static void configureApiErrors(ExceptionHandlingConfigurer<HttpSecurity> errors) {
+		errors.authenticationEntryPoint((request, response, exception) -> writeError(response, 401, "UNAUTHENTICATED"))
+			.accessDeniedHandler((request, response, exception) -> writeError(response, 403, "ACCESS_DENIED"));
 	}
 
 	/**

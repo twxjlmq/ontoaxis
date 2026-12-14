@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
@@ -22,9 +21,7 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.UuidIdentifier;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -36,41 +33,36 @@ import org.springframework.stereotype.Repository;
 @Repository("rolePermissionRepository")
 public class JpaRolePermissionRepository implements RolePermissionRepository {
 
-	private Optional<EntityManager> sharedEntityManager = Optional.empty();
-
-	/**
-	 * @param factory 应用配置的实体工厂，可缺省
-	 */
-	@Autowired
-	void setEntityManagerFactory(Optional<EntityManagerFactory> factory) {
-		this.sharedEntityManager = factory.map(SharedEntityManagerCreator::createSharedEntityManager);
-	}
-
-	/**
-	 * @return Spring 管理的事务感知实体管理器
-	 */
-	private EntityManager entityManager() {
-		return this.sharedEntityManager
-			.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"));
-	}
+	private final Optional<EntityManager> entityManager;
 
 	private final RoleRepositoryOperations roleRepository;
 
-	@Autowired
-	private ApplicationEventPublisher applicationEventPublisher;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/**
-	 * 复用Spring管理的共享实体工厂，不创建独立数据源。
+	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
+	 * @param roleRepository 角色定义仓储
+	 * @param eventPublisher 实体变更及审计事件发布器
 	 */
-	public JpaRolePermissionRepository(RoleRepositoryOperations roleRepository) {
+	public JpaRolePermissionRepository(Optional<EntityManager> entityManager, RoleRepositoryOperations roleRepository,
+			ApplicationEventPublisher eventPublisher) {
+		this.entityManager = entityManager;
 		this.roleRepository = roleRepository;
+		this.eventPublisher = eventPublisher;
+	}
+
+	/**
+	 * @return 当前事务共享的实体管理器，缺少数据库时按业务场景拒绝访问
+	 */
+	private EntityManager requireEntityManager() {
+		return this.entityManager.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"));
 	}
 
 	@Override
 	public Set<String> findEffectivePermissionCodes(AuthenticatedIdentity identity) {
-		if (this.sharedEntityManager.isEmpty())
+		if (this.entityManager.isEmpty())
 			return Set.of();
-		return new HashSet<>(entityManager().createQuery(
+		return new HashSet<>(requireEntityManager().createQuery(
 				"select distinct p.code from SysPermission p join SysRolePermission rp on rp.permissionId=p.id join SysRole r on r.id=rp.roleId join SysSubjectRole s on s.roleId=r.id where p.enabled=true and r.enabled=true and s.issuer=:issuer and s.subject=:subject",
 				String.class)
 			.setParameter("issuer", identity.issuer())
@@ -80,7 +72,7 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 
 	@Override
 	public List<String> findRolePermissionCodes(String roleId) {
-		return entityManager().createQuery(
+		return requireEntityManager().createQuery(
 				"select p.code from SysPermission p join SysRolePermission rp on rp.permissionId=p.id where rp.roleId=:roleId order by p.code",
 				String.class)
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
@@ -89,11 +81,11 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 
 	@Override
 	public void replaceRolePermissions(String roleId, Set<String> permissions) {
-		entityManager().flush();
-		entityManager().createQuery("delete from SysRolePermission rp where rp.roleId=:roleId")
+		requireEntityManager().flush();
+		requireEntityManager().createQuery("delete from SysRolePermission rp where rp.roleId=:roleId")
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
 			.executeUpdate();
-		entityManager().clear();
+		requireEntityManager().clear();
 		grantPermissions(roleId, permissions);
 	}
 
@@ -102,36 +94,35 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 		if (permissions.isEmpty())
 			return;
 		// 初始化及并发增量授权保持幂等，一次SQL绑定整个权限集合，不逐条查询。
-		entityManager().flush();
-		entityManager().createNativeQuery(
+		requireEntityManager().flush();
+		requireEntityManager().createNativeQuery(
 				"insert into sys_role_permission(role_id,permission_id) select :roleId,p.id from sys_permission p where p.code in (:codes) on conflict do nothing")
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
 			.setParameter("codes", permissions)
 			.executeUpdate();
-		entityManager().clear();
+		requireEntityManager().clear();
 	}
 
 	@Override
 	public void revokePermissions(String roleId, Set<String> permissions) {
 		if (permissions.isEmpty())
 			return;
-		entityManager().flush();
-		entityManager().createQuery(
+		requireEntityManager().flush();
+		requireEntityManager().createQuery(
 				"delete from SysRolePermission rp where rp.roleId=:roleId and rp.permissionId in (select p.id from SysPermission p where p.code in :codes)")
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
 			.setParameter("codes", permissions)
 			.executeUpdate();
-		entityManager().clear();
+		requireEntityManager().clear();
 	}
 
 	@Override
-	public RoleDTO changePermissions(String roleId, Set<String> granted, Set<String> revoked, long version,
-			WriteMetadataDTO metadata) {
-		RoleDTO before = this.roleRepository.getRoleById(roleId);
-		List<String> previousCodes = List.copyOf(findRolePermissionCodes(roleId));
+	public RoleDTO changePermissions(RoleDTO before, List<String> previousCodes, Set<String> granted,
+			Set<String> revoked, WriteMetadataDTO metadata) {
+		String roleId = before.id();
 		grantPermissions(roleId, granted);
 		revokePermissions(roleId, revoked);
-		this.roleRepository.incrementRoleVersion(roleId, version);
+		this.roleRepository.incrementRoleVersion(roleId, before.version());
 		RoleDTO after = this.roleRepository.getRoleById(roleId);
 		String operation = revoked.isEmpty() ? "ROLE_PERMISSIONS_GRANTED"
 				: granted.isEmpty() ? "ROLE_PERMISSIONS_REVOKED" : "ROLE_PERMISSIONS_CHANGED";
@@ -140,12 +131,11 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 	}
 
 	@Override
-	public RoleDTO replacePermissionConfiguration(String roleId, Set<String> codes, long version,
-			WriteMetadataDTO metadata) {
-		RoleDTO before = this.roleRepository.getRoleById(roleId);
+	public RoleDTO replacePermissionConfiguration(RoleDTO before, Set<String> codes, WriteMetadataDTO metadata) {
+		String roleId = before.id();
 		List<String> previousCodes = List.copyOf(findRolePermissionCodes(roleId));
 		replaceRolePermissions(roleId, codes);
-		this.roleRepository.incrementRoleVersion(roleId, version);
+		this.roleRepository.incrementRoleVersion(roleId, before.version());
 		RoleDTO after = this.roleRepository.getRoleById(roleId);
 		notifyRole(before, after, "ROLE_PERMISSIONS_UPDATED", previousCodes, metadata);
 		return after;
@@ -160,9 +150,9 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 	 */
 	private void notifyRole(RoleDTO before, RoleDTO after, String operation, List<String> previousCodes,
 			WriteMetadataDTO metadata) {
-		var role = entityManager().find(SysRole.class, after.id());
-		this.applicationEventPublisher.publishEvent(new UpdateEntityEvent(role));
-		SystemAuditEvents.publish(this.applicationEventPublisher, SysRolePermission.class, before, after,
+		var role = requireEntityManager().find(SysRole.class, after.id());
+		this.eventPublisher.publishEvent(new UpdateEntityEvent(role));
+		SystemAuditEvents.publish(this.eventPublisher, SysRolePermission.class, before, after,
 				new DataChangeMetadataDTO("ROLE", after.id(), operation, metadata.actor(), null, after.version(),
 						Map.of("previousPermissionCodes", previousCodes, "permissionCodes",
 								List.copyOf(findRolePermissionCodes(after.id())))));

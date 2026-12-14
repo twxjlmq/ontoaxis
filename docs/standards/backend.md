@@ -93,7 +93,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
   配置仍归属原模块，不集中到 app，也不改变模块依赖方向；启动类保留在应用根包，测试内部配置可与测试放在一起。
   配置属性类型按实际配置职责归类；本条不要求仅声明 `@ConfigurationProperties` 的类型统一迁移。
 
-- 优先使用 Spring Boot 组件扫描和构造器注入，普通 Service、Repository、数据适配器及监听器通过 stereotype 自动注册；不为每项业务单独创建配置类。配置类仅承担实体/属性扫描、条件开关、框架定制和启动生命周期等确有必要的装配。基础模块以 BasicConfiguration 统一装配，首次初始化条件独立保留。
+- 优先使用 Spring Boot 组件扫描和构造器注入，普通 Service、Repository、数据适配器及监听器通过 stereotype 自动注册；不为每项业务单独创建配置类。配置类仅承担实体/属性扫描、条件开关、框架定制和启动生命周期等确有必要的装配。基础模块以 BasicConfiguration 统一装配，首次初始化开关仅控制对应的 Bean。
 - 配置注册、扫描及装配归属模块的 `@Configuration(proxyBeanMethods = false)` 类，或装配层明确的配置扫描入口。
   `@EnableConfigurationProperties` / `@ConfigurationPropertiesScan`、`@Import`、`@ComponentScan` 和 `@Bean` 不放在业务 Service/Repository/Controller 上。
 - 属性类型使用 `@ConfigurationProperties` 描述绑定，业务服务仅构造器注入属性 Bean，不负责注册自己依赖的配置；例如 IdentityPlatformConfiguration 注册 IdentityAdmissionProperties，DefaultIdentityAdmissionService 只执行准入。
@@ -226,7 +226,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 功能权限依据注解 value、当前用户的有效角色、sys_role_permission、权限启用状态及当前代码能力声明判定。实际被调用方法已由拦截器取得；权限编码不是接口路由，也不用于反查、执行任意方法。
 - 不再维护 EntryPolicy、ROLE_GRANT 等全局操作枚举，也不注册逐操作解析器、执行器或分发策略。新增操作声明权限编码；需要单条数据范围时明确目标参数和只读数据来源。
 - system 及其他资源拥有模块只提供数据库真实归属、关联权限和版本；access 执行检查。中立契约在 platform，access 与 system 不互相依赖。不能从权限编码猜测表名或通过任意 SQL 查询资源。
-- 业务 Service 不依赖 AuthorizationService、PermissionEvaluator、CurrentIdentityProvider、CheckedEntryContext 或 SecurityContext/Session 判断调用者权限。内置资源不可修改、最后管理员保护、状态/版本/引用、审计与完整业务事务继续由业务用例负责。
+- 业务 Service 不依赖 AuthorizationService、PermissionEvaluator、CurrentIdentityProvider、AuthorizationMetadataContext 或 SecurityContext/Session 判断调用者权限。内置资源不可修改、最后管理员保护、状态/版本/引用、审计与完整业务事务继续由业务用例负责。
 - 授权结果每次在 finally 清理或恢复，客户端不能提交审计身份、管理员状态或“已经授权”标志。审计 actor 由可信入口作为普通元数据传入业务，不是业务层重新鉴权的凭据。
 - 受保护写入使用读取时的资源版本作为服务端业务前置条件，Controller 传给业务，业务在自身事务或原子 SQL 内比较。归属或权限关联变化须推进相应版本，陈旧写入返回409；不加全局授权锁，不将版本一致性误作业务层鉴权。
 - 认证和会话复用 Spring Security。访问层在首次需要授权时读取 EffectiveAuthorizationDTO，通过 Spring MVC 请求属性在同一请求内复用，下一请求重新读取。接口不能自行指定刷新策略，已通过的在途操作按版本与业务约束执行。
@@ -248,7 +248,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 
 - 授权数据提供者只返回数据；权限控制只做身份、权限及数据范围判定，不获取全局锁，不要求或检查业务事务是否存在，不给所有写操作串行化。
 - 事务只在组织完整业务流程的公开 Service 实现方法上声明；需要原子性的流程使用@Transactional，默认REQUIRED，不需要事务的流程不机械添加。禁止在类、Controller、Repository、数据提供者或辅助步骤声明事务。数据提供者需要多步一致读取时调用带只读事务的 Service 查询方法，不自行持有事务。内部读取、校验、计算和持久化步骤不重复判断有没有锁或事务，也不逐步骤增加事务注解。
-- 数据提供者通过构造器注入 Service 接口，调用 Spring 管理的代理 Bean；不通过自行 new 服务或同类自调用绕过事务代理，不在适配器中用 TransactionTemplate 补开事务。通用仓储只参与调用方事务，简单 CRUD 的事务由 AbstractService 公开方法负责。
+- 查询用例与只读数据契约一致时，Service 可直接实现契约，由调用方注入 Spring 管理的代理。需要单独适配的提供者通过构造器注入 Service 接口，不通过自行 new 服务或同类自调用绕过事务代理，不在适配器中用 TransactionTemplate 补开事务。通用仓储只参与调用方事务，简单 CRUD 的事务由 AbstractService 公开方法负责。
 - 事务事件监听的 @TransactionalEventListener 仅选择消费时机，不开启事务，不属于上述 @Transactional 声明。提交后审计需要的新事务仍仅声明于审计 Service 方法。禁止为了调用仓储在适配器内引入 TransactionTemplate 或手工事务检查。
 - 并发控制由拥有业务不变量的完整用例统一管理。先选原子SQL、数据库唯一/外键/检查约束及必要的乐观版本；普通按ID修改/删除不额外叠加程序锁，检查实际影响行数并返回明确冲突或不存在结果。
 - 仅在先读后写、跨记录规则等确有需要时加显式锁，范围限定到目标记录或业务资源；获取锁、受保护流程及释放边界必须清晰完整，不在辅助步骤散落加锁/查锁逻辑。数据库锁随业务事务结束释放；程序锁必须覆盖其实际保护的业务提交范围。

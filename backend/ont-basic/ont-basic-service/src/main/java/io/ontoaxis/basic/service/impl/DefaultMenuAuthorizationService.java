@@ -2,11 +2,13 @@ package io.ontoaxis.basic.service.impl;
 
 import java.util.List;
 
-import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.basic.dto.AuthorizationMenuDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
 import io.ontoaxis.basic.repository.MenuRepositoryOperations;
 import io.ontoaxis.basic.service.MenuAuthorizationService;
+import io.ontoaxis.core.exception.BusinessException;
+
+import org.springframework.stereotype.Service;
 
 /**
  * 读取菜单拥有模块持久路由与操作绑定，构建完整角色授权目录。
@@ -14,7 +16,7 @@ import io.ontoaxis.basic.service.MenuAuthorizationService;
  * @author 乌草坡
  * @since 0.1.0
  */
-@org.springframework.stereotype.Service
+@Service
 public class DefaultMenuAuthorizationService implements MenuAuthorizationService {
 
 	private final MenuRepositoryOperations menuRepository;

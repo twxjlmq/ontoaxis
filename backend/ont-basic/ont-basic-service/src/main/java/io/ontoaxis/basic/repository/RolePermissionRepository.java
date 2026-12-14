@@ -52,24 +52,23 @@ public interface RolePermissionRepository {
 
 	/**
 	 * 保存实际权限差量与聚合版本，成功后由仓储统一通知。
-	 * @param roleId 角色标识
+	 * @param before 已锁定的角色及其版本
+	 * @param previousCodes 变更前的权限编码，用于审计
 	 * @param granted 实际新增权限
 	 * @param revoked 实际撤销权限
-	 * @param version 预期角色版本
 	 * @param metadata 可信写入来源
 	 * @return 最新角色
 	 */
-	RoleDTO changePermissions(String roleId, Set<String> granted, Set<String> revoked, long version,
+	RoleDTO changePermissions(RoleDTO before, List<String> previousCodes, Set<String> granted, Set<String> revoked,
 			WriteMetadataDTO metadata);
 
 	/**
 	 * 保存完整权限配置与预期版本，不将通知交给服务处理。
-	 * @param roleId 角色标识
+	 * @param before 已锁定的角色及其版本
 	 * @param codes 完整权限集合
-	 * @param version 预期角色版本
 	 * @param metadata 可信写入来源
 	 * @return 最新角色
 	 */
-	RoleDTO replacePermissionConfiguration(String roleId, Set<String> codes, long version, WriteMetadataDTO metadata);
+	RoleDTO replacePermissionConfiguration(RoleDTO before, Set<String> codes, WriteMetadataDTO metadata);
 
 }

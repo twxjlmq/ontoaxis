@@ -54,6 +54,7 @@
 </template>
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { groupMenusByParent } from '../menu/tree'
 import { ElAlert, ElCheckbox, ElEmpty } from 'element-plus'
 import type { AuthorizationMenu } from './api'
 const props = defineProps<{
@@ -65,10 +66,9 @@ const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const ordered = computed(() => {
     const result: (AuthorizationMenu & { depth: number })[] = [],
         visited = new Set<string>()
+    const groups = groupMenusByParent(props.menus)
     function visit(parentId: string | null, depth: number) {
-        for (const item of props.menus.filter(
-            (item) => item.parentId === parentId
-        )) {
+        for (const item of groups.get(parentId) ?? []) {
             if (visited.has(item.id)) continue
             visited.add(item.id)
             result.push({ ...item, depth })

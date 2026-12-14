@@ -3,8 +3,7 @@ package io.ontoaxis.basic.controller;
 import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
-import io.ontoaxis.core.security.context.CheckedEntryContext;
+import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.ListResponse;
@@ -40,18 +39,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/role/{roleId}/permission")
 public class RolePermissionController {
 
-	private final CheckedEntryContext checkedEntryContext;
+	private final AuthorizationMetadataContext authorizationContext;
 
 	private final RolePermissionService rolePermissionService;
 
 	/**
 	 * 创建角色权限关联的查询、增量授权和整批替换控制器。
 	 * @param rolePermissionService 对应的业务服务
-	 * @param checkedEntryContext 已校验的服务端入口上下文
+	 * @param authorizationContext 已校验的服务端入口上下文
 	 */
 	public RolePermissionController(RolePermissionService rolePermissionService,
-			CheckedEntryContext checkedEntryContext) {
-		this.checkedEntryContext = checkedEntryContext;
+			AuthorizationMetadataContext authorizationContext) {
+		this.authorizationContext = authorizationContext;
 		this.rolePermissionService = rolePermissionService;
 	}
 
@@ -82,8 +81,10 @@ public class RolePermissionController {
 	public DataResponse<RoleVO> replace(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId,
 			@Valid @RequestBody ReplaceRolePermissionsVO request) {
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
 		return DataResponse.success(RoleVO.fromDTO(this.rolePermissionService.replaceRolePermissions(roleId,
-				request.permissionCodes(), request.version(), metadataFor(roleId))));
+				request.permissionCodes(), request.version(), metadata)));
 	}
 
 	/**
@@ -100,8 +101,10 @@ public class RolePermissionController {
 	public DataResponse<RoleVO> grant(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId,
 			@Valid @RequestBody RolePermissionDeltaVO request) {
-		return DataResponse.success(RoleVO.fromDTO(this.rolePermissionService.grantRolePermissions(roleId,
-				request.permissionCodes(), metadataFor(roleId))));
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
+		return DataResponse.success(RoleVO
+			.fromDTO(this.rolePermissionService.grantRolePermissions(roleId, request.permissionCodes(), metadata)));
 	}
 
 	/**
@@ -118,8 +121,10 @@ public class RolePermissionController {
 	public DataResponse<RoleVO> revoke(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId,
 			@Valid @RequestBody RolePermissionDeltaVO request) {
-		return DataResponse.success(RoleVO.fromDTO(this.rolePermissionService.revokeRolePermissions(roleId,
-				request.permissionCodes(), metadataFor(roleId))));
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
+		return DataResponse.success(RoleVO
+			.fromDTO(this.rolePermissionService.revokeRolePermissions(roleId, request.permissionCodes(), metadata)));
 	}
 
 	/**
@@ -136,18 +141,10 @@ public class RolePermissionController {
 	public DataResponse<RoleVO> change(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId,
 			@Valid @RequestBody RolePermissionChangeVO request) {
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
 		return DataResponse.success(RoleVO.fromDTO(this.rolePermissionService.changeRolePermissions(roleId,
-				request.grantedPermissionCodes(), request.revokedPermissionCodes(), metadataFor(roleId))));
-	}
-
-	/**
-	 * 获取与目标匹配的入口元数据。
-	 * @param id 当前请求目标标识
-	 * @return 服务端写入元数据
-	 */
-	private WriteMetadataDTO metadataFor(String id) {
-		CheckedEntryDTO entry = this.checkedEntryContext.currentFor(id);
-		return new WriteMetadataDTO(entry.actor(), entry.targetVersion());
+				request.grantedPermissionCodes(), request.revokedPermissionCodes(), metadata)));
 	}
 
 }

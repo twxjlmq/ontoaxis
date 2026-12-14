@@ -3,8 +3,7 @@ package io.ontoaxis.basic.controller;
 import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.dto.CheckedEntryDTO;
-import io.ontoaxis.core.security.context.CheckedEntryContext;
+import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.basic.capability.RolePermissions;
@@ -35,17 +34,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system/role/{roleId}/data-scope")
 public class RoleDataScopeController {
 
-	private final CheckedEntryContext checkedEntryContext;
+	private final AuthorizationMetadataContext authorizationContext;
 
 	private final RoleDataScopeService roleDataScopeService;
 
 	/**
 	 * 创建控制器。
 	 * @param roleDataScopeService 数据范围管理用例
-	 * @param checkedEntryContext 已校验的服务端入口上下文
+	 * @param authorizationContext 已校验的服务端入口上下文
 	 */
-	public RoleDataScopeController(RoleDataScopeService roleDataScopeService, CheckedEntryContext checkedEntryContext) {
-		this.checkedEntryContext = checkedEntryContext;
+	public RoleDataScopeController(RoleDataScopeService roleDataScopeService,
+			AuthorizationMetadataContext authorizationContext) {
+		this.authorizationContext = authorizationContext;
 		this.roleDataScopeService = roleDataScopeService;
 	}
 
@@ -77,19 +77,10 @@ public class RoleDataScopeController {
 	public DataResponse<RoleDataScopeVO> save(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId,
 			@Valid @RequestBody SaveRoleDataScopeVO request) {
+		WriteMetadataDTO metadata = WriteMetadataDTO
+			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
 		return DataResponse.success(visible(this.roleDataScopeService.saveRoleDataScope(roleId, request.mode(),
-				request.userIds(), request.departmentIds(), request.version(),
-				this.checkedEntryContext.currentFor(roleId).actor().issuer(), metadataFor(roleId))));
-	}
-
-	/**
-	 * 获取与目标匹配的入口元数据。
-	 * @param id 当前请求目标标识
-	 * @return 服务端写入元数据
-	 */
-	private WriteMetadataDTO metadataFor(String id) {
-		CheckedEntryDTO entry = this.checkedEntryContext.currentFor(id);
-		return new WriteMetadataDTO(entry.actor(), entry.targetVersion());
+				request.userIds(), request.departmentIds(), request.version(), metadata.actor().issuer(), metadata)));
 	}
 
 	/**
@@ -99,7 +90,8 @@ public class RoleDataScopeController {
 	 */
 	private RoleDataScopeVO visible(RoleDataScopeDetailsDTO view) {
 		return new RoleDataScopeVO(view.roleId(), view.mode(), view.userIds(), view.departmentIds(), view.users(),
-				view.departments(), view.version(), this.checkedEntryContext.currentFor(view.roleId()).scopeEditable());
+				view.departments(), view.version(),
+				this.authorizationContext.requireMatchingTarget(view.roleId()).scopeEditable());
 	}
 
 }

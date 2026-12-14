@@ -110,7 +110,8 @@ class MenuManagementTest {
 					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("reconcile", "核对", "说明", false, 10, 0),
 					BusinessWriteFixtures.metadata());
 			assertThat(disabled.version()).isEqualTo(1);
-			assertThat(types.options()).extracting(io.ontoaxis.basic.dto.OperationTypeDTO::id).contains(custom.id());
+			assertThat(types.findOperationTypeOptions()).extracting(io.ontoaxis.basic.dto.OperationTypeDTO::id)
+				.contains(custom.id());
 			assertThat(menus
 				.update(menu.id(),
 						new MenuCommandDTO("system", MenuType.PAGE, "保留引用", "Setting", 40, true, null, 0,
@@ -154,7 +155,11 @@ class MenuManagementTest {
 					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "旧版", "", true, 10, 0),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("其他操作");
-			var builtin = types.options().stream().filter(type -> "read".equals(type.code())).findFirst().orElseThrow();
+			var builtin = types.findOperationTypeOptions()
+				.stream()
+				.filter(type -> "read".equals(type.code()))
+				.findFirst()
+				.orElseThrow();
 			assertThatThrownBy(() -> types.delete(builtin.id(), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("内置");
 			types.delete(custom.id(), BusinessWriteFixtures.metadata());
@@ -189,7 +194,7 @@ class MenuManagementTest {
 							BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("路由已被");
 			var type = context.getBean(io.ontoaxis.basic.service.OperationTypeService.class)
-				.options()
+				.findOperationTypeOptions()
 				.stream()
 				.filter(item -> "update".equals(item.code()))
 				.findFirst()
@@ -222,7 +227,7 @@ class MenuManagementTest {
 			when(authorization.currentPermissions()).thenReturn(Set.of("system:menu:read", "system:menu:update"));
 			var menus = context.getBean(MenuService.class);
 			var type = context.getBean(io.ontoaxis.basic.service.OperationTypeService.class)
-				.options()
+				.findOperationTypeOptions()
 				.stream()
 				.filter(item -> "execute".equals(item.code()))
 				.findFirst()
@@ -233,7 +238,7 @@ class MenuManagementTest {
 					new MenuCommandDTO("system", MenuType.PAGE, "动态页面", "Setting", 40, true, null, null,
 							"/dynamic/implemented-in-frontend", "system:menu:read", List.of(operation)),
 					BusinessWriteFixtures.metadata());
-			var navigation = context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation();
+			var navigation = context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus();
 			assertThat(navigation.stream()
 				.filter(item -> menu.id().equals(item.id()))
 				.findFirst()
@@ -253,7 +258,8 @@ class MenuManagementTest {
 			assertThat(unchanged.operations()).isEmpty();
 			assertThat(unchanged.version()).isEqualTo(1);
 			when(authorization.currentPermissions()).thenReturn(Set.of());
-			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation()).isEmpty();
+			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
+				.isEmpty();
 		});
 	}
 
@@ -476,7 +482,7 @@ class MenuManagementTest {
 					30, true, "system.menus", 0, "/legacy/a", "system:menu:read", List.of()),
 					BusinessWriteFixtures.metadata());
 			assertThat(updated.parentId()).isEqualTo("system");
-			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation())
+			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
 				.extracting(io.ontoaxis.core.dto.NavigationItemDTO::id)
 				.contains("legacy-a")
 				.doesNotContain("legacy-b");
@@ -492,16 +498,18 @@ class MenuManagementTest {
 			MenuService service = context.getBean(MenuService.class);
 			AuthorizationService authorization = context.getBean(AuthorizationService.class);
 			service.create(directory(null, "空目录", null), BusinessWriteFixtures.metadata());
-			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation())
+			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
 				.extracting(io.ontoaxis.core.dto.NavigationItemDTO::id)
 				.containsExactly("system-menus", "system");
 			when(authorization.currentPermissions()).thenReturn(Set.of());
-			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation()).isEmpty();
+			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
+				.isEmpty();
 			when(authorization.currentPermissions()).thenReturn(Set.of(MenuPermissions.MANAGE_PERMISSION));
 			service.update("system",
 					new MenuCommandDTO(null, MenuType.APPLICATION, "系统管理", "Setting", 100, false, null, 0),
 					BusinessWriteFixtures.metadata());
-			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation()).isEmpty();
+			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
+				.isEmpty();
 			assertThat(service.listMenus()).isNotEmpty();
 			assertThat(service.create(directory(null, "无调用者业务写入", null), BusinessWriteFixtures.metadata())).isNotNull();
 			org.mockito.Mockito.verify(authorization, org.mockito.Mockito.never())
@@ -684,7 +692,7 @@ class MenuManagementTest {
 				assertThat(context).hasNotFailed();
 				assertThat(context.getBean(CapabilityRegistry.class).permissions()).hasSize(8);
 				assertThatThrownBy(
-						() -> context.getBean(io.ontoaxis.access.service.NavigationService.class).navigation())
+						() -> context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
 					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class)
 					.hasMessageContaining("数据库");
 			});

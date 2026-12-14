@@ -1,13 +1,11 @@
 package io.ontoaxis.web;
 
-import io.ontoaxis.core.IdentityAdmissionService;
-
 import java.util.Optional;
 
+import io.ontoaxis.core.IdentityAdmissionService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
-import io.ontoaxis.core.security.identity.IdentityObservationService;
-
+import io.ontoaxis.core.security.identity.IdentityMappingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,38 +33,29 @@ public class AdmittedOidcUserService extends OidcUserService {
 
 	private final Optional<IdentityInitializationService> identityInitializationService;
 
-	private final Optional<IdentityObservationService> identityObservationService;
-
-	/**
-	 * 创建准入用户服务。
-	 * @param identityAdmissionService 当前身份准入规则
-	 * @param identityInitializationService 显式开启的一次性初始化扩展
-	 */
-	public AdmittedOidcUserService(IdentityAdmissionService identityAdmissionService,
-			Optional<IdentityInitializationService> identityInitializationService) {
-		this(identityAdmissionService, identityInitializationService, Optional.empty());
-	}
+	private final Optional<IdentityMappingService> identityMappingService;
 
 	/**
 	 * 创建含最小身份登记的登录服务。
 	 * @param identityAdmissionService 本地准入判定
 	 * @param identityInitializationService 一次性管理员初始化
-	 * @param identityObservationService 可选的可信身份展示映射
+	 * @param identityMappingService 可选的可信身份展示映射
 	 */
 	public AdmittedOidcUserService(IdentityAdmissionService identityAdmissionService,
 			Optional<IdentityInitializationService> identityInitializationService,
-			Optional<IdentityObservationService> identityObservationService) {
+			Optional<IdentityMappingService> identityMappingService) {
 		this.identityAdmissionService = identityAdmissionService;
 		this.identityInitializationService = identityInitializationService;
-		this.identityObservationService = identityObservationService;
+		this.identityMappingService = identityMappingService;
 	}
 
 	@Override
 	public OidcUser loadUser(OidcUserRequest userRequest) throws OAuth2AuthenticationException {
 		OidcUser oidcUser = super.loadUser(userRequest);
+		AuthenticatedIdentity identity;
 		try {
-			this.identityObservationService
-				.ifPresent(service -> service.observe(AuthenticatedIdentity.fromOidcUser(oidcUser)));
+			identity = AuthenticatedIdentity.fromOidcUser(oidcUser);
+			this.identityMappingService.ifPresent(service -> service.syncVerifiedIdentity(identity));
 		}
 		catch (RuntimeException exception) {
 			logger.error("可信身份登记失败，登录拒绝，异常类型={}", exception.getClass().getSimpleName());
@@ -74,15 +63,14 @@ public class AdmittedOidcUserService extends OidcUserService {
 					exception);
 		}
 		try {
-			this.identityInitializationService
-				.ifPresent(service -> service.initializeIfEligible(AuthenticatedIdentity.fromOidcUser(oidcUser)));
+			this.identityInitializationService.ifPresent(service -> service.initializeIfEligible(identity));
 		}
 		catch (RuntimeException exception) {
 			logger.error("系统初始化未完成，登录拒绝，异常类型={}", exception.getClass().getSimpleName());
 			throw new OAuth2AuthenticationException(new OAuth2Error("initialization_unavailable"), "无法完成系统初始化",
 					exception);
 		}
-		if (!this.identityAdmissionService.isAdmitted(oidcUser.getIssuer().toString(), oidcUser.getSubject())) {
+		if (!this.identityAdmissionService.isAdmitted(identity.issuer(), identity.subject())) {
 			logger.warn("OIDC 身份本地准入被拒绝，原因=IDENTITY_NOT_ADMITTED");
 			throw new OAuth2AuthenticationException("identity_not_admitted");
 		}

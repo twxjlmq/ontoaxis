@@ -77,12 +77,7 @@ public class DefaultAuthorizationService implements AuthorizationService {
 
 	@Override
 	public void checkPermission(String permissionCode) {
-		requirePermission(permissionCode);
-	}
-
-	@Override
-	public void requirePermission(String code) {
-		if (!currentPermissions().contains(code)) {
+		if (!currentPermissions().contains(permissionCode)) {
 			throw new BusinessException(403, "PERMISSION_DENIED", "没有操作权限");
 		}
 	}

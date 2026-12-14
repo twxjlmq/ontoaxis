@@ -70,7 +70,7 @@ HTTP可信身份与参数绑定 → Spring 原生方法拦截器调用 Authoriza
 
 受保护写入的数据来源提供资源版本，Controller 作为普通前置版本传入业务，在对应事务或原子 SQL 条件中比较。归属及相关权限变化必须推进版本，过期操作返回409。访问层不检查或创建事务、不获取全局锁；所有读写使用同一请求授权快照，业务 Service 不读取安全上下文或主动鉴权。
 
-每次 CheckedEntryDTO 在 finally 清理/恢复，客户端不能提交已经授权、管理员状态或审计 actor。仅传可信业务元数据不等于将权限判断放回 Service。非 HTTP 调用按具体实现决定。
+Controller 通过 `AuthorizationMetadataContext.requireCurrent()` 获取本次调用的授权元数据。已绑定目标的操作使用 `requireMatchingTarget(targetId)`，目标不一致时立即失败。基础管理写入通过 `WriteMetadataDTO.fromAuthorization(...)` 仅向 Service 传递审计身份和目标版本。拦截器在 finally 中恢复或清理上下文，客户端不能提交授权结论、管理员状态或审计身份。非 HTTP 调用按具体实现决定。
 
 列表和统计不适用逐条目标读取，应在数据库分页、聚合及写入前使用范围条件。当前单条注解、五种范围计算和条件编译可用，数据集/对象等具体业务查询仍须各自接入并验收。
 
@@ -192,7 +192,7 @@ PermissionInterceptionConfiguration 使用 @EnableMethodSecurity，注册 Requir
 
 Manager 的 authorize 接收 Supplier<Authentication> 和 MethodInvocation。当前认证来自 Spring Security，不从请求体获取用户；生产身份服务仍从同一安全上下文解析 issuer + subject。未认证/匿名主体不执行目标，认证缺失响应401；功能或数据范围拒绝返回显式拒绝决策，由原生拦截器产生 AuthorizationDeniedException 并适配403。资源不存在、存储不可用和配置错误保留原有异常语义；禁止返回 null 弃权或将配置错误降级放行。
 
-执行顺序：原生 RequiresPermission 授权100 → 入口上下文作用域110 → 原生 PreAuthorize200 → Controller → Service。Manager 不调用 invocation.proceed，不管理线程上下文或业务事务；只有全部检查通过才把 CheckedEntryDTO 放到本次 ProxyMethodInvocation 的私有属性。CheckedEntryContextInterceptor 一次性取出该结果并建立作用域，finally 恢复或移除。属性不来自客户端、不存入Session，也不跨请求缓存；不支持的非Spring调用环境明确拒绝。
+执行顺序：原生 RequiresPermission 授权100 → 入口上下文作用域110 → 原生 PreAuthorize200 → Controller → Service。Manager 不调用 invocation.proceed，不管理线程上下文或业务事务；只有全部检查通过才把 AuthorizationMetadataDTO 放到本次 ProxyMethodInvocation 的私有属性。AuthorizationMetadataContextInterceptor 一次性取出该结果并建立作用域，finally 恢复或移除。属性不来自客户端、不存入Session，也不跨请求缓存；不支持的非Spring调用环境明确拒绝。
 
 作用域拦截器保留 AOP 是为了管理可信操作者、目标ID和版本等事实的生命周期，不作权限决策。禁止恢复自定义 PermissionAdvisor 直接组织鉴权和目标执行。原生方法授权的拒绝通过 SpringAuthorizationEventPublisher 发布标准安全事件；此安全事件与业务变更 DataChangeEvent 是不同用途，不混写普通管理审计。
 

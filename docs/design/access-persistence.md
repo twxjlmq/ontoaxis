@@ -2,7 +2,7 @@
 
 ## 身份引用是什么
 
-“最小身份映射”表示本枢为识别上游账号保存的最少信息，面向使用者称“已登记身份”或“外部身份引用”。ont_identity仅保存issuer（可信Keycloak签发者）、subject（该签发者内稳定sub）、username（最近验证的登录用户名）、display_name（最近验证的姓名或昵称）。
+“最小身份映射”表示本枢为识别上游账号保存的最少信息，面向使用者称“已登记身份”或“外部身份引用”。sys_identity 的身份业务字段包括 issuer（可信Keycloak签发者）、subject（该签发者内稳定sub）、username（最近验证的登录用户名）、display_name（最近验证的姓名或昵称）。
 
 issuer+subject定位同一个外部账号；display_name优先用于展示，username辅助区分账号与检索，不作为授权主键。用户从Keycloak完成一次身份验证后登记，即使尚未分配角色也可供管理员选择，但登记本身不会给予本枢访问权限。
 
@@ -47,14 +47,14 @@ LEFT JOIN public.sys_identity AS i
 
 ### 为什么它不是登录日志
 
-| 对比 | 外部身份引用ont_identity | 登录日志 |
+| 对比 | 外部身份引用sys_identity | 登录日志 |
 |---|---|---|
 | 记录对象 | 一个外部账号是谁 | 某一次登录或认证尝试发生了什么 |
 | 数据组织 | 每个issuer+subject一条记录，后续验证更新用户名与姓名/昵称 | 每次事件独立新增流水 |
 | 典型内容 | 签发者、稳定用户标识、最近验证的用户名与姓名/昵称 | 时间、成功/失败、失败原因、来源等 |
 | 用途 | 身份关联、名称展示、目录检索及授权选择 | 登录行为追溯、安全排查 |
 
-同一账号多次登录，身份引用仍为同一条记录，不会据此生成多条登录历史。当前ont_identity没有登录时间、登录次数、IP或认证结果字段，不能用它统计或还原登录行为。
+同一账号多次登录，身份引用仍为同一条记录，不会据此生成多条登录历史。当前sys_identity没有登录时间、登录次数、IP或认证结果字段，不能用它统计或还原登录行为。
 
 登录日志应单独由Keycloak认证事件或经过设计的本枢登录事件记录承担；是否启用、如何接入及如何查询需另行落实，不能从身份引用表推断已经实现。
 
@@ -92,10 +92,12 @@ system的通用及具体Repository在实际写入后采集独立前后快照，�
 | PermissionRepository | 权限定义与代码声明的目录同步 |
 | SubjectRoleRepository | 身份与角色关联、成员查询及幂等增删 |
 | RolePermissionRepository | 角色与权限关联、当前有效权限查询及增量变更 |
-| IdentityMappingRepository | 外部身份引用的新增/更新和目录查询 |
+| IdentityMappingRepository | 按签发者和主体原子更新或新增映射，查询已登记身份及目录分页 |
 | 通用及具体Repository | 实际写入后统一发布独立快照，由消费者决定用途 |
 
-Repository不强制一表一类；统一管理审计由system的ChangeAuditLogRepository负责，业务适配服务不冒充仓储。本模块内部必要只读join允许，但不得把无关领域的持久化重新集中进一个管理仓储。无通用授权事务锁；access在HTTP入口执行访问策略，Service负责纯业务用例、事务及跨仓储编排，目标业务版本保护授权后变化。
+登录回调从已验证的 OIDC 用户提取一次身份，先调用 `syncVerifiedIdentity`，再执行可选的首次初始化和准入检查。Spring Data JPA 生成身份仓储，派生存在性查询并负责分页和计数。用户名、姓名和主体标识按字面子串匹配，`%` 和 `_` 没有通配含义。并发登录由 PostgreSQL 的 `ON CONFLICT` 按签发者和主体处理。
+
+统一管理审计由 basic 的 ChangeAuditLogRepository 负责，业务适配服务不冒充仓储。本模块内部必要只读join允许，但不得把无关领域的持久化重新集中进一个管理仓储。无通用授权事务锁；access在HTTP入口执行访问策略，Service负责纯业务用例、事务及跨仓储编排，目标业务版本保护授权后变化。
 
 ## String ID与数据库UUID
 

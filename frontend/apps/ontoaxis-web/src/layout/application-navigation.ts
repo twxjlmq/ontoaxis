@@ -1,3 +1,4 @@
+import { groupOrderedMenus } from '@ontoaxis/basic'
 import type { RouteLocationRaw, Router } from 'vue-router'
 import type { components } from '@ontoaxis/contract/management'
 
@@ -13,40 +14,36 @@ export function buildApplications(
     menus: NavigationMenu[],
     router: Router
 ): WorkspaceApplication[] {
-    const children = (parentId: string | null) =>
-        menus
-            .filter((menu) => menu.parentId === parentId && menu.enabled)
-            .sort(
-                (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)
-            )
+    const groups = groupOrderedMenus(menus.filter((menu) => menu.enabled))
     function pages(parentId: string, seen: Set<string>): NavigationMenu[] {
         if (seen.size >= 8 || seen.has(parentId)) return []
         const visited = new Set([...seen, parentId])
-        return children(parentId).flatMap((menu) =>
-            menu.menuType === 'DIRECTORY'
-                ? pages(menu.id, visited)
-                : menu.menuType === 'PAGE' &&
-                    menu.routePath &&
-                    router.resolve(menu.routePath).name !== 'not-found' &&
-                    router.resolve(menu.routePath).matched.length > 0
-                  ? [menu]
-                  : []
-        )
+        const entries: NavigationMenu[] = []
+        for (const menu of groups.get(parentId) ?? []) {
+            if (menu.menuType === 'DIRECTORY') {
+                entries.push(...pages(menu.id, visited))
+            } else if (menu.menuType === 'PAGE' && menu.routePath) {
+                const route = router.resolve(menu.routePath)
+                if (route.name !== 'not-found' && route.matched.length)
+                    entries.push(menu)
+            }
+        }
+        return entries
     }
-    return children(null)
-        .filter((menu) => menu.menuType === 'APPLICATION')
-        .flatMap((menu) => {
-            const entries = pages(menu.id, new Set())
-            return entries.length
-                ? [
-                      {
-                          menu,
-                          pages: entries,
-                          target: pageTarget(entries[0], menu.id),
-                      },
-                  ]
-                : []
-        })
+
+    const applications: WorkspaceApplication[] = []
+    for (const menu of groups.get(null) ?? []) {
+        if (menu.menuType !== 'APPLICATION') continue
+        const entries = pages(menu.id, new Set())
+        if (entries.length) {
+            applications.push({
+                menu,
+                pages: entries,
+                target: pageTarget(entries[0], menu.id),
+            })
+        }
+    }
+    return applications
 }
 
 /** 应用标识只是界面上下文；页面权限仍由可信能力和服务端独立检查。 */
@@ -71,6 +68,7 @@ export function filterApplicationMenus(
     const pages = application.pages.filter(
         (menu) => !term || menu.name.toLocaleLowerCase().includes(term)
     )
+    const menusById = new Map(menus.map((menu) => [menu.id, menu]))
     const visible = new Set([application.menu.id])
     for (const page of pages) {
         let cursor: NavigationMenu | undefined = page
@@ -78,7 +76,10 @@ export function filterApplicationMenus(
         while (cursor && !seen.has(cursor.id) && seen.size < 8) {
             visible.add(cursor.id)
             seen.add(cursor.id)
-            cursor = menus.find((menu) => menu.id === cursor?.parentId)
+            cursor =
+                cursor.parentId === null
+                    ? undefined
+                    : menusById.get(cursor.parentId)
         }
     }
     return menus.filter((menu) => visible.has(menu.id))
