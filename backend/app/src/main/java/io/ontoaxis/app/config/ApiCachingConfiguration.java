@@ -21,7 +21,8 @@ public class ApiCachingConfiguration implements WebMvcConfigurer {
 	@Override
 	public void addInterceptors(InterceptorRegistry registry) {
 		var interceptor = new WebContentInterceptor();
-		interceptor.addCacheMapping(CacheControl.noStore(), "/api/session/**", "/api/access/**", "/api/system/**");
+		interceptor.addCacheMapping(CacheControl.noStore(), "/api/session/**", "/api/access/**", "/api/system/**",
+				"/api/integration/**");
 		registry.addInterceptor(interceptor);
 	}
 

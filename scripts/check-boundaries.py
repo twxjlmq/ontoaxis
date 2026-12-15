@@ -131,15 +131,20 @@ for module, forbidden_artifact, forbidden_package in (
                 f"授权数据与执行模块不得互相导入: {source}"
             )
 access_root = BACKEND / "ont-access/src/main"
-assert not list((access_root / "resources/db/migration").glob("*.sql")), "access不拥有业务授权表迁移"
+# ADR-0040：仅凭据属于 access，角色、权限和业务身份始终归 basic。
+for migration in (access_root / "resources/db/migration").glob("*.sql"):
+    assert migration.name == "V028__create_ont_access_credential.sql", f"未批准的凭据迁移: {migration}"
+    assert not re.search(r"\bsys_\w+", read_text(migration), re.I), f"access不得访问业务授权表: {migration}"
 for source, module in production.items():
     if module.name != "ont-access":
         continue
     text = read_text(source)
     assert "io.ontoaxis.access.jooq" not in text, f"access不得保留业务表访问: {source}"
-    assert not re.search(r"(?m)^package io\.ontoaxis\.access\.repository(?:\.|;)", text), (
-        f"角色授权仓储须归basic，不能归access: {source}"
-    )
+    if re.search(r"(?m)^package io\.ontoaxis\.access\.repository(?:\.|;)", text):
+        assert source.name == "AccessCredentialRepository.java" and "OntAccessCredential" in text, (
+            f"仅凭据仓储可归access，角色授权仓储须归basic: {source}"
+        )
+    assert not re.search(r"\bsys_\w+", text, re.I), f"access不得访问业务授权表: {source}"
 assert not (ROOT / "frontend/packages/access/src/role").exists(), "角色配置页面应归basic"
 assert (ROOT / "frontend/packages/basic/src/role/index.vue").exists(), "basic须提供角色配置页面"
 print("PASS: basic拥有授权数据，access执行访问控制，双方无直接依赖")

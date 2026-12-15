@@ -6,7 +6,6 @@ const dictionary = {
     code: 'priority',
     name: '优先级',
     version: 0,
-    publishedVersion: 0,
     enabled: true,
     sortOrder: 0,
     items: [
@@ -38,11 +37,10 @@ const parameters = [
         version: 0,
     },
 ]
-test('字典选项校验、发布保护、停用与历史快照', async ({ page }) => {
+test('字典选项校验、多层关系与停用', async ({ page }) => {
     await configurationWorkspace(page)
     await page.setViewportSize({ width: 1440, height: 960 })
     let current: typeof dictionary | null = null
-    let release: typeof dictionary | null = null
     let writes = 0
     await page.route('**/api/system/dictionary/**', async (route) => {
         const url = new URL(route.request().url())
@@ -56,8 +54,6 @@ test('字典选项校验、发布保护、停用与历史快照', async ({ page 
                 pageSize: 20,
             }
         else if (path.endsWith('/item-limit')) data = 2
-        else if (path.endsWith('/releases'))
-            data = { items: [release], total: 1, page: 1, pageSize: 1 }
         else {
             writes++
             const body = route.request().postDataJSON()
@@ -66,20 +62,22 @@ test('字典选项校验、发布保护、停用与历史快照', async ({ page 
                 expect(
                     body.items.map((item: { code: string }) => item.code)
                 ).toEqual(['high', 'low'])
-                current = structuredClone(dictionary)
-            } else if (path.endsWith('/publish')) {
-                expect(body).toEqual({ version: 0 })
-                current = { ...dictionary, version: 1, publishedVersion: 1 }
-                release = structuredClone(current)
+                expect(body.items[1].parentCode).toBe('high')
+                current = {
+                    ...dictionary,
+                    items: body.items.map((item: { code: string }) => ({
+                        ...item,
+                        id: item.code,
+                    })),
+                }
             } else if (path.endsWith('/update')) {
-                expect(body.version).toBe(1)
+                expect(body.version).toBe(0)
                 expect(body.items[0].id).toBe('high')
                 expect(body.items[0].enabled).toBe(false)
                 current = {
                     ...dictionary,
                     ...body,
                     version: 2,
-                    publishedVersion: 1,
                 }
             } else throw new Error('意外请求 ' + path)
             data = current
@@ -113,6 +111,8 @@ test('字典选项校验、发布保护、停用与历史快照', async ({ page 
     await button('添加选项').click()
     await field('选项编码 2').fill('low')
     await field('选项名称 2').fill('低')
+    await dialog.getByRole('combobox', { name: '上级选项 2' }).click()
+    await page.getByRole('treeitem', { name: '高' }).click()
     await button('保存字典').click()
     await expect(dialog).not.toBeVisible()
     await expectActionIcons(page.getByRole('main'), [
@@ -120,12 +120,8 @@ test('字典选项校验、发布保护、停用与历史快照', async ({ page 
         '编辑',
         '查看',
         '删除',
-        '发布',
     ])
-    await button('发布').click()
-    await button('确认发布').click()
-    await expect(button('删除')).toBeDisabled()
-    await expect(button('发布')).toBeDisabled()
+    await expect(button('发布')).toHaveCount(0)
     await button('编辑').click()
     await expect(field('字典编码')).toBeDisabled()
     await expect(button('移除选项 1')).toBeDisabled()
@@ -133,9 +129,6 @@ test('字典选项校验、发布保护、停用与历史快照', async ({ page 
     await dialog.locator('.el-switch').filter({ has: enabled }).click()
     await expect(enabled).not.toBeChecked()
     await field('选项名称 1').fill('紧急')
-    await expect(page.getByText('已发布版本 V1', { exact: true })).toHaveCount(
-        0
-    )
     await page.screenshot({
         path: '../.local/dictionary-edit.png',
         animations: 'disabled',
@@ -147,14 +140,12 @@ test('字典选项校验、发布保护、停用与历史快照', async ({ page 
         animations: 'disabled',
     })
     await button('保存字典').click()
-    await expect(page.getByText(/有修改/)).toBeVisible()
+    await expect(dialog).not.toBeVisible()
     await button('查看').click()
     await expect(dialog.getByText('紧急', { exact: true })).toBeVisible()
-    await dialog.getByRole('tab', { name: '发布历史' }).click()
-    await expect(dialog.getByText('高', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('紧急', { exact: true })).toHaveCount(0)
+    await expect(dialog.getByText('低', { exact: true })).toBeVisible()
     await button('关闭').click()
-    expect(writes).toBe(3)
+    expect(writes).toBe(2)
 })
 
 test('字典删除遇到版本冲突时先刷新，再由用户确认新版', async ({ page }) => {

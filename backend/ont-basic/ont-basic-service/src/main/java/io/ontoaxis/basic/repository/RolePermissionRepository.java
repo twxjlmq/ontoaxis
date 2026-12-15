@@ -5,6 +5,7 @@ import java.util.Set;
 
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
+import io.ontoaxis.core.dto.MachineRoleDTO;
 
 /**
  * 保存角色权限关联并查询有效权限。
@@ -69,5 +70,12 @@ public interface RolePermissionRepository {
 	 * @return 最新角色
 	 */
 	RoleDTO replacePermissionConfiguration(RoleDTO before, Set<String> codes, WriteMetadataDTO metadata);
+
+	/**
+	 * 批量读取普通角色与启用的权限，供应用绑定使用。
+	 * @param permissions 允许委派的外部权限
+	 * @return 按角色聚合的当前权限
+	 */
+	List<MachineRoleDTO> findMachineRoles(Set<String> permissions);
 
 }

@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 维护字典聚合和固定版本，发布过的编码只能停用，普通编辑不会改变已有计算快照。
+ * 维护字典及多层选项，保存后立即生效。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -47,15 +47,21 @@ public class DefaultDictionaryService implements DictionaryService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	public AccessPage<DictionaryDTO> findDictionaries(String query, int page, int pageSize) {
 		PageRequest.validateSearch(query, page, pageSize);
 		return this.dictionaryStore.findDictionaries(query.strip(), page, pageSize);
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	public List<DictionaryItemDTO> findOptions(String id) {
 		SysDictionary row = this.dictionaryStore.getDictionary(id);
-		return row.getEnabled() ? row.getItems().stream().filter(DictionaryItemDTO::enabled).toList() : List.of();
+		if (!row.getEnabled())
+			return List.of();
+		List<DictionaryItemDTO> items = row.getItems();
+		Map<String, DictionaryItemDTO> byCode = indexItems(items);
+		return items.stream().filter(item -> isSelectable(item, byCode)).toList();
 	}
 
 	@Override
@@ -70,8 +76,6 @@ public class DefaultDictionaryService implements DictionaryService {
 		}
 		SysDictionary row = new SysDictionary();
 		row.setCode(command.code());
-		row.setPublishedVersion(0);
-		row.setItems(List.of());
 		applyDefinition(row, command);
 		return this.dictionaryStore.save(row, null, metadata);
 	}
@@ -94,35 +98,9 @@ public class DefaultDictionaryService implements DictionaryService {
 
 	@Override
 	@Transactional
-	public DictionaryDTO publish(String id, int version, WriteMetadataDTO metadata) {
-		SysDictionary row = getCurrentDictionary(id, version);
-		if (!row.getEnabled() || row.getItems().stream().noneMatch(DictionaryItemDTO::enabled)) {
-			throw invalid("发布需要启用字典并至少启用一个选项");
-		}
-		if (version > 0 && row.getPublishedVersion() == version) {
-			throw conflict("当前字典版本已经发布");
-		}
-		return this.dictionaryStore.publish(row, metadata);
-	}
-
-	@Override
-	public DictionaryDTO getRelease(String id, int version) {
-		return this.dictionaryStore.getRelease(id, version);
-	}
-
-	@Override
-	public AccessPage<DictionaryDTO> findReleases(String id, int page, int pageSize) {
-		PageRequest.validateSearch("", page, pageSize);
-		return this.dictionaryStore.findReleases(id, page, pageSize);
-	}
-
-	@Override
-	@Transactional
 	public void delete(String id, int version, WriteMetadataDTO metadata) {
 		SysDictionary row = getCurrentDictionary(id, version);
-		if (row.getPublishedVersion() > 0) {
-			throw conflict("字典已有发布记录，不能删除，请停用");
-		}
+
 		this.dictionaryStore.delete(row, metadata);
 	}
 
@@ -159,7 +137,7 @@ public class DefaultDictionaryService implements DictionaryService {
 	}
 
 	/**
-	 * 所有历史发布项由后续发布完整保留，核对最近一次发布即可覆盖历史引用。
+	 * 在写入前检查完整的父子关系。
 	 * @param row 当前聚合
 	 * @param command 完整替换输入
 	 */
@@ -188,7 +166,8 @@ public class DefaultDictionaryService implements DictionaryService {
 			else if (!item.code().equals(existing.get(id)) || !retained.add(id)) {
 				throw invalid("字典项标识无效或编码已更改");
 			}
-			items.add(new DictionaryItemDTO(id, item.code(), item.name().strip(), item.enabled(), item.sortOrder()));
+			items.add(new DictionaryItemDTO(id, item.code(), item.name().strip(), item.enabled(), item.sortOrder(),
+					item.parentCode()));
 		}
 		if (items.size() > retained.size()) {
 			int limit = this.systemParameterService.getDictionaryItemLimit();
@@ -196,12 +175,9 @@ public class DefaultDictionaryService implements DictionaryService {
 				throw invalid("每个字典最多允许 " + limit + " 个选项");
 			}
 		}
-		if (row.getPublishedVersion() > 0 && retained.size() < existing.size()) {
-			DictionaryDTO release = this.dictionaryStore.getRelease(row.getId(), row.getPublishedVersion());
-			if (release.items().stream().anyMatch(item -> !retained.contains(item.id()))) {
-				throw conflict("已发布的字典项不能删除，请停用");
-			}
-		}
+		Map<String, DictionaryItemDTO> byCode = indexItems(items);
+		for (DictionaryItemDTO item : items)
+			isSelectable(item, byCode);
 		items.sort(Comparator.comparingInt(DictionaryItemDTO::sortOrder).thenComparing(DictionaryItemDTO::code));
 		row.setItems(List.copyOf(items));
 		row.setEnabled(command.enabled());
@@ -210,8 +186,36 @@ public class DefaultDictionaryService implements DictionaryService {
 	}
 
 	/**
-	 * @param message 拒绝原因
-	 * @return 字典输入错误
+	 * @param items 同一字典的全部节点
+	 * @return 编码索引
+	 */
+	private Map<String, DictionaryItemDTO> indexItems(List<DictionaryItemDTO> items) {
+		return items.stream().collect(Collectors.toMap(DictionaryItemDTO::code, item -> item));
+	}
+
+	/**
+	 * 遍历父链校验归属和环，即使停用也校验完整路径。
+	 * @param item 当前节点
+	 * @param byCode 字典内编码索引
+	 * @return 本项及所有祖先是否均启用
+	 */
+	private boolean isSelectable(DictionaryItemDTO item, Map<String, DictionaryItemDTO> byCode) {
+		boolean enabled = item.enabled();
+		int remaining = byCode.size();
+		while (item.parentCode() != null) {
+			if (--remaining == 0)
+				throw invalid("字典项上级不能形成循环");
+			item = byCode.get(item.parentCode());
+			if (item == null)
+				throw invalid("上级字典项不存在");
+			enabled &= item.enabled();
+		}
+		return enabled;
+	}
+
+	/**
+	 * @param message 输入错误
+	 * @return 校验异常
 	 */
 	private BusinessException invalid(String message) {
 		return new BusinessException(400, "INVALID_DICTIONARY", message);

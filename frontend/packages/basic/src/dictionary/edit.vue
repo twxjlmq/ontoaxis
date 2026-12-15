@@ -1,8 +1,8 @@
 <template>
     <ont-management-dialog
         :title="value ? '编辑字典' : '新增字典'"
-        description="编码保存后不可修改。已发布的选项如不再使用，请将其停用。"
-        width="min(94vw, 820px)"
+        description="编码保存后不可修改。上级留空表示一级选项。"
+        width="min(94vw, 960px)"
         :busy="busy"
         save-text="保存字典"
         :save-disabled="!limit"
@@ -102,9 +102,22 @@
                         <el-input
                             v-model="item.code"
                             :aria-label="`选项编码 ${start + i + 1}`"
-                            :disabled="!!item.id"
+                            :disabled="!!item.id || hasChildren(item)"
                             maxlength="64"
                             placeholder="例如：high" />
+                    </el-form-item>
+                    <el-form-item label="上级选项">
+                        <el-tree-select
+                            v-model="item.parentCode"
+                            :aria-label="`上级选项 ${start + i + 1}`"
+                            :data="itemTree(draft.items, item)"
+                            node-key="code"
+                            :props="{ label: 'name' }"
+                            check-strictly
+                            filterable
+                            clearable
+                            :value-on-clear="null"
+                            placeholder="一级选项" />
                     </el-form-item>
                     <el-form-item label="排序">
                         <el-input-number
@@ -126,9 +139,7 @@
                         <el-button
                             link
                             type="danger"
-                            :disabled="
-                                !limit || (!!item.id && published.has(item.id))
-                            "
+                            :disabled="!limit || hasChildren(item)"
                             :aria-label="`移除选项 ${start + i + 1}`"
                             @click="removeItem(start + i)">
                             <template #icon>
@@ -168,6 +179,7 @@ import {
     ElInput,
     ElInputNumber,
     ElSwitch,
+    ElTreeSelect,
     ElEmpty,
     ElPagination,
 } from 'element-plus'
@@ -177,11 +189,11 @@ import {
     OntFormLabel,
     usePermissions,
 } from '@ontoaxis/ui'
+import { itemTree } from './tree'
 import { failureMessage } from '@ontoaxis/web'
 import {
     dictionaryPath,
     fetchItemLimit,
-    fetchRelease,
     saveDictionary,
     type Dictionary,
     type DictionaryInput,
@@ -207,7 +219,7 @@ const pageItems = computed(() =>
     draft.items.slice(start.value, start.value + pageSize)
 )
 const limit = ref(0)
-const published = ref(new Set<string>())
+
 const loadFailed = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -215,25 +227,18 @@ async function loadSettings() {
     loadFailed.value = false
     error.value = ''
     try {
-        const current = props.value
-        const [maximum, history] = await Promise.all([
-            fetchItemLimit(),
-            current?.publishedVersion &&
-            current.publishedVersion !== current.version
-                ? fetchRelease(current.id, 1)
-                : null,
-        ])
-        if (current?.publishedVersion) {
-            const latest = history ? history.items[0] : current
-            if (!latest || latest.version !== current.publishedVersion)
-                throw new Error('发布版本已变化')
-            published.value = new Set(latest.items.map((item) => item.id))
-        }
-        limit.value = maximum
+        limit.value = await fetchItemLimit()
     } catch (e) {
         loadFailed.value = true
         error.value = failureMessage(e)
     }
+}
+type Item = DictionaryInput['items'][number]
+function hasChildren(item: Item) {
+    return (
+        !!item.code &&
+        draft.items.some((child) => child.parentCode === item.code)
+    )
 }
 function addItem() {
     if (draft.items.length >= limit.value) return
@@ -297,7 +302,9 @@ onMounted(loadSettings)
 <style scoped>
 .ont-dictionary-item {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px 52px auto;
+    grid-template-columns:
+        minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)
+        102px 46px auto;
     gap: 0 14px;
     align-items: end;
 }
@@ -305,7 +312,7 @@ onMounted(loadSettings)
     border-top: 1px solid var(--el-border-color-lighter);
     padding-top: 14px;
 }
-@media (max-width: 720px) {
+@media (max-width: 840px) {
     .ont-dictionary-item {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         padding-bottom: 12px;

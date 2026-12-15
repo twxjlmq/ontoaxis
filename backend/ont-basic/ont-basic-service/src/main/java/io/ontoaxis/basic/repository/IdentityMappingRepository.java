@@ -64,4 +64,15 @@ public interface IdentityMappingRepository extends Repository<SysIdentity, Strin
 	@Query("update SysIdentity i set i.timeZone=:timeZone where i.issuer=:issuer and i.subject=:subject")
 	void updateTimeZone(String issuer, String subject, String timeZone);
 
+	/**
+	 * 仅修改指定身份的站内消息偏好。
+	 * @param issuer 身份签发者
+	 * @param subject 稳定主体
+	 * @param roles 接收角色变动
+	 * @param tokens 接收个人令牌变动
+	 */
+	@Modifying(clearAutomatically = true)
+	@Query("update SysIdentity i set i.roleNotifications=:roles,i.tokenNotifications=:tokens where i.issuer=:issuer and i.subject=:subject")
+	void updateNotificationPreferences(String issuer, String subject, boolean roles, boolean tokens);
+
 }

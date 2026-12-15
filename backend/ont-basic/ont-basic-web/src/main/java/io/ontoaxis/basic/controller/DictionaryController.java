@@ -105,24 +105,6 @@ public class DictionaryController {
 	}
 
 	/**
-	 * 查看字典的发布历史。
-	 * @param id 字典标识
-	 * @param pageRequest 统一分页
-	 * @return 查询结果
-	 */
-	@Operation(operationId = "dictionaryReleases", summary = "查看字典的发布历史")
-	@GetMapping("/{id}/releases")
-	@RequiresPermission(value = DictionaryPermissions.READ, label = "查看字典")
-	public PageResponse<DictionaryVO> releases(
-			@Parameter(description = "字典标识", required = true) @PathVariable String id,
-			@Valid @ModelAttribute PageRequest pageRequest) {
-		AccessPage<DictionaryDTO> result = this.dictionaryService.findReleases(id, pageRequest.getPage(),
-				pageRequest.getPageSize());
-		return PageResponse.success(result.items().stream().map(DictionaryVO::fromDTO).toList(), result.total(),
-				pageRequest);
-	}
-
-	/**
 	 * 新增字典与选项。
 	 * @param command 新增字典与选项的输入
 	 * @return 操作结果
@@ -150,27 +132,12 @@ public class DictionaryController {
 	}
 
 	/**
-	 * 发布不可变计算版本。
-	 * @param id 字典标识
-	 * @param command 发布不可变计算版本的输入
-	 * @return 操作结果
-	 */
-	@Operation(operationId = "dictionaryPublish", summary = "发布不可变计算版本")
-	@PostMapping("/{id}/publish")
-	@RequiresPermission(value = DictionaryPermissions.PUBLISH, label = "发布字典")
-	public DataResponse<DictionaryVO> publish(@Parameter(description = "字典标识", required = true) @PathVariable String id,
-			@Valid @RequestBody DictionaryVersionVO command) {
-		return DataResponse
-			.success(DictionaryVO.fromDTO(this.dictionaryService.publish(id, command.version(), metadata())));
-	}
-
-	/**
-	 * 按版本删除未发布的字典。
+	 * 按版本删除字典。
 	 * @param id 字典标识
 	 * @param command 确认删除的版本
 	 * @return 操作结果
 	 */
-	@Operation(operationId = "dictionaryDelete", summary = "删除未发布的字典")
+	@Operation(operationId = "dictionaryDelete", summary = "删除字典")
 	@PostMapping("/{id}/delete")
 	@RequiresPermission(value = DictionaryPermissions.DELETE, label = "删除字典")
 	public BaseResponse delete(@Parameter(description = "字典标识", required = true) @PathVariable String id,

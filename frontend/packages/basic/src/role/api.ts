@@ -2,6 +2,7 @@ import { parsePermission, type Permission } from '../permission'
 import { parseMenuOperation, parseMenuType } from '../menu/api'
 import type { components } from '@ontoaxis/contract/management'
 import {
+    parseDirectoryUser,
     requestJson,
     record,
     string,
@@ -199,21 +200,14 @@ export async function revokeMember(roleId: string, member: Identity) {
     )
 }
 
-export type DirectoryUser = components['schemas']['DirectoryUser']
+export { parseDirectoryUser }
+export type { DirectoryUser } from '@ontoaxis/web'
+import type { DirectoryUser } from '@ontoaxis/web'
 export type DirectoryDepartment = components['schemas']['DirectoryDepartment']
 export type RoleDataScope = components['schemas']['RoleDataScopeVO']
 export type ScopeSave = components['schemas']['SaveRoleDataScopeVO']
 export type AuthorizationMenu = components['schemas']['AuthorizationMenuVO']
 
-export function parseDirectoryUser(value: unknown): DirectoryUser {
-    const data = record(value)
-    return {
-        id: string(data.id),
-        username: string(data.username),
-        displayName: string(data.displayName),
-        enabled: boolean(data.enabled),
-    }
-}
 export function parseDepartment(value: unknown): DirectoryDepartment {
     const data = record(value)
     return {

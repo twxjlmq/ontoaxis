@@ -43,6 +43,26 @@ public class SysIdentity extends AbstractRecordCreatorEntity implements Auditabl
 	@Column(name = "time_zone", length = 64, comment = "个人时区，空值跟随设备")
 	private String timeZone;
 
+	@Column(name = "role_notifications", nullable = false, comment = "接收角色变动提醒")
+	private boolean roleNotifications = true;
+
+	@Column(name = "token_notifications", nullable = false, comment = "接收个人令牌变动提醒")
+	private boolean tokenNotifications = true;
+
+	/**
+	 * @return 是否接收角色变动提醒
+	 */
+	public boolean isRoleNotifications() {
+		return this.roleNotifications;
+	}
+
+	/**
+	 * @return 是否接收个人令牌变动提醒
+	 */
+	public boolean isTokenNotifications() {
+		return this.tokenNotifications;
+	}
+
 	/**
 	 * @return 是否已暂停本枢访问
 	 */

@@ -1,6 +1,13 @@
 package io.ontoaxis.basic.entity;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.stream.Collectors;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderBy;
 
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
@@ -12,8 +19,8 @@ import jakarta.persistence.Version;
 import io.ontoaxis.basic.dto.DictionaryItemDTO;
 import io.ontoaxis.core.Auditable;
 import io.ontoaxis.core.entity.AbstractRecordEntity;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 
 /**
  * 系统字典当前定义，选项和类型共用乐观版本。
@@ -38,12 +45,11 @@ public class SysDictionary extends AbstractRecordEntity implements Auditable {
 	@Column(name = "sort_order", nullable = false, comment = "显示顺序")
 	private Integer sortOrder;
 
-	@JdbcTypeCode(SqlTypes.JSON)
-	@Column(name = "items", nullable = false, comment = "同一版本的有限字典项")
-	private List<DictionaryItemDTO> items;
-
-	@Column(name = "published_version", nullable = false, comment = "最近发布的版本，未发布为零")
-	private Integer publishedVersion;
+	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+	@JoinColumn(name = "dictionary_id", nullable = false)
+	@OrderBy("sortOrder, code")
+	@Fetch(FetchMode.SUBSELECT)
+	private List<SysDictionaryItem> items = new ArrayList<>();
 
 	@Version
 	@Column(name = "version", nullable = false, comment = "字典乐观锁版本")
@@ -109,28 +115,22 @@ public class SysDictionary extends AbstractRecordEntity implements Auditable {
 	 * @return 同一版本的有限字典项
 	 */
 	public List<DictionaryItemDTO> getItems() {
-		return this.items;
+		return this.items.stream().map(SysDictionaryItem::snapshot).toList();
 	}
 
 	/**
-	 * @param items 同一版本的有限字典项
+	 * 复用已有节点，删除本次明确移除的节点。
+	 * @param items 已校验的完整字典项
 	 */
 	public void setItems(List<DictionaryItemDTO> items) {
-		this.items = items;
-	}
-
-	/**
-	 * @return 最近发布的版本，未发布为零
-	 */
-	public Integer getPublishedVersion() {
-		return this.publishedVersion;
-	}
-
-	/**
-	 * @param publishedVersion 最近发布的版本，未发布为零
-	 */
-	public void setPublishedVersion(Integer publishedVersion) {
-		this.publishedVersion = publishedVersion;
+		Map<String, SysDictionaryItem> existing = this.items.stream()
+			.collect(Collectors.toMap(SysDictionaryItem::getId, item -> item));
+		this.items.clear();
+		for (DictionaryItemDTO item : items) {
+			SysDictionaryItem child = existing.computeIfAbsent(item.id(), id -> new SysDictionaryItem());
+			child.apply(item);
+			this.items.add(child);
+		}
 	}
 
 	/**

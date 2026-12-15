@@ -2,19 +2,20 @@ package io.ontoaxis.access.service.impl;
 
 import java.util.Set;
 
+import io.ontoaxis.access.security.ExternalAuthentication;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
-import io.ontoaxis.core.exception.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
-
-import org.springframework.stereotype.Service;
 
 /**
  * 首次使用时读取有效授权，在 Spring MVC 的请求属性中复用。没有 HTTP 请求时按当前调用读取。
@@ -47,6 +48,9 @@ public class DefaultAuthorizationService implements AuthorizationService {
 
 	@Override
 	public EffectiveAuthorizationDTO currentAuthorization() {
+		if (SecurityContextHolder.getContext().getAuthentication() instanceof ExternalAuthentication external
+				&& external.isAuthenticated())
+			return external.authorization();
 		AuthenticatedIdentity identity = this.currentIdentityProvider.getCurrentIdentity();
 		RequestAttributes request = RequestContextHolder.getRequestAttributes();
 		if (request != null

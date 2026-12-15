@@ -72,7 +72,7 @@ public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 			case OPERATION -> "l.resourceType in ('MENU','OPERATION_TYPE','PARAMETER','DICTIONARY')";
 			case LOGIN -> "l.resourceType='SESSION' and l.operation<>'ACCESS_DENIED'";
 			case SECURITY ->
-				"(l.resourceType in ('ROLE','ROLE_DATA_SCOPE','IDENTITY') or (l.resourceType='SESSION' and l.operation in ('LOGIN_FAILURE','AUTHORIZATION_FAILURE','IDENTITY_NOT_ADMITTED','ACCESS_DENIED','AUTHENTICATION_EXPIRED')))";
+				"(l.resourceType in ('ROLE','ROLE_DATA_SCOPE','IDENTITY','PERSONAL_TOKEN','MACHINE_APPLICATION') or (l.resourceType='SESSION' and l.operation in ('LOGIN_FAILURE','AUTHORIZATION_FAILURE','IDENTITY_NOT_ADMITTED','ACCESS_DENIED','AUTHENTICATION_EXPIRED')))";
 		};
 		String from = """
 				from SysChangeAuditLog l

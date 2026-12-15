@@ -2,15 +2,15 @@ package io.ontoaxis.access.service.impl;
 
 import java.util.Optional;
 
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.access.security.ExternalAuthentication;
 import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
-
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,6 +38,8 @@ public class OidcIdentityProvider implements io.ontoaxis.core.security.identity.
 	 */
 	public AuthenticatedIdentity getCurrentIdentity() {
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+		if (authentication instanceof ExternalAuthentication external && external.isAuthenticated())
+			return external.getPrincipal();
 		if (authentication == null || !authentication.isAuthenticated()
 				|| !(authentication.getPrincipal() instanceof OidcUser user)) {
 			throw new BusinessException(401, "AUTHENTICATION_REQUIRED", "请先登录");

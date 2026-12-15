@@ -6,11 +6,11 @@
 
 ## 当前实现
 
-app 装配 OAuth2 Login/PKCE、会话、CSRF 和独立外部拒绝链；platform 提供通用 OIDC、准入及失败清理扩展。
+app 装配 OAuth2 Login/PKCE、会话、CSRF 和独立的外部凭据链；platform 提供通用 OIDC、准入及失败清理扩展。
 access 通过 OAuth2 ClientRegistrationRepository 的可信 issuer 与稳定 subject 校验身份，当前用户响应包含 subject、username、displayName 和本地 administrator 展示标志。
 正常数据库模式以有效业务角色准入，角色停用或成员撤销影响后续请求。首次管理员由显式配置的可信用户名初始化一次，之后授权仅绑定 issuer + sub，详见[首次初始化](system-initialization.md)。
 
-登录验证完成后登记最小身份显示映射，用于管理员选择授权；未分配有效角色仍拒绝准入。角色/菜单管理及登录工作台已实现，使用流程见[管理功能实现说明](access-menu-implementation.md)。外部 JWT/PAT 尚未开放，不因浏览器会话兜底放行。
+登录验证完成后登记最小身份显示映射，用于管理员选择授权；未分配有效角色仍拒绝准入。角色/菜单管理及登录工作台已实现，使用流程见[管理功能实现说明](access-menu-implementation.md)。个人令牌和机器 JWT 仅适用于明确开放的[外部只读接口](foundation-identity.md#外部访问凭据)，均不能建立浏览器会话。
 
 登录、首次初始化及角色/菜单管理统一使用业务 PostgreSQL，参考 [PostgreSQL 与首次初始化配置](../../backend/config/application-initialization.properties.example)。不再提供免数据库启动配置。
 初始会话空闲超时30分钟、距 ID Token 签发的本地认证最长1800秒，后者可用 ontoaxis.identity.max-authentication-age-seconds 配置。
@@ -94,7 +94,7 @@ IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当
 没有测试凭据会跳过正常登录用例；跳过不能记录为通过。密码不在脚本中设置默认值，禁用 trace/录屏，测试产物被忽略。
 
 自动化安全链测试不依赖真实身份平台，真实浏览器测试验证实际登录/退出、最小响应、CSRF 及边界。
-外部 JWT/PAT、刷新令牌轮换、Back-Channel Logout 和生产恢复仍待对应任务实现；当前已提供最小身份映射及本枢角色/权限管理，Keycloak 继续管理身份账号。
+浏览器 OAuth 刷新令牌轮换、Back-Channel Logout 和生产恢复仍待对应任务实现；当前已提供最小身份映射及本枢角色/权限管理，Keycloak 继续管理身份账号。
 
 最终验证记录见[登录复查](../reviews/2026-12-04-login-review.md)：10项安全测试、2项真实浏览器用例通过。生产及未实现功能不在此结果范围。
 

@@ -10,6 +10,7 @@ import {
     AuditLogPage,
     auditPages,
 } from '@ontoaxis/basic'
+import { CredentialsPage } from '@ontoaxis/access'
 import ProfilePage from '../profile/index.vue'
 import SystemSettingsPage from '../settings/index.vue'
 
@@ -32,6 +33,22 @@ export const router = createRouter({
             path: '/profile',
             component: ProfilePage,
             meta: { title: '个人中心', authenticatedOnly: true },
+        },
+        {
+            name: 'profile.tokens',
+            path: '/profile/tokens',
+            component: CredentialsPage,
+            meta: { title: '个人访问令牌', authenticatedOnly: true },
+        },
+        {
+            name: 'system.machine-applications',
+            path: '/system/machine-applications',
+            component: CredentialsPage,
+            props: { machine: true },
+            meta: {
+                title: '机器应用',
+                requiredPermissions: ['system:machine-application:read'],
+            },
         },
         {
             name: 'system.directory',

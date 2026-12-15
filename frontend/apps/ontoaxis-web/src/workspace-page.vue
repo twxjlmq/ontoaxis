@@ -40,6 +40,10 @@
                 </el-input>
                 <div class="ont-header-actions">
                     <theme-switcher />
+                    <notification-center
+                        @open-tokens="
+                            $router.push({ name: 'profile.tokens' })
+                        " />
                     <router-link
                         class="ont-settings-entry"
                         :to="{ name: 'system.settings' }"
@@ -158,6 +162,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { getIdentityDisplayName } from '@ontoaxis/web'
+import { NotificationCenter } from '@ontoaxis/basic'
 import { RouterView, RouterLink } from 'vue-router'
 import { ElButton, ElInput, ElAlert, ElEmpty, ElDrawer } from 'element-plus'
 import {
@@ -201,6 +206,7 @@ const pageProps = computed(() => {
             return { links: recoveryLinks.value }
         case 'profile':
             return { currentUser: props.currentUser }
+        case 'system.machine-applications':
         case 'system.directory':
             return { administrator: props.currentUser.administrator }
         default:

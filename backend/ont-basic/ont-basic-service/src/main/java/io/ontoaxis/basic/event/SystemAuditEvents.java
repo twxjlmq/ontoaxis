@@ -116,8 +116,8 @@ public final class SystemAuditEvents {
 		}
 		if (resource instanceof DictionaryDTO dictionary) {
 			return Map.of("id", dictionary.id(), "code", dictionary.code(), "name", dictionary.name(), "enabled",
-					dictionary.enabled(), "sortOrder", dictionary.sortOrder(), "items", dictionary.items(),
-					"publishedVersion", dictionary.publishedVersion(), "version", dictionary.version());
+					dictionary.enabled(), "sortOrder", dictionary.sortOrder(), "items", dictionary.items(), "version",
+					dictionary.version());
 		}
 		if (resource instanceof MenuDTO menu) {
 			Map<String, Object> state = new LinkedHashMap<>();

@@ -187,6 +187,16 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         expect(member.status()).toBe(200)
         createdRole = await member.json().then((response) => response.data)
         assigned = true
+        await page.getByRole('button', { name: /^站内消息/ }).click()
+        const inbox = page.getByRole('dialog', { name: '站内消息' })
+        await inbox
+            .getByRole('button', { name: '已分配新角色' })
+            .first()
+            .click()
+        await expect(
+            inbox.getByText(/你已获得“端到端测试角色”角色/)
+        ).toBeVisible()
+        await page.keyboard.press('Escape')
         const stale = await post(
             context.request,
             `/api/system/role/${createdRole!.id}/update`,

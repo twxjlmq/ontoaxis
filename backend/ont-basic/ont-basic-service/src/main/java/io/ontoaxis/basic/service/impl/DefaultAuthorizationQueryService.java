@@ -18,9 +18,11 @@ import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.service.AuthorizationQueryService;
 import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.dto.MachineRoleDTO;
 import io.ontoaxis.core.dto.PermissionResourceDTO;
 import io.ontoaxis.core.dto.RoleDataScopeDTO;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
+import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.policy.DataScopeMode;
 
@@ -80,6 +82,33 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 		List<RoleGrantDTO> roleGrants = this.subjectRoleRepository.findGrants(identity.issuer(), identity.subject(),
 				groupIds);
 		Set<String> roleIds = roleGrants.stream().map(RoleGrantDTO::roleId).collect(Collectors.toSet());
+		return snapshot(identity, roleIds, roleGrants.stream().map(RoleGrantDTO::code).collect(Collectors.toSet()));
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<MachineRoleDTO> findMachineRoles(Set<String> permissions) {
+		return this.rolePermissionRepository.findMachineRoles(permissions);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public EffectiveAuthorizationDTO loadMachineAuthorization(AuthenticatedIdentity identity, String roleId) {
+		RoleDTO role = this.roleRepository.getRoleById(roleId);
+		if (!role.enabled() || role.builtin())
+			throw new BusinessException(403, "INVALID_MACHINE_ROLE", "机器应用只能使用已启用的普通角色");
+		return snapshot(identity, Set.of(role.id()), Set.of(role.code()));
+	}
+
+	/**
+	 * 个人与机器共用同一权限目录、数据范围及目标读取规则。
+	 * @param identity 已核验身份
+	 * @param roleIds 有效角色标识
+	 * @param roleCodes 有效角色编码
+	 * @return 请求授权快照
+	 */
+	private EffectiveAuthorizationDTO snapshot(AuthenticatedIdentity identity, Set<String> roleIds,
+			Set<String> roleCodes) {
 		Set<String> permissions = new HashSet<>(this.rolePermissionRepository.findEffectivePermissionCodes(roleIds));
 		permissions.retainAll(this.permissionCatalogService.findDeclaredCodes());
 		Map<String, List<RoleDataScopeDTO>> scopes = this.roleDataScopeRepository.findEffectiveScopes(identity, roleIds,
@@ -92,8 +121,7 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 				}
 			}
 		}
-		return new EffectiveAuthorizationDTO(identity,
-				roleGrants.stream().map(RoleGrantDTO::code).collect(Collectors.toSet()), permissions, scopes, targets);
+		return new EffectiveAuthorizationDTO(identity, roleCodes, permissions, scopes, targets);
 	}
 
 	@Override

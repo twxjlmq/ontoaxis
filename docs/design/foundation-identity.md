@@ -153,7 +153,7 @@ OAuth2AuthorizedClient 保存访问/刷新令牌的生命周期，由服务端 r
 
 应用会话、ID token、上游 access token、Keycloak SSO 会话有效期分别定义；
 浏览器 API 不通过重复解析过期 ID token 来延长身份有效性，也不能把 access token 未过期等同于本地会话有效。
-本地门禁、身份新鲜度和高风险在线校验在 session/JWT/PAT 三条路径分别执行，数值仍待确认。
+浏览器会话沿用登录新鲜度和本地准入策略。个人令牌与机器 JWT 每次请求都在线核对身份及当前授权。
 
 退出使用带 CSRF 的顶层 POST 表单提交 /logout，使用 OidcClientInitiatedLogoutSuccessHandler 发起标准 RP-Initiated Logout。
 成功返回地址在 Keycloak 和本枢同时限制；本地清理先完成，上游退出失败不恢复本地会话。
@@ -175,6 +175,26 @@ OAuth2AuthorizedClient 保存访问/刷新令牌的生命周期，由服务端 r
 浏览器、应用容器访问 discovery/JWKS/token/logout 必须使用一致 issuer，配置可达的稳定主机名和信任证书；
 不能把浏览器 localhost issuer 偷换成容器内部 issuer 来绕过验证。
 当前 Compose 的 start-dev 仅用于本地开发；realm/client/回调/账号初始化是本设计的后续实施项，不能把现有服务启动视为已集成。
+
+### 外部访问凭据
+
+个人中心的“管理个人访问令牌”支持创建、轮换和撤销。默认 7 天，允许 1 至 30 天。轮换沿用原范围和有效天数，从轮换成功时重新计时，旧值同时失效。原权限不再满足所选范围时拒绝轮换，事务回滚。明文仅随创建或轮换成功返回一次。
+
+机器应用接入步骤如下。
+
+1. 在当前 Realm 创建独立机密客户端，启用服务账号，关闭标准登录、直接密码授权及隐式流程。将访问令牌寿命设为最多 300 秒。为 access token 配置受众映射，默认目标为 `ontoaxis-api`，可通过后端 `ontoaxis.integration.audience` 指定。核对签发者与网页登录配置一致。
+2. 配置[只读目录](identity-platform-directory.md)，允许读取相关客户端及其服务账号。为应用创建启用的普通业务角色并授予所需的只读功能。系统管理员在“系统管理 → 机器应用”登记 Client ID、负责人、用途、角色和访问范围。
+3. 应用以 Client Credentials 向 Keycloak 获取访问令牌。生产只使用 HTTPS，通过 `Authorization: Bearer <令牌>` 发起请求。后端使用已配置的 JWKS 验签，校验签发者、受众、类型、签发及到期时间、客户端和服务主体。Keycloak 和后端需同步时钟。签发时间精确到秒，在登记、更新、启用或使旧令牌失效后，应越过该秒再换取新令牌。未来签发、已过期或早于本地生效时刻的 JWT 均被拒绝。
+4. 常规轮换在 Keycloak 完成，随后在本枢执行“失效旧令牌”。单独更换 secret 后已签发 JWT 仍可能有效至到期。若疑似泄露，先在本枢停用，吊销旧密钥并确认旧密钥无法再换取令牌，再重新启用。目录不可用时仍可在本地停用。
+
+外部凭据目前只开放下表两个 GET 接口。浏览器会话、URL 参数和 Cookie 均不能代替 Bearer。其他路径包括 MCP 保持拒绝。
+
+| 路径 | 授权上限 | 返回值 |
+|---|---|---|
+| `/api/integration/dictionary/{id}/options` | `system:dictionary:read` | 当前字典及各级上级均启用的选项，仅编码和名称 |
+| `/api/integration/operation-type/options` | `system:operation-type:read` | 已启用的操作类型，仅编码和名称 |
+
+每次请求校验凭据状态、Keycloak 用户或服务账号及本地停用状态。个人权限取令牌范围与用户当前权限的交集，机器权限取登记范围与当前普通角色权限的交集。身份未知、目录不可用时拒绝，权限减少和停用在下一请求生效。只读列表的展示缓存不参与授权。凭据所有权与并发规则见 [ADR-0040](../adr/0040-access-credentials.md)。
 
 ## 9. 故障、审计与验收
 
@@ -216,4 +236,4 @@ LoginSecurityConfiguration位于io.ontoaxis.app.config，由应用决定浏览�
 
 LoginRedirectProperties仍在platform，负责复用的安全目标校验及配置契约，由app配置注册绑定；platform不引用app配置类。Landing Controller等通用入口继续消费该契约。模块内部数据源、仓储、服务和属性配置仍由所属模块config维护，不因安全装配迁移全部上收app。
 
-迁移只调整安全策略拥有者，不改变任何请求匹配、过滤器顺序、CSRF、会话隔离、OIDC重定向或错误协议。浏览器登录链与外部凭据拒绝链的真实行为必须回归，不能仅以包名变更视为安全已验证。
+迁移只调整安全策略拥有者，不改变任何请求匹配、过滤器顺序、CSRF、会话隔离、OIDC重定向或错误协议。浏览器登录链与外部凭据链的真实行为必须回归，不能仅以包名变更视为安全已验证。

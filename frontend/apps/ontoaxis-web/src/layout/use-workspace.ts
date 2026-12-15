@@ -69,7 +69,13 @@ export function useWorkspace() {
                 name: 'system.dictionaries',
                 title: '字典管理',
                 icon: 'lucide:book-open',
-                description: '维护字典选项，发布并查看历史版本。',
+                description: '维护字典和多层字典项。',
+            },
+            {
+                name: 'system.machine-applications',
+                title: '机器应用',
+                icon: 'lucide:blocks',
+                description: '管理服务账号的角色、访问范围和启用状态。',
             },
             {
                 name: 'system.directory',

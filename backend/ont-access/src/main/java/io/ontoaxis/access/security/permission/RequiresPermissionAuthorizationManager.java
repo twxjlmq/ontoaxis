@@ -1,8 +1,11 @@
 package io.ontoaxis.access.security.permission;
 
 import java.lang.reflect.Method;
+import java.util.Optional;
 import java.util.function.Supplier;
 
+import io.ontoaxis.access.security.ExternalAuthentication;
+import io.ontoaxis.access.service.CredentialService;
 import io.ontoaxis.core.capability.PermissionDefinition;
 import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
 import io.ontoaxis.core.exception.BusinessException;
@@ -34,6 +37,8 @@ import org.springframework.stereotype.Component;
 @Component
 public final class RequiresPermissionAuthorizationManager implements AuthorizationManager<MethodInvocation> {
 
+	private final Optional<CredentialService> credentialService;
+
 	private final PermissionEvaluator permissionEvaluator;
 
 	private final ResourcePermissionChecker resourcePermissionChecker;
@@ -42,11 +47,13 @@ public final class RequiresPermissionAuthorizationManager implements Authorizati
 
 	/**
 	 * 装配功能权限判定与单条资源权限检查。
+	 * @param credentialService 外部调用授权通过后复核凭据版本
 	 * @param permissionEvaluator 功能权限执行能力
 	 * @param resourcePermissionChecker 只读资源与数据范围检查
 	 */
 	public RequiresPermissionAuthorizationManager(PermissionEvaluator permissionEvaluator,
-			ResourcePermissionChecker resourcePermissionChecker) {
+			ResourcePermissionChecker resourcePermissionChecker, Optional<CredentialService> credentialService) {
+		this.credentialService = credentialService;
 		this.permissionEvaluator = permissionEvaluator;
 		this.resourcePermissionChecker = resourcePermissionChecker;
 	}
@@ -79,6 +86,9 @@ public final class RequiresPermissionAuthorizationManager implements Authorizati
 			this.permissionEvaluator.checkPermission(permission.value());
 			AuthorizationMetadataDTO checked = this.resourcePermissionChecker.check(permission, entryMethod,
 					invocation.getArguments());
+			if (authentication.get() instanceof ExternalAuthentication external) {
+				this.credentialService.orElseThrow().recordUse(external.credential(), external.getPrincipal());
+			}
 			AuthorizationInvocationAttributes.setMetadata(invocation, checked);
 			return new AuthorizationDecision(true);
 		}

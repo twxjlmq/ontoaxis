@@ -5,6 +5,7 @@ import {
     string,
     boolean,
     integer,
+    nullableString,
     list,
 } from '@ontoaxis/web'
 
@@ -26,11 +27,11 @@ function parseDictionary(value: unknown): Dictionary {
         enabled: boolean(data.enabled),
         sortOrder: integer(data.sortOrder),
         version: integer(data.version),
-        publishedVersion: integer(data.publishedVersion),
         items: list(data.items, (entry) => {
             const item = record(entry)
             return {
                 id: string(item.id),
+                parentCode: nullableString(item.parentCode ?? null),
                 code: string(item.code),
                 name: string(item.name),
                 enabled: boolean(item.enabled),
@@ -54,12 +55,6 @@ export function fetchDictionaries(query: string, page: number) {
     )
 }
 
-export function fetchRelease(id: string, page: number) {
-    return loadPage(
-        `${base}/${encodeURIComponent(id)}/releases?page=${page}&pageSize=1`
-    )
-}
-
 export async function saveDictionary(
     id: string | undefined,
     body: DictionaryInput
@@ -74,15 +69,6 @@ function versionCommand(
     dictionary: Dictionary
 ): components['schemas']['DictionaryVersionVO'] {
     return { version: dictionary.version }
-}
-
-export async function publishDictionary(dictionary: Dictionary) {
-    return parseDictionary(
-        await requestJson(
-            `${base}/${encodeURIComponent(dictionary.id)}/publish`,
-            versionCommand(dictionary)
-        )
-    )
 }
 
 export async function deleteDictionary(dictionary: Dictionary) {

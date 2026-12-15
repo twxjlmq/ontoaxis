@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param name 选项名称
  * @param enabled 是否启用
  * @param sortOrder 显示顺序
+ * @param parentCode 上级选项编码，空值表示一级选项
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -20,12 +21,15 @@ public record DictionaryItemVO(
 		@Schema(description = "稳定选项编码", requiredMode = Schema.RequiredMode.REQUIRED) String code,
 		@Schema(description = "选项名称", requiredMode = Schema.RequiredMode.REQUIRED) String name,
 		@Schema(description = "是否启用", requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
-		@Schema(description = "显示顺序", requiredMode = Schema.RequiredMode.REQUIRED) int sortOrder) {
+		@Schema(description = "显示顺序", requiredMode = Schema.RequiredMode.REQUIRED) int sortOrder,
+		@Schema(description = "上级选项编码，一级选项为空", requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+				nullable = true) String parentCode) {
 	/**
 	 * @param source 业务快照
 	 * @return 管理页面所需的字段
 	 */
 	public static DictionaryItemVO fromDTO(DictionaryItemDTO source) {
-		return new DictionaryItemVO(source.id(), source.code(), source.name(), source.enabled(), source.sortOrder());
+		return new DictionaryItemVO(source.id(), source.code(), source.name(), source.enabled(), source.sortOrder(),
+				source.parentCode());
 	}
 }

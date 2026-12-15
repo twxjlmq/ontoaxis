@@ -159,4 +159,15 @@ public class IdentityAccessStore {
 		return new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库");
 	}
 
+	/**
+	 * 更新已同步身份的站内消息偏好。
+	 * @param identity 当前身份
+	 * @param roles 接收角色变动
+	 * @param tokens 接收个人令牌变动
+	 */
+	public void updateNotificationPreferences(AuthenticatedIdentity identity, boolean roles, boolean tokens) {
+		this.identityMappingRepository.orElseThrow(IdentityAccessStore::unavailable)
+			.updateNotificationPreferences(identity.issuer(), identity.subject(), roles, tokens);
+	}
+
 }

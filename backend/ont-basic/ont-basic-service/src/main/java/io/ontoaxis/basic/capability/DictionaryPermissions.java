@@ -23,7 +23,4 @@ public final class DictionaryPermissions {
 	/** 删除字典。 */
 	public static final String DELETE = "system:dictionary:delete";
 
-	/** 发布字典。 */
-	public static final String PUBLISH = "system:dictionary:publish";
-
 }

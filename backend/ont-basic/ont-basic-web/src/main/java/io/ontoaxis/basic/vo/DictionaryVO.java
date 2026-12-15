@@ -13,9 +13,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param name 字典名称
  * @param enabled 是否启用
  * @param sortOrder 显示顺序
- * @param items 本版本的字典项
- * @param publishedVersion 最近发布的版本号，未发布时为零
- * @param version 当前字典版本
+ * @param items 包含层级的字典项
+ * @param version 并发更新校验值
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -26,7 +25,6 @@ public record DictionaryVO(@Schema(description = "字典标识", requiredMode = 
 		@Schema(description = "是否启用", requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
 		@Schema(description = "显示顺序", requiredMode = Schema.RequiredMode.REQUIRED) int sortOrder,
 		@Schema(description = "本版本的字典项", requiredMode = Schema.RequiredMode.REQUIRED) List<DictionaryItemVO> items,
-		@Schema(description = "最近发布的版本号，未发布时为零", requiredMode = Schema.RequiredMode.REQUIRED) int publishedVersion,
 		@Schema(description = "当前字典版本", requiredMode = Schema.RequiredMode.REQUIRED) int version) {
 	/**
 	 * @param source 业务快照
@@ -34,7 +32,6 @@ public record DictionaryVO(@Schema(description = "字典标识", requiredMode = 
 	 */
 	public static DictionaryVO fromDTO(DictionaryDTO source) {
 		return new DictionaryVO(source.id(), source.code(), source.name(), source.enabled(), source.sortOrder(),
-				source.items().stream().map(DictionaryItemVO::fromDTO).toList(), source.publishedVersion(),
-				source.version());
+				source.items().stream().map(DictionaryItemVO::fromDTO).toList(), source.version());
 	}
 }

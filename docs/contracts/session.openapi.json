@@ -106,6 +106,11 @@
         "name" : "X-CSRF-TOKEN",
         "type" : "apiKey"
       },
+      "externalBearer" : {
+        "description" : "仅外部只读接口接受个人令牌或机器 JWT。",
+        "scheme" : "bearer",
+        "type" : "http"
+      },
       "sessionCookie" : {
         "in" : "cookie",
         "name" : "JSESSIONID",

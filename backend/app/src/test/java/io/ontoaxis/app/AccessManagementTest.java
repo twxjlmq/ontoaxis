@@ -10,6 +10,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
+import io.ontoaxis.access.security.ExternalAuthenticationManager;
+import io.ontoaxis.access.security.PersonalToken;
+import io.ontoaxis.access.service.CredentialService;
 import io.ontoaxis.basic.capability.RolePermissions;
 import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.entity.SysRole;
@@ -52,6 +55,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -61,6 +65,7 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
 
 import static io.ontoaxis.app.RepositoryTestTransactions.write;
 import static io.ontoaxis.app.RepositoryTestTransactions.writeResult;
@@ -1477,6 +1482,12 @@ class AccessManagementTest {
 		String displayName;
 
 		@Override
+		public String getServiceAccountSubject(String clientId) {
+			check();
+			return "service-" + clientId;
+		}
+
+		@Override
 		public String issuer() {
 			return ISSUER;
 		}
@@ -1698,6 +1709,10 @@ class AccessManagementTest {
 					context.getBean(io.ontoaxis.basic.controller.RoleDataScopeController.class),
 					context.getBean(io.ontoaxis.basic.controller.PermissionController.class),
 					context.getBean(io.ontoaxis.basic.controller.MenuController.class),
+					context.getBean(io.ontoaxis.access.controller.PersonalTokenController.class),
+					context.getBean(io.ontoaxis.access.controller.MachineApplicationController.class),
+					context.getBean(io.ontoaxis.basic.controller.NotificationController.class),
+					context.getBean(io.ontoaxis.basic.controller.IntegrationOptionController.class),
 					context.getBean(io.ontoaxis.basic.controller.OperationTypeController.class) };
 			var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controllers)
 				.setControllerAdvice(new io.ontoaxis.web.controller.ApiExceptionHandler())
@@ -1874,6 +1889,10 @@ class AccessManagementTest {
 			io.ontoaxis.basic.controller.RoleMemberController.class,
 			io.ontoaxis.basic.controller.RoleDataScopeController.class,
 			io.ontoaxis.basic.controller.PermissionController.class, io.ontoaxis.basic.controller.MenuController.class,
+			io.ontoaxis.access.controller.PersonalTokenController.class,
+			io.ontoaxis.access.controller.MachineApplicationController.class, ExternalAuthenticationManager.class,
+			io.ontoaxis.basic.controller.NotificationController.class,
+			io.ontoaxis.basic.controller.IntegrationOptionController.class,
 			io.ontoaxis.basic.controller.OperationTypeController.class })
 	static class TestConfiguration {
 
@@ -1980,7 +1999,8 @@ class AccessManagementTest {
 			var role = context.getBean(RoleManagementService.class)
 				.createRole("group_reader", "群组读者", true, BusinessWriteFixtures.metadata());
 			context.getBean(RolePermissionService.class)
-				.grantRolePermissions(role.id(), List.of("system:directory:read"), BusinessWriteFixtures.metadata());
+				.grantRolePermissions(role.id(), List.of("system:directory:read", "system:operation-type:read"),
+						BusinessWriteFixtures.metadata());
 			String prefix = "/api/system/role/" + role.id() + "/group";
 			http(context, prefix + "/bind", "{\"groupId\":\"dept-a\"}", 200);
 			http(context, prefix + "/bind", "{\"groupId\":\"dept-a\"}", 200);
@@ -1988,6 +2008,16 @@ class AccessManagementTest {
 			assertThat(links).hasSize(1);
 			var roles = context.getBean(io.ontoaxis.basic.service.RoleService.class);
 			assertThat(roles.hasPermission(ISSUER, "viewer", "system:directory:read")).isTrue();
+			login("viewer");
+			String response = http(context, "/api/access/personal-token/create", """
+					{"name":"群组读取","scopes":["system:operation-type:read"]}
+					""", 200);
+			var bearer = new BearerTokenAuthenticationToken(
+					new tools.jackson.databind.json.JsonMapper().readTree(response).at("/data/token").asString());
+			var manager = context.getBean(ExternalAuthenticationManager.class);
+			SecurityContextHolder.getContext().setAuthentication(manager.authenticate(bearer));
+			http(context, "/api/integration/operation-type/options", null, 200);
+			login("admin");
 			assertThat(roles.hasRole("https://other.invalid", "viewer", "group_reader")).isFalse();
 			assertThat(context.getBean(RoleMemberService.class).findRoleMembers(role.id())).isEmpty();
 			assertThat(http(context, "/api/system/identity-platform/directory/detail?subject=viewer", null, 200))
@@ -2000,6 +2030,7 @@ class AccessManagementTest {
 			http(context, access, "{\"subject\":\"admin\",\"suspended\":true,\"version\":0}", 409);
 			http(context, access, "{\"subject\":\"viewer\",\"suspended\":true,\"version\":0}", 200);
 			assertThat(roles.isSuspended(ISSUER, "viewer")).isTrue();
+			assertThatThrownBy(() -> manager.authenticate(bearer)).isInstanceOf(BadCredentialsException.class);
 			var admission = new io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService(
 					new io.ontoaxis.access.IdentityAdmissionProperties(Set.of("viewer")),
 					context.getBean(ClientRegistrationRepository.class), roles);
@@ -2017,12 +2048,258 @@ class AccessManagementTest {
 			login("admin");
 			assertThat(http(context, "/api/system/profile", null, 200)).doesNotContain("Asia/Shanghai");
 			http(context, prefix + "/" + links.getFirst().id() + "/unbind", "{}", 200);
+			SecurityContextHolder.getContext().setAuthentication(manager.authenticate(bearer));
+			http(context, "/api/integration/operation-type/options", null, 403);
+			login("admin");
 			assertThat(admission.isAdmitted(ISSUER, "viewer")).isTrue();
 			assertThat(context.getBean(DSLContext.class)
 				.fetch("select operation from sys_change_audit_log where operation in ('ROLE_GROUP_BOUND','ROLE_GROUP_UNBOUND','ACCESS_SUSPENDED','ACCESS_RESTORED')")
 				.getValues(0, String.class)).containsExactlyInAnyOrder("ROLE_GROUP_BOUND", "ROLE_GROUP_UNBOUND",
 						"ACCESS_SUSPENDED", "ACCESS_RESTORED");
 			assertThat(roles.hasAnyRole(ISSUER, "viewer")).isFalse();
+		});
+	}
+
+	/** 验证站内消息的接收主体、已读、当前授权、去重和静默偏好。 */
+	@Test
+	void personalNotificationLifecycle() {
+		withContext(context -> {
+			context.getBean(IdentityInitializationService.class)
+				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
+			login("admin");
+			var role = context.getBean(RoleManagementService.class)
+				.createRole("inbox_role", "测试消息角色", true, BusinessWriteFixtures.metadata());
+			String members = "/api/system/role/" + role.id() + "/member/";
+			String target = "{\"issuer\":\"" + ISSUER + "\",\"subject\":\"viewer\"}";
+			String inbox = "/api/system/notification";
+			var json = new tools.jackson.databind.json.JsonMapper();
+			http(context, members + "assign", target, 200);
+			http(context, members + "assign", target, 200);
+			login("viewer");
+			assertThat(json.readTree(http(context, inbox + "/unread-count", null, 200)).path("data").asInt()).isOne();
+			var page = json.readTree(http(context, inbox + "/list?unreadOnly=true", null, 200)).path("data");
+			assertThat(page.path("total").asInt()).isOne();
+			assertThat(page.toString()).doesNotContain(role.name(), role.id());
+			String read = inbox + "/" + page.path("items").get(0).path("id").asString() + "/read";
+			login("admin");
+			http(context, read, "{}", 404);
+			login("viewer");
+			assertThat(http(context, read, "{}", 200)).contains(role.name());
+			http(context, read, "{}", 200);
+			assertThat(json.readTree(http(context, inbox + "/unread-count", null, 200)).path("data").asInt()).isZero();
+			login("admin");
+			http(context, members + "revoke", target, 200);
+			login("viewer");
+			http(context, read, "{}", 404);
+			assertThat(http(context, inbox + "/list", null, 200)).contains("角色授权已撤销")
+				.doesNotContain("已分配新角色", role.name());
+			http(context, inbox + "/read-all", "{}", 200);
+			http(context, inbox + "/preferences", "{\"roles\":false,\"tokens\":true}", 200);
+			assertThat(json.readTree(http(context, inbox + "/preferences", null, 200))
+				.path("data")
+				.path("roles")
+				.asBoolean()).isFalse();
+			login("admin");
+			http(context, members + "assign", target, 200);
+			login("viewer");
+			http(context, read, "{}", 404);
+			assertThat(json.readTree(http(context, inbox + "/unread-count", null, 200)).path("data").asInt()).isZero();
+			assertThat(context.getBean(DSLContext.class)
+				.fetchCount(org.jooq.impl.DSL.table("sys_notification"),
+						org.jooq.impl.DSL.condition("subject='viewer' and delivery_status='MUTED'")))
+				.isOne();
+		});
+	}
+
+	/** 消息投递与业务事务隔离，失败状态可以观测，重复投递不增加消息。 */
+	@Test
+	void retriesNotificationDeliveryWithoutRepeatingSourceAction() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "viewer", "viewer");
+			var event = new io.ontoaxis.core.dto.ChangeAuditLogDTO("PERSONAL_TOKEN", UUID.randomUUID().toString(),
+					"TOKEN_CREATED", actor, "个人令牌", null, null, null, 0L);
+			var database = context.getBean(DSLContext.class);
+			var transaction = new org.springframework.transaction.support.TransactionTemplate(
+					context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+			transaction.executeWithoutResult(status -> {
+				context.publishEvent(event);
+				status.setRollbackOnly();
+			});
+			assertThat(database.fetchCount(org.jooq.impl.DSL.table("sys_notification"))).isZero();
+
+			database.execute(
+					"alter table sys_notification add constraint reject_delivery check (delivery_status <> 'DELIVERED')");
+			transaction.executeWithoutResult(status -> context.publishEvent(event));
+			var failed = database.fetchSingle("select delivery_status,attempts from sys_notification where source_id=?",
+					event.resourceId());
+			assertThat(failed.get(0, String.class)).isEqualTo("FAILED");
+			assertThat(failed.get(1, Integer.class)).isEqualTo(2);
+
+			database.execute("alter table sys_notification drop constraint reject_delivery");
+			context.publishEvent(event);
+			context.publishEvent(event);
+			var delivered = database.fetchSingle(
+					"select delivery_status,attempts from sys_notification where source_id=?", event.resourceId());
+			assertThat(delivered.get(0, String.class)).isEqualTo("DELIVERED");
+			assertThat(delivered.get(1, Integer.class)).isEqualTo(3);
+		});
+	}
+
+	/** 个人令牌限定范围、撤权、一次性明文和轮换事务。 */
+	@Test
+	void personalCredentialLifecycle() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var service = context.getBean(CredentialService.class);
+			var manager = context.getBean(ExternalAuthenticationManager.class);
+			String base = "/api/access/personal-token";
+			String json = """
+					{"name":"同步工具","scopes":["system:operation-type:read"]}
+					""";
+			http(context, base + "/create", json.replace("同步工具\"", "同步工具\",\"days\":31"), 400);
+			http(context, base + "/create", json.replace("operation-type:read", "role:read"), 403);
+			String response = http(context, base + "/create", json, 200);
+			String token = new tools.jackson.databind.json.JsonMapper().readTree(response)
+				.path("data")
+				.path("token")
+				.asString();
+			assertThat(token).startsWith(PersonalToken.PREFIX);
+			String digest = PersonalToken.digest(token);
+			var first = service.findToken(digest);
+			assertThat(java.time.Duration.between(first.validAfter(), first.expiresAt()))
+				.isEqualTo(java.time.Duration.ofDays(7));
+			assertThat(http(context, base + "/list", null, 200)).doesNotContain(token, digest);
+			assertThat(service.findCredentials(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"), false, 1, 20)
+				.total()).isZero();
+			assertThatThrownBy(() -> service.revokeToken(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"),
+					first.id(), first.version()))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			var bearer = new BearerTokenAuthenticationToken(token);
+			this.scopeDirectory.available = false;
+			assertThatThrownBy(() -> manager.authenticate(bearer)).isInstanceOf(BadCredentialsException.class);
+			this.scopeDirectory.available = true;
+			var authentication = manager.authenticate(bearer);
+			SecurityContextHolder.getContext().setAuthentication(authentication);
+			assertThat(context.getBean(AuthorizationService.class).currentPermissions())
+				.containsExactly("system:operation-type:read");
+			http(context, "/api/integration/operation-type/options", null, 200);
+			http(context, "/api/integration/dictionary/unknown/options", null, 403);
+			assertThat(service.findCredentials(actor, false, 1, 20).items().getFirst().lastUsedAt()).isNotNull();
+			login("admin");
+			assertThatThrownBy(() -> service.rotateToken(actor, Set.of(), first.id(), first.version()))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			assertThat(service.findToken(digest)).isEqualTo(first);
+			String rotated = service.rotateToken(actor, first.scopes(), first.id(), first.version()).token();
+			assertThatThrownBy(() -> manager.authenticate(bearer)).isInstanceOf(BadCredentialsException.class);
+			assertThatThrownBy(() -> service.recordUse(first, actor))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			var replacement = service.findToken(PersonalToken.digest(rotated));
+			service.revokeToken(actor, replacement.id(), replacement.version());
+			assertThatThrownBy(() -> service.findToken(PersonalToken.digest(rotated)))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			var audit = context.getBean(DSLContext.class)
+				.fetch("select * from sys_change_audit_log where resource_type='PERSONAL_TOKEN'")
+				.formatJSON();
+			var notifications = context.getBean(DSLContext.class)
+				.fetch("select kind from sys_notification where subject='admin' and delivery_status='DELIVERED' and kind like 'TOKEN_%'")
+				.getValues(0, String.class);
+			assertThat(notifications).containsExactlyInAnyOrder("TOKEN_CREATED", "TOKEN_ROTATED", "TOKEN_REVOKED");
+			assertThat(audit).contains("TOKEN_CREATED", "TOKEN_ROTATED", "TOKEN_REVOKED", "CREDENTIAL_USED")
+				.doesNotContain(token, digest, rotated);
+		});
+	}
+
+	/** 同一版本同时轮换只能生成一份有效凭据，过期值不能继续访问或轮换。 */
+	@Test
+	void serializesTokenRotationAndRejectsExpiredTokens() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "member", "member");
+			var service = context.getBean(CredentialService.class);
+			var scopes = Set.of("system:operation-type:read");
+			String token = service.createToken(actor, scopes, "任务同步", scopes, 30).token();
+			var original = service.findToken(PersonalToken.digest(token));
+			assertThat(java.time.Duration.between(original.validAfter(), original.expiresAt()))
+				.isEqualTo(java.time.Duration.ofDays(30));
+			var start = new java.util.concurrent.CyclicBarrier(2);
+			try (var executor = Executors.newFixedThreadPool(2)) {
+				var attempts = List.of(1, 2).stream().map(index -> CompletableFuture.supplyAsync(() -> {
+					try {
+						start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+						service.rotateToken(actor, scopes, original.id(), original.version());
+						return 200;
+					}
+					catch (io.ontoaxis.core.exception.BusinessException exception) {
+						return exception.status();
+					}
+					catch (Exception exception) {
+						throw new IllegalStateException(exception);
+					}
+				}, executor)).toList();
+				assertThat(attempts.stream().map(CompletableFuture::join)).containsExactlyInAnyOrder(200, 409);
+			}
+			assertThat(service.findCredentials(actor, false, 1, 20).items()).filteredOn(row -> row.revokedAt() == null)
+				.hasSize(1);
+			String expiring = service.createToken(actor, scopes, "已过期", scopes, 1).token();
+			String digest = PersonalToken.digest(expiring);
+			var value = service.findToken(digest);
+			context.getBean(DSLContext.class)
+				.execute(
+						"""
+								update ont_access_credential set valid_after=now()-interval '2 days',expires_at=now()-interval '1 day'
+								where id=?
+								""",
+						value.id());
+			assertThatThrownBy(() -> service.findToken(digest))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			assertThatThrownBy(() -> service.recordUse(value, actor))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			assertThatThrownBy(() -> service.rotateToken(actor, scopes, value.id(), value.version()))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+		});
+	}
+
+	/** 管理员绑定独立客户端，变更版本拒绝过期操作，停用不依赖目录在线。 */
+	@Test
+	void machineCredentialLifecycle() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var service = context.getBean(CredentialService.class);
+			var role = context.getBean(RoleManagementService.class)
+				.createRole("robot", "机器用户", true, BusinessWriteFixtures.metadata());
+			context.getBean(RolePermissionService.class)
+				.grantRolePermissions(role.id(), List.of("system:operation-type:read"),
+						BusinessWriteFixtures.metadata());
+			String base = "/api/access/machine-application";
+			String json = """
+					{"name":"同步工具","clientId":"sync","ownerSubject":"selected","purpose":"读取选项","roleId":"%s","scopes":["system:operation-type:read"]}
+					"""
+				.formatted(role.id());
+			assertThat(http(context, base + "/roles", null, 200)).contains("机器用户").doesNotContain("system_admin");
+			http(context, base + "/create", json.replace("operation-type:read", "dictionary:read"), 403);
+			http(context, base + "/create", json, 200);
+			http(context, base + "/create", json, 409);
+			var first = service.findMachine(ISSUER, "sync");
+			assertThat(first.subject()).isEqualTo("service-sync");
+			String path = base + "/" + first.id();
+			http(context, path + "/invalidate", "{\"version\":0}", 200);
+			assertThat(service.findMachine(ISSUER, "sync").validAfter()).isAfter(first.validAfter());
+			http(context, path + "/disable", "{\"version\":0}", 409);
+			this.scopeDirectory.available = false;
+			http(context, path + "/disable", "{\"version\":1}", 200);
+			assertThatThrownBy(() -> service.findMachine(ISSUER, "sync"))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			this.scopeDirectory.available = true;
+			http(context, path + "/enable", "{\"version\":2,\"clientId\":\"other\"}", 409);
+			http(context, path + "/enable", "{\"version\":2,\"clientId\":\"sync\"}", 200);
+			assertThat(service.findMachine(ISSUER, "sync").version()).isEqualTo(3);
+			login("viewer");
+			http(context, base + "/create", json, 403);
 		});
 	}
 

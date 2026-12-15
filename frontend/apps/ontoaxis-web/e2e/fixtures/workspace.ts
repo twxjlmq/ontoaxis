@@ -215,6 +215,7 @@ export async function mockWorkspace(page: Page) {
                 }
             else if (path === '/api/access/current-permission/list')
                 data = state.allowed ? managementPermissions : []
+            else if (path === '/api/system/notification/unread-count') data = 0
             else if (path === '/api/system/operation-type/options')
                 data = operationTypes
             else if (

@@ -33,8 +33,12 @@ Keycloak Admin REST 读取 GET /users、/users/count、/users/{id}、/users/{id}
 
 自动化契约测试使用本地 HTTP 模拟服务。真实目录只读验证与隔离数据库写入测试见[角色成员与部门目录复查](../reviews/2026-12-15-role-member-directory.md)。
 
+### 机器应用需要的额外权限
+
+仅在使用机器应用时为独立目录客户端增加相关客户端的查看权限。可使用 `realm-management` 的 `view-clients` 或等效的细粒度授权，同时配置服务账号的角色和作用域映射。业务机器客户端无需目录管理权限。目录读取精确匹配的 Client ID，再以返回的客户端 UUID 调用[服务账号只读接口](https://www.keycloak.org/docs-api/26.8.2/rest-api/index.html)。[Keycloak 26.8.2 的实现](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/services/resources/admin/ClientResource.java#L488-L499)通过客户端查找专属服务账号。核验启用状态及稳定用户 ID，响应若包含 `serviceAccountClientId` 则必须匹配。接入步骤见[外部访问凭据](foundation-identity.md#外部访问凭据)。
+
 ## Keycloak 26.8.2 部署补充
 
-独立Admin REST客户端必须分配内置 `kc-admin-api` client scope（本地配置为默认scope），否则即使角色正确也会返回401。关闭Full scope allowed，并显式配置上述三个只读角色的client sysRole scope mapping。此scope用于管理API令牌受众与用途校验，不新增用户/群组写权限。依据：[26.8.2官方升级说明](https://www.keycloak.org/docs/26.8.2/upgrading/)。
+独立Admin REST客户端必须分配内置 `kc-admin-api` client scope（本地配置为默认scope），否则即使角色正确也会返回401。关闭Full scope allowed，并显式配置所需只读角色的 client scope mapping。此scope用于管理API令牌受众与用途校验，不新增用户/群组写权限。依据：[26.8.2官方升级说明](https://www.keycloak.org/docs/26.8.2/upgrading/)。
 
 本地配置追加在自动导入的 .local/application-login.properties 中，重启后端即可绑定 keycloak-directory 注册。此后的部门层级及人员归属变化由管理员在 Keycloak 维护，重新查询即可看到变化。

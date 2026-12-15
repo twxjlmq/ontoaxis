@@ -3,6 +3,7 @@ export interface OntModule {
     id: string
 }
 
+export { parseDirectoryUser, type DirectoryUser } from './directory-user'
 export { HttpError, requestJson, navigateToLogin, submitLogout } from './http'
 
 export {

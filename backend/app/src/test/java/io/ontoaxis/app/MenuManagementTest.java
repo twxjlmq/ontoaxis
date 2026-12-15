@@ -103,72 +103,68 @@ class MenuManagementTest {
 			.clean();
 	}
 
-	/**
-	 * 发布历史、选择范围、引用保护与版本冲突使用同一套真实表。
-	 */
+	/** 从原有的已发布字典迁移当前数据，保留选项标识并允许删除字典。 */
 	@Test
-	void preservesDictionaryHistoryAndRejectsStaleChanges() {
+	void migratesDictionaryItems() throws Exception {
+		Flyway.configure()
+			.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+			.target("030")
+			.load()
+			.migrate();
+		try (var connection = java.sql.DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
+				postgres.getPassword())) {
+			var database = org.jooq.impl.DSL.using(connection, org.jooq.SQLDialect.POSTGRES);
+			database.execute(
+					"""
+							insert into sys_dictionary(code,name,enabled,sort_order,items,published_version,version)
+							values ('test','测试',true,1,'[{"id":"legacy","name":"旧项","code":"old","enabled":true,"sortOrder":9}]',1,2)
+							""");
+			database.execute(
+					"insert into sys_dictionary_release(dictionary_id,revision,snapshot) select id,1,'{}' from sys_dictionary");
+		}
 		withContext(context -> {
 			var service = context.getBean(DictionaryService.class);
-			var metadata = BusinessWriteFixtures.metadata();
-			var first = new DictionaryItemDTO(null, "a", "首项", true, 1);
-			var other = new DictionaryItemDTO(null, "b", "次项", true, 2);
-			var input = new DictionaryCommandDTO("priority", "优先级", true, 0, List.of(other, first), null);
-			var draft = service.create(input, metadata);
-			var id = draft.id();
-			assertThat(service.findDictionaries("prio", 1, 20).items()).containsExactly(draft);
-			assertThatThrownBy(() -> service.create(input, metadata)).hasMessageContaining("已存在");
-			assertThatThrownBy(() -> service
-				.create(new DictionaryCommandDTO("other", "重复", true, 0, List.of(first, first), null), metadata))
-				.hasMessageContaining("重复");
-			var published = service.publish(id, draft.version(), metadata);
-			assertThat(published.publishedVersion()).isEqualTo(1);
-			var items = published.items();
-			assertThat(items).extracting(DictionaryItemDTO::code).containsExactly("a", "b");
-			var disabled = new DictionaryItemDTO(items.getFirst().id(), "a", "已调整", false, 1);
-			var update = new DictionaryCommandDTO("priority", "级别", true, 0, List.of(disabled, items.getLast()),
-					published.version());
-			var current = service.update(id, update, metadata);
-			assertThat(service.findOptions(id)).containsExactly(items.getLast());
-			assertThatThrownBy(() -> service.update(id, update, metadata)).hasMessageContaining("刷新");
-			assertThatThrownBy(() -> service.delete(id, current.version(), metadata)).hasMessageContaining("停用");
-			assertThatThrownBy(() -> service.update(id,
-					new DictionaryCommandDTO("priority", "级别", true, 0, List.of(items.getLast()), current.version()),
-					metadata))
-				.hasMessageContaining("不能删除");
-			var latest = service.publish(id, current.version(), metadata);
-			assertThat(service.getRelease(id, 1)).isEqualTo(published);
-			assertThat(service.findReleases(id, 1, 10).items()).containsExactly(latest, published);
-			assertThatThrownBy(() -> service.getRelease(id, current.version())).hasMessageContaining("不存在");
-			service.update(id, new DictionaryCommandDTO("priority", "级别", false, 0, latest.items(), latest.version()),
-					metadata);
-			assertThat(service.findOptions(id)).isEmpty();
-			var db = context.getBean(DSLContext.class);
-			assertThat(db.fetchOne(
-					"select count(*) from sys_change_audit_log where resource_type='DICTIONARY' and operation='PUBLISH'")
-				.get(0, Integer.class)).isEqualTo(2);
+			var row = service.findDictionaries("test", 1, 10).items().getFirst();
+			assertThat(row.items()).containsExactly(new DictionaryItemDTO("legacy", "old", "旧项", true, 9, null));
+			service.delete(row.id(), row.version(), BusinessWriteFixtures.metadata());
 		});
 	}
 
-	/**
-	 * 写入快照失败时发布指针和乐观版本一起回滚，未发布字典仍可删除。
-	 */
+	/** 多级字典即时生效，父项停用隐藏后代，环和孤儿拒绝写入。 */
 	@Test
-	void rollsBackFailedDictionaryPublication() {
+	void managesDictionaryTree() {
 		withContext(context -> {
 			var service = context.getBean(DictionaryService.class);
 			var metadata = BusinessWriteFixtures.metadata();
-			var input = new DictionaryCommandDTO("status", "状态", true, 0,
-					List.of(new DictionaryItemDTO(null, "1", "有效", true, 0)), null);
-			var draft = service.create(input, metadata);
-			context.getBean(DSLContext.class)
-				.execute("alter table sys_dictionary_release add constraint reject_release check (revision < 0)");
-			assertThatThrownBy(() -> service.publish(draft.id(), draft.version(), metadata))
-				.isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-			assertThat(service.findDictionaries("status", 1, 20).items()).containsExactly(draft);
-			assertThat(service.findReleases(draft.id(), 1, 10).total()).isZero();
-			service.delete(draft.id(), draft.version(), metadata);
-			assertThat(service.findDictionaries("status", 1, 20).items()).isEmpty();
+			var root = new DictionaryItemDTO(null, "a", "一级", true, 1, null);
+			var child = new DictionaryItemDTO(null, "b", "二级", true, 2, "a");
+			var leaf = new DictionaryItemDTO(null, "c", "三级", true, 3, "b");
+			var saved = service.create(
+					new DictionaryCommandDTO("priority", "级别", true, 0, List.of(child, root, leaf), null), metadata);
+			String id = saved.id();
+			assertThat(service.findOptions(id)).containsExactlyElementsOf(saved.items());
+			assertThat(service.findDictionaries("priority", 1, 20).items()).containsExactly(saved);
+			var items = saved.items();
+			for (String parent : List.of("c", "invalid")) {
+				var bad = new DictionaryItemDTO(items.getFirst().id(), "a", "一级", true, 1, parent);
+				assertThatThrownBy(
+						() -> service.update(id,
+								new DictionaryCommandDTO("priority", "级别", true, 0,
+										List.of(bad, items.get(1), items.get(2)), saved.version()),
+								metadata))
+					.hasMessageContaining("上级");
+			}
+			var disabled = new DictionaryItemDTO(items.getFirst().id(), "a", "一级", false, 1, null);
+			var updated = service.update(id, new DictionaryCommandDTO("priority", "级别", true, 0,
+					List.of(disabled, items.get(1), items.get(2)), saved.version()), metadata);
+			assertThat(service.findOptions(id)).isEmpty();
+			assertThatThrownBy(() -> service.delete(id, saved.version(), metadata)).hasMessageContaining("刷新");
+			var trimmed = service.update(id,
+					new DictionaryCommandDTO("priority", "级别", true, 0, List.of(disabled), updated.version()),
+					metadata);
+			assertThat(service.findDictionaries("", 1, 20).items()).containsExactly(trimmed);
+			service.delete(id, trimmed.version(), metadata);
+			assertThat(service.findDictionaries("", 1, 20).items()).isEmpty();
 		});
 	}
 
@@ -193,8 +189,9 @@ class MenuManagementTest {
 			var saved = service.update(dictionary.id(), 1, 0, metadata);
 			assertThat(saved.version()).isOne();
 			assertThatThrownBy(() -> service.update(dictionary.id(), 2, 0, metadata)).hasMessageContaining("刷新");
-			var input = new DictionaryCommandDTO("priority", "优先级", true, 0, List
-				.of(new DictionaryItemDTO(null, "a", "首项", true, 1), new DictionaryItemDTO(null, "b", "次项", true, 2)),
+			var input = new DictionaryCommandDTO("priority", "优先级", true, 0,
+					List.of(new DictionaryItemDTO(null, "a", "首项", true, 1, null),
+							new DictionaryItemDTO(null, "b", "次项", true, 2, null)),
 					null);
 			var dictionaries = context.getBean(DictionaryService.class);
 			assertThatThrownBy(() -> dictionaries.create(input, metadata)).hasMessageContaining("最多");
@@ -576,7 +573,7 @@ class MenuManagementTest {
 	void migratesMenuTreeAndDescriptions() {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
-			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(10);
+			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(11);
 			assertThat(dsl.fetch(
 					"select tablename from pg_tables where schemaname='public' and tablename in ('sys_initialization_state','sys_menu','sys_resource_lock','sys_change_audit_log')")
 				.getValues(0, String.class)).containsExactlyInAnyOrder("sys_initialization_state", "sys_menu",
@@ -614,7 +611,7 @@ class MenuManagementTest {
 				.perform(post("/api/system/menu/{id}/delete", menu.id()))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))).doesNotThrowAnyException();
-			assertThat(service.listMenus()).hasSize(10);
+			assertThat(service.listMenus()).hasSize(11);
 			DSLContext database = context.getBean(DSLContext.class);
 			var createdAudit = database.fetchOne(
 					"select actor_issuer,actor_subject,resulting_state->'parentId' as parent, (select count(*) from jsonb_object_keys(resulting_state)) as fields from sys_change_audit_log where resource_type='MENU' and operation='CREATE'");
@@ -795,7 +792,7 @@ class MenuManagementTest {
 			dsl.execute(
 					"alter table sys_change_audit_log add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
 			assertThat(service.create(directory(null, "保存成功", null), BusinessWriteFixtures.metadata())).isNotNull();
-			assertThat(service.listMenus()).hasSize(11);
+			assertThat(service.listMenus()).hasSize(12);
 			assertThat(dsl.fetchOne("select count(*) from sys_change_audit_log where resource_type='MENU'")
 				.get(0, Integer.class)).isZero();
 			dsl.execute("alter table sys_change_audit_log drop constraint reject_audit");
@@ -938,7 +935,7 @@ class MenuManagementTest {
 				.thenReturn(Set.of(io.ontoaxis.basic.capability.RolePermissions.MANAGE_PERMISSION));
 			var service = context.getBean(io.ontoaxis.basic.service.MenuAuthorizationService.class);
 			var menus = service.findAuthorizationMenus();
-			assertThat(menus).hasSize(10);
+			assertThat(menus).hasSize(11);
 			assertThat(menus.stream()
 				.filter(menu -> "system.menus".equals(menu.entryCode()))
 				.findFirst()
@@ -960,7 +957,7 @@ class MenuManagementTest {
 			.withUserConfiguration(io.ontoaxis.web.config.CapabilityConfiguration.class, TestConfiguration.class)
 			.run(context -> {
 				assertThat(context).hasNotFailed();
-				assertThat(context.getBean(CapabilityRegistry.class).permissions()).hasSize(15);
+				assertThat(context.getBean(CapabilityRegistry.class).permissions()).hasSize(14);
 				assertThatThrownBy(
 						() -> context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
 					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class)

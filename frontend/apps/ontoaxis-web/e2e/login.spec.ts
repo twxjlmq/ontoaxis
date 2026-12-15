@@ -43,13 +43,34 @@ test('Keycloak 登录、最小身份、CSRF 及退出形成真实浏览器闭环
         'username',
     ])
     expect(current.headers()['cache-control']).toContain('no-store')
-    expect(
-        await page.evaluate(() => localStorage.length + sessionStorage.length)
-    ).toBe(0)
+    // 离开首页进入 Keycloak 时 Vue Router 会保存滚动坐标。只允许该项，断言失败也不输出存储内容。
+    const onlyScrollPositions = await page.evaluate(() => {
+        const key = 'vue-router:scroll'
+        if (
+            localStorage.length ||
+            Object.keys(sessionStorage).some((name) => name !== key)
+        )
+            return false
+        const positions = JSON.parse(sessionStorage.getItem(key) ?? '{}')
+        return Object.entries(positions).every(
+            ([route, point]) =>
+                /^-?\d+\/$/.test(route) &&
+                !!point &&
+                typeof point === 'object' &&
+                Object.keys(point).length === 2 &&
+                'left' in point &&
+                'top' in point &&
+                Number.isFinite(point.left) &&
+                Number.isFinite(point.top)
+        )
+    })
+    expect(onlyScrollPositions).toBe(true)
     expect((await context.request.get('/api/integration/probe')).status()).toBe(
         401
     )
-    expect((await context.request.get('/api/system/users')).status()).toBe(403)
+    // 登录后系统命名空间内未映射的地址由 MVC 返回 404，未开放的命名空间由安全链拒绝。
+    expect((await context.request.get('/api/system/users')).status()).toBe(404)
+    expect((await context.request.get('/api/unknown')).status()).toBe(403)
     expect((await context.request.post('/logout')).status()).toBe(403)
     await page.screenshot({ path: '../.local/login-success.png' })
 

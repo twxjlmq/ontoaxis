@@ -181,6 +181,133 @@
         "required" : [ "enabled", "name" ],
         "type" : "object"
       },
+      "CreateTokenVO" : {
+        "description" : "创建个人令牌",
+        "properties" : {
+          "days" : {
+            "description" : "有效天数，默认 7 天，最多 30 天",
+            "format" : "int32",
+            "maximum" : 30,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "name" : {
+            "description" : "名称",
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "scopes" : {
+            "description" : "允许访问的功能编码",
+            "items" : {
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 32,
+            "minItems" : 0,
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        },
+        "required" : [ "name", "scopes" ],
+        "type" : "object"
+      },
+      "CredentialScopeVO" : {
+        "description" : "外部访问范围",
+        "properties" : {
+          "code" : {
+            "description" : "权限编码",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "范围名称",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "name" ],
+        "type" : "object"
+      },
+      "CredentialVO" : {
+        "description" : "访问凭据的安全元数据",
+        "properties" : {
+          "clientId" : {
+            "description" : "Keycloak 机密客户端标识，个人令牌为空",
+            "type" : [ "string", "null" ]
+          },
+          "expiresAt" : {
+            "description" : "个人令牌到期时刻，机器 JWT 由签发者限定",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "description" : "凭据标识",
+            "type" : "string"
+          },
+          "lastUsedAt" : {
+            "description" : "最后一次通过身份及授权校验的时刻",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "description" : "凭据或应用名称",
+            "type" : "string"
+          },
+          "ownerName" : {
+            "description" : "登记时的负责人显示名",
+            "type" : "string"
+          },
+          "ownerSubject" : {
+            "description" : "个人所有者或应用负责人主体",
+            "type" : "string"
+          },
+          "purpose" : {
+            "description" : "应用用途，个人令牌为空",
+            "type" : [ "string", "null" ]
+          },
+          "revokedAt" : {
+            "description" : "个人令牌撤销或应用停用时间，生效时为空",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "roleId" : {
+            "description" : "普通业务角色稳定标识，个人令牌为空",
+            "type" : [ "string", "null" ]
+          },
+          "scopes" : {
+            "description" : "允许访问的功能编码集合",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          },
+          "validAfter" : {
+            "description" : "生效时刻，早于此时签发的机器令牌被拒绝",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "管理变更版本",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "name", "ownerName", "ownerSubject", "scopes", "validAfter", "version" ],
+        "type" : "object"
+      },
+      "CredentialVersionVO" : {
+        "description" : "凭据的版本前置条件",
+        "properties" : {
+          "version" : {
+            "description" : "待操作的版本",
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "version" ],
+        "type" : "object"
+      },
       "DataResponseDictionaryVO" : {
         "description" : "包含单个数据对象的响应",
         "properties" : {
@@ -242,6 +369,47 @@
         "required" : [ "code", "data", "msg" ],
         "type" : "object"
       },
+      "DataResponseIssuedTokenVO" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/IssuedTokenVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "DataResponseLong" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "description" : "响应数据",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
       "DataResponseMenuVO" : {
         "description" : "包含单个数据对象的响应",
         "properties" : {
@@ -252,6 +420,46 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/MenuVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "DataResponseNotificationPreferencesVO" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/NotificationPreferencesVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "DataResponseNotificationVO" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/NotificationVO",
             "description" : "响应数据"
           },
           "msg" : {
@@ -401,6 +609,10 @@
             "description" : "选项名称",
             "type" : "string"
           },
+          "parentCode" : {
+            "description" : "上级选项编码，一级选项为空",
+            "type" : [ "string", "null" ]
+          },
           "sortOrder" : {
             "description" : "显示顺序",
             "format" : "int32",
@@ -436,11 +648,6 @@
             "description" : "字典名称",
             "type" : "string"
           },
-          "publishedVersion" : {
-            "description" : "最近发布的版本号，未发布时为零",
-            "format" : "int32",
-            "type" : "integer"
-          },
           "sortOrder" : {
             "description" : "显示顺序",
             "format" : "int32",
@@ -452,11 +659,11 @@
             "type" : "integer"
           }
         },
-        "required" : [ "code", "enabled", "id", "items", "name", "publishedVersion", "sortOrder", "version" ],
+        "required" : [ "code", "enabled", "id", "items", "name", "sortOrder", "version" ],
         "type" : "object"
       },
       "DictionaryVersionVO" : {
-        "description" : "发布或删除时确认的字典版本",
+        "description" : "删除时确认的字典版本",
         "properties" : {
           "version" : {
             "description" : "预期版本",
@@ -598,6 +805,25 @@
         "required" : [ "displayName", "enabled", "id", "username" ],
         "type" : "object"
       },
+      "EnableMachineVO" : {
+        "description" : "启用机器应用",
+        "properties" : {
+          "clientId" : {
+            "description" : "客户端标识",
+            "maxLength" : 128,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "当前版本",
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "clientId", "version" ],
+        "type" : "object"
+      },
       "IdentityVO" : {
         "description" : "提供已验证身份的最小目录投影，不保存凭据。",
         "properties" : {
@@ -621,6 +847,32 @@
         "required" : [ "displayName", "issuer", "subject", "username" ],
         "type" : "object"
       },
+      "IntegrationOptionVO" : {
+        "description" : "外部只读选项",
+        "properties" : {
+          "code" : {
+            "description" : "编码",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "名称",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "name" ],
+        "type" : "object"
+      },
+      "IssuedTokenVO" : {
+        "description" : "仅创建或轮换时返回一次的令牌",
+        "properties" : {
+          "token" : {
+            "description" : "令牌原文，请立即保管",
+            "type" : "string"
+          }
+        },
+        "required" : [ "token" ],
+        "type" : "object"
+      },
       "ListResponseAuthorizationMenuVO" : {
         "description" : "包含列表数据的响应",
         "properties" : {
@@ -633,6 +885,29 @@
             "description" : "响应数据",
             "items" : {
               "$ref" : "#/components/schemas/AuthorizationMenuVO"
+            },
+            "type" : "array"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "ListResponseCredentialScopeVO" : {
+        "description" : "包含列表数据的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "description" : "响应数据",
+            "items" : {
+              "$ref" : "#/components/schemas/CredentialScopeVO"
             },
             "type" : "array"
           },
@@ -702,6 +977,52 @@
             "description" : "响应数据",
             "items" : {
               "$ref" : "#/components/schemas/IdentityVO"
+            },
+            "type" : "array"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "ListResponseIntegrationOptionVO" : {
+        "description" : "包含列表数据的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "description" : "响应数据",
+            "items" : {
+              "$ref" : "#/components/schemas/IntegrationOptionVO"
+            },
+            "type" : "array"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "ListResponseMachineRoleVO" : {
+        "description" : "包含列表数据的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "description" : "响应数据",
+            "items" : {
+              "$ref" : "#/components/schemas/MachineRoleVO"
             },
             "type" : "array"
           },
@@ -897,6 +1218,82 @@
         "required" : [ "code", "data", "msg" ],
         "type" : "object"
       },
+      "MachineApplicationVO" : {
+        "description" : "机器应用配置",
+        "properties" : {
+          "clientId" : {
+            "description" : "独立的 Keycloak client ID",
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "应用名称",
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "ownerSubject" : {
+            "description" : "负责人主体标识",
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "purpose" : {
+            "description" : "应用用途",
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "roleId" : {
+            "description" : "普通业务角色",
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "scopes" : {
+            "description" : "允许访问的功能编码",
+            "items" : {
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 32,
+            "minItems" : 0,
+            "type" : "array",
+            "uniqueItems" : true
+          },
+          "version" : {
+            "description" : "编辑时必须提交原版本",
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "clientId", "name", "ownerSubject", "purpose", "roleId", "scopes" ],
+        "type" : "object"
+      },
+      "MachineRoleVO" : {
+        "description" : "机器应用角色候选",
+        "properties" : {
+          "id" : {
+            "description" : "角色标识",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "角色名称",
+            "type" : "string"
+          },
+          "scopes" : {
+            "description" : "允许范围",
+            "items" : {
+              "$ref" : "#/components/schemas/CredentialScopeVO"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "id", "name", "scopes" ],
+        "type" : "object"
+      },
       "MenuOperationBindingDTO" : {
         "description" : "表示菜单配置中的操作语义与实际后端能力绑定，不重写服务端授权规则。",
         "properties" : {
@@ -1090,6 +1487,53 @@
         "required" : [ "accessPermissionCode", "enabled", "entryCode", "icon", "id", "menuType", "name", "operations", "parentId", "routePath", "sortOrder", "version" ],
         "type" : "object"
       },
+      "NotificationPreferencesVO" : {
+        "description" : "站内消息接收偏好",
+        "properties" : {
+          "roles" : {
+            "description" : "接收角色变动提醒",
+            "type" : "boolean"
+          },
+          "tokens" : {
+            "description" : "接收个人令牌变动提醒",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "roles", "tokens" ],
+        "type" : "object"
+      },
+      "NotificationVO" : {
+        "description" : "本人可见的站内消息",
+        "properties" : {
+          "content" : {
+            "description" : "消息正文，仅打开时返回",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "description" : "消息标识",
+            "type" : "string"
+          },
+          "personalToken" : {
+            "description" : "是否为本人的个人令牌消息",
+            "type" : "boolean"
+          },
+          "read" : {
+            "description" : "是否已读",
+            "type" : "boolean"
+          },
+          "sentAt" : {
+            "description" : "投递时间",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "title" : {
+            "description" : "消息标题",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "personalToken", "read", "sentAt", "title" ],
+        "type" : "object"
+      },
       "OperationTypeVO" : {
         "description" : "提供统一操作类型目录的不可变配置快照。",
         "properties" : {
@@ -1138,6 +1582,35 @@
             "description" : "当前页数据",
             "items" : {
               "$ref" : "#/components/schemas/AuditEntryVO"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pageSize" : {
+            "description" : "每页数量",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "description" : "匹配总数",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "page", "pageSize", "total" ],
+        "type" : "object"
+      },
+      "PageDataCredentialVO" : {
+        "description" : "统一分页结果，不将jOOQ或模块内部分页类型暴露为HTTP包装。",
+        "properties" : {
+          "items" : {
+            "description" : "当前页数据",
+            "items" : {
+              "$ref" : "#/components/schemas/CredentialVO"
             },
             "type" : "array"
           },
@@ -1247,6 +1720,35 @@
         "required" : [ "items", "page", "pageSize", "total" ],
         "type" : "object"
       },
+      "PageDataNotificationVO" : {
+        "description" : "统一分页结果，不将jOOQ或模块内部分页类型暴露为HTTP包装。",
+        "properties" : {
+          "items" : {
+            "description" : "当前页数据",
+            "items" : {
+              "$ref" : "#/components/schemas/NotificationVO"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pageSize" : {
+            "description" : "每页数量",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "description" : "匹配总数",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "page", "pageSize", "total" ],
+        "type" : "object"
+      },
       "PageDataOperationTypeVO" : {
         "description" : "统一分页结果，不将jOOQ或模块内部分页类型暴露为HTTP包装。",
         "properties" : {
@@ -1325,6 +1827,26 @@
         "required" : [ "code", "data", "msg" ],
         "type" : "object"
       },
+      "PageResponseCredentialVO" : {
+        "description" : "包含分页数据的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageDataCredentialVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
       "PageResponseDictionaryVO" : {
         "description" : "包含分页数据的响应",
         "properties" : {
@@ -1375,6 +1897,26 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/PageDataIdentityVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "PageResponseNotificationVO" : {
+        "description" : "包含分页数据的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageDataNotificationVO",
             "description" : "响应数据"
           },
           "msg" : {
@@ -1679,6 +2221,12 @@
             "maxLength" : 80,
             "minLength" : 0,
             "type" : "string"
+          },
+          "parentCode" : {
+            "description" : "上级选项编码，一级选项为空",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : [ "string", "null" ]
           },
           "sortOrder" : {
             "description" : "显示顺序",
@@ -2015,6 +2563,11 @@
         "name" : "X-CSRF-TOKEN",
         "type" : "apiKey"
       },
+      "externalBearer" : {
+        "description" : "仅外部只读接口接受个人令牌或机器 JWT。",
+        "scheme" : "bearer",
+        "type" : "http"
+      },
       "sessionCookie" : {
         "in" : "cookie",
         "name" : "JSESSIONID",
@@ -2096,6 +2649,1322 @@
         },
         "summary" : "查询当前会话实时有效的权限编码。",
         "tags" : [ "currentPermission" ]
+      }
+    },
+    "/api/access/machine-application/create" : {
+      "post" : {
+        "operationId" : "machineApplicationCreate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MachineApplicationVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "登记机器应用。",
+        "tags" : [ "machineApplication" ],
+        "x-permission-code" : "system:machine-application:create"
+      }
+    },
+    "/api/access/machine-application/list" : {
+      "get" : {
+        "operationId" : "machineApplicationList",
+        "parameters" : [ {
+          "description" : "页码，从1开始",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "每页条数",
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "description" : "每页条数",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseCredentialVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "查询机器应用。",
+        "tags" : [ "machineApplication" ],
+        "x-permission-code" : "system:machine-application:read"
+      }
+    },
+    "/api/access/machine-application/owners" : {
+      "get" : {
+        "operationId" : "machineApplicationOwners",
+        "parameters" : [ {
+          "description" : "搜索关键词",
+          "in" : "query",
+          "name" : "query",
+          "required" : false,
+          "schema" : {
+            "default" : "",
+            "type" : "string"
+          }
+        }, {
+          "description" : "页码，从1开始",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "每页条数",
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "description" : "每页条数",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseDirectoryUser"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "从身份平台查询负责人。",
+        "tags" : [ "machineApplication" ],
+        "x-permission-code" : "system:machine-application:read"
+      }
+    },
+    "/api/access/machine-application/roles" : {
+      "get" : {
+        "operationId" : "machineApplicationRoles",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseMachineRoleVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "读取机器应用可用角色和范围。",
+        "tags" : [ "machineApplication" ],
+        "x-permission-code" : "system:machine-application:read"
+      }
+    },
+    "/api/access/machine-application/{id}/disable" : {
+      "post" : {
+        "operationId" : "machineApplicationDisable",
+        "parameters" : [ {
+          "description" : "凭据标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CredentialVersionVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "停用机器应用。",
+        "tags" : [ "machineApplication" ],
+        "x-permission-code" : "system:machine-application:update"
+      }
+    },
+    "/api/access/machine-application/{id}/enable" : {
+      "post" : {
+        "operationId" : "machineApplicationEnable",
+        "parameters" : [ {
+          "description" : "凭据标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EnableMachineVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "启用机器应用。",
+        "tags" : [ "machineApplication" ],
+        "x-permission-code" : "system:machine-application:update"
+      }
+    },
+    "/api/access/machine-application/{id}/invalidate" : {
+      "post" : {
+        "operationId" : "machineApplicationInvalidate",
+        "parameters" : [ {
+          "description" : "凭据标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CredentialVersionVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "使已签发的机器令牌失效。",
+        "tags" : [ "machineApplication" ],
+        "x-permission-code" : "system:machine-application:update"
+      }
+    },
+    "/api/access/machine-application/{id}/update" : {
+      "post" : {
+        "operationId" : "machineApplicationUpdate",
+        "parameters" : [ {
+          "description" : "凭据标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MachineApplicationVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "编辑机器应用。",
+        "tags" : [ "machineApplication" ],
+        "x-permission-code" : "system:machine-application:update"
+      }
+    },
+    "/api/access/personal-token/create" : {
+      "post" : {
+        "operationId" : "personalTokenCreate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateTokenVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseIssuedTokenVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "创建个人令牌，明文仅返回一次。",
+        "tags" : [ "personalToken" ]
+      }
+    },
+    "/api/access/personal-token/list" : {
+      "get" : {
+        "operationId" : "personalTokenList",
+        "parameters" : [ {
+          "description" : "页码，从1开始",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "每页条数",
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "description" : "每页条数",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseCredentialVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "查询个人令牌。",
+        "tags" : [ "personalToken" ]
+      }
+    },
+    "/api/access/personal-token/scopes" : {
+      "get" : {
+        "operationId" : "personalTokenScopes",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCredentialScopeVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "读取本人可申请的访问范围。",
+        "tags" : [ "personalToken" ]
+      }
+    },
+    "/api/access/personal-token/{id}/revoke" : {
+      "post" : {
+        "operationId" : "personalTokenRevoke",
+        "parameters" : [ {
+          "description" : "凭据标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CredentialVersionVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "撤销本人的个人令牌。",
+        "tags" : [ "personalToken" ]
+      }
+    },
+    "/api/access/personal-token/{id}/rotate" : {
+      "post" : {
+        "operationId" : "personalTokenRotate",
+        "parameters" : [ {
+          "description" : "凭据标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CredentialVersionVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseIssuedTokenVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "轮换本人的个人令牌。",
+        "tags" : [ "personalToken" ]
+      }
+    },
+    "/api/integration/dictionary/{id}/options" : {
+      "get" : {
+        "operationId" : "integrationDictionaryOptions",
+        "parameters" : [ {
+          "description" : "字典标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseIntegrationOptionVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "externalBearer" : [ ]
+        } ],
+        "summary" : "读取当前字典的启用选项。",
+        "tags" : [ "integrationOption" ],
+        "x-permission-code" : "system:dictionary:read"
+      }
+    },
+    "/api/integration/operation-type/options" : {
+      "get" : {
+        "operationId" : "integrationOperationTypeOptions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseIntegrationOptionVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "externalBearer" : [ ]
+        } ],
+        "summary" : "读取启用的操作类型。",
+        "tags" : [ "integrationOption" ],
+        "x-permission-code" : "system:operation-type:read"
       }
     },
     "/api/system/audit/login/list" : {
@@ -2888,7 +4757,7 @@
           "csrfHeader" : [ ],
           "sessionCookie" : [ ]
         } ],
-        "summary" : "删除未发布的字典",
+        "summary" : "删除字典",
         "tags" : [ "dictionary" ],
         "x-permission-code" : "system:dictionary:delete"
       }
@@ -2968,204 +4837,6 @@
           }
         },
         "summary" : "查询当前启用的字典项",
-        "tags" : [ "dictionary" ],
-        "x-permission-code" : "system:dictionary:read"
-      }
-    },
-    "/api/system/dictionary/{id}/publish" : {
-      "post" : {
-        "operationId" : "dictionaryPublish",
-        "parameters" : [ {
-          "description" : "字典标识",
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/DictionaryVersionVO"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/DataResponseDictionaryVO"
-                }
-              }
-            },
-            "description" : "OK"
-          },
-          "400" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "参数或业务规则不满足"
-          },
-          "401" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "未登录或会话失效"
-          },
-          "403" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
-          },
-          "404" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "目标不存在"
-          },
-          "409" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "版本、引用或状态冲突"
-          }
-        },
-        "security" : [ {
-          "csrfHeader" : [ ],
-          "sessionCookie" : [ ]
-        } ],
-        "summary" : "发布不可变计算版本",
-        "tags" : [ "dictionary" ],
-        "x-permission-code" : "system:dictionary:publish"
-      }
-    },
-    "/api/system/dictionary/{id}/releases" : {
-      "get" : {
-        "operationId" : "dictionaryReleases",
-        "parameters" : [ {
-          "description" : "字典标识",
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "description" : "页码，从1开始",
-          "in" : "query",
-          "name" : "page",
-          "required" : false,
-          "schema" : {
-            "default" : 1,
-            "description" : "页码，从1开始",
-            "format" : "int32",
-            "maximum" : 100000,
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        }, {
-          "description" : "每页条数",
-          "in" : "query",
-          "name" : "pageSize",
-          "required" : false,
-          "schema" : {
-            "default" : 20,
-            "description" : "每页条数",
-            "format" : "int32",
-            "maximum" : 100,
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PageResponseDictionaryVO"
-                }
-              }
-            },
-            "description" : "OK"
-          },
-          "400" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "参数或业务规则不满足"
-          },
-          "401" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "未登录或会话失效"
-          },
-          "403" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
-          },
-          "404" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "目标不存在"
-          },
-          "409" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BaseResponse"
-                }
-              }
-            },
-            "description" : "版本、引用或状态冲突"
-          }
-        },
-        "summary" : "查看字典的发布历史",
         "tags" : [ "dictionary" ],
         "x-permission-code" : "system:dictionary:read"
       }
@@ -4640,6 +6311,485 @@
         },
         "summary" : "读取当前会话可见导航。",
         "tags" : [ "navigation" ]
+      }
+    },
+    "/api/system/notification/list" : {
+      "get" : {
+        "operationId" : "listNotifications",
+        "parameters" : [ {
+          "description" : "只显示未读消息",
+          "in" : "query",
+          "name" : "unreadOnly",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "页码，从1开始",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "每页条数",
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "description" : "每页条数",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseNotificationVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "分页读取本人的站内消息",
+        "tags" : [ "notification" ]
+      }
+    },
+    "/api/system/notification/preferences" : {
+      "get" : {
+        "operationId" : "notificationPreferences",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseNotificationPreferencesVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "读取本人站内消息偏好",
+        "tags" : [ "notification" ]
+      },
+      "post" : {
+        "operationId" : "saveNotificationPreferences",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NotificationPreferencesVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "更新本人站内消息偏好",
+        "tags" : [ "notification" ]
+      }
+    },
+    "/api/system/notification/read-all" : {
+      "post" : {
+        "operationId" : "readAllNotifications",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "将本人可见消息全部标为已读",
+        "tags" : [ "notification" ]
+      }
+    },
+    "/api/system/notification/unread-count" : {
+      "get" : {
+        "operationId" : "countUnreadNotifications",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseLong"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "查询本人未读消息数量",
+        "tags" : [ "notification" ]
+      }
+    },
+    "/api/system/notification/{id}/read" : {
+      "post" : {
+        "operationId" : "readNotification",
+        "parameters" : [ {
+          "description" : "消息标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseNotificationVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "打开本人消息并标为已读",
+        "tags" : [ "notification" ]
       }
     },
     "/api/system/operation-type/create" : {
@@ -6997,8 +9147,14 @@
     "description" : "操作、登录与安全审计",
     "name" : "auditLog"
   }, {
+    "description" : "个人令牌管理",
+    "name" : "personalToken"
+  }, {
     "description" : "适配角色定义的查询、创建、修改和删除的HTTP请求，响应禁止缓存。",
     "name" : "role"
+  }, {
+    "description" : "机器应用管理",
+    "name" : "machineApplication"
   }, {
     "description" : "为角色授权提供菜单权限目录，协议路径归访问管理，数据始终由系统模块拥有。",
     "name" : "menuAuthorization"
@@ -7021,8 +9177,14 @@
     "description" : "适配角色成员的查询、分配和撤销的HTTP请求，响应禁止缓存。",
     "name" : "roleMember"
   }, {
+    "description" : "个人站内消息",
+    "name" : "notification"
+  }, {
     "description" : "系统参数管理",
     "name" : "parameter"
+  }, {
+    "description" : "外部只读选项",
+    "name" : "integrationOption"
   }, {
     "description" : "角色群组管理",
     "name" : "roleGroup"

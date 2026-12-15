@@ -21,6 +21,13 @@
                     {{ profile?.subject }}
                 </el-descriptions-item>
             </el-descriptions>
+            <el-button
+                type="primary"
+                plain
+                @click="$router.push({ name: 'profile.tokens' })">
+                <template #icon><ont-icon name="lucide:key-round" /></template>
+                管理个人访问令牌
+            </el-button>
             <el-link
                 v-if="accountUrl"
                 :href="accountUrl"

@@ -12,7 +12,7 @@ import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
  * @author 乌草坡
  * @since 0.1.0
  */
-public interface AuthorizationQueryService {
+public interface AuthorizationQueryService extends io.ontoaxis.core.security.authorization.MachineRoleProvider {
 
 	/**
 	 * 读取角色、权限与数据范围的统一授权快照。

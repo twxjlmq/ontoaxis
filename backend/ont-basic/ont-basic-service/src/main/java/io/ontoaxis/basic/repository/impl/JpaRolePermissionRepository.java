@@ -1,12 +1,14 @@
 package io.ontoaxis.basic.repository.impl;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
@@ -16,6 +18,7 @@ import io.ontoaxis.basic.entity.SysRolePermission;
 import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
+import io.ontoaxis.core.dto.MachineRoleDTO;
 import io.ontoaxis.core.event.UpdateEntityEvent;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.UuidIdentifier;
@@ -154,6 +157,31 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 				new DataChangeMetadataDTO("ROLE", after.id(), operation, metadata.actor(), null, after.version(),
 						Map.of("previousPermissionCodes", previousCodes, "permissionCodes",
 								List.copyOf(findRolePermissionCodes(after.id())))));
+	}
+
+	@Override
+	public List<MachineRoleDTO> findMachineRoles(Set<String> permissions) {
+		if (permissions.isEmpty())
+			return List.of();
+		List<Tuple> rows = requireEntityManager().createQuery("""
+				select r.id as roleId, r.name as roleName, p.code as permission
+				from SysRole r join SysRolePermission rp on rp.roleId=r.id
+				join SysPermission p on p.id=rp.permissionId
+				where r.enabled=true and r.builtin=false and p.enabled=true and p.code in :permissions
+				order by r.name,r.id
+				""", Tuple.class).setParameter("permissions", permissions).getResultList();
+		Map<String, MachineRoleDTO> roles = new LinkedHashMap<>();
+		for (Tuple row : rows) {
+			String id = row.get("roleId", String.class);
+			roles
+				.computeIfAbsent(id, key -> new MachineRoleDTO(key, row.get("roleName", String.class), new HashSet<>()))
+				.permissions()
+				.add(row.get("permission", String.class));
+		}
+		return roles.values()
+			.stream()
+			.map(role -> new MachineRoleDTO(role.id(), role.name(), Set.copyOf(role.permissions())))
+			.toList();
 	}
 
 }

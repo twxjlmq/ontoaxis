@@ -57,4 +57,13 @@ public interface IdentityPlatformDirectory {
 	/** 有界展开起点及后代，循环或溢出拒绝。 */
 	Set<String> findDepartmentAndDescendantIds(Set<String> departmentIds);
 
+	/**
+	 * 读取独立机密客户端的服务账号，目录适配器未支持时拒绝接入。
+	 * @param clientId 客户端公开标识
+	 * @return 签发者内的稳定服务主体标识
+	 */
+	default String getServiceAccountSubject(String clientId) {
+		throw new io.ontoaxis.core.exception.BusinessException(503, "MACHINE_DIRECTORY_UNAVAILABLE", "未配置机器身份目录");
+	}
+
 }

@@ -11,6 +11,13 @@ export async function configurationWorkspace(page: Page, readOnly = false) {
             actions: [],
         })),
         {
+            resource: 'machine-application',
+            path: 'machine-applications',
+            name: '机器应用',
+            icon: 'lucide:blocks',
+            actions: ['create', 'update'],
+        },
+        {
             resource: 'directory',
             path: 'directory',
             name: '用户与组织',
@@ -22,7 +29,7 @@ export async function configurationWorkspace(page: Page, readOnly = false) {
             path: 'dictionaries',
             name: '字典管理',
             icon: 'lucide:book-open',
-            actions: ['create', 'update', 'publish', 'delete'],
+            actions: ['create', 'update', 'delete'],
         },
         {
             resource: 'parameter',

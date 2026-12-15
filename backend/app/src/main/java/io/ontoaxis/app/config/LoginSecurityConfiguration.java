@@ -6,6 +6,8 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.ontoaxis.access.security.AuthorizationValidatingSuccessHandler;
+import io.ontoaxis.access.security.ExternalAuthentication;
+import io.ontoaxis.access.security.ExternalAuthenticationManager;
 import io.ontoaxis.core.IdentityAdmissionService;
 import io.ontoaxis.core.audit.SessionAudit;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
@@ -24,6 +26,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.ExceptionHandlingConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -65,20 +69,36 @@ public class LoginSecurityConfiguration {
 	}
 
 	/**
-	 * 在外部凭据功能尚未实现时拒绝其所有请求，禁止以会话兜底。
+	 * 外部只读接口仅接受受限 Bearer 身份，其他路径默认拒绝。
+	 * @param externalAuthenticationManager 外部凭据验证器
 	 * @param http 安全配置
-	 * @return 无状态拒绝链
+	 * @return 无状态外部安全链
 	 * @throws Exception 安全配置失败
 	 */
 	@Bean
 	@Order(1)
-	SecurityFilterChain externalDenyFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain externalFilterChain(HttpSecurity http,
+			ExternalAuthenticationManager externalAuthenticationManager) throws Exception {
 		http.securityMatcher("/api/integration/**", "/mcp", "/mcp/**")
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
 			.requestCache(cache -> cache.requestCache(new NullRequestCache()))
 			.csrf(csrf -> csrf.disable())
-			.authorizeHttpRequests(authorize -> authorize.anyRequest().denyAll())
+			.oauth2ResourceServer(
+					resource -> resource.authenticationManagerResolver(request -> externalAuthenticationManager)
+						.authenticationEntryPoint((request, response, exception) -> {
+							response.setHeader("WWW-Authenticate", "Bearer");
+							writeError(response, 401, "UNAUTHENTICATED");
+						})
+						.accessDeniedHandler(
+								(request, response, exception) -> writeError(response, 403, "ACCESS_DENIED")))
+			.authorizeHttpRequests(authorize -> authorize
+				.requestMatchers(HttpMethod.GET, "/api/integration/dictionary/{id}/options",
+						"/api/integration/operation-type/options")
+				.access((auth, context) -> new AuthorizationDecision(
+						auth.get() instanceof ExternalAuthentication external && external.isAuthenticated()))
+				.anyRequest()
+				.denyAll())
 			.exceptionHandling(LoginSecurityConfiguration::configureApiErrors);
 		return http.build();
 	}

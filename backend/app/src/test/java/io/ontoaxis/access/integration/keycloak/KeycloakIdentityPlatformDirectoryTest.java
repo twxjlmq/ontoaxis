@@ -1,7 +1,5 @@
 package io.ontoaxis.access.integration.keycloak;
 
-import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
-
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -9,6 +7,7 @@ import java.util.Set;
 
 import com.sun.net.httpserver.HttpServer;
 import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -187,6 +186,18 @@ class KeycloakIdentityPlatformDirectoryTest {
 		});
 	}
 
+	/** 独立服务账号只允许绑定已验证的机密客户端。 */
+	@Test
+	void resolvesDedicatedServiceAccount() throws Exception {
+		withServer(false, directory -> {
+			assertThat(directory.getServiceAccountSubject("sync")).isEqualTo("robot");
+			for (String id : java.util.List.of("login", "reader", "public", "interactive", "unknown", "mismatch",
+					"../admin")) {
+				assertThatThrownBy(() -> directory.getServiceAccountSubject(id)).isInstanceOf(BusinessException.class);
+			}
+		});
+	}
+
 	/** 使用真实HTTP和独立client_credentials验证令牌和多棵部门树。 */
 	private void withServer(boolean fail, java.util.function.Consumer<KeycloakIdentityPlatformDirectory> assertions)
 			throws Exception {
@@ -205,6 +216,26 @@ class KeycloakIdentityPlatformDirectoryTest {
 				if (fail) {
 					status = 503;
 					body = "SECRET_RESPONSE";
+				}
+				else if (path.endsWith("/clients")) {
+					String query = exchange.getRequestURI().getQuery();
+					String client = query.contains("public") ? "public" : query.contains("interactive") ? "interactive"
+							: query.contains("mismatch") ? "mismatch" : "sync";
+					body = """
+							[{"id":"%s","clientId":"%s","enabled":true,"serviceAccountsEnabled":true,"publicClient":%s,"standardFlowEnabled":%s,"implicitFlowEnabled":false,"directAccessGrantsEnabled":false}]
+							"""
+						.formatted(client.equals("mismatch") ? "c2" : "c1", client, client.equals("public"),
+								client.equals("interactive"));
+				}
+				else if (path.endsWith("/clients/c1/service-account-user")) {
+					body = """
+							{"id":"robot","enabled":true,"username":"service-account-sync"}
+							""";
+				}
+				else if (path.endsWith("/clients/c2/service-account-user")) {
+					body = """
+							{"id":"robot","enabled":true,"username":"service-account-sync","serviceAccountClientId":"sync"}
+							""";
 				}
 				else if (path.endsWith("/users/count")) {
 					body = "1";

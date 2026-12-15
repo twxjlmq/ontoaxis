@@ -7,9 +7,7 @@ import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.DictionaryDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.entity.SysDictionary;
-import io.ontoaxis.basic.entity.SysDictionaryRelease;
 import io.ontoaxis.basic.event.SystemAuditEvents;
-import io.ontoaxis.basic.repository.DictionaryReleaseRepository;
 import io.ontoaxis.basic.repository.DictionaryRepository;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
@@ -22,7 +20,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 /**
- * 将字典与选项作为一个版本写入，独立保留计算快照和提交后的管理审计。
+ * 在同一事务内保存字典和子项，并发布审计事件。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -32,20 +30,15 @@ public class DictionaryStore {
 
 	private final Optional<DictionaryRepository> dictionaryRepository;
 
-	private final Optional<DictionaryReleaseRepository> dictionaryReleaseRepository;
-
 	private final ApplicationEventPublisher applicationEventPublisher;
 
 	/**
 	 * @param dictionaryRepository 字典仓储，无数据源时为空
-	 * @param dictionaryReleaseRepository 历史仓储，无数据源时为空
 	 * @param applicationEventPublisher 审计事件发布器
 	 */
 	public DictionaryStore(Optional<DictionaryRepository> dictionaryRepository,
-			Optional<DictionaryReleaseRepository> dictionaryReleaseRepository,
 			ApplicationEventPublisher applicationEventPublisher) {
 		this.dictionaryRepository = dictionaryRepository;
-		this.dictionaryReleaseRepository = dictionaryReleaseRepository;
 		this.applicationEventPublisher = applicationEventPublisher;
 	}
 
@@ -98,7 +91,7 @@ public class DictionaryStore {
 	 */
 	public DictionaryDTO snapshot(SysDictionary row) {
 		return new DictionaryDTO(row.getId(), row.getCode(), row.getName(), row.getEnabled(), row.getSortOrder(),
-				row.getItems(), row.getPublishedVersion(), row.getVersion());
+				row.getItems(), row.getVersion());
 	}
 
 	/**
@@ -108,6 +101,9 @@ public class DictionaryStore {
 	 * @return 已刷新乐观版本的快照
 	 */
 	public DictionaryDTO save(SysDictionary row, DictionaryDTO before, WriteMetadataDTO metadata) {
+		// 仅修改子项时也更新父记录，统一校验整棵树的乐观锁。
+		if (before != null)
+			row.setUpdateTime(java.time.LocalDateTime.now());
 		metadata.applyRecordActor(row, before == null);
 		DictionaryDTO after = snapshot(repository().saveAndFlush(row));
 		publishChangeAudit(before, after, before == null ? "CREATE" : "UPDATE", metadata);
@@ -115,52 +111,7 @@ public class DictionaryStore {
 	}
 
 	/**
-	 * @param row 版本已核对的当前字典
-	 * @param metadata 可信操作人
-	 * @return 与发布指针同事务持久化的快照
-	 */
-	public DictionaryDTO publish(SysDictionary row, WriteMetadataDTO metadata) {
-		DictionaryDTO before = snapshot(row);
-		row.setPublishedVersion(Math.incrementExact(before.version()));
-		metadata.applyRecordActor(row, false);
-		DictionaryDTO after = snapshot(repository().saveAndFlush(row));
-		SysDictionaryRelease release = new SysDictionaryRelease();
-		release.setDictionaryId(after.id());
-		release.setRevision(after.version());
-		release.setSnapshot(after);
-		metadata.applyRecordActor(release, true);
-		this.dictionaryReleaseRepository.orElseThrow(this::unavailable).saveAndFlush(release);
-		publishChangeAudit(before, after, "PUBLISH", metadata);
-		return after;
-	}
-
-	/**
-	 * @param id 来源字典
-	 * @param version 固定的计算版本
-	 * @return 必须存在的快照
-	 */
-	public DictionaryDTO getRelease(String id, int version) {
-		return this.dictionaryReleaseRepository.orElseThrow(this::unavailable)
-			.findByDictionaryIdAndRevision(UuidIdentifier.normalize(id), version)
-			.orElseThrow(() -> new BusinessException(404, "RELEASE_NOT_FOUND", "字典发布版本不存在"))
-			.getSnapshot();
-	}
-
-	/**
-	 * @param id 来源字典
-	 * @param page 页码
-	 * @param pageSize 每页条数
-	 * @return 由新到旧的发布记录
-	 */
-	public AccessPage<DictionaryDTO> findReleases(String id, int page, int pageSize) {
-		Page<SysDictionaryRelease> releases = this.dictionaryReleaseRepository.orElseThrow(this::unavailable)
-			.findByDictionaryIdOrderByRevisionDesc(UuidIdentifier.normalize(id), PageRequest.of(page - 1, pageSize));
-		return new AccessPage<>(releases.map(SysDictionaryRelease::getSnapshot).getContent(),
-				releases.getTotalElements());
-	}
-
-	/**
-	 * @param row 已核验无发布引用的字典
+	 * @param row 已核验目标字典
 	 * @param metadata 可信操作人
 	 */
 	public void delete(SysDictionary row, WriteMetadataDTO metadata) {

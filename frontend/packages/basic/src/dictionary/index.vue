@@ -2,7 +2,7 @@
     <ont-list-page
         v-model="query"
         title="字典管理"
-        description="保存后更新展示选项。计算使用已发布的固定版本，停用选项仍可在历史中查看。"
+        description="管理字典及多层字典项，保存后立即生效。"
         search-label="搜索字典"
         search-placeholder="输入字典编码或名称"
         :loading="loading"
@@ -49,21 +49,7 @@
                     <ont-status-tag :enabled="row.enabled" />
                 </template>
             </dictionary-column>
-            <dictionary-column
-                label="发布版本"
-                min-width="132">
-                <template #default="{ row }">
-                    <span v-if="!row.publishedVersion">未发布</span>
-                    <span v-else>
-                        V{{ row.publishedVersion
-                        }}{{
-                            row.version > row.publishedVersion
-                                ? ' · 有修改'
-                                : ''
-                        }}
-                    </span>
-                </template>
-            </dictionary-column>
+
             <dictionary-column
                 prop="sortOrder"
                 label="排序"
@@ -93,23 +79,13 @@
                             </template>
                             编辑
                         </el-button>
-                        <el-button
-                            v-if="canOperate(dictionaryPath, 'publish')"
-                            link
-                            type="primary"
-                            :disabled="busy || !canPublish(row)"
-                            @click="pending = { action: 'publish', row }">
-                            <template #icon>
-                                <ont-icon name="lucide:upload" />
-                            </template>
-                            发布
-                        </el-button>
+
                         <el-button
                             v-if="canOperate(dictionaryPath, 'delete')"
                             link
                             type="danger"
-                            :disabled="busy || row.publishedVersion > 0"
-                            @click="pending = { action: 'delete', row }">
+                            :disabled="busy"
+                            @click="pending = row">
                             <template #icon>
                                 <ont-icon name="lucide:trash" />
                             </template>
@@ -134,20 +110,10 @@
                 @close="viewing = null" />
             <ont-confirm-dialog
                 v-if="pending"
-                :title="pending.action === 'publish' ? '发布字典' : '删除字典'"
-                :message="
-                    pending.action === 'publish'
-                        ? `发布“${pending.row.name}”的当前内容？已发布的字典及选项只能停用，不能删除。`
-                        : `确认删除字典“${pending.row.name}”及其全部选项？`
-                "
-                :confirm-icon="
-                    pending.action === 'publish'
-                        ? 'lucide:upload'
-                        : 'lucide:trash'
-                "
-                :confirm-text="
-                    pending.action === 'publish' ? '确认发布' : '确认删除'
-                "
+                title="删除字典"
+                :message="`确认删除字典“${pending.name}”及其全部选项？`"
+                confirm-icon="lucide:trash"
+                confirm-text="确认删除"
                 @close="pending = null"
                 @confirm="confirmAction" />
         </template>
@@ -169,7 +135,6 @@ import { failureMessage } from '@ontoaxis/web'
 import {
     dictionaryPath,
     fetchDictionaries,
-    publishDictionary,
     deleteDictionary,
     type Dictionary,
 } from './api'
@@ -189,13 +154,11 @@ const error = ref('')
 const editing = ref<Dictionary | null>(null)
 const showEditor = ref(false)
 const viewing = ref<Dictionary | null>(null)
-const pending = ref<{ action: 'delete' | 'publish'; row: Dictionary } | null>(
-    null
-)
+const pending = ref<Dictionary | null>(null)
 const actionWidth = computed(
     () =>
         90 +
-        ['update', 'publish', 'delete'].filter((action) =>
+        ['update', 'delete'].filter((action) =>
             canOperate(dictionaryPath, action)
         ).length *
             68
@@ -229,13 +192,6 @@ function changePage(next: number) {
     page.value = next
     void load()
 }
-function canPublish(row: Dictionary) {
-    return (
-        row.enabled &&
-        (!row.publishedVersion || row.version > row.publishedVersion) &&
-        row.items.some((item) => item.enabled)
-    )
-}
 function openEditor(value: Dictionary | null) {
     editing.value = value
     showEditor.value = true
@@ -250,19 +206,14 @@ function handleSaved() {
 }
 async function confirmAction() {
     if (!pending.value || busy.value) return
-    const { action, row } = pending.value
+    const row = pending.value
     pending.value = null
-    if (!canOperate(dictionaryPath, action)) return
+    if (!canOperate(dictionaryPath, 'delete')) return
     busy.value = true
     try {
-        if (action === 'delete') {
-            await deleteDictionary(row)
-            if (items.value.length === 1 && page.value > 1) page.value--
-            ElMessage.success('字典已删除')
-        } else {
-            const saved = await publishDictionary(row)
-            ElMessage.success(`已发布版本 V${saved.publishedVersion}`)
-        }
+        await deleteDictionary(row)
+        if (items.value.length === 1 && page.value > 1) page.value--
+        ElMessage.success('字典已删除')
         await load()
     } catch (e) {
         error.value = failureMessage(e)

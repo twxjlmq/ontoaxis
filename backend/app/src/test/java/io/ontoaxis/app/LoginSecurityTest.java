@@ -1,17 +1,28 @@
 package io.ontoaxis.app;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.controller.SessionController;
+import io.ontoaxis.access.dto.CredentialIdentityDTO;
+import io.ontoaxis.access.security.ExternalAuthenticationManager;
+import io.ontoaxis.access.security.PersonalToken;
+import io.ontoaxis.access.service.CredentialService;
 import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.app.config.LoginSecurityConfiguration;
 import io.ontoaxis.basic.config.BasicConfiguration;
+import io.ontoaxis.basic.controller.IntegrationOptionController;
 import io.ontoaxis.basic.service.RoleService;
 import io.ontoaxis.core.IdentityAdmissionService;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.security.authorization.MachineRoleProvider;
+import io.ontoaxis.core.security.identity.DirectoryUser;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
+import io.ontoaxis.core.security.identity.RoleAdmissionLookup;
 import io.ontoaxis.web.controller.CsrfController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,6 +79,8 @@ class LoginSecurityTest {
 	private WebApplicationContext webApplicationContext;
 
 	private MockMvc mockMvc;
+
+	private static final String PERSONAL = PersonalToken.generate();
 
 	@Autowired
 	private org.springframework.test.context.event.ApplicationEvents applicationEvents;
@@ -154,7 +167,32 @@ class LoginSecurityTest {
 	@Test
 	void deniesExternalApiEvenWithBrowserIdentity() throws Exception {
 		this.mockMvc.perform(get("/api/integration/probe").with(oidcLogin())).andExpect(status().isForbidden());
+		this.mockMvc.perform(get("/api/integration/operation-type/options").with(oidcLogin()))
+			.andExpect(status().isForbidden());
+		this.mockMvc.perform(get("/api/integration/operation-type/options").param("access_token", "ignored"))
+			.andExpect(status().isUnauthorized());
+		this.mockMvc.perform(get("/api/access/personal-token/list").header("Authorization", "Bearer example"))
+			.andExpect(status().isUnauthorized());
 		this.mockMvc.perform(get("/mcp")).andExpect(status().isUnauthorized());
+	}
+
+	/** 验证 Bearer 解析、无状态读取和无隐式身份回退。 */
+	@Test
+	void acceptsOnlyExplicitBearerOnIntegrationRoutes() throws Exception {
+		String path = "/api/integration/operation-type/options";
+		var result = this.mockMvc.perform(get(path).header("Authorization", "Bearer " + PERSONAL))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", containsString("no-store")))
+			.andReturn();
+		assertThat(result.getRequest().getSession(false)).isNull();
+		assertThat(result.getResponse().getContentAsString()).doesNotContain(PERSONAL);
+		this.mockMvc.perform(get(path).with(oidcLogin()).header("Authorization", "Bearer oax_pat_invalid"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(header().string("WWW-Authenticate", "Bearer"));
+		this.mockMvc.perform(get("/api/integration/unpublished").header("Authorization", "Bearer " + PERSONAL))
+			.andExpect(status().isForbidden());
+		this.mockMvc.perform(post(path).header("Authorization", "Bearer " + PERSONAL))
+			.andExpect(status().isForbidden());
 	}
 
 	/** 登录入口只跳转授权端点，并包含 PKCE S256 而不包含 secret。 */
@@ -253,6 +291,34 @@ class LoginSecurityTest {
 		@org.springframework.context.annotation.Primary
 		io.ontoaxis.core.security.authorization.AuthorizationDataProvider authorizationDataProvider() {
 			return org.mockito.Mockito.mock(io.ontoaxis.core.security.authorization.AuthorizationDataProvider.class);
+		}
+
+		/** 使用隔离凭据目录，避免依赖开发库。 */
+		@Bean
+		ExternalAuthenticationManager externalAuthenticationManager(ClientRegistrationRepository registrations) {
+			var directory = org.mockito.Mockito.mock(IdentityPlatformDirectory.class);
+			var service = org.mockito.Mockito.mock(CredentialService.class);
+			String issuer = "https://idp.invalid";
+			var scope = Set.of("system:operation-type:read");
+			var time = OffsetDateTime.now();
+			org.mockito.Mockito.when(service.findToken(PersonalToken.digest(PERSONAL)))
+				.thenReturn(
+						new CredentialIdentityDTO("one", issuer, "user", null, null, scope, time, time.plusDays(7), 0));
+			org.mockito.Mockito.when(directory.issuer()).thenReturn(issuer);
+			org.mockito.Mockito.when(directory.getUser("user"))
+				.thenReturn(new DirectoryUser("user", "user", "用户", true));
+			return new ExternalAuthenticationManager(service, directory,
+					org.mockito.Mockito.mock(RoleAdmissionLookup.class),
+					identity -> new EffectiveAuthorizationDTO(identity, Set.of("reader"), scope, Map.of(), Map.of()),
+					org.mockito.Mockito.mock(MachineRoleProvider.class), registrations, "ontoaxis-api");
+		}
+
+		/** 仅测试过滤链，业务方法权限在数据库集成用例中验证。 */
+		@Bean
+		IntegrationOptionController integrationOptionController() {
+			return new IntegrationOptionController(
+					org.mockito.Mockito.mock(io.ontoaxis.basic.service.DictionaryService.class),
+					org.mockito.Mockito.mock(io.ontoaxis.basic.service.OperationTypeService.class));
 		}
 
 		/** 创建无网络发现的 client，避免测试依赖外部环境。 */

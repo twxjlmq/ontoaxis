@@ -296,6 +296,58 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	}
 
 	@Override
+	public String getServiceAccountSubject(String clientId) {
+		return budget(() -> {
+			ClientRegistration directory = registration();
+			ClientRegistration web = this.clientRegistrationRepository.orElseThrow(this::unavailable)
+				.findByRegistrationId("keycloak");
+			if (clientId == null || !clientId.matches("[a-zA-Z0-9_.-]{1,128}")
+					|| directory.getClientId().equals(clientId) || web.getClientId().equals(clientId)) {
+				throw new BusinessException(400, "INVALID_MACHINE_CLIENT", "请填写独立的机器客户端标识");
+			}
+			MachineClient[] clients = read("/clients?clientId={clientId}&max=2", MachineClient[].class, clientId);
+			if (clients.length != 1 || !clientId.equals(clients[0].clientId()))
+				throw missing();
+			MachineClient client = clients[0];
+			id(client.id());
+			if (!Boolean.TRUE.equals(client.enabled()) || !Boolean.TRUE.equals(client.serviceAccountsEnabled())
+					|| !Boolean.FALSE.equals(client.publicClient())
+					|| !Boolean.FALSE.equals(client.standardFlowEnabled())
+					|| !Boolean.FALSE.equals(client.directAccessGrantsEnabled())
+					|| !Boolean.FALSE.equals(client.implicitFlowEnabled())) {
+				throw new BusinessException(400, "INVALID_MACHINE_CLIENT", "需使用启用服务账号且关闭用户登录流程的独立机密客户端");
+			}
+			User service = read("/clients/{id}/service-account-user", User.class, client.id());
+			id(service.id());
+			// 26.8.2 的专用端点通过客户端 UUID 关联用户，响应可能省略 serviceAccountClientId。
+			if (!Boolean.TRUE.equals(service.enabled())
+					|| (service.serviceAccountClientId() != null && !clientId.equals(service.serviceAccountClientId())))
+				throw missing();
+			return service.id();
+		});
+	}
+
+	/**
+	 * 只反序列化核验服务账号所需的非敏感配置。
+	 *
+	 * @param id 客户端内部标识
+	 * @param clientId 客户端公开标识
+	 * @param enabled 是否启用
+	 * @param serviceAccountsEnabled 是否启用服务账号
+	 * @param publicClient 是否公开客户端
+	 * @param standardFlowEnabled 是否允许授权码
+	 * @param directAccessGrantsEnabled 是否允许密码登录
+	 * @param implicitFlowEnabled 是否允许隐式登录
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+	public record MachineClient(String id, String clientId, Boolean enabled, Boolean serviceAccountsEnabled,
+			Boolean publicClient, Boolean standardFlowEnabled, Boolean directAccessGrantsEnabled,
+			Boolean implicitFlowEnabled) {
+	}
+
+	@Override
 	public DirectoryUser getUser(String userId) {
 		return budget(() -> {
 			id(userId);

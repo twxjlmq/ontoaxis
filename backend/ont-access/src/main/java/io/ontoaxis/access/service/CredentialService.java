@@ -1,0 +1,109 @@
+package io.ontoaxis.access.service;
+
+import java.util.Set;
+
+import io.ontoaxis.access.dto.CredentialDTO;
+import io.ontoaxis.access.dto.CredentialIdentityDTO;
+import io.ontoaxis.access.dto.IssuedTokenDTO;
+import io.ontoaxis.access.dto.MachineApplicationDTO;
+import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+
+/**
+ * 个人令牌与机器应用的凭据生命周期。
+ *
+ * @author 乌草坡
+ * @since 0.1.0
+ */
+public interface CredentialService {
+
+	/**
+	 * 分页读取安全元数据，个人令牌仅限本人。
+	 * @param actor 当前已验证身份
+	 * @param machine 是否查询机器应用
+	 * @param page 页码
+	 * @param size 每页条数
+	 * @return 元数据页
+	 */
+	AccessPage<CredentialDTO> findCredentials(AuthenticatedIdentity actor, boolean machine, int page, int size);
+
+	/**
+	 * 创建有限期令牌并且只交付一次原文。
+	 * @param actor 当前已验证身份
+	 * @param permissions 当前可委派权限
+	 * @param name 令牌名称
+	 * @param scopes 允许范围
+	 * @param days 有效天数，缺省 7 天
+	 * @return 一次性令牌
+	 */
+	IssuedTokenDTO createToken(AuthenticatedIdentity actor, Set<String> permissions, String name, Set<String> scopes,
+			Integer days);
+
+	/**
+	 * 在同一事务撤销旧令牌，按原期限和范围签发替代令牌。
+	 * @param actor 当前已验证身份
+	 * @param permissions 当前可委派权限
+	 * @param id 凭据标识
+	 * @param version 预期管理版本
+	 * @return 一次性替代令牌
+	 */
+	IssuedTokenDTO rotateToken(AuthenticatedIdentity actor, Set<String> permissions, String id, long version);
+
+	/**
+	 * 撤销本人的令牌。
+	 * @param actor 当前已验证身份
+	 * @param id 凭据标识
+	 * @param version 预期管理版本
+	 */
+	void revokeToken(AuthenticatedIdentity actor, String id, long version);
+
+	/**
+	 * 登记或修改机器应用，绑定的客户端和服务主体不可替换。
+	 * @param actor 当前已验证身份
+	 * @param permissions 当前可委派权限
+	 * @param id 创建时为空，编辑时为应用标识
+	 * @param command 在线核验后的配置
+	 */
+	void saveMachine(AuthenticatedIdentity actor, Set<String> permissions, String id, MachineApplicationDTO command);
+
+	/**
+	 * 启用时重新核验身份并拒绝之前签发的令牌，停用无需依赖上游。
+	 * @param actor 当前已验证身份
+	 * @param id 凭据标识
+	 * @param version 预期管理版本
+	 * @param enabled 是否启用
+	 * @param subject 启用时重新核验的服务主体
+	 */
+	void changeMachineState(AuthenticatedIdentity actor, String id, long version, boolean enabled, String subject);
+
+	/**
+	 * 推进机器签发时间下限，使之前签发的 JWT 失效。
+	 * @param actor 当前已验证身份
+	 * @param id 凭据标识
+	 * @param version 预期管理版本
+	 */
+	void invalidateMachineTokens(AuthenticatedIdentity actor, String id, long version);
+
+	/**
+	 * 按摘要读取个人令牌当前状态。
+	 * @param digest 服务端计算的摘要
+	 * @return 身份核验事实
+	 */
+	CredentialIdentityDTO findToken(String digest);
+
+	/**
+	 * 按可信签发者及客户端读取应用当前状态。
+	 * @param issuer 可信签发者
+	 * @param clientId 客户端标识
+	 * @return 身份核验事实
+	 */
+	CredentialIdentityDTO findMachine(String issuer, String clientId);
+
+	/**
+	 * 重新检查版本与时效并记录本次已授权使用。
+	 * @param credential 校验前的凭据事实
+	 * @param actor 当前已验证身份
+	 */
+	void recordUse(CredentialIdentityDTO credential, AuthenticatedIdentity actor);
+
+}

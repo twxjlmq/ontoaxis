@@ -51,6 +51,10 @@ public class OpenApiConfiguration {
 			.servers(List.of(new Server().url("/")))
 			.components(new Components()
 				.addSchemas("BaseResponse", ModelConverters.getInstance().read(BaseResponse.class).get("BaseResponse"))
+				.addSecuritySchemes("externalBearer",
+						new SecurityScheme().type(SecurityScheme.Type.HTTP)
+							.scheme("bearer")
+							.description("仅外部只读接口接受个人令牌或机器 JWT。"))
 				.addSecuritySchemes("sessionCookie",
 						new SecurityScheme().type(SecurityScheme.Type.APIKEY)
 							.in(SecurityScheme.In.COOKIE)
