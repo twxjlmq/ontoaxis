@@ -118,11 +118,7 @@
                                 v-slot="{ Component }">
                                 <component
                                     :is="Component"
-                                    v-bind="
-                                        route.name === 'system.settings'
-                                            ? { links: recoveryLinks }
-                                            : {}
-                                    "
+                                    v-bind="pageProps"
                                     @capabilities-changed="refresh"
                                     @navigation-changed="refresh" />
                             </router-view>
@@ -199,6 +195,18 @@ const {
     refresh,
     logout,
 } = useWorkspace()
+const pageProps = computed(() => {
+    switch (route.name) {
+        case 'system.settings':
+            return { links: recoveryLinks.value }
+        case 'profile':
+            return { currentUser: props.currentUser }
+        case 'system.directory':
+            return { administrator: props.currentUser.administrator }
+        default:
+            return {}
+    }
+})
 providePermissions(permissions)
 provideMenuOperations(operationBindings)
 </script>

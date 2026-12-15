@@ -236,6 +236,16 @@ class PermissionInterceptionTest {
 	void coversEveryPublicManagementEntry() {
 		Map<String, String> expected = Map.ofEntries(
 				Map.entry("IdentityDirectoryController.list", RolePermissions.MEMBERS_PERMISSION),
+				Map.entry("AuditLogController.operation", "system:operation-log:read"),
+				Map.entry("AuditLogController.login", "system:login-log:read"),
+				Map.entry("AuditLogController.security", "system:security-log:read"),
+				Map.entry("DirectoryController.detail", "system:directory:read"),
+				Map.entry("DirectoryController.changeAccess", "system:directory:update"),
+				Map.entry("IdentityPlatformController.directoryUsers", "system:directory:read"),
+				Map.entry("IdentityPlatformController.directoryDepartments", "system:directory:read"),
+				Map.entry("RoleGroupController.list", RolePermissions.MEMBERS_PERMISSION),
+				Map.entry("RoleGroupController.bind", RolePermissions.MEMBERS_PERMISSION),
+				Map.entry("RoleGroupController.unbind", RolePermissions.MEMBERS_PERMISSION),
 				Map.entry("IdentityPlatformController.users", RolePermissions.MANAGE_PERMISSION),
 				Map.entry("IdentityPlatformController.memberUsers", RolePermissions.MEMBERS_PERMISSION),
 				Map.entry("IdentityPlatformController.memberDepartments", RolePermissions.MEMBERS_PERMISSION),
@@ -279,6 +289,9 @@ class PermissionInterceptionTest {
 				Map.entry("RolePermissionController.change", RolePermissions.MANAGE_PERMISSION));
 		var types = List.of(io.ontoaxis.basic.controller.IdentityDirectoryController.class,
 				io.ontoaxis.basic.controller.IdentityPlatformController.class,
+				io.ontoaxis.basic.controller.DirectoryController.class,
+				io.ontoaxis.basic.controller.AuditLogController.class,
+				io.ontoaxis.basic.controller.RoleGroupController.class,
 				io.ontoaxis.basic.controller.MenuAuthorizationController.class,
 				io.ontoaxis.basic.controller.MenuController.class,
 				io.ontoaxis.basic.controller.OperationTypeController.class,
@@ -565,7 +578,7 @@ class PermissionInterceptionTest {
 						public io.ontoaxis.core.dto.EffectiveAuthorizationDTO loadAuthorization(
 								AuthenticatedIdentity identity) {
 							return new io.ontoaxis.core.dto.EffectiveAuthorizationDTO(identity, Set.of(),
-									repository.findEffectivePermissionCodes(identity), java.util.Map.of(),
+									repository.findEffectivePermissionCodes(Set.of()), java.util.Map.of(),
 									java.util.Map.of());
 						}
 

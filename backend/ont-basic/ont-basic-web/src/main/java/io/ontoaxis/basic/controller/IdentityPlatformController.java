@@ -76,6 +76,47 @@ public class IdentityPlatformController {
 			@Parameter(description = "全域搜索词，按部门浏览时留空") @RequestParam(defaultValue = "") String q,
 			@Parameter(description = "部门标识，含全部下级部门") @RequestParam(required = false) String departmentId,
 			@Valid @ModelAttribute PageRequest pageRequest) {
+		return candidates(q, departmentId, pageRequest);
+	}
+
+	/**
+	 * 目录浏览与角色选择复用同一实时分页。
+	 * @param q 用户搜索词
+	 * @param departmentId 部门标识
+	 * @param pageRequest 分页
+	 * @return 用户及是否有下一页
+	 */
+	@GetMapping("/directory/user/list")
+	@Operation(operationId = "directoryUsers", summary = "搜索用户或按部门及其下级浏览")
+	@RequiresPermission(value = "system:directory:read", label = "查看用户目录")
+	public DataResponse<RoleMemberCandidatesVO> directoryUsers(
+			@Parameter(description = "全域搜索词") @RequestParam(defaultValue = "") String q,
+			@Parameter(description = "部门标识") @RequestParam(required = false) String departmentId,
+			@Valid @ModelAttribute PageRequest pageRequest) {
+		return candidates(q, departmentId, pageRequest);
+	}
+
+	/**
+	 * 按需查询组织树。
+	 * @param parentId 上级部门标识
+	 * @return 直属部门
+	 */
+	@GetMapping("/directory/department/list")
+	@Operation(operationId = "directoryDepartments", summary = "加载用户目录部门树")
+	@RequiresPermission(value = "system:directory:read", label = "查看用户目录")
+	public ListResponse<DirectoryDepartment> directoryDepartments(
+			@Parameter(description = "父部门标识") @RequestParam(required = false) String parentId) {
+		return ListResponse.success(this.identityPlatformDirectory.findDepartments(parentId));
+	}
+
+	/**
+	 * 执行实时用户查询。
+	 * @param q 搜索词
+	 * @param departmentId 部门
+	 * @param pageRequest 分页
+	 * @return 用户页
+	 */
+	private DataResponse<RoleMemberCandidatesVO> candidates(String q, String departmentId, PageRequest pageRequest) {
 		Slice<DirectoryUser> users = this.identityPlatformDirectory.findMemberCandidates(q, departmentId,
 				pageRequest.getPage(), pageRequest.getPageSize());
 		return DataResponse.success(new RoleMemberCandidatesVO(this.identityPlatformDirectory.issuer(),

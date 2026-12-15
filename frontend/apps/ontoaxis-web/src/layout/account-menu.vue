@@ -49,7 +49,13 @@
                 </el-card>
                 <el-dropdown-menu>
                     <el-dropdown-item
-                        class="ont-account-logout"
+                        class="ont-account-action"
+                        command="profile">
+                        <ont-icon name="lucide:user-round" />
+                        个人中心
+                    </el-dropdown-item>
+                    <el-dropdown-item
+                        class="ont-account-action"
                         command="logout"
                         :disabled="loading">
                         <ont-icon name="SwitchButton" />
@@ -73,6 +79,8 @@ import {
 } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
 
+import { useRouter } from 'vue-router'
+const router = useRouter()
 const dropdown = ref<DropdownInstance>()
 const props = defineProps<{
     accountName: string
@@ -87,6 +95,8 @@ const avatarText = computed(
 
 /** 仅确认的退出命令可触发提交；等待期间阻止重复操作。 */
 function handleCommand(command: unknown) {
+    if (command === 'profile' && !props.loading)
+        void router.push({ name: 'profile' })
     if (command === 'logout' && !props.loading) emit('logout')
 }
 </script>
@@ -156,7 +166,7 @@ function handleCommand(command: unknown) {
     line-height: 1.5;
     color: var(--el-text-color-secondary);
 }
-.ont-account-logout {
+.ont-account-action {
     display: flex;
     align-items: center;
     gap: 10px;

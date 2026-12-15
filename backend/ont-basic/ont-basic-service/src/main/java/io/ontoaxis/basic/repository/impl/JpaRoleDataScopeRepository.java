@@ -112,7 +112,7 @@ public class JpaRoleDataScopeRepository implements RoleDataScopeRepository {
 	}
 
 	@Override
-	public Map<String, List<RoleDataScopeDTO>> findEffectiveScopes(AuthenticatedIdentity identity,
+	public Map<String, List<RoleDataScopeDTO>> findEffectiveScopes(AuthenticatedIdentity identity, Set<String> roleIds,
 			Set<String> permissionCodes) {
 		Map<String, List<RoleDataScopeDTO>> scopes = new HashMap<>();
 		List<String> codes = List.copyOf(permissionCodes);
@@ -124,16 +124,14 @@ public class JpaRoleDataScopeRepository implements RoleDataScopeRepository {
 			var rows = requireEntityManager().createQuery("""
 					select p.code as permissionCode, r.id as roleId, r.code as roleCode,
 						d.issuer as issuer, d.mode as scopeMode, d.version as scopeVersion
-					from SysSubjectRole s
-					join SysRole r on r.id = s.roleId
+					from SysRole r
 					join SysRolePermission rp on rp.roleId = r.id
 					join SysPermission p on p.id = rp.permissionId
 					left join SysRoleDataScope d on d.roleId = r.id
-					where s.issuer = :issuer and s.subject = :subject
+					where r.id in :roleIds
 						and r.enabled = true and p.enabled = true and p.code in :codes
 					""", Tuple.class)
-				.setParameter("issuer", identity.issuer())
-				.setParameter("subject", identity.subject())
+				.setParameter("roleIds", roleIds)
 				.setParameter("codes", batch)
 				.setMaxResults(batch.size() * MAX_ROLES_PER_PERMISSION + 1)
 				.getResultList();

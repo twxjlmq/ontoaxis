@@ -16,4 +16,12 @@ public interface RoleAdmissionLookup {
 	 */
 	boolean hasAnyRole(String issuer, String subject);
 
+	/**
+	 * 查询本地暂停状态，优先于角色及准入名单。
+	 * @param issuer 签发者
+	 * @param subject 身份标识
+	 * @return 是否暂停
+	 */
+	boolean isSuspended(String issuer, String subject);
+
 }

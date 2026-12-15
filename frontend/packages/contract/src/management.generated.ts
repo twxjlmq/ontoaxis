@@ -21,6 +21,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/audit/login/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看登录日志 */
+        get: operations["loginLogList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/audit/operation/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看操作日志 */
+        get: operations["operationLogList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/audit/security/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看安全审计 */
+        get: operations["securityLogList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/authorization-menu/list": {
         parameters: {
             query?: never;
@@ -183,6 +234,74 @@ export interface paths {
         };
         /** 加载顶级群组或父节点直接子部门。 */
         get: operations["identityPlatformDepartments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/identity-platform/directory/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 暂停或恢复用户的本枢访问 */
+        post: operations["directoryAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/identity-platform/directory/department/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 加载用户目录部门树 */
+        get: operations["directoryDepartments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/identity-platform/directory/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看用户和角色来源 */
+        get: operations["directoryDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/identity-platform/directory/user/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 搜索用户或按部门及其下级浏览 */
+        get: operations["directoryUsers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -514,6 +633,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取本人资料与偏好 */
+        get: operations["currentProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/profile/time-zone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 保存本人时区 */
+        post: operations["saveProfileTimeZone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/role/create": {
         parameters: {
             query?: never;
@@ -593,6 +746,57 @@ export interface paths {
         put?: never;
         /** 执行角色删除用例。 */
         post: operations["roleDelete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/role/{roleId}/group/bind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 绑定角色群组 */
+        post: operations["roleGroupBind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/role/{roleId}/group/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取角色群组 */
+        get: operations["roleGroupList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/role/{roleId}/group/{id}/unbind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 解绑角色群组 */
+        post: operations["roleGroupUnbind"];
         delete?: never;
         options?: never;
         head?: never;
@@ -768,6 +972,32 @@ export interface components {
             /** @description 所选用户的稳定主体标识 */
             subjects?: string[];
         };
+        /** @description 审计摘要 */
+        AuditEntryVO: {
+            /** @description 操作者显示名称 */
+            actor: string;
+            /** @description 操作者身份来源 */
+            actorIssuer?: string | null;
+            /** @description 操作者主体 */
+            actorSubject?: string | null;
+            /** @description 审计记录标识 */
+            id: string;
+            /**
+             * Format: date-time
+             * @description 发生时间
+             */
+            occurredAt: string;
+            /** @description 操作编码 */
+            operation: string;
+            /** @description 资源标识 */
+            resourceId: string;
+            /** @description 变更资源名称或群组路径 */
+            resourceName?: string | null;
+            /** @description 资源类型 */
+            resourceType: string;
+            /** @description 受影响的用户 */
+            target?: string | null;
+        };
         /** @description 角色授权目录中的菜单及其已注册操作权限，不表示当前用户的过滤导航。 */
         AuthorizationMenuVO: {
             /** @description 页面读取权限，目录为空 */
@@ -801,6 +1031,11 @@ export interface components {
             /** @description 可公开的响应提示 */
             msg: string;
         };
+        /** @description 绑定群组 */
+        BindGroupVO: {
+            /** @description 群组标识 */
+            groupId: string;
+        };
         /** @description 创建角色请求。 */
         CreateRoleVO: {
             /**
@@ -822,6 +1057,18 @@ export interface components {
             code: number;
             /** @description 响应数据 */
             data: components["schemas"]["DictionaryVO"];
+            /** @description 可公开的响应提示 */
+            msg: string;
+        };
+        /** @description 包含单个数据对象的响应 */
+        DataResponseDirectoryDetailVO: {
+            /**
+             * Format: int32
+             * @description HTTP 状态码
+             */
+            code: number;
+            /** @description 响应数据 */
+            data: components["schemas"]["DirectoryDetailVO"];
             /** @description 可公开的响应提示 */
             msg: string;
         };
@@ -861,6 +1108,18 @@ export interface components {
             code: number;
             /** @description 响应数据 */
             data: components["schemas"]["OperationTypeVO"];
+            /** @description 可公开的响应提示 */
+            msg: string;
+        };
+        /** @description 包含单个数据对象的响应 */
+        DataResponseProfileVO: {
+            /**
+             * Format: int32
+             * @description HTTP 状态码
+             */
+            code: number;
+            /** @description 响应数据 */
+            data: components["schemas"]["ProfileVO"];
             /** @description 可公开的响应提示 */
             msg: string;
         };
@@ -964,6 +1223,18 @@ export interface components {
              */
             version: number;
         };
+        /** @description 调整本地访问状态 */
+        DirectoryAccessVO: {
+            /** @description 用户标识 */
+            subject: string;
+            /** @description 暂停访问 */
+            suspended: boolean;
+            /**
+             * Format: int64
+             * @description 访问状态版本
+             */
+            version: number;
+        };
         /** @description 当前身份域的部门只读快照。 */
         DirectoryDepartment: {
             /** @description 是否存在直接子部门 */
@@ -976,6 +1247,33 @@ export interface components {
             parentId: string | null;
             /** @description 展示路径 */
             path: string;
+        };
+        /** @description 身份详情 */
+        DirectoryDetailVO: {
+            /** @description 直属群组 */
+            departments: components["schemas"]["DirectoryDepartment"][];
+            /** @description 有效授予来源 */
+            grants: components["schemas"]["DirectoryGrantVO"][];
+            /** @description 签发者 */
+            issuer: string;
+            /** @description 已暂停本地访问 */
+            suspended: boolean;
+            /** @description 实时身份 */
+            user: components["schemas"]["DirectoryUser"];
+            /**
+             * Format: int64
+             * @description 本地访问版本
+             */
+            version: number;
+        };
+        /** @description 角色授予来源 */
+        DirectoryGrantVO: {
+            /** @description 直接分配 */
+            direct: boolean;
+            /** @description 来源群组标识 */
+            groupId?: string | null;
+            /** @description 角色名称 */
+            name: string;
         };
         /** @description 身份平台用户只读快照。 */
         DirectoryUser: {
@@ -1092,6 +1390,18 @@ export interface components {
             code: number;
             /** @description 响应数据 */
             data: components["schemas"]["PermissionDefinition"][];
+            /** @description 可公开的响应提示 */
+            msg: string;
+        };
+        /** @description 包含列表数据的响应 */
+        ListResponseRoleGroupVO: {
+            /**
+             * Format: int32
+             * @description HTTP 状态码
+             */
+            code: number;
+            /** @description 响应数据 */
+            data: components["schemas"]["RoleGroupVO"][];
             /** @description 可公开的响应提示 */
             msg: string;
         };
@@ -1262,6 +1572,26 @@ export interface components {
             version: number;
         };
         /** @description 统一分页结果，不将jOOQ或模块内部分页类型暴露为HTTP包装。 */
+        PageDataAuditEntryVO: {
+            /** @description 当前页数据 */
+            items: components["schemas"]["AuditEntryVO"][];
+            /**
+             * Format: int32
+             * @description 页码，从1开始
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 每页数量
+             */
+            pageSize: number;
+            /**
+             * Format: int64
+             * @description 匹配总数
+             */
+            total: number;
+        };
+        /** @description 统一分页结果，不将jOOQ或模块内部分页类型暴露为HTTP包装。 */
         PageDataDictionaryVO: {
             /** @description 当前页数据 */
             items: components["schemas"]["DictionaryVO"][];
@@ -1362,6 +1692,18 @@ export interface components {
             total: number;
         };
         /** @description 包含分页数据的响应 */
+        PageResponseAuditEntryVO: {
+            /**
+             * Format: int32
+             * @description HTTP 状态码
+             */
+            code: number;
+            /** @description 响应数据 */
+            data: components["schemas"]["PageDataAuditEntryVO"];
+            /** @description 可公开的响应提示 */
+            msg: string;
+        };
+        /** @description 包含分页数据的响应 */
         PageResponseDictionaryVO: {
             /**
              * Format: int32
@@ -1430,6 +1772,15 @@ export interface components {
             /** @description 中文显示名称 */
             name: string;
         };
+        /** @description 个人资料与偏好 */
+        ProfileVO: {
+            /** @description 身份来源 */
+            issuer: string;
+            /** @description 稳定身份标识 */
+            subject: string;
+            /** @description 当前时区，空字符串跟随设备 */
+            timeZone: string;
+        };
         /** @description 角色权限修改请求。 */
         ReplaceRolePermissionsVO: {
             /** @description 完整替换的已注册权限集合 */
@@ -1464,6 +1815,13 @@ export interface components {
              * @description 数据范围配置的预期版本
              */
             version: number;
+        };
+        /** @description 角色群组绑定 */
+        RoleGroupVO: {
+            /** @description 绑定标识 */
+            id: string;
+            /** @description 群组路径 */
+            path: string;
         };
         /** @description 角色成员候选及所属身份源 */
         RoleMemberCandidatesVO: {
@@ -1620,6 +1978,11 @@ export interface components {
              */
             version: number;
         };
+        /** @description 保存个人时区 */
+        SaveTimeZoneVO: {
+            /** @description 时区，空字符串跟随设备 */
+            timeZone: string;
+        };
         /** @description 系统参数的声明和生效值 */
         SystemParameterVO: {
             /** @description 预声明编码 */
@@ -1715,6 +2078,234 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListResponseString"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    loginLogList: {
+        parameters: {
+            query?: {
+                /** @description 搜索词 */
+                q?: string;
+                /** @description 起始时间，含 */
+                start?: string;
+                /** @description 结束时间，不含 */
+                end?: string;
+                /** @description 页码，从1开始 */
+                page?: number;
+                /** @description 每页条数 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseAuditEntryVO"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    operationLogList: {
+        parameters: {
+            query?: {
+                /** @description 搜索词 */
+                q?: string;
+                /** @description 起始时间，含 */
+                start?: string;
+                /** @description 结束时间，不含 */
+                end?: string;
+                /** @description 页码，从1开始 */
+                page?: number;
+                /** @description 每页条数 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseAuditEntryVO"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    securityLogList: {
+        parameters: {
+            query?: {
+                /** @description 搜索词 */
+                q?: string;
+                /** @description 起始时间，含 */
+                start?: string;
+                /** @description 结束时间，不含 */
+                end?: string;
+                /** @description 页码，从1开始 */
+                page?: number;
+                /** @description 每页条数 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseAuditEntryVO"];
                 };
             };
             /** @description 参数或业务规则不满足 */
@@ -2411,6 +3002,285 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListResponseDirectoryDepartment"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    directoryAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectoryAccessVO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    directoryDepartments: {
+        parameters: {
+            query?: {
+                /** @description 父部门标识 */
+                parentId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListResponseDirectoryDepartment"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    directoryDetail: {
+        parameters: {
+            query: {
+                /** @description 主体标识 */
+                subject: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataResponseDirectoryDetailVO"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    directoryUsers: {
+        parameters: {
+            query?: {
+                /** @description 全域搜索词 */
+                q?: string;
+                /** @description 部门标识 */
+                departmentId?: string;
+                /** @description 页码，从1开始 */
+                page?: number;
+                /** @description 每页条数 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataResponseRoleMemberCandidatesVO"];
                 };
             };
             /** @description 参数或业务规则不满足 */
@@ -3763,6 +4633,140 @@ export interface operations {
             };
         };
     };
+    currentProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataResponseProfileVO"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    saveProfileTimeZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTimeZoneVO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
     roleCreate: {
         parameters: {
             query?: never;
@@ -4051,6 +5055,216 @@ export interface operations {
             path: {
                 /** @description 目标资源稳定ID */
                 roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    roleGroupBind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 角色标识 */
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindGroupVO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    roleGroupList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 角色标识 */
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListResponseRoleGroupVO"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
+    roleGroupUnbind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 角色标识 */
+                roleId: string;
+                /** @description 绑定标识 */
+                id: string;
             };
             cookie?: never;
         };

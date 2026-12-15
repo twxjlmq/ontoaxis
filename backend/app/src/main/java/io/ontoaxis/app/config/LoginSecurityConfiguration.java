@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.ontoaxis.access.security.AuthorizationValidatingSuccessHandler;
 import io.ontoaxis.core.IdentityAdmissionService;
+import io.ontoaxis.core.audit.SessionAudit;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.core.security.identity.IdentityMappingService;
@@ -19,6 +20,7 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -106,6 +108,7 @@ public class LoginSecurityConfiguration {
 	 * @param loginRedirectProperties 固定前端返回地址
 	 * @param oidcLoginDiagnostics 授权请求及登录结果的安全诊断
 	 * @param loginAuthenticationSuccessHandler 使用固定返回地址的登录成功处理器
+	 * @param applicationEventPublisher 会话结果审计发布器
 	 * @param maxAuthenticationAgeSeconds OIDC 身份在本地会话中的最长使用时间
 	 * @return 浏览器安全链
 	 * @throws Exception 安全配置失败
@@ -119,6 +122,7 @@ public class LoginSecurityConfiguration {
 			AuthorizationDataProvider authorizationDataProvider, LoginRedirectProperties loginRedirectProperties,
 			OidcLoginDiagnostics oidcLoginDiagnostics,
 			SimpleUrlAuthenticationSuccessHandler loginAuthenticationSuccessHandler,
+			ApplicationEventPublisher applicationEventPublisher,
 			@Value("${ontoaxis.identity.max-authentication-age-seconds:1800}") long maxAuthenticationAgeSeconds)
 			throws Exception {
 
@@ -149,21 +153,27 @@ public class LoginSecurityConfiguration {
 						identityInitializationService, identityMappingService)))
 				.successHandler(new AuthorizationValidatingSuccessHandler(authorizationDataProvider,
 						(request, response, authentication) -> {
+							SessionAudit.LOGIN_SUCCESS.publish(applicationEventPublisher, authentication);
 							oidcLoginDiagnostics.logAuthenticationSuccess(request);
 							loginAuthenticationSuccessHandler.onAuthenticationSuccess(request, response,
 									authentication);
-						}, loginRedirectProperties.successUrl() + "?loginError=authentication_failed"))
+						}, loginRedirectProperties.successUrl() + "?loginError=authentication_failed",
+						applicationEventPublisher))
 				.failureHandler((request, response, exception) -> {
+					SessionAudit.LOGIN_FAILURE.publish(applicationEventPublisher, null);
 					oidcLoginDiagnostics.logAuthenticationFailure(request, exception);
 					if (request.getSession(false) != null) {
 						request.getSession(false).invalidate();
 					}
 					response.sendRedirect(loginRedirectProperties.successUrl() + "?loginError=authentication_failed");
 				}))
-			.logout(logout -> logout.logoutSuccessHandler(logoutHandler))
+			.logout(logout -> logout
+				.addLogoutHandler((request, response, authentication) -> SessionAudit.LOGOUT
+					.publish(applicationEventPublisher, authentication))
+				.logoutSuccessHandler(logoutHandler))
 			.exceptionHandling(LoginSecurityConfiguration::configureApiErrors)
-			.addFilterBefore(new IdentityAdmissionFilter(identityAdmissionService, maxAuthenticationAgeSeconds),
-					AuthorizationFilter.class);
+			.addFilterBefore(new IdentityAdmissionFilter(identityAdmissionService, maxAuthenticationAgeSeconds,
+					applicationEventPublisher), AuthorizationFilter.class);
 		return http.build();
 	}
 

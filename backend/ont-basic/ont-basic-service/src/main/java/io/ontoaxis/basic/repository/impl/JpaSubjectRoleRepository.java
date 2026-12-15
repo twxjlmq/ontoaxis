@@ -1,7 +1,6 @@
 package io.ontoaxis.basic.repository.impl;
 
 import java.time.OffsetDateTime;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +10,7 @@ import jakarta.persistence.EntityManager;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.IdentityDTO;
+import io.ontoaxis.basic.dto.RoleGrantDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.entity.SysSubjectRole;
 import io.ontoaxis.basic.event.SystemAuditEvents;
@@ -126,15 +126,26 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 	}
 
 	@Override
-	public Set<String> findEffectiveRoleCodes(String issuer, String subject) {
+	public List<RoleGrantDTO> findGrants(String issuer, String subject, Set<String> groupIds) {
 		if (this.entityManager.isEmpty() || issuer == null || subject == null)
-			return Set.of();
-		return new HashSet<>(requireEntityManager().createQuery(
-				"select r.code from SysRole r join SysSubjectRole s on s.roleId=r.id where r.enabled=true and s.issuer=:issuer and s.subject=:subject",
-				String.class)
+			return List.of();
+		return requireEntityManager()
+			.createQuery(
+					"""
+							select new io.ontoaxis.basic.dto.RoleGrantDTO(r.id, r.code, r.name,
+							  case when s.roleId is null then false else true end, g.groupId)
+							from SysRole r
+							left join SysSubjectRole s on s.roleId=r.id and s.issuer=:issuer and s.subject=:subject
+							left join SysRoleGroup g on g.roleId=r.id and r.builtin=false and g.issuer=:issuer and g.groupId in :groups
+							where r.enabled=true and (s.roleId is not null or g.id is not null)
+							and not exists (select i.id from SysIdentity i where i.issuer=:issuer and i.subject=:subject and i.suspended=true)
+							order by r.code, g.groupId
+							""",
+					RoleGrantDTO.class)
 			.setParameter("issuer", issuer)
 			.setParameter("subject", subject)
-			.getResultList());
+			.setParameter("groups", groupIds)
+			.getResultList();
 	}
 
 	@Override

@@ -3,9 +3,8 @@ package io.ontoaxis.basic.repository;
 import java.util.List;
 import java.util.Set;
 
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 
 /**
  * 保存角色权限关联并查询有效权限。
@@ -17,10 +16,10 @@ public interface RolePermissionRepository {
 
 	/**
 	 * 通过有效角色及启用权限关联查询身份权限。
-	 * @param identity 已验证的最小身份信息
+	 * @param roleIds 已核验的有效角色标识
 	 * @return 身份当前有效权限编码集合
 	 */
-	Set<String> findEffectivePermissionCodes(AuthenticatedIdentity identity);
+	Set<String> findEffectivePermissionCodes(Set<String> roleIds);
 
 	/**
 	 * 查询指定角色当前关联的权限编码。

@@ -1,8 +1,8 @@
 package io.ontoaxis.access.service.impl;
 
 import io.ontoaxis.access.IdentityAdmissionProperties;
-import io.ontoaxis.core.security.identity.RoleAdmissionLookup;
 import io.ontoaxis.core.IdentityAdmissionService;
+import io.ontoaxis.core.security.identity.RoleAdmissionLookup;
 
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -48,7 +48,7 @@ public class DefaultIdentityAdmissionService implements IdentityAdmissionService
 		}
 		ClientRegistration clientRegistration = this.clientRegistrationRepository.findByRegistrationId("keycloak");
 		return clientRegistration != null && issuer.equals(clientRegistration.getProviderDetails().getIssuerUri())
-				&& (this.roleService.hasAnyRole(issuer, subject)
+				&& !this.roleService.isSuspended(issuer, subject) && (this.roleService.hasAnyRole(issuer, subject)
 						|| this.identityAdmissionProperties.allowedSubjects().contains(subject));
 	}
 

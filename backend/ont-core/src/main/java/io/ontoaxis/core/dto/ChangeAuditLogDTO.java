@@ -16,7 +16,7 @@ import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
  * @param resourceType 稳定资源类型，例如ROLE、MENU或DICTIONARY
  * @param resourceId 资源字符串标识，不要求所有业务资源都采用UUID
  * @param operation 稳定操作编码
- * @param actor 可信操作者身份
+ * @param actor 可信操作者身份，仅匿名登录失败可为空
  * @param summary 可公开的简短操作说明
  * @param previousState 变更前筛选快照，可为空；Map字段值允许为null
  * @param resultingState 变更后筛选快照，可为空；Map字段值允许为null
@@ -36,7 +36,9 @@ public record ChangeAuditLogDTO(String resourceType, String resourceId, String o
 		requireCode(resourceType, "资源类型");
 		requireText(resourceId, 255, "资源标识");
 		requireCode(operation, "操作编码");
-		requireIdentity(actor, "操作者");
+		if (actor != null || !"SESSION".equals(resourceType) || !"LOGIN_FAILURE".equals(operation)) {
+			requireIdentity(actor, "操作者");
+		}
 		requireText(summary, 512, "操作说明");
 		if (targetIdentity != null) {
 			requireIdentity(targetIdentity, "目标身份");

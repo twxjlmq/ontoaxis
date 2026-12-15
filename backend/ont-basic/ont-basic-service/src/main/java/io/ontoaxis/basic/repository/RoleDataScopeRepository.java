@@ -28,10 +28,11 @@ public interface RoleDataScopeRepository {
 	/**
 	 * 批量读取有效角色范围。没有授权的操作对应空列表，不与其他操作共享范围。
 	 * @param identity 可信身份
+	 * @param roleIds 已核验的有效角色标识
 	 * @param permissionCodes 已声明的有效权限编码
 	 * @return 按权限编码独立分组的角色范围
 	 */
-	Map<String, List<RoleDataScopeDTO>> findEffectiveScopes(AuthenticatedIdentity identity,
+	Map<String, List<RoleDataScopeDTO>> findEffectiveScopes(AuthenticatedIdentity identity, Set<String> roleIds,
 			Set<String> permissionCodes);
 
 	/**

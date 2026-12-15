@@ -5,8 +5,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.dto.RoleGrantDTO;
 import io.ontoaxis.basic.repository.PermissionRepository;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
@@ -74,10 +76,13 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 
 	@Override
 	@Transactional(readOnly = true)
-	public EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity) {
-		Set<String> permissions = new HashSet<>(this.rolePermissionRepository.findEffectivePermissionCodes(identity));
+	public EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity, Set<String> groupIds) {
+		List<RoleGrantDTO> roleGrants = this.subjectRoleRepository.findGrants(identity.issuer(), identity.subject(),
+				groupIds);
+		Set<String> roleIds = roleGrants.stream().map(RoleGrantDTO::roleId).collect(Collectors.toSet());
+		Set<String> permissions = new HashSet<>(this.rolePermissionRepository.findEffectivePermissionCodes(roleIds));
 		permissions.retainAll(this.permissionCatalogService.findDeclaredCodes());
-		Map<String, List<RoleDataScopeDTO>> scopes = this.roleDataScopeRepository.findEffectiveScopes(identity,
+		Map<String, List<RoleDataScopeDTO>> scopes = this.roleDataScopeRepository.findEffectiveScopes(identity, roleIds,
 				permissions);
 		Map<String, RoleDataScopeTargetsDTO> targets = new HashMap<>();
 		for (List<RoleDataScopeDTO> grants : scopes.values()) {
@@ -88,8 +93,7 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 			}
 		}
 		return new EffectiveAuthorizationDTO(identity,
-				this.subjectRoleRepository.findEffectiveRoleCodes(identity.issuer(), identity.subject()), permissions,
-				scopes, targets);
+				roleGrants.stream().map(RoleGrantDTO::code).collect(Collectors.toSet()), permissions, scopes, targets);
 	}
 
 	@Override

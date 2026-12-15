@@ -19,7 +19,6 @@ import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.core.event.UpdateEntityEvent;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.UuidIdentifier;
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Repository;
@@ -59,14 +58,13 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 	}
 
 	@Override
-	public Set<String> findEffectivePermissionCodes(AuthenticatedIdentity identity) {
-		if (this.entityManager.isEmpty())
+	public Set<String> findEffectivePermissionCodes(Set<String> roleIds) {
+		if (roleIds.isEmpty() || this.entityManager.isEmpty())
 			return Set.of();
 		return new HashSet<>(requireEntityManager().createQuery(
-				"select distinct p.code from SysPermission p join SysRolePermission rp on rp.permissionId=p.id join SysRole r on r.id=rp.roleId join SysSubjectRole s on s.roleId=r.id where p.enabled=true and r.enabled=true and s.issuer=:issuer and s.subject=:subject",
+				"select distinct p.code from SysPermission p join SysRolePermission rp on rp.permissionId=p.id join SysRole r on r.id=rp.roleId where p.enabled=true and r.enabled=true and r.id in :roleIds",
 				String.class)
-			.setParameter("issuer", identity.issuer())
-			.setParameter("subject", identity.subject())
+			.setParameter("roleIds", roleIds)
 			.getResultList());
 	}
 

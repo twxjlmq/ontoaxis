@@ -32,6 +32,54 @@
         "required" : [ "issuer" ],
         "type" : "object"
       },
+      "AuditEntryVO" : {
+        "description" : "审计摘要",
+        "properties" : {
+          "actor" : {
+            "description" : "操作者显示名称",
+            "type" : "string"
+          },
+          "actorIssuer" : {
+            "description" : "操作者身份来源",
+            "type" : [ "string", "null" ]
+          },
+          "actorSubject" : {
+            "description" : "操作者主体",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "description" : "审计记录标识",
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "发生时间",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "operation" : {
+            "description" : "操作编码",
+            "type" : "string"
+          },
+          "resourceId" : {
+            "description" : "资源标识",
+            "type" : "string"
+          },
+          "resourceName" : {
+            "description" : "变更资源名称或群组路径",
+            "type" : [ "string", "null" ]
+          },
+          "resourceType" : {
+            "description" : "资源类型",
+            "type" : "string"
+          },
+          "target" : {
+            "description" : "受影响的用户",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actor", "id", "occurredAt", "operation", "resourceId", "resourceType" ],
+        "type" : "object"
+      },
       "AuthorizationMenuVO" : {
         "description" : "角色授权目录中的菜单及其已注册操作权限，不表示当前用户的过滤导航。",
         "properties" : {
@@ -100,6 +148,19 @@
         },
         "required" : [ "code", "msg" ]
       },
+      "BindGroupVO" : {
+        "description" : "绑定群组",
+        "properties" : {
+          "groupId" : {
+            "description" : "群组标识",
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "groupId" ],
+        "type" : "object"
+      },
       "CreateRoleVO" : {
         "description" : "创建角色请求。",
         "properties" : {
@@ -130,6 +191,26 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/DictionaryVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "DataResponseDirectoryDetailVO" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DirectoryDetailVO",
             "description" : "响应数据"
           },
           "msg" : {
@@ -191,6 +272,26 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/OperationTypeVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "DataResponseProfileVO" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ProfileVO",
             "description" : "响应数据"
           },
           "msg" : {
@@ -367,6 +468,29 @@
         "required" : [ "version" ],
         "type" : "object"
       },
+      "DirectoryAccessVO" : {
+        "description" : "调整本地访问状态",
+        "properties" : {
+          "subject" : {
+            "description" : "用户标识",
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "suspended" : {
+            "description" : "暂停访问",
+            "type" : "boolean"
+          },
+          "version" : {
+            "description" : "访问状态版本",
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "subject", "suspended", "version" ],
+        "type" : "object"
+      },
       "DirectoryDepartment" : {
         "description" : "当前身份域的部门只读快照。",
         "properties" : {
@@ -392,6 +516,63 @@
           }
         },
         "required" : [ "hasChildren", "id", "name", "parentId", "path" ],
+        "type" : "object"
+      },
+      "DirectoryDetailVO" : {
+        "description" : "身份详情",
+        "properties" : {
+          "departments" : {
+            "description" : "直属群组",
+            "items" : {
+              "$ref" : "#/components/schemas/DirectoryDepartment"
+            },
+            "type" : "array"
+          },
+          "grants" : {
+            "description" : "有效授予来源",
+            "items" : {
+              "$ref" : "#/components/schemas/DirectoryGrantVO"
+            },
+            "type" : "array"
+          },
+          "issuer" : {
+            "description" : "签发者",
+            "type" : "string"
+          },
+          "suspended" : {
+            "description" : "已暂停本地访问",
+            "type" : "boolean"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/DirectoryUser",
+            "description" : "实时身份"
+          },
+          "version" : {
+            "description" : "本地访问版本",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "departments", "grants", "issuer", "suspended", "user", "version" ],
+        "type" : "object"
+      },
+      "DirectoryGrantVO" : {
+        "description" : "角色授予来源",
+        "properties" : {
+          "direct" : {
+            "description" : "直接分配",
+            "type" : "boolean"
+          },
+          "groupId" : {
+            "description" : "来源群组标识",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "description" : "角色名称",
+            "type" : "string"
+          }
+        },
+        "required" : [ "direct", "name" ],
         "type" : "object"
       },
       "DirectoryUser" : {
@@ -613,6 +794,29 @@
             "description" : "响应数据",
             "items" : {
               "$ref" : "#/components/schemas/PermissionDefinition"
+            },
+            "type" : "array"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "ListResponseRoleGroupVO" : {
+        "description" : "包含列表数据的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "description" : "响应数据",
+            "items" : {
+              "$ref" : "#/components/schemas/RoleGroupVO"
             },
             "type" : "array"
           },
@@ -927,6 +1131,35 @@
         "required" : [ "builtin", "code", "description", "enabled", "id", "name", "sortOrder", "version" ],
         "type" : "object"
       },
+      "PageDataAuditEntryVO" : {
+        "description" : "统一分页结果，不将jOOQ或模块内部分页类型暴露为HTTP包装。",
+        "properties" : {
+          "items" : {
+            "description" : "当前页数据",
+            "items" : {
+              "$ref" : "#/components/schemas/AuditEntryVO"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pageSize" : {
+            "description" : "每页数量",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "description" : "匹配总数",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "page", "pageSize", "total" ],
+        "type" : "object"
+      },
       "PageDataDictionaryVO" : {
         "description" : "统一分页结果，不将jOOQ或模块内部分页类型暴露为HTTP包装。",
         "properties" : {
@@ -1072,6 +1305,26 @@
         "required" : [ "items", "page", "pageSize", "total" ],
         "type" : "object"
       },
+      "PageResponseAuditEntryVO" : {
+        "description" : "包含分页数据的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageDataAuditEntryVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
       "PageResponseDictionaryVO" : {
         "description" : "包含分页数据的响应",
         "properties" : {
@@ -1191,6 +1444,25 @@
         "required" : [ "code", "module", "name" ],
         "type" : "object"
       },
+      "ProfileVO" : {
+        "description" : "个人资料与偏好",
+        "properties" : {
+          "issuer" : {
+            "description" : "身份来源",
+            "type" : "string"
+          },
+          "subject" : {
+            "description" : "稳定身份标识",
+            "type" : "string"
+          },
+          "timeZone" : {
+            "description" : "当前时区，空字符串跟随设备",
+            "type" : "string"
+          }
+        },
+        "required" : [ "issuer", "subject", "timeZone" ],
+        "type" : "object"
+      },
       "ReplaceRolePermissionsVO" : {
         "description" : "角色权限修改请求。",
         "properties" : {
@@ -1262,6 +1534,21 @@
           }
         },
         "required" : [ "departmentIds", "departments", "editable", "mode", "roleId", "userIds", "users", "version" ],
+        "type" : "object"
+      },
+      "RoleGroupVO" : {
+        "description" : "角色群组绑定",
+        "properties" : {
+          "id" : {
+            "description" : "绑定标识",
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "群组路径",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "path" ],
         "type" : "object"
       },
       "RoleMemberCandidatesVO" : {
@@ -1601,6 +1888,19 @@
         "required" : [ "departmentIds", "mode", "userIds", "version" ],
         "type" : "object"
       },
+      "SaveTimeZoneVO" : {
+        "description" : "保存个人时区",
+        "properties" : {
+          "timeZone" : {
+            "description" : "时区，空字符串跟随设备",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "timeZone" ],
+        "type" : "object"
+      },
       "SystemParameterVO" : {
         "description" : "系统参数的声明和生效值",
         "properties" : {
@@ -1796,6 +2096,378 @@
         },
         "summary" : "查询当前会话实时有效的权限编码。",
         "tags" : [ "currentPermission" ]
+      }
+    },
+    "/api/system/audit/login/list" : {
+      "get" : {
+        "operationId" : "loginLogList",
+        "parameters" : [ {
+          "description" : "搜索词",
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "default" : "",
+            "type" : "string"
+          }
+        }, {
+          "description" : "起始时间，含",
+          "in" : "query",
+          "name" : "start",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "结束时间，不含",
+          "in" : "query",
+          "name" : "end",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "页码，从1开始",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "每页条数",
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "description" : "每页条数",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAuditEntryVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "查看登录日志",
+        "tags" : [ "auditLog" ],
+        "x-permission-code" : "system:login-log:read"
+      }
+    },
+    "/api/system/audit/operation/list" : {
+      "get" : {
+        "operationId" : "operationLogList",
+        "parameters" : [ {
+          "description" : "搜索词",
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "default" : "",
+            "type" : "string"
+          }
+        }, {
+          "description" : "起始时间，含",
+          "in" : "query",
+          "name" : "start",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "结束时间，不含",
+          "in" : "query",
+          "name" : "end",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "页码，从1开始",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "每页条数",
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "description" : "每页条数",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAuditEntryVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "查看操作日志",
+        "tags" : [ "auditLog" ],
+        "x-permission-code" : "system:operation-log:read"
+      }
+    },
+    "/api/system/audit/security/list" : {
+      "get" : {
+        "operationId" : "securityLogList",
+        "parameters" : [ {
+          "description" : "搜索词",
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "default" : "",
+            "type" : "string"
+          }
+        }, {
+          "description" : "起始时间，含",
+          "in" : "query",
+          "name" : "start",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "结束时间，不含",
+          "in" : "query",
+          "name" : "end",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "页码，从1开始",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "每页条数",
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "description" : "每页条数",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAuditEntryVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "查看安全审计",
+        "tags" : [ "auditLog" ],
+        "x-permission-code" : "system:security-log:read"
       }
     },
     "/api/system/authorization-menu/list" : {
@@ -2668,6 +3340,362 @@
         "summary" : "加载顶级群组或父节点直接子部门。",
         "tags" : [ "identityPlatform" ],
         "x-permission-code" : "system:role:authorize"
+      }
+    },
+    "/api/system/identity-platform/directory/access" : {
+      "post" : {
+        "operationId" : "directoryAccess",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DirectoryAccessVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "暂停或恢复用户的本枢访问",
+        "tags" : [ "directory" ],
+        "x-permission-code" : "system:directory:update"
+      }
+    },
+    "/api/system/identity-platform/directory/department/list" : {
+      "get" : {
+        "operationId" : "directoryDepartments",
+        "parameters" : [ {
+          "description" : "父部门标识",
+          "in" : "query",
+          "name" : "parentId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseDirectoryDepartment"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "加载用户目录部门树",
+        "tags" : [ "identityPlatform" ],
+        "x-permission-code" : "system:directory:read"
+      }
+    },
+    "/api/system/identity-platform/directory/detail" : {
+      "get" : {
+        "operationId" : "directoryDetail",
+        "parameters" : [ {
+          "description" : "主体标识",
+          "in" : "query",
+          "name" : "subject",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseDirectoryDetailVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "查看用户和角色来源",
+        "tags" : [ "directory" ],
+        "x-permission-code" : "system:directory:read"
+      }
+    },
+    "/api/system/identity-platform/directory/user/list" : {
+      "get" : {
+        "operationId" : "directoryUsers",
+        "parameters" : [ {
+          "description" : "全域搜索词",
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "default" : "",
+            "type" : "string"
+          }
+        }, {
+          "description" : "部门标识",
+          "in" : "query",
+          "name" : "departmentId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "页码，从1开始",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "description" : "页码，从1开始",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "每页条数",
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "description" : "每页条数",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseRoleMemberCandidatesVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "搜索用户或按部门及其下级浏览",
+        "tags" : [ "identityPlatform" ],
+        "x-permission-code" : "system:directory:read"
       }
     },
     "/api/system/identity-platform/member/department/list" : {
@@ -4283,6 +5311,158 @@
         "x-permission-code" : "system:role:authorize"
       }
     },
+    "/api/system/profile" : {
+      "get" : {
+        "operationId" : "currentProfile",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseProfileVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "读取本人资料与偏好",
+        "tags" : [ "profile" ]
+      }
+    },
+    "/api/system/profile/time-zone" : {
+      "post" : {
+        "operationId" : "saveProfileTimeZone",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveTimeZoneVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "保存本人时区",
+        "tags" : [ "profile" ]
+      }
+    },
     "/api/system/role/create" : {
       "post" : {
         "operationId" : "roleCreate",
@@ -4726,6 +5906,269 @@
         "summary" : "执行角色删除用例。",
         "tags" : [ "role" ],
         "x-permission-code" : "system:role:delete"
+      }
+    },
+    "/api/system/role/{roleId}/group/bind" : {
+      "post" : {
+        "operationId" : "roleGroupBind",
+        "parameters" : [ {
+          "description" : "角色标识",
+          "in" : "path",
+          "name" : "roleId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BindGroupVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "绑定角色群组",
+        "tags" : [ "roleGroup" ],
+        "x-permission-code" : "system:role:members"
+      }
+    },
+    "/api/system/role/{roleId}/group/list" : {
+      "get" : {
+        "operationId" : "roleGroupList",
+        "parameters" : [ {
+          "description" : "角色标识",
+          "in" : "path",
+          "name" : "roleId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseRoleGroupVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "summary" : "读取角色群组",
+        "tags" : [ "roleGroup" ],
+        "x-permission-code" : "system:role:members"
+      }
+    },
+    "/api/system/role/{roleId}/group/{id}/unbind" : {
+      "post" : {
+        "operationId" : "roleGroupUnbind",
+        "parameters" : [ {
+          "description" : "角色标识",
+          "in" : "path",
+          "name" : "roleId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "绑定标识",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "解绑角色群组",
+        "tags" : [ "roleGroup" ],
+        "x-permission-code" : "system:role:members"
       }
     },
     "/api/system/role/{roleId}/member/assign" : {
@@ -5551,6 +6994,9 @@
     "description" : "适配真实身份平台用户分页和部门懒加载，响应禁止缓存。",
     "name" : "identityPlatform"
   }, {
+    "description" : "操作、登录与安全审计",
+    "name" : "auditLog"
+  }, {
     "description" : "适配角色定义的查询、创建、修改和删除的HTTP请求，响应禁止缓存。",
     "name" : "role"
   }, {
@@ -5560,8 +7006,14 @@
     "description" : "字典管理",
     "name" : "dictionary"
   }, {
+    "description" : "用户与组织目录",
+    "name" : "directory"
+  }, {
     "description" : "适配当前会话有效权限的查询的HTTP请求，响应禁止缓存。",
     "name" : "currentPermission"
+  }, {
+    "description" : "个人资料与偏好",
+    "name" : "profile"
   }, {
     "description" : "实时查询身份平台用户，响应禁止缓存。",
     "name" : "identityDirectory"
@@ -5571,6 +7023,9 @@
   }, {
     "description" : "系统参数管理",
     "name" : "parameter"
+  }, {
+    "description" : "角色群组管理",
+    "name" : "roleGroup"
   }, {
     "description" : "查询当前会话可见导航，仅承担协议适配。",
     "name" : "navigation"

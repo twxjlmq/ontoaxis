@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import io.ontoaxis.basic.dto.IdentityDTO;
+import io.ontoaxis.basic.dto.RoleGroupDTO;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
@@ -99,6 +100,18 @@ final class DirectoryDisplayLookup {
 			this.unavailable = true;
 			return cached;
 		}
+	}
+
+	/**
+	 * 获取当前群组路径，目录中已删除的绑定明确标记失效。
+	 * @param cached 绑定时快照
+	 * @return 最新展示数据
+	 */
+	RoleGroupDTO group(RoleGroupDTO cached) {
+		String path = resolve(cached.issuer(), cached.path() + "（缓存）",
+				() -> this.identityPlatformDirectory.getDepartment(cached.groupId()).path(),
+				() -> cached.path() + "（已失效）");
+		return new RoleGroupDTO(cached.id(), cached.roleId(), cached.issuer(), cached.groupId(), path);
 	}
 
 }

@@ -8,11 +8,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
@@ -383,11 +386,16 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	@Override
 	public Set<String> findUserDepartmentIds(String userId) {
+		return budget(() -> getUser(userId).enabled() ? findUserDepartments(userId).stream()
+			.map(DirectoryDepartment::id)
+			.collect(Collectors.toUnmodifiableSet()) : Set.of());
+	}
+
+	@Override
+	public List<DirectoryDepartment> findUserDepartments(String userId) {
+		id(userId);
 		return budget(() -> {
-			if (!getUser(userId).enabled()) {
-				return Set.of();
-			}
-			Set<String> ids = new LinkedHashSet<>();
+			Map<String, DirectoryDepartment> ids = new LinkedHashMap<>();
 			for (int page = 0; page < 20; page++) {
 				Group[] groups = read("/users/{id}/groups?first={first}&max=100&briefRepresentation=false",
 						Group[].class, userId, page * 100);
@@ -396,10 +404,11 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 				}
 				for (Group candidate : groups) {
 					id(candidate.id());
-					ids.add(candidate.id());
+					ids.put(candidate.id(), new DirectoryDepartment(candidate.id(), candidate.parentId(),
+							candidate.name(), candidate.path(), false));
 				}
 				if (groups.length < 100) {
-					return Set.copyOf(ids);
+					return List.copyOf(ids.values());
 				}
 			}
 			throw limit();

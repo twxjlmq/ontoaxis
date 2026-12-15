@@ -10,6 +10,7 @@ import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
+import io.ontoaxis.basic.service.RoleService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
@@ -31,14 +32,18 @@ class RoleMemberWriter {
 
 	private final IdentityDirectoryService identityDirectoryService;
 
+	private final RoleService roleService;
+
 	/**
 	 * 创建成员分配事务服务。
 	 * @param roleRepositoryOperations 角色定义
 	 * @param subjectRoleRepository 成员关联
+	 * @param roleService 身份访问状态
 	 * @param identityDirectoryService 可信身份显示缓存
 	 */
 	RoleMemberWriter(RoleRepositoryOperations roleRepositoryOperations, SubjectRoleRepository subjectRoleRepository,
-			IdentityDirectoryService identityDirectoryService) {
+			IdentityDirectoryService identityDirectoryService, RoleService roleService) {
+		this.roleService = roleService;
 		this.roleRepositoryOperations = roleRepositoryOperations;
 		this.subjectRoleRepository = subjectRoleRepository;
 		this.identityDirectoryService = identityDirectoryService;
@@ -69,6 +74,9 @@ class RoleMemberWriter {
 			throw new BusinessException(409, "MEMBER_LIMIT", "分配后角色成员不能超过 1000 人");
 		}
 		for (AuthenticatedIdentity identity : identities) {
+			if ("system_admin".equals(role.code()) && this.roleService.isSuspended(issuer, identity.subject())) {
+				throw new BusinessException(409, "ACCESS_SUSPENDED", "请先恢复该用户的本地访问");
+			}
 			this.identityDirectoryService.syncVerifiedIdentity(identity);
 			if (!existing.contains(identity.subject())) {
 				this.subjectRoleRepository.insertRoleMember(role.id(), issuer, identity.subject(), metadata);

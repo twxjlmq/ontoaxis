@@ -33,11 +33,11 @@ public class SysChangeAuditLog extends io.ontoaxis.core.entity.AbstractRecordEnt
 	private String operation;
 
 	/** 操作者经过验证的身份签发者。 */
-	@Column(name = "actor_issuer", length = 512, nullable = false, comment = "操作者经过验证的身份签发者")
+	@Column(name = "actor_issuer", length = 512, comment = "操作者经过验证的身份签发者")
 	private String actorIssuer;
 
 	/** 操作者在身份源中的稳定主体标识。 */
-	@Column(name = "actor_subject", length = 255, nullable = false, comment = "操作者在身份源中的稳定主体标识")
+	@Column(name = "actor_subject", length = 255, comment = "操作者在身份源中的稳定主体标识")
 	private String actorSubject;
 
 	/** 目标身份签发者，非成员操作为空并与目标主体同时为空。 */

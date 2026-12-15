@@ -21,7 +21,10 @@ Controller 通过 `AuthorizationMetadataContext.requireCurrent()` 读取本次�
 | IdentityDirectoryService | 实时查询外部用户，登录或分配角色时更新已验证身份的展示缓存 |
 | IdentityPlatformDirectory | 向已鉴权的 IdentityPlatformController 提供外部身份源的只读目录 |
 | PermissionCatalogService | 同步代码声明并向 PermissionController 提供权限目录 |
-| AuthorizationQueryService（直接实现 AuthorizationDataProvider）及目标事实提供者 | 只读取授权/目标事实，不自行鉴权 |
+| RoleGrantService / AuthorizationQueryService | 前者实现 AuthorizationDataProvider，在事务外核验直属群组。后者在只读事务中统一查询角色、权限和数据范围 |
+| IdentityAccessService | 读取用户详情，保护本地访问状态和本人时区更新 |
+| RoleGroupService | 锁定目标角色并处理直属群组映射的绑定、去重和解除 |
+| AuditQueryService | 按入口固定的日志类别做时间、关键词过滤和分页 |
 | 具体Repository / ChangeAuditLogService | 仓储写入后统一通知，独立消费者按需调用审计持久化 |
 
 完整写用例自行声明@Transactional默认REQUIRED，保留目标角色行、树或初始化状态等必要业务保护。不声明RequiresPermission，不依赖当前登录身份或access策略上下文，不以调用者的角色/管理员标志决定是否执行业务。

@@ -3,9 +3,10 @@ package io.ontoaxis.basic.repository;
 import java.util.List;
 import java.util.Set;
 
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.IdentityDTO;
+import io.ontoaxis.basic.dto.RoleGrantDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
 /**
  * 保存身份角色关联并查询有效角色。
@@ -48,12 +49,13 @@ public interface SubjectRoleRepository {
 	boolean deleteRoleMember(String roleId, String issuer, String subject);
 
 	/**
-	 * 查询身份通过启用角色得到的角色编码。
+	 * 查询启用的直接角色和通过直属群组获得的角色。
 	 * @param issuer 可信签发者
 	 * @param subject 签发者内稳定主体标识
-	 * @return 身份关联的启用角色编码
+	 * @param groupIds 经上游实时核验的直属群组
+	 * @return 生效角色及其来源，暂停访问时为空
 	 */
-	Set<String> findEffectiveRoleCodes(String issuer, String subject);
+	List<RoleGrantDTO> findGrants(String issuer, String subject, Set<String> groupIds);
 
 	/**
 	 * @param roleId 角色

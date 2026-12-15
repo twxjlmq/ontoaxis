@@ -5,15 +5,16 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-import io.ontoaxis.basic.entity.SysRole;
+import io.ontoaxis.basic.audit.AuditCategory;
+import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
+import io.ontoaxis.basic.entity.SysRole;
 import io.ontoaxis.basic.event.SystemAuditEvents;
-import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
 import io.ontoaxis.core.audit.ChangeAuditLogService;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
 import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.basic.config.BasicConfiguration;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -264,7 +265,7 @@ class ChangeAuditLogIntegrationTest {
 		});
 	}
 
-	/** 未标记的数据仍通知其他消费者；数据库审计故障不影响业务或其他消费者。 */
+	/** 身份事件不能写入角色快照，未标记的数据仍通知其他消费者，审计故障不影响业务。 */
 	@Test
 	void auditFailureDoesNotAffectBusinessOrOtherConsumers() {
 		withContext(context -> {
@@ -274,6 +275,8 @@ class ChangeAuditLogIntegrationTest {
 			var crud = new ChangeFixture(publisher);
 			var unmarked = new io.ontoaxis.basic.dto.RoleDTO(UUID.randomUUID().toString(), "fixture", "未标记实体的同形快照",
 					true, false, 0);
+			SystemAuditEvents.publish(publisher, io.ontoaxis.basic.entity.SysPermission.class, null, unmarked,
+					ChangeFixture.metadata("CREATE", unmarked));
 			SystemAuditEvents.publish(publisher, io.ontoaxis.basic.entity.SysIdentity.class, null, unmarked,
 					ChangeFixture.metadata("CREATE", unmarked));
 			assertThat(notified.get()).isZero();
@@ -481,6 +484,37 @@ class ChangeAuditLogIntegrationTest {
 	 */
 	private int auditCount(DSLContext dsl) {
 		return dsl.fetchOne("select count(*) from sys_change_audit_log").get(0, Integer.class);
+	}
+
+	/** 分页、时间范围与权限分类必须在数据库侧完成，匿名失败只提供固定摘要。 */
+	@Test
+	void separatesSessionSecurityAndManagementLogs() {
+		withContext(context -> {
+			var service = context.getBean(io.ontoaxis.basic.service.AuditQueryService.class);
+			context.publishEvent(audit("MENU", "m1", "CREATE", null, Map.of("name", "测试菜单", "private", "hidden")));
+			context.publishEvent(audit("ROLE", "r1", "ROLE_CREATED", null, Map.of("name", "测试角色")));
+			io.ontoaxis.core.audit.SessionAudit.LOGIN_FAILURE.publish(context, null);
+			context.publishEvent(audit("SESSION", "keycloak", "LOGIN_SUCCESS", null, null));
+			var operations = service.findEntries(AuditCategory.OPERATION, "测试菜单", null, null, 1, 10);
+			assertThat(operations.total()).isEqualTo(1);
+			assertThat(operations.items().getFirst().resourceName()).isEqualTo("测试菜单");
+			assertThat(operations.toString()).doesNotContain("hidden");
+			var logins = service.findEntries(AuditCategory.LOGIN, "", null, null, 2, 1);
+			assertThat(logins.total()).isEqualTo(2);
+			assertThat(logins.items()).hasSize(1);
+			assertThat(service.findEntries(AuditCategory.SECURITY, "", null, null, 1, 20).items())
+				.extracting(io.ontoaxis.basic.dto.AuditEntryDTO::operation)
+				.containsExactlyInAnyOrder("LOGIN_FAILURE", "ROLE_CREATED");
+			assertThat(service.findEntries(AuditCategory.LOGIN, "login_failure", null, null, 1, 20)
+				.items()
+				.getFirst()
+				.actor()).isEqualTo("未认证");
+			var time = operations.items().getFirst().occurredAt();
+			assertThat(service.findEntries(AuditCategory.OPERATION, "", null, time, 1, 10).total()).isZero();
+			assertThat(service.findEntries(AuditCategory.OPERATION, "", time, null, 1, 10).total()).isEqualTo(1);
+			assertThatThrownBy(() -> service.findEntries(AuditCategory.OPERATION, "", time, time, 1, 10))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+		});
 	}
 
 }

@@ -1,9 +1,11 @@
 package io.ontoaxis.basic.entity;
 
-import io.ontoaxis.core.entity.AbstractRecordCreatorEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+
+import io.ontoaxis.core.Auditable;
+import io.ontoaxis.core.entity.AbstractRecordCreatorEntity;
 
 /**
  * 映射 sys_identity 的JPA持久化状态，不直接作为HTTP响应或变更事件快照。
@@ -14,7 +16,7 @@ import jakarta.persistence.Table;
 @Entity
 @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
 @Table(name = "sys_identity", comment = "系统身份信息表")
-public class SysIdentity extends AbstractRecordCreatorEntity {
+public class SysIdentity extends AbstractRecordCreatorEntity implements Auditable {
 
 	/** 经过验证的可信身份签发者。 */
 	@Column(name = "issuer", length = 512, nullable = false, comment = "经过验证的可信身份签发者")
@@ -31,6 +33,36 @@ public class SysIdentity extends AbstractRecordCreatorEntity {
 	/** 最近验证的姓名或昵称，仅供显示及检索，缺失时为空字符串。 */
 	@Column(name = "display_name", length = 255, nullable = false, comment = "最近验证的姓名或昵称，仅供显示及检索，缺失时为空字符串")
 	private String displayName;
+
+	@Column(name = "suspended", nullable = false, comment = "本地访问是否已暂停")
+	private boolean suspended;
+
+	@Column(name = "access_version", nullable = false, comment = "本地访问状态版本")
+	private long accessVersion;
+
+	@Column(name = "time_zone", length = 64, comment = "个人时区，空值跟随设备")
+	private String timeZone;
+
+	/**
+	 * @return 是否已暂停本枢访问
+	 */
+	public boolean isSuspended() {
+		return this.suspended;
+	}
+
+	/**
+	 * @return 当前本地访问状态版本
+	 */
+	public long getAccessVersion() {
+		return this.accessVersion;
+	}
+
+	/**
+	 * @return 用户设置的时区，未指定时为空
+	 */
+	public String getTimeZone() {
+		return this.timeZone;
+	}
 
 	/**
 	 * @return 经过验证的可信身份签发者

@@ -1,11 +1,16 @@
 package io.ontoaxis.basic.service.impl;
 
+import java.util.Set;
+import java.util.stream.Collectors;
+
 import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.dto.RoleGrantDTO;
+import io.ontoaxis.basic.entity.SysIdentity;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
+import io.ontoaxis.basic.repository.impl.IdentityAccessStore;
 import io.ontoaxis.basic.service.RoleService;
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,36 +34,57 @@ public class DefaultRoleService implements RoleService {
 
 	private final RolePermissionRepository rolePermissionRepository;
 
+	private final RoleGrantService roleGrantService;
+
+	private final IdentityAccessStore identityAccessStore;
+
 	/**
 	 * 创建共用角色服务。
 	 * @param roleRepository 角色定义
 	 * @param subjectRoleRepository 身份角色关联
 	 * @param rolePermissionRepository 有效权限查询
+	 * @param roleGrantService 实时角色来源
+	 * @param identityAccessStore 本地访问状态
 	 */
 	public DefaultRoleService(RoleRepositoryOperations roleRepository, SubjectRoleRepository subjectRoleRepository,
-			RolePermissionRepository rolePermissionRepository) {
+			RolePermissionRepository rolePermissionRepository, RoleGrantService roleGrantService,
+			IdentityAccessStore identityAccessStore) {
+		this.roleGrantService = roleGrantService;
+		this.identityAccessStore = identityAccessStore;
 		this.roleRepository = roleRepository;
 		this.subjectRoleRepository = subjectRoleRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
 	}
 
 	@Override
+	public boolean isSuspended(String issuer, String subject) {
+		return this.identityAccessStore.findIdentity(issuer, subject).map(SysIdentity::isSuspended).orElse(false);
+	}
+
+	@Override
 	public boolean hasAnyRole(String issuer, String subject) {
 		return issuer != null && subject != null
-				&& !this.subjectRoleRepository.findEffectiveRoleCodes(issuer, subject).isEmpty();
+				&& (!this.subjectRoleRepository.findGrants(issuer, subject, Set.of()).isEmpty()
+						|| !this.roleGrantService.findGrants(issuer, subject).isEmpty());
 	}
 
 	@Override
 	public boolean hasRole(String issuer, String subject, String roleCode) {
 		return issuer != null && subject != null && roleCode != null
-				&& this.subjectRoleRepository.findEffectiveRoleCodes(issuer, subject).contains(roleCode);
+				&& ("system_admin".equals(roleCode) ? this.subjectRoleRepository.findGrants(issuer, subject, Set.of())
+						: this.roleGrantService.findGrants(issuer, subject))
+					.stream()
+					.anyMatch(grant -> grant.code().equals(roleCode));
 	}
 
 	@Override
 	public boolean hasPermission(String issuer, String subject, String permissionCode) {
 		return issuer != null && subject != null && permissionCode != null
 				&& this.rolePermissionRepository
-					.findEffectivePermissionCodes(new AuthenticatedIdentity(issuer, subject, null))
+					.findEffectivePermissionCodes(this.roleGrantService.findGrants(issuer, subject)
+						.stream()
+						.map(RoleGrantDTO::roleId)
+						.collect(Collectors.toSet()))
 					.contains(permissionCode);
 	}
 

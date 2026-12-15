@@ -42,6 +42,15 @@ public interface IdentityPlatformDirectory {
 	/** 获取当前身份域的部门，不存在抛404。 */
 	DirectoryDepartment getDepartment(String departmentId);
 
+	/**
+	 * 读取身份平台的直属群组，供目录详情展示。
+	 * @param userId 已验证用户标识
+	 * @return 直属群组及其路径
+	 */
+	default List<DirectoryDepartment> findUserDepartments(String userId) {
+		return findUserDepartmentIds(userId).stream().map(this::getDepartment).toList();
+	}
+
 	/** 返回所有直接群组，不自动含祖先。 */
 	Set<String> findUserDepartmentIds(String userId);
 

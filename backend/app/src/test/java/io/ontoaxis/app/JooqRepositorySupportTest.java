@@ -99,8 +99,8 @@ class JooqRepositorySupportTest {
 			var members = context.getBean(JpaSubjectRoleRepository.class);
 			var permissions = context.getBean(JpaRolePermissionRepository.class);
 			var actor = new AuthenticatedIdentity("issuer", "subject", null);
-			assertThat(members.findEffectiveRoleCodes(actor.issuer(), actor.subject())).isEmpty();
-			assertThat(permissions.findEffectivePermissionCodes(actor)).isEmpty();
+			assertThat(members.findGrants(actor.issuer(), actor.subject(), java.util.Set.of())).isEmpty();
+			assertThat(permissions.findEffectivePermissionCodes(java.util.Set.of())).isEmpty();
 			assertDatabaseFailure(() -> context.getBean(RoleRepositoryOperationsImpl.class).getRoleById(ROLE_ID), 403,
 					"DATABASE_REQUIRED");
 			assertDatabaseFailure(() -> context.getBean(JpaPermissionRepository.class)

@@ -576,7 +576,7 @@ class MenuManagementTest {
 	void migratesMenuTreeAndDescriptions() {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
-			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(6);
+			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(10);
 			assertThat(dsl.fetch(
 					"select tablename from pg_tables where schemaname='public' and tablename in ('sys_initialization_state','sys_menu','sys_resource_lock','sys_change_audit_log')")
 				.getValues(0, String.class)).containsExactlyInAnyOrder("sys_initialization_state", "sys_menu",
@@ -614,7 +614,7 @@ class MenuManagementTest {
 				.perform(post("/api/system/menu/{id}/delete", menu.id()))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))).doesNotThrowAnyException();
-			assertThat(service.listMenus()).hasSize(6);
+			assertThat(service.listMenus()).hasSize(10);
 			DSLContext database = context.getBean(DSLContext.class);
 			var createdAudit = database.fetchOne(
 					"select actor_issuer,actor_subject,resulting_state->'parentId' as parent, (select count(*) from jsonb_object_keys(resulting_state)) as fields from sys_change_audit_log where resource_type='MENU' and operation='CREATE'");
@@ -795,7 +795,7 @@ class MenuManagementTest {
 			dsl.execute(
 					"alter table sys_change_audit_log add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
 			assertThat(service.create(directory(null, "保存成功", null), BusinessWriteFixtures.metadata())).isNotNull();
-			assertThat(service.listMenus()).hasSize(7);
+			assertThat(service.listMenus()).hasSize(11);
 			assertThat(dsl.fetchOne("select count(*) from sys_change_audit_log where resource_type='MENU'")
 				.get(0, Integer.class)).isZero();
 			dsl.execute("alter table sys_change_audit_log drop constraint reject_audit");
@@ -938,7 +938,7 @@ class MenuManagementTest {
 				.thenReturn(Set.of(io.ontoaxis.basic.capability.RolePermissions.MANAGE_PERMISSION));
 			var service = context.getBean(io.ontoaxis.basic.service.MenuAuthorizationService.class);
 			var menus = service.findAuthorizationMenus();
-			assertThat(menus).hasSize(6);
+			assertThat(menus).hasSize(10);
 			assertThat(menus.stream()
 				.filter(menu -> "system.menus".equals(menu.entryCode()))
 				.findFirst()

@@ -9,10 +9,10 @@ import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.controller.SessionController;
 import io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService;
 import io.ontoaxis.app.config.LoginSecurityConfiguration;
-import io.ontoaxis.core.IdentityAdmissionService;
-import io.ontoaxis.web.controller.CsrfController;
 import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.service.RoleService;
+import io.ontoaxis.core.IdentityAdmissionService;
+import io.ontoaxis.web.controller.CsrfController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,6 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @author 乌草坡
  * @since 0.1.0
  */
+@org.springframework.test.context.event.RecordApplicationEvents
 @ExtendWith({ SpringExtension.class, OutputCaptureExtension.class })
 @WebAppConfiguration
 @ContextConfiguration(classes = LoginSecurityTest.TestConfiguration.class)
@@ -67,6 +68,9 @@ class LoginSecurityTest {
 	private WebApplicationContext webApplicationContext;
 
 	private MockMvc mockMvc;
+
+	@Autowired
+	private org.springframework.test.context.event.ApplicationEvents applicationEvents;
 
 	/** 初始化完整安全过滤链而非直接调用 Controller。 */
 	@BeforeEach
@@ -191,6 +195,12 @@ class LoginSecurityTest {
 				.param("state", "secret-callback-state"))
 			.andExpect(status().is3xxRedirection())
 			.andExpect(header().string("Location", "/?loginError=authentication_failed"));
+		assertThat(this.applicationEvents.stream(io.ontoaxis.core.dto.ChangeAuditLogDTO.class)).singleElement()
+			.satisfies(event -> {
+				assertThat(event.operation()).isEqualTo("LOGIN_FAILURE");
+				assertThat(event.actor()).isNull();
+				assertThat(event.toString()).doesNotContain("secret-authorization-code", "secret-callback-state");
+			});
 		assertThat(output.getOut())
 			.contains("OIDC 登录发起", "OIDC 登录回调", "OIDC 登录失败", "lookupResult=SESSION_MISSING",
 					"errorCode=authorization_request_not_found", "requestedSessionPresent=false")

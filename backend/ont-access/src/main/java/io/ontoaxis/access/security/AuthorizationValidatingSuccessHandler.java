@@ -7,11 +7,13 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.ontoaxis.core.audit.SessionAudit;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -35,14 +37,19 @@ public class AuthorizationValidatingSuccessHandler implements AuthenticationSucc
 
 	private final String failureUrl;
 
+	private final ApplicationEventPublisher applicationEventPublisher;
+
 	/**
 	 * 建立登录成功后的应用授权校验。
 	 * @param authorizationDataProvider 系统授权配置数据来源
 	 * @param authenticationSuccessHandler 授权检查成功后的认证响应处理器
+	 * @param applicationEventPublisher 会话审计发布器
 	 * @param failureUrl 固定可信登录失败地址
 	 */
 	public AuthorizationValidatingSuccessHandler(AuthorizationDataProvider authorizationDataProvider,
-			AuthenticationSuccessHandler authenticationSuccessHandler, String failureUrl) {
+			AuthenticationSuccessHandler authenticationSuccessHandler, String failureUrl,
+			ApplicationEventPublisher applicationEventPublisher) {
+		this.applicationEventPublisher = applicationEventPublisher;
 		this.authorizationDataProvider = Objects.requireNonNull(authorizationDataProvider);
 		this.authenticationSuccessHandler = authenticationSuccessHandler;
 		this.failureUrl = failureUrl;
@@ -59,6 +66,7 @@ public class AuthorizationValidatingSuccessHandler implements AuthenticationSucc
 		}
 		catch (RuntimeException exception) {
 			logger.warn("登录授权读取失败，分类={}", exception.getClass().getSimpleName());
+			SessionAudit.AUTHORIZATION_FAILURE.publish(this.applicationEventPublisher, authentication);
 			this.logoutHandler.logout(request, response, authentication);
 			response.sendRedirect(this.failureUrl);
 			return;

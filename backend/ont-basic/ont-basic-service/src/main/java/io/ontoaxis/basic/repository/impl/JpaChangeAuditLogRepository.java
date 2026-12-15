@@ -2,15 +2,21 @@ package io.ontoaxis.basic.repository.impl;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
+import io.ontoaxis.basic.audit.AuditCategory;
+import io.ontoaxis.basic.dto.AuditEntryDTO;
 import io.ontoaxis.basic.entity.SysChangeAuditLog;
 import io.ontoaxis.basic.repository.ChangeAuditLogRepository;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.pagination.AccessPage;
 
 import org.springframework.stereotype.Repository;
 
@@ -46,8 +52,8 @@ public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 		row.setResourceType(audit.resourceType());
 		row.setResourceId(audit.resourceId());
 		row.setOperation(audit.operation());
-		row.setActorIssuer(audit.actor().issuer());
-		row.setActorSubject(audit.actor().subject());
+		row.setActorIssuer(audit.actor() == null ? null : audit.actor().issuer());
+		row.setActorSubject(audit.actor() == null ? null : audit.actor().subject());
 		row.setTargetIssuer(audit.targetIdentity() == null ? null : audit.targetIdentity().issuer());
 		row.setTargetSubject(audit.targetIdentity() == null ? null : audit.targetIdentity().subject());
 		row.setSummary(audit.summary());
@@ -57,6 +63,56 @@ public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 		row.setOccurredAt(OffsetDateTime.now(ZoneOffset.UTC));
 		requireEntityManager().persist(row);
 		requireEntityManager().flush();
+	}
+
+	@Override
+	public AccessPage<AuditEntryDTO> findEntries(AuditCategory category, String query, OffsetDateTime start,
+			OffsetDateTime end, int page, int pageSize) {
+		String categoryFilter = switch (category) {
+			case OPERATION -> "l.resourceType in ('MENU','OPERATION_TYPE','PARAMETER','DICTIONARY')";
+			case LOGIN -> "l.resourceType='SESSION' and l.operation<>'ACCESS_DENIED'";
+			case SECURITY ->
+				"(l.resourceType in ('ROLE','ROLE_DATA_SCOPE','IDENTITY') or (l.resourceType='SESSION' and l.operation in ('LOGIN_FAILURE','AUTHORIZATION_FAILURE','IDENTITY_NOT_ADMITTED','ACCESS_DENIED','AUTHENTICATION_EXPIRED')))";
+		};
+		String from = """
+				from SysChangeAuditLog l
+				left join SysIdentity a on a.issuer=l.actorIssuer and a.subject=l.actorSubject
+				left join SysIdentity t on t.issuer=l.targetIssuer and t.subject=l.targetSubject
+				where
+				""" + categoryFilter;
+		if (start != null)
+			from += " and l.occurredAt>=:start";
+		if (end != null)
+			from += " and l.occurredAt<:end";
+		if (!query.isEmpty())
+			from += """
+					 and locate(lower(:keyword),lower(cast(function('concat_ws',' ',a.displayName,a.username,l.actorSubject,t.displayName,t.username,l.targetSubject,l.resourceType,l.operation,l.resourceId,
+					 function('jsonb_extract_path_text',coalesce(l.resultingState,l.previousState),'name'),
+					 function('jsonb_extract_path_text',coalesce(l.resultingState,l.previousState),'path')) as String)))>0
+					""";
+		String projection = """
+				select new io.ontoaxis.basic.dto.AuditEntryDTO(l.id,l.occurredAt,l.resourceType,l.resourceId,l.operation,
+				coalesce(nullif(a.displayName,''),nullif(a.username,''),l.actorSubject,'未认证'),
+				l.actorSubject,l.actorIssuer,coalesce(nullif(t.displayName,''),nullif(t.username,''),l.targetSubject),
+				coalesce(cast(function('jsonb_extract_path_text',coalesce(l.resultingState,l.previousState),'name') as String),
+				cast(function('jsonb_extract_path_text',coalesce(l.resultingState,l.previousState),'path') as String),
+				cast(function('jsonb_extract_path_text',coalesce(l.resultingState,l.previousState),'code') as String)))
+				""";
+		EntityManager manager = requireEntityManager();
+		TypedQuery<Long> count = manager.createQuery("select count(l) " + from, Long.class);
+		TypedQuery<AuditEntryDTO> rows = manager
+			.createQuery(projection + from + " order by l.occurredAt desc,l.id desc", AuditEntryDTO.class);
+		for (Query statement : List.of(count, rows)) {
+			if (start != null)
+				statement.setParameter("start", start);
+			if (end != null)
+				statement.setParameter("end", end);
+			if (!query.isEmpty())
+				statement.setParameter("keyword", query);
+		}
+		long total = count.getSingleResult();
+		List<AuditEntryDTO> items = rows.setFirstResult((page - 1) * pageSize).setMaxResults(pageSize).getResultList();
+		return new AccessPage<>(items, total);
 	}
 
 }

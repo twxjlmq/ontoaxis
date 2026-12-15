@@ -2,20 +2,20 @@ package io.ontoaxis.app;
 
 import java.util.Map;
 import java.util.Set;
-
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
-import io.ontoaxis.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -81,9 +81,16 @@ class AuthorizationRuntimeContextTest {
 				"", java.util.List.of());
 		org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
 		var delegate = mock(org.springframework.security.web.authentication.AuthenticationSuccessHandler.class);
+		var events = new java.util.ArrayList<Object>();
 		new io.ontoaxis.access.security.AuthorizationValidatingSuccessHandler(provider, delegate,
-				"/?loginError=authentication_failed")
+				"/?loginError=authentication_failed", events::add)
 			.onAuthenticationSuccess(request, response, authentication);
+		assertThat(events).singleElement()
+			.isInstanceOfSatisfying(io.ontoaxis.core.dto.ChangeAuditLogDTO.class, event -> {
+				assertThat(event.operation()).isEqualTo("AUTHORIZATION_FAILURE");
+				assertThat(event.actor().subject()).isEqualTo(IDENTITY.subject());
+				assertThat(event.toString()).doesNotContain("private-upstream-detail");
+			});
 		assertThat(session.isInvalid()).isTrue();
 		assertThat(org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication())
 			.isNull();

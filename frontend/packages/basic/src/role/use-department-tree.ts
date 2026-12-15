@@ -3,7 +3,7 @@ import { failureMessage } from '@ontoaxis/web'
 import { fetchDepartments } from './api'
 
 /** 成员筛选和数据范围共用同一棵实时部门树，分别使用对应的管理权限。 */
-export function useDepartmentTree(usage: 'member' | 'scope') {
+export function useDepartmentTree(usage: 'member' | 'scope' | 'directory') {
     const departmentError = ref('')
     const treeVersion = ref(0)
     const treeProps = { label: 'name', children: 'children', isLeaf: 'isLeaf' }

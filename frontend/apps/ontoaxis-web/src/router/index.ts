@@ -6,13 +6,42 @@ import {
     OperationTypesPage,
     DictionariesPage,
     ParametersPage,
+    DirectoryPage,
+    AuditLogPage,
+    auditPages,
 } from '@ontoaxis/basic'
+import ProfilePage from '../profile/index.vue'
 import SystemSettingsPage from '../settings/index.vue'
 
 /** 实际页面只在此处配置路由；菜单通过管理员填写的routePath引用。 */
 export const router = createRouter({
     history: createWebHistory(),
     routes: [
+        ...auditPages.map((view) => ({
+            name: `system.${view.category}-logs`,
+            path: `/system/${view.category}-logs`,
+            component: AuditLogPage,
+            props: { view },
+            meta: {
+                title: view.title,
+                requiredPermissions: [`system:${view.category}-log:read`],
+            },
+        })),
+        {
+            name: 'profile',
+            path: '/profile',
+            component: ProfilePage,
+            meta: { title: '个人中心', authenticatedOnly: true },
+        },
+        {
+            name: 'system.directory',
+            path: '/system/directory',
+            component: DirectoryPage,
+            meta: {
+                title: '用户与组织',
+                requiredPermissions: ['system:directory:read'],
+            },
+        },
         {
             name: 'system.dictionaries',
             path: '/system/dictionaries',

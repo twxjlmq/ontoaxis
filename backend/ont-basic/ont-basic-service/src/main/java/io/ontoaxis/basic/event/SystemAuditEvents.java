@@ -10,7 +10,17 @@ import io.ontoaxis.basic.dto.MenuDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.dto.RoleDataScopeSnapshotDTO;
+import io.ontoaxis.basic.dto.RoleGroupDTO;
+import io.ontoaxis.basic.entity.SysDictionary;
+import io.ontoaxis.basic.entity.SysIdentity;
+import io.ontoaxis.basic.entity.SysMenu;
+import io.ontoaxis.basic.entity.SysOperationType;
 import io.ontoaxis.basic.entity.SysParameter;
+import io.ontoaxis.basic.entity.SysRole;
+import io.ontoaxis.basic.entity.SysRoleDataScope;
+import io.ontoaxis.basic.entity.SysRoleGroup;
+import io.ontoaxis.basic.entity.SysRolePermission;
+import io.ontoaxis.basic.entity.SysSubjectRole;
 import io.ontoaxis.core.Auditable;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import org.slf4j.Logger;
@@ -40,7 +50,8 @@ public final class SystemAuditEvents {
 	 */
 	public static void publish(ApplicationEventPublisher events, Class<?> entityType, Object before, Object after,
 			DataChangeMetadataDTO metadata) {
-		if (!Auditable.class.isAssignableFrom(entityType) || !supports(entityType, after == null ? before : after)
+		if (!Auditable.class.isAssignableFrom(entityType) || (before == null && after == null)
+				|| (before != null && !supports(entityType, before)) || (after != null && !supports(entityType, after))
 				|| metadata.actor() == null) {
 			return;
 		}
@@ -74,9 +85,15 @@ public final class SystemAuditEvents {
 	 * @return 本模块是否有白名单映射
 	 */
 	private static boolean supports(Class<?> entityType, Object resource) {
-		return resource instanceof MenuDTO || resource instanceof OperationTypeDTO || resource instanceof RoleDTO
-				|| resource instanceof RoleDataScopeSnapshotDTO || resource instanceof DictionaryDTO
-				|| (entityType == SysParameter.class && resource instanceof Integer);
+		return entityType == SysRoleGroup.class && resource instanceof RoleGroupDTO
+				|| entityType == SysIdentity.class && resource instanceof Boolean
+				|| entityType == SysMenu.class && resource instanceof MenuDTO
+				|| entityType == SysOperationType.class && resource instanceof OperationTypeDTO
+				|| (entityType == SysRole.class || entityType == SysSubjectRole.class
+						|| entityType == SysRolePermission.class) && resource instanceof RoleDTO
+				|| entityType == SysRoleDataScope.class && resource instanceof RoleDataScopeSnapshotDTO
+				|| entityType == SysDictionary.class && resource instanceof DictionaryDTO
+				|| entityType == SysParameter.class && resource instanceof Integer;
 	}
 
 	/**
@@ -89,6 +106,11 @@ public final class SystemAuditEvents {
 		if (resource == null) {
 			return null;
 		}
+		if (resource instanceof Boolean suspended)
+			return Map.of("suspended", suspended);
+		if (resource instanceof RoleGroupDTO group)
+			return Map.of("roleId", group.roleId(), "groupId", group.groupId(), "issuer", group.issuer(), "path",
+					group.path());
 		if (resource instanceof Integer value && details.get("parameterCode") instanceof String code) {
 			return Map.of("code", code, "value", value);
 		}

@@ -59,3 +59,18 @@ Auditable 只控制审计消费者，不控制事件发布。业务仓储在构�
 整条变更审计链路统一使用ChangeAuditLog命名：ChangeAuditLogDTO、ChangeAuditLogService、ChangeAuditLogRepository及对应实现、SystemChangeAuditLogListener；组件由BasicConfiguration统一扫描。Service使用recordChange，仓储使用insertChangeLog，类、方法和Bean命名同步更新；不保留旧名兼容别名。
 
 事务仅声明在Service公开方法中。仓储负责实际写入与事件发布，使用业务Service事务；审计监听器自身不声明事务，委托DefaultChangeAuditLogService.recordChange以REQUIRES_NEW保存辅助日志。
+
+## 日志检索
+
+三个页面复用 `sys_change_audit_log`。服务端按固定入口校验权限并限定数据，各入口独立授权。对相同事件的多个视图只读取同一条记录。
+
+| 页面 | 读取权限 | 记录范围 |
+|---|---|---|
+| 操作日志 | `system:operation-log:read` | 菜单、操作类型、字典和系统参数变更 |
+| 登录日志 | `system:login-log:read` | 本应用登录成功或失败、登录授权读取失败、退出、会话过期和准入拒绝 |
+| 安全审计 | `system:security-log:read` | 角色、成员、群组映射、权限、数据范围、本地访问状态变更及认证异常、受保护请求的访问拒绝 |
+
+- 时间区间含起点、不含终点。筛选使用设备时间并提交带偏移的时间点，列表与详情按个人偏好显示。结果按事件时间、记录标识倒序分页。
+- 可搜索操作人、目标用户、操作编码、资源类型、标识、名称和群组路径。展示名取最近验证值，详情保留稳定身份。接口只返回白名单摘要，不返回原始 JSON 快照。
+- 登录失败无法确认身份时，允许 `SESSION` 的 `LOGIN_FAILURE` 同时缺少签发者及主体。其他事件仍要求完整可信身份。会话事件不记录认证码、令牌、回调参数或异常原文。
+- 新增事件从迁移和应用升级后开始采集，既有管理变更保留。数据库审计继续使用独立事务，写入失败不改变原业务结果。

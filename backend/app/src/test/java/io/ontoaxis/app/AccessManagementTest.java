@@ -1,13 +1,6 @@
 package io.ontoaxis.app;
 
-import io.ontoaxis.basic.repository.RoleDataScopeRepository;
-import org.springframework.context.annotation.ComponentScan;
-import io.ontoaxis.basic.entity.SysSubjectRole;
-import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
-import io.ontoaxis.core.event.DataChangeEvent;
 import java.time.Instant;
-import static io.ontoaxis.app.RepositoryTestTransactions.write;
-import static io.ontoaxis.app.RepositoryTestTransactions.writeResult;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,19 +10,23 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-import io.ontoaxis.basic.entity.SysRole;
-import io.ontoaxis.basic.repository.RoleRepository;
-import io.ontoaxis.core.enums.MenuType;
-import io.ontoaxis.core.security.authorization.AuthorizationService;
-import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.basic.capability.RolePermissions;
 import io.ontoaxis.basic.config.BasicConfiguration;
+import io.ontoaxis.basic.entity.SysRole;
+import io.ontoaxis.basic.entity.SysSubjectRole;
+import io.ontoaxis.basic.repository.RoleDataScopeRepository;
+import io.ontoaxis.basic.repository.RoleRepository;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
 import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.basic.service.RoleManagementService;
 import io.ontoaxis.basic.service.RoleMemberService;
 import io.ontoaxis.basic.service.RolePermissionService;
+import io.ontoaxis.core.enums.MenuType;
+import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
+import io.ontoaxis.core.event.DataChangeEvent;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +49,7 @@ import org.springframework.boot.test.context.assertj.AssertableApplicationContex
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -64,6 +62,8 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 
+import static io.ontoaxis.app.RepositoryTestTransactions.write;
+import static io.ontoaxis.app.RepositoryTestTransactions.writeResult;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -1388,13 +1388,13 @@ class AccessManagementTest {
 				requested.add("test:missing:read" + index);
 			}
 			requested.add(RolePermissions.MANAGE_PERMISSION);
-			var byPermission = repository.findEffectiveScopes(identity, requested);
+			var byPermission = repository.findEffectiveScopes(identity, Set.of(role.id(), unrelated.id()), requested);
 			assertThat(byPermission.get("test:secret:manage")).extracting(scope -> scope.roleId())
 				.containsExactly(role.id());
 			assertThat(byPermission.get(RolePermissions.MANAGE_PERMISSION)).extracting(scope -> scope.roleId())
 				.containsExactly(unrelated.id());
 			assertThat(byPermission.get("test:missing:read31")).isEmpty();
-			assertThat(repository.findEffectiveScopes(identity, Set.of())).isEmpty();
+			assertThat(repository.findEffectiveScopes(identity, Set.of(role.id(), unrelated.id()), Set.of())).isEmpty();
 			database.execute(
 					"create table public.test_scoped_resource(id varchar(10) primary key, owner_issuer varchar(512), owner_subject varchar(255), department_id varchar(255), label varchar(50))");
 			String[][] rows = { { "1", ISSUER, "member-a", "dept-a" }, { "2", ISSUER, "colleague", "dept-a" },
@@ -1689,6 +1689,9 @@ class AccessManagementTest {
 		try {
 			Object[] controllers = { context.getBean(OwnedResourceController.class),
 					context.getBean(io.ontoaxis.basic.controller.IdentityPlatformController.class),
+					context.getBean(io.ontoaxis.basic.controller.DirectoryController.class),
+					context.getBean(io.ontoaxis.basic.controller.RoleGroupController.class),
+					context.getBean(io.ontoaxis.basic.controller.ProfileController.class),
 					context.getBean(io.ontoaxis.basic.controller.RoleController.class),
 					context.getBean(io.ontoaxis.basic.controller.RolePermissionController.class),
 					context.getBean(io.ontoaxis.basic.controller.RoleMemberController.class),
@@ -1864,6 +1867,9 @@ class AccessManagementTest {
 			io.ontoaxis.access.config.PermissionInterceptionConfiguration.class,
 			io.ontoaxis.basic.controller.RoleController.class,
 			io.ontoaxis.basic.controller.IdentityPlatformController.class,
+			io.ontoaxis.basic.controller.DirectoryController.class,
+			io.ontoaxis.basic.controller.ProfileController.class,
+			io.ontoaxis.basic.controller.RoleGroupController.class,
 			io.ontoaxis.basic.controller.RolePermissionController.class,
 			io.ontoaxis.basic.controller.RoleMemberController.class,
 			io.ontoaxis.basic.controller.RoleDataScopeController.class,
@@ -1961,6 +1967,63 @@ class AccessManagementTest {
 				.build());
 		}
 
+	}
+
+	/** 直属群组在线授权，禁用、目录故障、解除映射都不能保留群组授予。 */
+	@Test
+	void resolvesLiveGroupGrantsAndSuspension() {
+		withContext(context -> {
+			context.getBean(IdentityInitializationService.class)
+				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var role = context.getBean(RoleManagementService.class)
+				.createRole("group_reader", "群组读者", true, BusinessWriteFixtures.metadata());
+			context.getBean(RolePermissionService.class)
+				.grantRolePermissions(role.id(), List.of("system:directory:read"), BusinessWriteFixtures.metadata());
+			String prefix = "/api/system/role/" + role.id() + "/group";
+			http(context, prefix + "/bind", "{\"groupId\":\"dept-a\"}", 200);
+			http(context, prefix + "/bind", "{\"groupId\":\"dept-a\"}", 200);
+			var links = context.getBean(io.ontoaxis.basic.service.RoleGroupService.class).findGroups(role.id());
+			assertThat(links).hasSize(1);
+			var roles = context.getBean(io.ontoaxis.basic.service.RoleService.class);
+			assertThat(roles.hasPermission(ISSUER, "viewer", "system:directory:read")).isTrue();
+			assertThat(roles.hasRole("https://other.invalid", "viewer", "group_reader")).isFalse();
+			assertThat(context.getBean(RoleMemberService.class).findRoleMembers(role.id())).isEmpty();
+			assertThat(http(context, "/api/system/identity-platform/directory/detail?subject=viewer", null, 200))
+				.contains("dept-a", "群组读者");
+			this.scopeDirectory.available = false;
+			assertThat(roles.hasAnyRole(ISSUER, "viewer")).isFalse();
+			assertThat(roles.hasRole(ISSUER, "admin", "system_admin")).isTrue();
+			this.scopeDirectory.available = true;
+			String access = "/api/system/identity-platform/directory/access";
+			http(context, access, "{\"subject\":\"admin\",\"suspended\":true,\"version\":0}", 409);
+			http(context, access, "{\"subject\":\"viewer\",\"suspended\":true,\"version\":0}", 200);
+			assertThat(roles.isSuspended(ISSUER, "viewer")).isTrue();
+			var admission = new io.ontoaxis.access.service.impl.DefaultIdentityAdmissionService(
+					new io.ontoaxis.access.IdentityAdmissionProperties(Set.of("viewer")),
+					context.getBean(ClientRegistrationRepository.class), roles);
+			assertThat(admission.isAdmitted(ISSUER, "viewer")).isFalse();
+			assertThat(roles.hasAnyRole(ISSUER, "viewer")).isFalse();
+			http(context, access, "{\"subject\":\"viewer\",\"suspended\":false,\"version\":0}", 409);
+			http(context, access, "{\"subject\":\"viewer\",\"suspended\":false,\"version\":1}", 200);
+			login("viewer");
+			assertThat(http(context, "/api/system/identity-platform/directory/user/list", null, 200))
+				.contains("selected");
+			http(context, access, "{\"subject\":\"admin\",\"suspended\":true,\"version\":0}", 403);
+			http(context, "/api/system/profile/time-zone", "{\"timeZone\":\"Asia/Shanghai\"}", 200);
+			http(context, "/api/system/profile/time-zone", "{\"timeZone\":\"invalid-zone\"}", 400);
+			assertThat(http(context, "/api/system/profile", null, 200)).contains("Asia/Shanghai");
+			login("admin");
+			assertThat(http(context, "/api/system/profile", null, 200)).doesNotContain("Asia/Shanghai");
+			http(context, prefix + "/" + links.getFirst().id() + "/unbind", "{}", 200);
+			assertThat(admission.isAdmitted(ISSUER, "viewer")).isTrue();
+			assertThat(context.getBean(DSLContext.class)
+				.fetch("select operation from sys_change_audit_log where operation in ('ROLE_GROUP_BOUND','ROLE_GROUP_UNBOUND','ACCESS_SUSPENDED','ACCESS_RESTORED')")
+				.getValues(0, String.class)).containsExactlyInAnyOrder("ROLE_GROUP_BOUND", "ROLE_GROUP_UNBOUND",
+						"ACCESS_SUSPENDED", "ACCESS_RESTORED");
+			assertThat(roles.hasAnyRole(ISSUER, "viewer")).isFalse();
+		});
 	}
 
 }

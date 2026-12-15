@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchCapabilities } from '@ontoaxis/access'
-import { fetchNavigation } from '@ontoaxis/basic'
+import { fetchNavigation, auditPages } from '@ontoaxis/basic'
 import { failureMessage, submitLogout } from '@ontoaxis/web'
 import {
     buildApplications,
@@ -72,11 +72,23 @@ export function useWorkspace() {
                 description: '维护字典选项，发布并查看历史版本。',
             },
             {
+                name: 'system.directory',
+                title: '用户与组织',
+                icon: 'lucide:users',
+                description: '查看身份平台用户、组织及角色来源。',
+            },
+            {
                 name: 'system.parameters',
                 title: '系统参数',
                 icon: 'lucide:sliders-horizontal',
                 description: '调整系统运行参数，查看默认值与生效范围。',
             },
+            ...auditPages.map(({ category, title, description, icon }) => ({
+                name: `system.${category}-logs`,
+                title,
+                description,
+                icon,
+            })),
         ].filter(
             (link) =>
                 router.hasRoute(link.name) &&

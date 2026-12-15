@@ -30,6 +30,29 @@ function parseRole(value: unknown): Role {
         version: integer(data.version),
     }
 }
+
+export type Group = components['schemas']['RoleGroupVO']
+const groupsUrl = (roleId: string) =>
+    `/api/system/role/${encodeURIComponent(roleId)}/group`
+export async function fetchGroups(roleId: string) {
+    return list(await requestJson(groupsUrl(roleId) + '/list'), (item) => {
+        const value = record(item)
+        return {
+            id: string(value.id),
+            path: string(value.path),
+        } satisfies Group
+    })
+}
+export async function bindGroup(roleId: string, groupId: string) {
+    const body: components['schemas']['BindGroupVO'] = { groupId }
+    await requestJson(groupsUrl(roleId) + '/bind', body)
+}
+export async function unbindGroup(roleId: string, id: string) {
+    await requestJson(
+        `${groupsUrl(roleId)}/${encodeURIComponent(id)}/unbind`,
+        {}
+    )
+}
 function parseIdentity(value: unknown): Identity {
     const data = record(value)
     return {
@@ -50,14 +73,15 @@ export async function fetchRoles(q: string, page: number) {
 export async function fetchMemberCandidates(
     q: string,
     page: number,
-    departmentId?: string
+    departmentId?: string,
+    usage: 'member' | 'directory' = 'member'
 ): Promise<components['schemas']['RoleMemberCandidatesVO']> {
     const params = new URLSearchParams({ page: String(page), pageSize: '20' })
     if (departmentId) params.set('departmentId', departmentId)
     else params.set('q', q)
     const data = record(
         await requestJson(
-            `/api/system/identity-platform/member/user/list?${params}`
+            `/api/system/identity-platform/${usage}/user/list?${params}`
         )
     )
     return {
@@ -181,7 +205,7 @@ export type RoleDataScope = components['schemas']['RoleDataScopeVO']
 export type ScopeSave = components['schemas']['SaveRoleDataScopeVO']
 export type AuthorizationMenu = components['schemas']['AuthorizationMenuVO']
 
-function parseDirectoryUser(value: unknown): DirectoryUser {
+export function parseDirectoryUser(value: unknown): DirectoryUser {
     const data = record(value)
     return {
         id: string(data.id),
@@ -190,7 +214,7 @@ function parseDirectoryUser(value: unknown): DirectoryUser {
         enabled: boolean(data.enabled),
     }
 }
-function parseDepartment(value: unknown): DirectoryDepartment {
+export function parseDepartment(value: unknown): DirectoryDepartment {
     const data = record(value)
     return {
         id: string(data.id),
@@ -255,9 +279,9 @@ export async function searchDirectoryUsers(q: string, page: number) {
 }
 export async function fetchDepartments(
     parentId?: string,
-    usage: 'scope' | 'member' = 'scope'
+    usage: 'scope' | 'member' | 'directory' = 'scope'
 ): Promise<DirectoryDepartment[]> {
-    const prefix = usage === 'member' ? 'member/' : ''
+    const prefix = usage === 'scope' ? '' : `${usage}/`
     const query = parentId ? `?parentId=${encodeURIComponent(parentId)}` : ''
     return list(
         await requestJson(
