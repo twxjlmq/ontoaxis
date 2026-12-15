@@ -1,16 +1,20 @@
 package io.ontoaxis.basic.service.impl;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.TreeSet;
 
 import io.ontoaxis.basic.dto.IdentityDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
-import io.ontoaxis.basic.repository.IdentityMappingRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.service.RoleMemberService;
 import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.DirectoryLookupBudget;
+import io.ontoaxis.core.security.identity.DirectoryUser;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,24 +31,28 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DefaultRoleMemberService implements RoleMemberService {
 
-	private final RoleRepositoryOperations roleRepository;
+	private final RoleRepositoryOperations roleRepositoryOperations;
 
 	private final SubjectRoleRepository subjectRoleRepository;
 
-	private final Optional<IdentityMappingRepository> identityMappingRepository;
+	private final IdentityPlatformDirectory identityPlatformDirectory;
+
+	private final RoleMemberWriter roleMemberWriter;
 
 	/**
 	 * 装配此服务的明确协作者。
-	 * @param roleRepository 角色定义持久化
+	 * @param roleRepositoryOperations 角色定义持久化
 	 * @param subjectRoleRepository 身份角色关联
-	 * @param identityMappingRepository 已登记身份查询
+	 * @param identityPlatformDirectory 身份平台只读目录
+	 * @param roleMemberWriter 已核验身份与成员关联的事务写入
 	 */
-	public DefaultRoleMemberService(RoleRepositoryOperations roleRepository,
-			SubjectRoleRepository subjectRoleRepository,
-			Optional<IdentityMappingRepository> identityMappingRepository) {
-		this.roleRepository = roleRepository;
+	public DefaultRoleMemberService(RoleRepositoryOperations roleRepositoryOperations,
+			SubjectRoleRepository subjectRoleRepository, IdentityPlatformDirectory identityPlatformDirectory,
+			RoleMemberWriter roleMemberWriter) {
+		this.roleRepositoryOperations = roleRepositoryOperations;
 		this.subjectRoleRepository = subjectRoleRepository;
-		this.identityMappingRepository = identityMappingRepository;
+		this.identityPlatformDirectory = identityPlatformDirectory;
+		this.roleMemberWriter = roleMemberWriter;
 	}
 
 	/**
@@ -54,36 +62,41 @@ public class DefaultRoleMemberService implements RoleMemberService {
 	 */
 	@Override
 	public List<IdentityDTO> findRoleMembers(String roleId) {
-		this.roleRepository.getRoleById(roleId);
-		return this.subjectRoleRepository.findRoleMembers(roleId);
+		this.roleRepositoryOperations.getRoleById(roleId);
+		List<IdentityDTO> members = this.subjectRoleRepository.findRoleMembers(roleId);
+		DirectoryDisplayLookup display = new DirectoryDisplayLookup(this.identityPlatformDirectory);
+		return members.stream().map(display::member).toList();
 	}
 
 	/**
-	 * 分配角色成员，重复关联不发布变更。
+	 * 共用一次目录时间预算，在写事务前核实全部账号。统一写入顺序，避免并发分配时交叉锁定身份。
 	 * @param roleId 角色稳定标识
 	 * @param issuer 目标身份签发者
-	 * @param subject 目标稳定主体
+	 * @param subjects 目标稳定主体列表
 	 * @param metadata 服务端审计身份及目标版本前置条件
 	 * @return 当前角色
 	 */
 	@Override
-	@Transactional
-	public RoleDTO assignRoleMember(String roleId, String issuer, String subject, WriteMetadataDTO metadata) {
-		RoleDTO role = this.roleRepository.getRoleByIdForUpdate(roleId);
-		metadata.verifyVersion(role.version());
-		validateMemberIdentity(issuer, subject);
-		List<IdentityDTO> members = this.subjectRoleRepository.findRoleMembers(role.id());
-		if (members.size() >= 1000 && members.stream()
-			.noneMatch(member -> member.issuer().equals(issuer) && member.subject().equals(subject))) {
-			throw new BusinessException(409, "MEMBER_LIMIT", "角色成员达到首期上限");
+	public RoleDTO assignRoleMembers(String roleId, String issuer, List<String> subjects, WriteMetadataDTO metadata) {
+		if (subjects == null || subjects.isEmpty() || subjects.size() > 100) {
+			throw new BusinessException(400, "INVALID_INPUT", "每次请选择 1 到 100 名用户");
 		}
-		if (!role.enabled() || !this.identityMappingRepository
-			.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"))
-			.existsByIssuerAndSubject(issuer, subject)) {
-			throw new BusinessException(400, "INVALID_INPUT", "请选择可信的已登记身份及启用角色");
+		subjects.forEach(subject -> validateMemberIdentity(issuer, subject));
+		DirectoryLookupBudget budget = new DirectoryLookupBudget();
+		if (!issuer.equals(this.identityPlatformDirectory.issuer())) {
+			throw new BusinessException(400, "INVALID_INPUT", "所选用户与当前身份源不一致");
 		}
-		this.subjectRoleRepository.insertRoleMember(role.id(), issuer, subject, metadata);
-		return role;
+		List<AuthenticatedIdentity> identities = new ArrayList<>();
+		for (String subject : new TreeSet<>(subjects)) {
+			budget.check();
+			DirectoryUser user = this.identityPlatformDirectory.getUser(subject);
+			budget.check();
+			if (!subject.equals(user.id()) || !user.enabled()) {
+				throw new BusinessException(400, "INVALID_INPUT", "请选择身份平台中已启用的用户");
+			}
+			identities.add(new AuthenticatedIdentity(issuer, user.id(), user.username(), user.displayName()));
+		}
+		return this.roleMemberWriter.assign(roleId, identities, metadata);
 	}
 
 	/**
@@ -97,7 +110,7 @@ public class DefaultRoleMemberService implements RoleMemberService {
 	@Override
 	@Transactional
 	public RoleDTO revokeRoleMember(String roleId, String issuer, String subject, WriteMetadataDTO metadata) {
-		RoleDTO role = this.roleRepository.getRoleByIdForUpdate(roleId);
+		RoleDTO role = this.roleRepositoryOperations.getRoleByIdForUpdate(roleId);
 		metadata.verifyVersion(role.version());
 		validateMemberIdentity(issuer, subject);
 		if ("system_admin".equals(role.code())) {

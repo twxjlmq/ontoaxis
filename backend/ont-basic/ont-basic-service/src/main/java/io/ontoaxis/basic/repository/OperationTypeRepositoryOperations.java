@@ -1,12 +1,13 @@
 package io.ontoaxis.basic.repository;
 
 import java.util.List;
-
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
-import io.ontoaxis.core.pagination.AccessPage;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
+import io.ontoaxis.core.pagination.AccessPage;
 
 /**
  * 持久化统一操作类型，不负责权限执行。
@@ -32,6 +33,11 @@ public interface OperationTypeRepositoryOperations {
 	List<OperationTypeDTO> findOperationTypes();
 
 	/**
+	 * @return 包含内置项和停用项的操作类型总数
+	 */
+	long countOperationTypes();
+
+	/**
 	 * 按稳定标识读取类型。
 	 * @param id UUID格式ID
 	 * @return 存在的类型
@@ -43,7 +49,7 @@ public interface OperationTypeRepositoryOperations {
 	 * @param ids 至多50个规范UUID
 	 * @return 按标识索引的存在类型
 	 */
-	java.util.Map<String, OperationTypeDTO> findByIds(java.util.Set<String> ids);
+	Map<String, OperationTypeDTO> findByIds(Set<String> ids);
 
 	/**
 	 * 检查稳定编码是否已存在。
@@ -55,6 +61,7 @@ public interface OperationTypeRepositoryOperations {
 	/**
 	 * 新增目录记录。
 	 * @param type 新目录项
+	 * @param metadata 可信写入元数据
 	 */
 	void insert(OperationTypeDTO type, WriteMetadataDTO metadata);
 
@@ -62,6 +69,7 @@ public interface OperationTypeRepositoryOperations {
 	 * 按版本修改操作类型。
 	 * @param type 新状态
 	 * @param expectedVersion 预期版本
+	 * @param metadata 可信写入元数据
 	 * @return 更新是否成功
 	 */
 	boolean update(OperationTypeDTO type, int expectedVersion, WriteMetadataDTO metadata);
@@ -76,6 +84,7 @@ public interface OperationTypeRepositoryOperations {
 	/**
 	 * 删除无引用的非内置类型。
 	 * @param id 类型ID
+	 * @param metadata 可信写入元数据
 	 * @return 删除是否成功
 	 */
 	boolean deleteType(String id, WriteMetadataDTO metadata);

@@ -1,10 +1,8 @@
 <template>
     <section class="ont-home">
-        <div class="ont-home-intro">
-            <p class="ont-home-eyebrow">ONTOAXIS / WORKSPACE</p>
+        <div class="ont-home-intro ont-wallpaper">
             <h1>工作空间</h1>
             <h2>你好，{{ accountName }}</h2>
-            <p>连接数据、知识与行动。从一个应用开始。</p>
         </div>
         <div class="ont-section-heading">
             <h3>可用应用</h3>
@@ -13,22 +11,14 @@
         <div
             v-if="applications.length"
             class="ont-application-grid">
-            <router-link
+            <navigation-card
                 v-for="application in applications"
                 :key="application.menu.id"
                 :to="application.target"
-                class="ont-application-card">
-                <span class="ont-application-icon">
-                    <ont-icon :name="application.menu.icon" />
-                </span>
-                <div>
-                    <h3>{{ application.menu.name }}</h3>
-                    <p>{{ application.pages.length }} 个可访问页面</p>
-                </div>
-                <ont-icon
-                    name="ArrowRight"
-                    class="ont-card-arrow" />
-            </router-link>
+                :icon="application.menu.icon"
+                :description="`${application.pages.length} 个可访问页面`">
+                <h3>{{ application.menu.name }}</h3>
+            </navigation-card>
         </div>
         <el-empty
             v-else
@@ -41,23 +31,25 @@
             v-if="recoveryLinks.length"
             class="ont-home-tools">
             <h3>管理快捷入口</h3>
-            <p>管理应用配置与访问权限。</p>
             <div>
-                <router-link
+                <el-button
                     v-for="link in recoveryLinks"
                     :key="link.name"
+                    :tag="RouterLink"
+                    size="large"
                     :to="{ name: link.name }">
-                    <ont-icon :name="link.icon" />
+                    <template #icon><ont-icon :name="link.icon" /></template>
                     {{ link.title }}
-                </router-link>
+                </el-button>
             </div>
         </div>
     </section>
 </template>
 <script lang="ts" setup>
 import { RouterLink } from 'vue-router'
-import { ElEmpty } from 'element-plus'
+import { ElButton, ElEmpty } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
+import NavigationCard from './navigation-card.vue'
 import type { WorkspaceApplication } from './application-navigation'
 defineProps<{
     hasSearch?: boolean
@@ -68,120 +60,89 @@ defineProps<{
 </script>
 <style scoped>
 .ont-home {
-    max-width: 1160px;
+    max-width: 1100px;
     margin: 0 auto;
-    padding: 32px 12px;
 }
 .ont-home-intro {
-    margin-bottom: 44px;
+    padding: clamp(28px, 4vw, 54px) clamp(24px, 4vw, 48px);
+    border-radius: 24px;
+    margin-bottom: 36px;
+    overflow-wrap: anywhere;
+    position: relative;
+    isolation: isolate;
 }
-.ont-home-eyebrow {
-    color: var(--el-color-primary);
-    font-size: 11px;
-    letter-spacing: 0.16em;
-    font-weight: 600;
+.ont-home-intro::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(
+        95deg,
+        var(--ont-shell-color),
+        color-mix(in srgb, var(--ont-shell-color) 85%, transparent) 30%,
+        transparent 75%
+    );
 }
 h1 {
-    font-size: 32px;
-    font-weight: 600;
-    margin: 14px 0 20px;
+    font-size: clamp(28px, 3vw, 38px);
+    font-weight: 650;
+    margin: 0;
     letter-spacing: -0.03em;
 }
 h2 {
-    font-size: 16px;
+    font-size: var(--el-font-size-medium);
     font-weight: 500;
-    margin: 0 0 10px;
-}
-p {
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
+    color: var(--el-text-color-regular);
+    margin: 12px 0 0;
 }
 .ont-section-heading {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 12px;
     margin-bottom: 16px;
 }
 h3 {
-    font-size: 14px;
+    font-size: var(--el-font-size-large);
     font-weight: 600;
     margin: 0;
 }
+.ont-navigation-link h3 {
+    font-size: var(--el-font-size-medium);
+}
 .ont-section-heading span {
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--el-font-size-small);
 }
 .ont-application-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 18px;
 }
-.ont-application-card {
-    border: 1px solid var(--el-border-color-lighter);
-    background: var(--el-bg-color);
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 24px;
-    color: var(--el-text-color-primary);
-    text-decoration: none;
-    transition:
-        border-color 0.15s,
-        box-shadow 0.15s;
-}
-.ont-application-card:hover {
-    border-color: var(--el-color-primary-light-5);
-    box-shadow: var(--el-box-shadow-lighter);
-}
-.ont-application-card:focus-visible {
-    outline: 2px solid var(--el-color-primary);
-    outline-offset: 2px;
-}
-.ont-application-icon {
-    flex: none;
-    font-size: 24px;
-    color: var(--el-color-primary);
-    padding: 10px;
-    border-radius: 6px;
-    background: var(--el-color-primary-light-9);
-    display: flex;
-}
-.ont-application-card p {
-    margin: 8px 0 0;
-    font-size: 12px;
-}
-.ont-card-arrow {
-    margin-left: auto;
-    color: var(--el-text-color-placeholder);
-}
 .ont-home-tools {
-    margin-top: 44px;
-    padding-top: 24px;
-    border-top: 1px solid var(--el-border-color-lighter);
+    margin-top: 36px;
 }
 .ont-home-tools > div {
     display: flex;
-    gap: 24px;
+    margin-top: 16px;
+    gap: 12px;
     flex-wrap: wrap;
 }
 .ont-home-tools a {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    color: var(--el-color-primary);
-    font-size: 13px;
+    margin: 0;
     text-decoration: none;
 }
+.ont-home-tools .el-icon {
+    font-size: 18px;
+    color: var(--el-color-primary);
+}
 @media (max-width: 600px) {
-    .ont-home {
-        padding: 16px 0;
+    .ont-home-intro {
+        border-radius: 16px;
+        margin-bottom: 24px;
     }
-    h1 {
-        font-size: 27px;
-    }
-    .ont-application-card {
-        padding: 20px 16px;
+    .ont-application-grid {
+        gap: 12px;
     }
 }
 </style>

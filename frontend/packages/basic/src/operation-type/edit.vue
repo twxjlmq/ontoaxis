@@ -3,6 +3,9 @@
         :title="value ? '编辑操作类型' : '新增操作类型'"
         description="稳定编码用于识别实现的操作，新增目录项不会自动生成业务按钮。"
         :busy="busy"
+        save-text="保存操作类型"
+        :save-disabled="!canSave()"
+        @save="save"
         width="min(94vw, 600px)"
         @close="$emit('close')">
         <el-alert
@@ -64,20 +67,6 @@
                     aria-label="启用" />
             </el-form-item>
         </el-form>
-        <template #footer>
-            <el-button
-                :disabled="busy"
-                @click="$emit('close')">
-                取消
-            </el-button>
-            <el-button
-                type="primary"
-                :loading="busy"
-                :disabled="!canSave()"
-                @click="save">
-                保存操作类型
-            </el-button>
-        </template>
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
@@ -89,11 +78,11 @@ import {
     ElInput,
     ElInputNumber,
     ElSwitch,
-    ElButton,
 } from 'element-plus'
 import { OntManagementDialog, OntFormLabel, usePermissions } from '@ontoaxis/ui'
 import { failureMessage } from '@ontoaxis/web'
 import { saveOperationType, type OperationType } from './api'
+defineOptions({ name: 'OntOperationTypeEditor' })
 const props = defineProps<{ value: OperationType | null }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const { canOperate } = usePermissions()

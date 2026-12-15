@@ -35,13 +35,13 @@ export function useWorkspace() {
             {
                 name: 'system.roles',
                 title: '角色管理',
-                icon: 'User',
+                icon: 'lucide:shield-check',
                 description: '管理角色、成员及功能权限。',
             },
             {
                 name: 'system.menus',
                 title: '菜单管理',
-                icon: 'Setting',
+                icon: 'lucide:panels-top-left',
                 description: '配置应用、分组、页面和导航图标。',
             },
             ...(canOpen(['system:menu:read']) &&
@@ -52,7 +52,7 @@ export function useWorkspace() {
                       {
                           name: 'system.menus',
                           title: '恢复菜单配置',
-                          icon: 'Setting',
+                          icon: 'lucide:rotate-ccw',
                           description:
                               '在菜单或操作绑定不可用时，按实际菜单权限修复配置。',
                           query: { recovery: 'true' },
@@ -62,8 +62,20 @@ export function useWorkspace() {
             {
                 name: 'system.operation-types',
                 title: '操作类型',
-                icon: 'Setting',
+                icon: 'lucide:mouse-pointer-click',
                 description: '维护可配置的操作类型目录。',
+            },
+            {
+                name: 'system.dictionaries',
+                title: '字典管理',
+                icon: 'lucide:book-open',
+                description: '维护字典选项，发布并查看历史版本。',
+            },
+            {
+                name: 'system.parameters',
+                title: '系统参数',
+                icon: 'lucide:sliders-horizontal',
+                description: '调整系统运行参数，查看默认值与生效范围。',
             },
         ].filter(
             (link) =>

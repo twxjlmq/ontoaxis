@@ -2,7 +2,7 @@
 
 连接数据、知识与行动。以本体对象、关联和动作为核心，将数据接入、清洗、数据集、函数、自动化、知识与 AI 组合为可执行业务系统。
 
-当前已实现 Keycloak 登录/退出、首次管理员初始化、角色管理、角色权限与成员配置、菜单管理及登录后的工作台。数据接入、本体、函数、自动化、Wiki 与 AIP 等业务模块仍为骨架。管理功能的使用流程与边界见[管理功能实现说明](docs/design/access-menu-implementation.md)。
+当前已实现 Keycloak 登录/退出、首次管理员初始化、工作台、角色授权与成员配置、菜单管理、操作类型、字典管理及系统参数。数据接入、本体、函数、自动化、Wiki 与 AIP 等业务模块仍为骨架。使用流程与边界见[角色和菜单管理](docs/design/access-menu-implementation.md)及[字典与系统参数](docs/design/dictionary-parameters.md)。
 前端 Vue 与后端 Spring Boot 独立构建、独立部署；Nginx 提供静态页面并代理后端接口，浏览器保持同源访问。
 
 ## 环境
@@ -134,13 +134,13 @@ flowchart TB
 | `apps/ontoaxis-web`（`@ontoaxis/app`） | Vue 应用与 Vite 构建入口；组合登录、工作台、角色/菜单路由及模块注册 |
 | `@ontoaxis/contract` | OpenAPI / JSON Schema 生成契约；已提供当前会话类型，不手写后端 DTO 副本 |
 | `@ontoaxis/web` | 请求调用器、错误处理、登录/退出导航与模块注册契约 |
-| `@ontoaxis/ui` | 通用界面组件与交互约定，当前为空导出骨架 |
+| `@ontoaxis/ui` | 共用列表、表格、管理弹窗、图标与权限交互 |
 | `@ontoaxis/renderer` | 配置驱动的页面/控件渲染能力，当前为空导出骨架 |
 
 | 业务包 | 职责 |
 |---|---|
 | `@ontoaxis/access` | 登录、当前用户、退出及本人有效权限查询 |
-| `@ontoaxis/basic` | 角色、授权、成员、数据范围配置、菜单、字典、参数与通知 |
+| `@ontoaxis/basic` | 角色、授权、成员、数据范围配置、菜单、操作类型、字典与系统参数 |
 | `@ontoaxis/dataconnection` | 数据连接与接入 |
 | `@ontoaxis/pipeline` | 清洗规则、转换与质量 |
 | `@ontoaxis/dataset` | 数据集定义、构建与发布 |
@@ -209,6 +209,8 @@ if (-not (Test-Path .local/application-login.properties)) {
 
 编辑 `.local/application-login.properties`：填写 OIDC client secret 及初始管理员用户名；本地业务 PostgreSQL 默认密码为 `123456789`，密码不同再通过环境变量或本机配置覆盖，不需要复制用户 ID。已有本机配置请合并初始化开关、用户名和数据库连接项，不覆盖原有 secret。
 示例的 Keycloak 地址为 localhost:18080/realms/ontoaxis；应用端口8082；Keycloak须登记对应登录/退出回调。
+
+角色成员和数据权限另需[配置 Keycloak 只读目录客户端](docs/design/identity-platform-directory.md)。将 [配置示例](backend/config/application-identity-directory.properties.example) 合并到本机配置，在环境中提供独立的客户端 ID 和密钥。当前 Realm 的所有群组按层级作为部门，无需指定根群组或预先导入用户。
 真实配置被忽略，模板不含真实账户密码或secret；用户密码只在 Keycloak 登录页面输入。
 
 完成后端构建后，从仓库根启动；前端另用 Vite 运行：

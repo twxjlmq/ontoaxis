@@ -337,6 +337,8 @@ class AuthorizationDeltaTest {
 						HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 						DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 						JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
+				.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class,
+						AccessManagementTest.ScopeDirectory::new)
 				.withUserConfiguration(TestConfiguration.class)
 				.withPropertyValues("spring.datasource.url=" + postgres.getJdbcUrl(),
 						"spring.datasource.username=" + postgres.getUsername(),

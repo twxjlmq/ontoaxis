@@ -4,36 +4,46 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import io.ontoaxis.access.config.IdentityPlatformProperties;
+import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
 import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
-import io.ontoaxis.core.exception.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
+import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * 通过固定可信Keycloak provider读取真实用户和根内Realm Groups；禁止重定向，所有遍历有界。
+ * 通过固定可信Keycloak provider读取真实用户和当前Realm的所有群组；禁止重定向，所有遍历有界。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -42,7 +52,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	private static final Logger logger = LoggerFactory.getLogger(KeycloakIdentityPlatformDirectory.class);
 
-	private final IdentityPlatformProperties identityPlatformProperties;
+	private static final int MEMBER_BATCH_SIZE = 100;
 
 	private final Optional<ClientRegistrationRepository> clientRegistrationRepository;
 
@@ -54,12 +64,9 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	/**
 	 * 创建仅在使用时检查配置的出站目录。
-	 * @param identityPlatformProperties 根群组配置
 	 * @param clientRegistrationRepository 可缺省客户端仓储
 	 */
-	public KeycloakIdentityPlatformDirectory(IdentityPlatformProperties identityPlatformProperties,
-			Optional<ClientRegistrationRepository> clientRegistrationRepository) {
-		this.identityPlatformProperties = identityPlatformProperties;
+	public KeycloakIdentityPlatformDirectory(Optional<ClientRegistrationRepository> clientRegistrationRepository) {
 		this.clientRegistrationRepository = clientRegistrationRepository;
 		HttpClient httpClient = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(3))
@@ -72,10 +79,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	@Override
 	public String issuer() {
-		return budget(() -> {
-			return registration().getProviderDetails().getIssuerUri();
-
-		});
+		return budget(() -> registration().getProviderDetails().getIssuerUri());
 	}
 
 	/** 核实独立注册与网页登录共享可信签发者，禁止任意管理地址和令牌地址。 */
@@ -105,26 +109,13 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	}
 
 	/** 获取受控的服务账户令牌，不记录第三方异常原文。 */
-	private synchronized String token() {
+	private synchronized String getDirectoryToken() {
 		checkDeadline();
 		registration();
 		if (this.authorizedClientManager == null) {
-			ClientRegistrationRepository repository = this.clientRegistrationRepository.orElseThrow(this::unavailable);
-			AuthorizedClientServiceOAuth2AuthorizedClientManager manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(
-					repository, new InMemoryOAuth2AuthorizedClientService(repository));
-			RestClientClientCredentialsTokenResponseClient tokenClient = new RestClientClientCredentialsTokenResponseClient();
-			tokenClient.setRestClient(this.restClient.mutate()
-				.messageConverters(converters -> converters.add(0,
-						new org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter()))
-				.defaultStatusHandler(
-						new org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler())
-				.build());
-			manager.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
-				.clientCredentials(configurer -> configurer.accessTokenResponseClient(tokenClient))
-				.build());
-			this.authorizedClientManager = manager;
+			this.authorizedClientManager = createAuthorizedClientManager();
 		}
-		org.springframework.security.oauth2.client.OAuth2AuthorizedClient client = this.authorizedClientManager
+		OAuth2AuthorizedClient client = this.authorizedClientManager
 			.authorize(OAuth2AuthorizeRequest.withClientRegistrationId("keycloak-directory")
 				.principal("ontoaxis-identity-directory")
 				.build());
@@ -132,6 +123,25 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 			throw unavailable();
 		}
 		return client.getAccessToken().getTokenValue();
+	}
+
+	/**
+	 * @return 使用当前只读目录客户端和受限 HTTP 配置的令牌管理器
+	 */
+	private OAuth2AuthorizedClientManager createAuthorizedClientManager() {
+		ClientRegistrationRepository repository = this.clientRegistrationRepository.orElseThrow(this::unavailable);
+		OAuth2AuthorizedClientService clients = new InMemoryOAuth2AuthorizedClientService(repository);
+		AuthorizedClientServiceOAuth2AuthorizedClientManager oauth = new AuthorizedClientServiceOAuth2AuthorizedClientManager(
+				repository, clients);
+		RestClientClientCredentialsTokenResponseClient tokenClient = new RestClientClientCredentialsTokenResponseClient();
+		tokenClient.setRestClient(this.restClient.mutate()
+			.messageConverters(converters -> converters.add(0, new OAuth2AccessTokenResponseHttpMessageConverter()))
+			.defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
+			.build());
+		oauth.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
+			.clientCredentials(configurer -> configurer.accessTokenResponseClient(tokenClient))
+			.build());
+		return oauth;
 	}
 
 	/** 仅向由可信issuer推导的Admin REST发送GET。 */
@@ -143,7 +153,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 			String base = issuer.substring(0, realm) + "/admin" + issuer.substring(realm);
 			T result = this.restClient.get()
 				.uri(base + path, parameters)
-				.headers(headers -> headers.setBearerAuth(token()))
+				.headers(headers -> headers.setBearerAuth(getDirectoryToken()))
 				.retrieve()
 				.body(type);
 			if (result == null) {
@@ -170,26 +180,130 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	@Override
 	public AccessPage<DirectoryUser> findUsers(String q, int page, int pageSize) {
 		return budget(() -> {
-			if (q == null || q.length() > 128 || page < 1 || page > 10000 || pageSize < 1 || pageSize > 100) {
-				throw new IllegalArgumentException("用户分页参数不正确");
-			}
-			User[] users = read("/users?search={q}&first={first}&max={max}&briefRepresentation=true", User[].class, q,
-					(page - 1) * pageSize, pageSize);
+			validatePage(q, page, pageSize);
+			User[] users = users(q, (page - 1) * pageSize, pageSize);
 			Long count = read("/users/count?search={q}", Long.class, q);
 			if (users.length > pageSize || count < 0) {
 				throw unavailable();
 			}
-			return new AccessPage<>(java.util.Arrays.stream(users).map(this::user).toList(), count);
-
+			return new AccessPage<>(Arrays.stream(users).map(this::user).toList(), count);
 		});
+	}
+
+	/**
+	 * 校验出站目录查询上限。
+	 * @param q 搜索词
+	 * @param page 页码
+	 * @param pageSize 每页数量
+	 */
+	private void validatePage(String q, int page, int pageSize) {
+		if (q == null || q.length() > 128 || page < 1 || page > 10000 || pageSize < 1 || pageSize > 100) {
+			throw new IllegalArgumentException("用户分页参数不正确");
+		}
+	}
+
+	/**
+	 * 实时搜索当前身份域用户。
+	 * @param q 搜索词
+	 * @param first 起始偏移
+	 * @param max 最大返回数量
+	 * @return 用户简要信息
+	 */
+	private User[] users(String q, int first, int max) {
+		return read("/users?search={q}&first={first}&max={max}&briefRepresentation=true", User[].class, q, first, max);
+	}
+
+	@Override
+	public Slice<DirectoryUser> findMemberCandidates(String q, String departmentId, int page, int pageSize) {
+		return budget(() -> {
+			validatePage(q, page, pageSize);
+			int first = (page - 1) * pageSize;
+			// 群组成员接口没有总数，多取一条判断是否还有下一页。
+			User[] candidates;
+			if (departmentId == null || departmentId.isBlank()) {
+				candidates = users(q, first, pageSize + 1);
+			}
+			else {
+				if (!q.isBlank()) {
+					throw new IllegalArgumentException("按部门浏览与全局搜索不能同时使用");
+				}
+				candidates = departmentMembers(departmentId, first, pageSize + 1);
+			}
+			if (candidates.length > pageSize + 1) {
+				throw unavailable();
+			}
+			return new SliceImpl<>(Arrays.stream(candidates).limit(pageSize).map(this::user).toList(),
+					PageRequest.of(page - 1, pageSize), candidates.length > pageSize);
+		});
+	}
+
+	/**
+	 * 按部门层级顺序合并成员。同一用户可属于多个群组，去重后才计算分页偏移。
+	 * @param departmentId 起始部门
+	 * @param first 跳过的用户数
+	 * @param max 最多读取的用户数，含判断下一页所需的一条
+	 * @return 当前页候选
+	 */
+	private User[] departmentMembers(String departmentId, int first, int max) {
+		Set<String> departments = findDepartmentAndDescendantIds(Set.of(departmentId));
+		if (departments.size() == 1) {
+			return directMembers(departmentId, first, max);
+		}
+		Set<String> seen = new HashSet<>();
+		List<User> page = new ArrayList<>(max);
+		int batches = 0;
+		for (String groupId : departments) {
+			for (int offset = 0;; offset += MEMBER_BATCH_SIZE) {
+				if (++batches > 10000) {
+					throw limit();
+				}
+				User[] members = directMembers(groupId, offset, MEMBER_BATCH_SIZE);
+				for (User member : members) {
+					id(member.id());
+					if (!seen.add(member.id()) || seen.size() <= first) {
+						continue;
+					}
+					page.add(member);
+					if (page.size() == max) {
+						return page.toArray(User[]::new);
+					}
+				}
+				if (members.length < MEMBER_BATCH_SIZE) {
+					break;
+				}
+			}
+		}
+		return page.toArray(User[]::new);
+	}
+
+	/**
+	 * 分页读取单个群组的直接成员。
+	 * @param departmentId 群组标识
+	 * @param first 起始偏移
+	 * @param max 读取上限
+	 * @return 当前批次的群组成员
+	 */
+	private User[] directMembers(String departmentId, int first, int max) {
+		User[] members = read("/groups/{id}/members?first={first}&max={max}&briefRepresentation=true", User[].class,
+				departmentId, first, max);
+		if (members.length > max) {
+			throw unavailable();
+		}
+		return members;
 	}
 
 	@Override
 	public DirectoryUser getUser(String userId) {
 		return budget(() -> {
 			id(userId);
-			return user(read("/users/{id}", User.class, userId));
-
+			User found = read("/users/{id}", User.class, userId);
+			if (!userId.equals(found.id())) {
+				throw unavailable();
+			}
+			if (found.serviceAccountClientId() != null) {
+				throw missing();
+			}
+			return user(found);
 		});
 	}
 
@@ -203,84 +317,76 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 				Boolean.TRUE.equals(user.enabled()));
 	}
 
-	/** 获取配置根，未配置不允许任何部门查询。 */
-	private Group root() {
-		String root = this.identityPlatformProperties.getRootGroupId();
-		if (root == null || root.isBlank()) {
-			throw unavailable();
-		}
-		id(root);
-		return read("/groups/{id}", Group.class, root);
-	}
-
-	/** 根据真实parentId逐级验证根归属，不信任同名前缀路径。 */
-	private boolean withinRoot(Group group, Group root) {
-		Set<String> visited = new HashSet<>();
-		for (int depth = 0; depth < 64; depth++) {
-			if (!visited.add(group.id())) {
-				throw unavailable();
-			}
-			if (root.id().equals(group.id())) {
-				return true;
-			}
-			if (group.parentId() == null) {
-				return false;
-			}
-			id(group.parentId());
-			group = read("/groups/{id}", Group.class, group.parentId());
-		}
-		throw unavailable();
-	}
-
 	@Override
 	public DirectoryDepartment getDepartment(String departmentId) {
-		return budget(() -> {
-			id(departmentId);
-			Group root = root();
-			Group group = read("/groups/{id}", Group.class, departmentId);
-			if (!withinRoot(group, root)) {
-				throw missing();
-			}
-			return department(group, root.id());
-
-		});
+		return budget(() -> department(group(departmentId)));
 	}
 
-	/** 读取最多501个直接子群组，避免服务端默认分页截断。 */
-	private Group[] children(String groupId) {
-		Group[] groups = read("/groups/{id}/children?first=0&max=501&briefRepresentation=false", Group[].class,
-				groupId);
+	/**
+	 * 校验请求与响应中的群组标识一致。
+	 * @param departmentId 查询的群组标识
+	 * @return 身份平台群组
+	 */
+	private Group group(String departmentId) {
+		id(departmentId);
+		Group group = read("/groups/{id}", Group.class, departmentId);
+		if (!departmentId.equals(group.id())) {
+			throw unavailable();
+		}
+		return group;
+	}
+
+	/**
+	 * 只读取一层，多取一个节点检测超限，避免默认分页截断。
+	 * @param parentId 父群组ID，空时查询身份域的所有顶级群组
+	 * @return 当前层级的群组
+	 */
+	private Group[] children(String parentId) {
+		Group[] groups;
+		if (parentId == null) {
+			groups = read("/groups?first=0&max=501&briefRepresentation=false&populateHierarchy=false", Group[].class);
+		}
+		else {
+			id(parentId);
+			groups = read("/groups/{id}/children?first=0&max=501&briefRepresentation=false", Group[].class, parentId);
+		}
 		if (groups.length > 500) {
 			throw limit();
+		}
+		for (Group group : groups) {
+			id(group.id());
+			if (!Objects.equals(parentId, group.parentId())) {
+				throw unavailable();
+			}
 		}
 		return groups;
 	}
 
-	/** 精确查询是否存在直接子节点，不依赖可缺省的subGroupCount。 */
-	private DirectoryDepartment department(Group group, String rootId) {
-		Group[] child = read("/groups/{id}/children?first=0&max=1&briefRepresentation=true", Group[].class, group.id());
-		return new DirectoryDepartment(group.id(), group.id().equals(rootId) ? null : group.parentId(), group.name(),
-				group.path(), child.length > 0);
+	/**
+	 * 优先使用当前层响应中的子群组计数，缺失时才探测子节点。
+	 * @param group 目录群组
+	 * @return 部门树节点
+	 */
+	private DirectoryDepartment department(Group group) {
+		boolean hasChildren = group.subGroupCount() != null ? group.subGroupCount() > 0
+				: read("/groups/{id}/children?first=0&max=1&briefRepresentation=true", Group[].class,
+						group.id()).length > 0;
+		return new DirectoryDepartment(group.id(), group.parentId(), group.name(), group.path(), hasChildren);
 	}
 
 	@Override
 	public List<DirectoryDepartment> findDepartments(String parentId) {
-		return budget(() -> {
-			Group root = root();
-			if (parentId == null || parentId.isBlank()) {
-				return List.of(department(root, root.id()));
-			}
-			getDepartment(parentId);
-			return java.util.Arrays.stream(children(parentId)).map(group -> department(group, root.id())).toList();
-
-		});
+		return budget(() -> Arrays.stream(children(parentId == null || parentId.isBlank() ? null : parentId))
+			.map(this::department)
+			.toList());
 	}
 
 	@Override
 	public Set<String> findUserDepartmentIds(String userId) {
 		return budget(() -> {
-			getUser(userId);
-			Group root = root();
+			if (!getUser(userId).enabled()) {
+				return Set.of();
+			}
 			Set<String> ids = new LinkedHashSet<>();
 			for (int page = 0; page < 20; page++) {
 				Group[] groups = read("/users/{id}/groups?first={first}&max=100&briefRepresentation=false",
@@ -290,10 +396,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 				}
 				for (Group candidate : groups) {
 					id(candidate.id());
-					Group group = read("/groups/{id}", Group.class, candidate.id());
-					if (withinRoot(group, root)) {
-						ids.add(group.id());
-					}
+					ids.add(candidate.id());
 				}
 				if (groups.length < 100) {
 					return Set.copyOf(ids);
@@ -312,31 +415,25 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 			}
 			Set<String> result = new LinkedHashSet<>();
 			for (String departmentId : departmentIds) {
-				getDepartment(departmentId);
 				Set<String> visited = new HashSet<>();
-				ArrayDeque<String> queue = new ArrayDeque<>();
-				queue.add(departmentId);
+				ArrayDeque<Group> queue = new ArrayDeque<>();
+				queue.add(group(departmentId));
 				while (!queue.isEmpty()) {
 					checkDeadline();
-					String next = queue.remove();
-					if (!visited.add(next)) {
+					Group next = queue.remove();
+					if (!visited.add(next.id())) {
 						throw unavailable();
 					}
-					result.add(next);
+					result.add(next.id());
 					if (result.size() > 1000 || visited.size() > 1000) {
 						throw limit();
 					}
-					for (Group child : children(next)) {
-						id(child.id());
-						if (!next.equals(child.parentId())) {
-							throw unavailable();
-						}
-						queue.add(child.id());
+					if (next.subGroupCount() == null || next.subGroupCount() > 0) {
+						Collections.addAll(queue, children(next.id()));
 					}
 				}
 			}
-			return Set.copyOf(result);
-
+			return Collections.unmodifiableSet(result);
 		});
 	}
 
@@ -356,11 +453,11 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	}
 
 	/**
-	 * 创建不存在或根外部门错误。
-	 * @return 不存在或超出根范围的统一错误
+	 * 创建目录记录不存在错误。
+	 * @return 用户或群组不存在的统一错误
 	 */
 	private BusinessException missing() {
-		return new BusinessException(404, "IDENTITY_DIRECTORY_NOT_FOUND", "用户或部门不存在，或不属于配置的部门根。");
+		return new BusinessException(404, "IDENTITY_DIRECTORY_NOT_FOUND", "用户或部门不存在。");
 	}
 
 	/**
@@ -379,10 +476,12 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	 * @param firstName 可空名字
 	 * @param lastName 可空姓氏
 	 * @param enabled 是否启用，可空时拒绝视为启用
+	 * @param serviceAccountClientId 服务账号对应的客户端标识，普通用户为空
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
-	public record User(String id, String username, String firstName, String lastName, Boolean enabled) {
+	public record User(String id, String username, String firstName, String lastName, Boolean enabled,
+			String serviceAccountClientId) {
 	}
 
 	/**
@@ -391,11 +490,12 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	 * @param id 群组ID
 	 * @param parentId 可空直接父群组ID
 	 * @param name 群组名称
-	 * @param path 展示路径，不参与根归属判定
+	 * @param path 展示路径
+	 * @param subGroupCount 直属子群组数量，旧版可能缺省
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
-	public record Group(String id, String parentId, String name, String path) {
+	public record Group(String id, String parentId, String name, String path, Long subGroupCount) {
 	}
 
 	/** 在嵌套目录操作中继承十秒总预算，结束时清理线程状态。 */

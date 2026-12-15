@@ -32,7 +32,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class DefaultRoleDataScopeService implements RoleDataScopeService {
 
-	private final RoleRepositoryOperations roleRepository;
+	private final RoleRepositoryOperations roleRepositoryOperations;
 
 	private final RoleDataScopeRepository roleDataScopeRepository;
 
@@ -44,18 +44,17 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 
 	/**
 	 * 创建范围管理用例。
-	 * @param roleRepository 角色
+	 * @param roleRepositoryOperations 角色
 	 * @param roleDataScopeRepository 范围定义
 	 * @param roleDataScopeTargetRepository 目标
-	 * @param subjectRoleRepository 管理员身份
 	 * @param identityPlatformDirectory 实时目录
 	 * @param roleDataScopeWriter 事务写入
 	 */
-	public DefaultRoleDataScopeService(RoleRepositoryOperations roleRepository,
+	public DefaultRoleDataScopeService(RoleRepositoryOperations roleRepositoryOperations,
 			RoleDataScopeRepository roleDataScopeRepository,
 			RoleDataScopeTargetRepository roleDataScopeTargetRepository,
 			IdentityPlatformDirectory identityPlatformDirectory, RoleDataScopeWriter roleDataScopeWriter) {
-		this.roleRepository = roleRepository;
+		this.roleRepositoryOperations = roleRepositoryOperations;
 		this.roleDataScopeRepository = roleDataScopeRepository;
 		this.roleDataScopeTargetRepository = roleDataScopeTargetRepository;
 		this.identityPlatformDirectory = identityPlatformDirectory;
@@ -64,19 +63,23 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 
 	@Override
 	public RoleDataScopeDetailsDTO getRoleDataScope(String roleId) {
-		RoleDTO role = this.roleRepository.getRoleById(roleId);
+		RoleDTO role = this.roleRepositoryOperations.getRoleById(roleId);
 
-		var scope = this.roleDataScopeRepository.findByRoleId(roleId)
+		RoleDataScopeDTO scope = this.roleDataScopeRepository.findByRoleId(roleId)
 			.orElse(new RoleDataScopeDTO(roleId, null,
 					"system_admin".equals(role.code()) && role.builtin() ? DataScopeMode.ALL : DataScopeMode.SELF, 0));
-		return view(scope, this.roleDataScopeTargetRepository.findTargets(roleId), false);
+		RoleDataScopeTargetsDTO targets = this.roleDataScopeTargetRepository.findTargets(roleId);
+		if (scope.mode() == DataScopeMode.CUSTOM) {
+			targets = new DirectoryDisplayLookup(this.identityPlatformDirectory).targets(scope.issuer(), targets);
+		}
+		return view(scope, targets, false);
 	}
 
 	@Override
 	public RoleDataScopeDetailsDTO saveRoleDataScope(String roleId, DataScopeMode mode, List<String> userIds,
 			List<String> departmentIds, long version, String issuer, WriteMetadataDTO metadata) {
 
-		if (this.roleRepository.getRoleById(roleId).builtin())
+		if (this.roleRepositoryOperations.getRoleById(roleId).builtin())
 			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色的数据权限由系统维护");
 		if (mode == null || version < 0 || version == Long.MAX_VALUE)
 			invalid("数据范围或版本不合法");
@@ -89,12 +92,12 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 		if (mode == DataScopeMode.CUSTOM) {
 			if (!issuer.equals(this.identityPlatformDirectory.issuer()))
 				throw new BusinessException(503, "IDENTITY_SOURCE_MISMATCH", "目录与配置身份源不一致");
-			var budget = new DirectoryLookupBudget();
-			var selectedUsers = new ArrayList<DirectoryUser>();
-			var selectedDepartments = new ArrayList<DirectoryDepartment>();
+			DirectoryLookupBudget budget = new DirectoryLookupBudget();
+			List<DirectoryUser> selectedUsers = new ArrayList<>();
+			List<DirectoryDepartment> selectedDepartments = new ArrayList<>();
 			for (String userId : users) {
 				budget.check();
-				var user = this.identityPlatformDirectory.getUser(userId);
+				DirectoryUser user = this.identityPlatformDirectory.getUser(userId);
 				budget.check();
 				if (!user.enabled())
 					invalid("不能选择已停用的用户");
@@ -102,7 +105,7 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 			}
 			for (String departmentId : departments) {
 				budget.check();
-				var department = this.identityPlatformDirectory.getDepartment(departmentId);
+				DirectoryDepartment department = this.identityPlatformDirectory.getDepartment(departmentId);
 				budget.check();
 				selectedDepartments.add(department);
 			}

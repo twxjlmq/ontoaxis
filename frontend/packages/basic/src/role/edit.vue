@@ -4,6 +4,9 @@
         description="设置角色名称和状态，保存后可配置功能权限与成员。"
         width="min(94vw, 540px)"
         :busy="busy"
+        save-text="保存"
+        :save-disabled="!canSave()"
+        @save="save"
         @close="$emit('close')">
         <el-form
             class="ont-dialog-form"
@@ -62,32 +65,11 @@
             :title="error"
             type="error"
             :closable="false" />
-        <template #footer>
-            <el-button
-                :disabled="busy"
-                @click="$emit('close')">
-                取消
-            </el-button>
-            <el-button
-                type="primary"
-                :disabled="!canSave()"
-                :loading="busy"
-                @click="save">
-                保存
-            </el-button>
-        </template>
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
 import { ref } from 'vue'
-import {
-    ElForm,
-    ElFormItem,
-    ElInput,
-    ElSwitch,
-    ElButton,
-    ElAlert,
-} from 'element-plus'
+import { ElForm, ElFormItem, ElInput, ElSwitch, ElAlert } from 'element-plus'
 import { failureMessage } from '@ontoaxis/web'
 import { usePermissions, OntManagementDialog, OntFormLabel } from '@ontoaxis/ui'
 import { createRole, updateRole, type Role } from './api'

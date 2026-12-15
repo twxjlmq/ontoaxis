@@ -51,6 +51,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 - 弹窗使用组件 footer，主要按钮右侧、取消左侧；保留内容间距与错误信息空间。
 - 创建/编辑保持必填标记、校验、回填与清理一致，关闭后不能泄漏上次对象或敏感字段。
 - 对象引用按类型与实例选择，避免手填内部标识；所有查询选项也受后端授权限制。
+- 下拉框的候选项和已选值显示可读名称，内部 ID 只用于绑定和提交。需要区分重名时补充用户名、部门路径等业务信息，避免重复展示相同内容。
 - 表单控件和按钮尺寸优先服从全局配置，不逐页强制不同尺寸；图标不替代清晰文案。
 - 管理资源展示修改人/修改时间，缺失时回退创建信息；运行历史按执行事实展示，不伪造修改审计。
 - 前端只展示后端授权结果，不能复制对象权限/审批规则，也不能因 UI 隐藏就省略后端检查。
@@ -58,7 +59,9 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 ## 样式、可访问性与渲染
 
 - F-05：复用 Element Plus 组件与 --el-* tokens；自有样式使用 ont- 业务命名空间与语义化 CSS 变量。
-- scoped 或明确命名空间隔离，避免全局覆盖 .el-* 内部类；必要适配限定到组件与公开 class 接口。
+- 遵守[优先复用与简洁实现](design.md#优先复用与简洁实现)。已有业务组件能满足需求时直接使用。实现面板或卡片布局时优先使用 `el-card`，通过 `header`、默认和 `footer` 插槽组织内容，使用 `shadow`、公开样式属性及主题变量调整外观，避免手写同等容器、边框、阴影和分隔线。可点击卡片保留链接或按钮的键盘操作与可访问名称。
+- 同类组件的外观统一调整。按[官方主题定制](https://element-plus.org/zh-CN/guide/theming)在 [styles/element/index.scss](../../frontend/apps/ontoaxis-web/src/styles/element/index.scss) 和 [暗黑变量](../../frontend/apps/ontoaxis-web/src/styles/element/_dark.scss) 中通过 `@forward ... with` 配置需要改变的变量，再用 `@use` 加载官方样式。应用入口只引入一次编译主题，禁止重复加载预编译 CSS。响应式差异用共享 CSS 变量，组件公共默认值用 [ElConfigProvider](https://element-plus.org/zh-CN/component/config-provider.html)。
+- 页面只保留业务布局和必要差异，使用 scoped 或明确命名空间隔离。相同差异通过公开的 class 属性复用。禁止在各页面重复覆盖主题、依赖组件内部 DOM 或用 `!important` 提高优先级。调整公共样式须跨页面、弹层、深浅主题和窄屏复查。
 - 颜色、间距、层级和尺寸优先公共 tokens，不能靠持续提高 z-index 修补结构问题。
 - v-html/Markdown 必须经过批准的净化流程；不能执行 Wiki、模型或源数据中的脚本/组件代码。
 - renderer 仅使用注册的组件与规则，禁止 eval、动态执行用户模板或将配置直接转代码。
@@ -108,7 +111,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 - 角色、菜单及后续管理列表使用@ontoaxis/ui导出的OntListPage、OntDataTable、OntRowActions、OntStatusTag；不复制页面标题、描述、工具栏、表格、分页和状态配色到各业务模块。
 - 列表页的标题、描述和通用状态通过公共组件契约传入；列表列定义、请求、权限和业务操作仍归业务模块。树表格保留稳定rowKey和真实层级，未分页接口不伪造分页。
 - 简单关键字搜索使用统一search事件，避免Enter和原生表单提交重复触发请求。复杂筛选使用filters插槽扩展；编辑/授权弹窗放overlays插槽，不能因列表加载切换被意外销毁。
-- 新的公共样式和行为在UI组件内集中维护，业务页面只保留字段专属样式。组件契约与验收见[管理列表页公共组件](../design/list-page-components.md)。
+- 列表布局和行为在 UI 组件内集中维护，Element Plus 通用外观遵循 F-05，业务页面只保留字段专属样式。组件契约与验收见[管理列表页公共组件](../design/list-page-components.md)。
 
 列表复用的基础检查已接入scripts/check-boundaries.py：应用和业务包src中的Vue模板不直接创建ElTable，统一使用OntDataTable；ElTableColumn仍可按业务列组合。该文本检查不替代浏览器行为与视觉复核。
 
@@ -122,7 +125,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 ## 外观主题
 
 - 默认跟随系统，允许用户切换浅色、深色或恢复系统模式；状态由应用层统一管理，不在业务组件中各自读取存储或监听系统主题。
-- 使用 Element Plus 官方深色变量和 `html.dark`；页面背景、文字、边框及浮层使用语义变量，新增页面须验证两种外观及弹窗、禁用状态的可读性。
+- 按 [Element Plus 暗黑模式](https://element-plus.org/zh-CN/guide/dark-mode) 在根组件统一使用 VueUse [useDark](https://vueuse.org/core/useDark/) 管理 `html.dark`。共享偏好通过 `useStorage` 持久化和同步，避免重复监听系统与存储事件。页面背景、文字、边框及浮层使用语义变量，新增页面须验证两种外观及弹窗、禁用状态的可读性。
 - 设备偏好不混入身份、权限或系统配置；实现和验收见[前端外观主题](../design/theme.md)。
 
 ## 表单说明与弹窗关闭

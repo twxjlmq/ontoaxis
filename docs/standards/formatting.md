@@ -47,7 +47,7 @@ CI 或明确设置 HUSKY=0 的环境跳过钩子安装，因此 CI 必须独立�
 
 ## 开发工具审查与验证
 
-检索确认此前只有 EditorConfig，没有格式化器或提交钩子。采用 Husky 9.1.7、lint-staged 17.6.3、Prettier 3.10.2（均 MIT）与 Spring Java Format 0.0.47（Apache-2.0）；cross-spawn 7.0.6（MIT）用于 Windows/Linux 参数数组调用 Maven，避免 shell 字符串拼接。
+检索确认此前只有 EditorConfig，没有格式化器或提交钩子。采用 Husky 9.1.7、lint-staged 17.6.3、Prettier 3.10.2（均 MIT）与 Spring Java Format 0.0.47（Apache-2.0）；cross-spawn 7.1.2（MIT）用于 Windows/Linux 参数数组调用 Maven，避免 shell 字符串拼接。
 这些均为构建/开发依赖，不进入产品运行包；npm 依赖使用精确版本与 pnpm 锁文件，Maven 插件使用精确版本。
 版本选择以现有工具链兼容性和实际验证为准，升级后须复验格式稳定性与部分暂存保护。
 

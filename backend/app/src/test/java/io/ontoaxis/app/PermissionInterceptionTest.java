@@ -9,9 +9,11 @@ import java.util.Set;
 import io.ontoaxis.access.config.PermissionInterceptionConfiguration;
 import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
 import io.ontoaxis.access.service.impl.OidcIdentityProvider;
+import io.ontoaxis.basic.capability.DictionaryPermissions;
 import io.ontoaxis.basic.capability.MenuPermissions;
 import io.ontoaxis.basic.capability.OperationTypePermissions;
 import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.basic.capability.SystemParameterPermissions;
 import io.ontoaxis.basic.repository.IdentityMappingRepository;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
 import io.ontoaxis.basic.service.impl.DefaultIdentityDirectoryService;
@@ -21,10 +23,12 @@ import io.ontoaxis.basic.service.impl.DefaultRoleMemberService;
 import io.ontoaxis.basic.service.impl.DefaultRolePermissionService;
 import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
 import io.ontoaxis.core.dto.PermissionResourceDTO;
+import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.authorization.PermissionResourceDataProvider;
 import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,8 +42,6 @@ import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfigu
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.TransactionDefinition;
@@ -235,6 +237,8 @@ class PermissionInterceptionTest {
 		Map<String, String> expected = Map.ofEntries(
 				Map.entry("IdentityDirectoryController.list", RolePermissions.MEMBERS_PERMISSION),
 				Map.entry("IdentityPlatformController.users", RolePermissions.MANAGE_PERMISSION),
+				Map.entry("IdentityPlatformController.memberUsers", RolePermissions.MEMBERS_PERMISSION),
+				Map.entry("IdentityPlatformController.memberDepartments", RolePermissions.MEMBERS_PERMISSION),
 				Map.entry("IdentityPlatformController.departments", RolePermissions.MANAGE_PERMISSION),
 				Map.entry("MenuAuthorizationController.list", RolePermissions.MANAGE_PERMISSION),
 				Map.entry("MenuController.list", MenuPermissions.READ_PERMISSION),
@@ -248,6 +252,16 @@ class PermissionInterceptionTest {
 				Map.entry("OperationTypeController.create", OperationTypePermissions.CREATE_PERMISSION),
 				Map.entry("OperationTypeController.update", OperationTypePermissions.UPDATE_PERMISSION),
 				Map.entry("OperationTypeController.delete", OperationTypePermissions.DELETE_PERMISSION),
+				Map.entry("DictionaryController.list", DictionaryPermissions.READ),
+				Map.entry("DictionaryController.getItemLimit", DictionaryPermissions.READ),
+				Map.entry("DictionaryController.options", DictionaryPermissions.READ),
+				Map.entry("DictionaryController.releases", DictionaryPermissions.READ),
+				Map.entry("DictionaryController.create", DictionaryPermissions.CREATE),
+				Map.entry("DictionaryController.update", DictionaryPermissions.UPDATE),
+				Map.entry("DictionaryController.delete", DictionaryPermissions.DELETE),
+				Map.entry("DictionaryController.publish", DictionaryPermissions.PUBLISH),
+				Map.entry("SystemParameterController.list", SystemParameterPermissions.READ),
+				Map.entry("SystemParameterController.update", SystemParameterPermissions.UPDATE),
 				Map.entry("PermissionController.list", RolePermissions.MANAGE_PERMISSION),
 				Map.entry("RoleController.list", RolePermissions.READ_PERMISSION),
 				Map.entry("RoleController.create", RolePermissions.CREATE_PERMISSION),
@@ -268,6 +282,8 @@ class PermissionInterceptionTest {
 				io.ontoaxis.basic.controller.MenuAuthorizationController.class,
 				io.ontoaxis.basic.controller.MenuController.class,
 				io.ontoaxis.basic.controller.OperationTypeController.class,
+				io.ontoaxis.basic.controller.DictionaryController.class,
+				io.ontoaxis.basic.controller.SystemParameterController.class,
 				io.ontoaxis.basic.controller.PermissionController.class,
 				io.ontoaxis.basic.controller.RoleController.class,
 				io.ontoaxis.basic.controller.RoleDataScopeController.class,
@@ -305,9 +321,10 @@ class PermissionInterceptionTest {
 					.isNull();
 		SecurityContextHolder.clearContext();
 		var repository = mock(IdentityMappingRepository.class);
-		when(repository.findIdentities("", PageRequest.of(0, 20))).thenReturn(Page.empty());
-		assertThat(new DefaultIdentityDirectoryService(Optional.of(repository)).findIdentities("", 1, 20).items())
-			.isEmpty();
+		var directory = mock(IdentityPlatformDirectory.class);
+		when(directory.findUsers("", 1, 20)).thenReturn(new AccessPage<>(List.of(), 0));
+		assertThat(new DefaultIdentityDirectoryService(Optional.of(repository), directory).findIdentities("", 1, 20)
+			.items()).isEmpty();
 		assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
 	}
 

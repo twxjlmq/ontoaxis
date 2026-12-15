@@ -23,7 +23,9 @@
             <section
                 class="ont-account-panel"
                 aria-label="当前用户信息">
-                <div class="ont-account-summary">
+                <el-card
+                    class="ont-account-summary"
+                    body-class="ont-account-details">
                     <el-avatar
                         class="ont-profile-avatar"
                         :size="56"
@@ -44,7 +46,7 @@
                         effect="plain">
                         系统管理员
                     </el-tag>
-                </div>
+                </el-card>
                 <el-dropdown-menu>
                     <el-dropdown-item
                         class="ont-account-logout"
@@ -63,6 +65,7 @@ import { computed, ref } from 'vue'
 import type { DropdownInstance } from 'element-plus'
 import {
     ElAvatar,
+    ElCard,
     ElTag,
     ElDropdown,
     ElDropdownMenu,
@@ -116,8 +119,9 @@ function handleCommand(command: unknown) {
 .ont-account-avatar,
 .ont-profile-avatar {
     flex: none;
-    background: var(--el-color-primary-light-9);
-    color: var(--el-color-primary);
+    background: linear-gradient(145deg, #277bf1, #5440c9);
+    color: var(--el-color-white);
+    font-weight: 600;
 }
 .ont-account-avatar {
     font-size: 18px;
@@ -128,14 +132,11 @@ function handleCommand(command: unknown) {
     box-sizing: border-box;
     color: var(--el-text-color-primary);
 }
-.ont-account-summary {
+.ont-account-summary :deep(.ont-account-details) {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    padding: 12px 16px;
-    border-radius: var(--el-border-radius-base);
-    background: var(--el-fill-color-light);
     text-align: center;
 }
 .ont-profile-avatar {

@@ -3,7 +3,7 @@ package io.ontoaxis.core.security.identity;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 根群组内部门只读快照。
+ * 当前身份域的部门只读快照。
  *
  * @param id 稳定群组ID
  * @param parentId 直接父部门，根为空
@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @author 乌草坡
  * @since 0.1.0
  */
-@Schema(description = "根群组内部门只读快照。")
+@Schema(description = "当前身份域的部门只读快照。")
 public record DirectoryDepartment(
 		@Schema(description = "稳定群组ID", requiredMode = Schema.RequiredMode.REQUIRED) String id,
 		@Schema(description = "直接父部门，根为空", requiredMode = Schema.RequiredMode.REQUIRED,

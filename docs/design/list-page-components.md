@@ -21,7 +21,7 @@
 - filters插槽可替代默认搜索区，例如菜单页的刷新按钮；actions插槽放新增等操作，桌面靠右、窄屏自动换行。
 - page、pageSize、total为受控分页属性，pageSize默认20；total为0仍展示真实空分页，undefined表示不展示默认分页。page-change只发出目标页码，业务页面更新页码后请求。
 - footer插槽可替代分页，例如菜单树显示真实节点总数，不为未分页接口伪造分页。
-- 默认插槽放表格；overlays插槽放编辑、授权、成员弹窗，位于卡片及加载切换外，不嵌套在筛选form内。
+- OntListPage 使用 `el-card` 的 header、默认和 footer 插槽分别承载工具栏、表格及分页或自定义页脚。没有对应内容时省略卡头或页脚。overlays 插槽放编辑、授权、成员弹窗，位于卡片及加载切换外，不嵌套在筛选 form 内。
 
 ## OntDataTable契约
 

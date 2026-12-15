@@ -8,6 +8,10 @@ Controller按资源划分，在类上声明@RequestMapping公共前缀，方法�
 
 会话/current和CSRF仍分别在/api/session/current、/api/session/csrf，类级前缀同为/api/session；OIDC登录回调、顶层重定向、退出表单及静态资源不是普通JSON业务接口，不套业务数据响应。
 
+## JSON 请求类型
+
+应用使用 Spring Boot 的 Jackson 配置校验 JSON 标量类型。整数参数、排序和版本字段使用 JSON 整数，开关使用 JSON 布尔值。请求中的小数不能截断为整数，带引号的数字或布尔值不能替代对应类型。类型不匹配返回 HTTP 400。路径和查询参数仍按 Spring MVC 参数绑定规则处理。
+
 ## 分页请求
 
 platform.web.PageRequest统一分页VO，由@Valid @ModelAttribute绑定page/pageSize；默认页码1、每页20，范围page=1..100000、pageSize=1..100。Controller不再重复声明默认值。Service对直接调用仍校验边界，并复用同一最大页码/条数常量，不因控制器校验而放宽其他入口。

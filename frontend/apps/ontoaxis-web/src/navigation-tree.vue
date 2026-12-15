@@ -81,7 +81,7 @@ const children = computed(() =>
     align-items: center;
     gap: 10px;
     padding: 10px 12px;
-    border-radius: 4px;
+    border-radius: var(--el-border-radius-base);
     color: var(--el-text-color-regular);
     font-size: var(--el-font-size-base);
     text-decoration: none;
@@ -92,15 +92,19 @@ const children = computed(() =>
     overflow-wrap: anywhere;
 }
 .ont-navigation-link:hover {
-    background: var(--el-fill-color-light);
+    background: var(--el-color-primary-light-9);
 }
 .ont-navigation-link.is-selected {
-    color: var(--el-color-primary);
-    background: var(--el-color-primary-light-9);
-    font-weight: 500;
+    color: var(--el-color-white);
+    background: var(--ont-action-blue);
+    font-weight: 600;
+}
+.ont-navigation-link .el-icon {
+    font-size: 18px;
+    flex: none;
 }
 .ont-navigation-link:focus-visible {
     outline: 2px solid var(--el-color-primary);
-    outline-offset: -2px;
+    outline-offset: 2px;
 }
 </style>

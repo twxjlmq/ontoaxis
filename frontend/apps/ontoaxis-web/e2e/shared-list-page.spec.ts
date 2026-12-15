@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { expectActionIcons } from './fixtures/actions'
 import { mockWorkspace } from './fixtures/workspace'
 
 async function pageStyles(page: Page) {
@@ -50,10 +51,13 @@ test('角色和菜单共用标题、描述、工具栏及表格风格，菜单�
     await page.setViewportSize({ width: 1440, height: 960 })
     await page.goto('/system/roles')
     await expect(page.getByText('暂无角色', { exact: true })).toBeVisible()
+    await expect(page.locator('.ont-list-card .el-pagination')).toBeVisible()
     const roleStyles = await pageStyles(page)
     await page.goto('/system/menus')
     const treeRow = page.getByRole('row').filter({ hasText: '业务设置' })
     await expect(treeRow).toBeVisible()
+    await expect(page.locator('.ont-list-card')).toContainText(/共 \d+ 项菜单/)
+    await expect(page.locator('.ont-list-card .el-pagination')).toHaveCount(0)
     expect(await pageStyles(page)).toEqual(roleStyles)
     await expect(treeRow.getByText('启用', { exact: true })).toBeVisible()
     for (const width of [1440, 390]) {
@@ -98,6 +102,7 @@ test('菜单读取失败使用统一错误区并支持重试，恢复前禁止�
         page.getByRole('button', { name: '新增菜单', exact: true })
     ).toBeDisabled()
     failed = false
+    await expectActionIcons(page.getByRole('main'), ['重试'])
     await page.getByRole('button', { name: '重试', exact: true }).click()
     await expect(
         page.getByRole('row').filter({ hasText: '业务设置' })

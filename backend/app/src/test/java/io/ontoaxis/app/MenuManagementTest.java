@@ -9,19 +9,29 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-import io.ontoaxis.core.capability.CapabilityRegistry;
-import io.ontoaxis.core.enums.MenuType;
-import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.basic.capability.MenuPermissions;
 import io.ontoaxis.basic.capability.RolePermissions;
 import io.ontoaxis.basic.config.BasicConfiguration;
+import io.ontoaxis.basic.controller.DictionaryController;
 import io.ontoaxis.basic.controller.MenuController;
+import io.ontoaxis.basic.controller.SystemParameterController;
+import io.ontoaxis.basic.dto.DictionaryCommandDTO;
+import io.ontoaxis.basic.dto.DictionaryItemDTO;
 import io.ontoaxis.basic.dto.MenuCommandDTO;
+import io.ontoaxis.basic.dto.MenuDTO;
 import io.ontoaxis.basic.dto.MenuOperationDTO;
 import io.ontoaxis.basic.dto.OperationTypeCommandDTO;
-import io.ontoaxis.basic.dto.MenuDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
+import io.ontoaxis.basic.service.DictionaryService;
 import io.ontoaxis.basic.service.MenuService;
+import io.ontoaxis.basic.service.OperationTypeService;
+import io.ontoaxis.basic.service.SystemParameterService;
+import io.ontoaxis.core.capability.CapabilityRegistry;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.enums.MenuType;
+import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.web.controller.ApiExceptionHandler;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,32 +40,39 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
 import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -84,6 +101,256 @@ class MenuManagementTest {
 			.cleanDisabled(false)
 			.load()
 			.clean();
+	}
+
+	/**
+	 * 发布历史、选择范围、引用保护与版本冲突使用同一套真实表。
+	 */
+	@Test
+	void preservesDictionaryHistoryAndRejectsStaleChanges() {
+		withContext(context -> {
+			var service = context.getBean(DictionaryService.class);
+			var metadata = BusinessWriteFixtures.metadata();
+			var first = new DictionaryItemDTO(null, "a", "首项", true, 1);
+			var other = new DictionaryItemDTO(null, "b", "次项", true, 2);
+			var input = new DictionaryCommandDTO("priority", "优先级", true, 0, List.of(other, first), null);
+			var draft = service.create(input, metadata);
+			var id = draft.id();
+			assertThat(service.findDictionaries("prio", 1, 20).items()).containsExactly(draft);
+			assertThatThrownBy(() -> service.create(input, metadata)).hasMessageContaining("已存在");
+			assertThatThrownBy(() -> service
+				.create(new DictionaryCommandDTO("other", "重复", true, 0, List.of(first, first), null), metadata))
+				.hasMessageContaining("重复");
+			var published = service.publish(id, draft.version(), metadata);
+			assertThat(published.publishedVersion()).isEqualTo(1);
+			var items = published.items();
+			assertThat(items).extracting(DictionaryItemDTO::code).containsExactly("a", "b");
+			var disabled = new DictionaryItemDTO(items.getFirst().id(), "a", "已调整", false, 1);
+			var update = new DictionaryCommandDTO("priority", "级别", true, 0, List.of(disabled, items.getLast()),
+					published.version());
+			var current = service.update(id, update, metadata);
+			assertThat(service.findOptions(id)).containsExactly(items.getLast());
+			assertThatThrownBy(() -> service.update(id, update, metadata)).hasMessageContaining("刷新");
+			assertThatThrownBy(() -> service.delete(id, current.version(), metadata)).hasMessageContaining("停用");
+			assertThatThrownBy(() -> service.update(id,
+					new DictionaryCommandDTO("priority", "级别", true, 0, List.of(items.getLast()), current.version()),
+					metadata))
+				.hasMessageContaining("不能删除");
+			var latest = service.publish(id, current.version(), metadata);
+			assertThat(service.getRelease(id, 1)).isEqualTo(published);
+			assertThat(service.findReleases(id, 1, 10).items()).containsExactly(latest, published);
+			assertThatThrownBy(() -> service.getRelease(id, current.version())).hasMessageContaining("不存在");
+			service.update(id, new DictionaryCommandDTO("priority", "级别", false, 0, latest.items(), latest.version()),
+					metadata);
+			assertThat(service.findOptions(id)).isEmpty();
+			var db = context.getBean(DSLContext.class);
+			assertThat(db.fetchOne(
+					"select count(*) from sys_change_audit_log where resource_type='DICTIONARY' and operation='PUBLISH'")
+				.get(0, Integer.class)).isEqualTo(2);
+		});
+	}
+
+	/**
+	 * 写入快照失败时发布指针和乐观版本一起回滚，未发布字典仍可删除。
+	 */
+	@Test
+	void rollsBackFailedDictionaryPublication() {
+		withContext(context -> {
+			var service = context.getBean(DictionaryService.class);
+			var metadata = BusinessWriteFixtures.metadata();
+			var input = new DictionaryCommandDTO("status", "状态", true, 0,
+					List.of(new DictionaryItemDTO(null, "1", "有效", true, 0)), null);
+			var draft = service.create(input, metadata);
+			context.getBean(DSLContext.class)
+				.execute("alter table sys_dictionary_release add constraint reject_release check (revision < 0)");
+			assertThatThrownBy(() -> service.publish(draft.id(), draft.version(), metadata))
+				.isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+			assertThat(service.findDictionaries("status", 1, 20).items()).containsExactly(draft);
+			assertThat(service.findReleases(draft.id(), 1, 10).total()).isZero();
+			service.delete(draft.id(), draft.version(), metadata);
+			assertThat(service.findDictionaries("status", 1, 20).items()).isEmpty();
+		});
+	}
+
+	/**
+	 * 参数由已声明编码限定，写入成功后两处真实业务立即使用新上限。
+	 */
+	@Test
+	void enforcesDeclaredParameterLimitsAndVersions() {
+		withContext(context -> {
+			var service = context.getBean(SystemParameterService.class);
+			var metadata = BusinessWriteFixtures.metadata();
+			var limits = service.findParameters();
+			assertThat(limits).hasSize(2);
+			var dictionary = limits.getFirst();
+			var operation = limits.getLast();
+			var db = context.getBean(DSLContext.class);
+			String unknown = db.fetchOne("insert into sys_parameter(code) values ('unregistered') returning id")
+				.get(0, String.class);
+			assertThatThrownBy(() -> service.update(unknown, 10, 0, metadata)).hasMessageContaining("未声明");
+			assertThat(service.findParameters()).hasSize(2);
+			assertThatThrownBy(() -> service.update(dictionary.id(), 201, 0, metadata)).hasMessageContaining("之间");
+			var saved = service.update(dictionary.id(), 1, 0, metadata);
+			assertThat(saved.version()).isOne();
+			assertThatThrownBy(() -> service.update(dictionary.id(), 2, 0, metadata)).hasMessageContaining("刷新");
+			var input = new DictionaryCommandDTO("priority", "优先级", true, 0, List
+				.of(new DictionaryItemDTO(null, "a", "首项", true, 1), new DictionaryItemDTO(null, "b", "次项", true, 2)),
+					null);
+			var dictionaries = context.getBean(DictionaryService.class);
+			assertThatThrownBy(() -> dictionaries.create(input, metadata)).hasMessageContaining("最多");
+			service.update(saved.id(), saved.defaultValue(), saved.version(), metadata);
+			assertThat(dictionaries.create(input, metadata).items()).hasSize(2);
+			service.update(operation.id(), 14, 0, metadata);
+			assertThatThrownBy(() -> context.getBean(OperationTypeService.class)
+				.create(new OperationTypeCommandDTO("test", "新操作", "", true, 10, null), metadata))
+				.hasMessageContaining("最多14项");
+			assertThat(db.fetchOne("select count(*) from sys_change_audit_log where resource_type='PARAMETER'")
+				.get(0, Integer.class)).isEqualTo(3);
+		});
+	}
+
+	/**
+	 * @param context 已启用方法授权和应用 JSON 配置的测试上下文
+	 * @return 使用受保护控制器的 MVC 入口
+	 */
+	private MockMvc configurationMvc(AssertableApplicationContext context) {
+		var authorization = context.getBean(AuthorizationService.class);
+		when(authorization.currentAuthorization()).thenReturn(new EffectiveAuthorizationDTO(
+				BusinessWriteFixtures.metadata().actor(), Set.of(), Set.of(), Map.of(), Map.of()));
+		return MockMvcBuilders
+			.standaloneSetup(context.getBean(SystemParameterController.class),
+					context.getBean(DictionaryController.class))
+			.setControllerAdvice(new ApiExceptionHandler())
+			.setMessageConverters(new JacksonJsonHttpMessageConverter(context.getBean(JsonMapper.class)))
+			.build();
+	}
+
+	/**
+	 * 验证管理请求的数值绑定、字典项校验和实际保存结果。
+	 */
+	@Test
+	void bindsConfigurationRequestsWithoutTruncatingFractions() {
+		withContext(context -> {
+			var parameters = context.getBean(SystemParameterService.class);
+			var parameter = parameters.findParameters().getFirst();
+			var dictionaries = context.getBean(DictionaryService.class);
+			var mvc = configurationMvc(context);
+			assertThatCode(() -> {
+				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
+					.content("{\"version\":0,\"value\":\"20\"}")).andExpect(status().isBadRequest());
+				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
+					.content("{\"version\":0,\"value\":2.5}")).andExpect(status().isBadRequest());
+				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
+					.content("{\"version\":0.5,\"value\":15}")).andExpect(status().isBadRequest());
+				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
+					.content("{\"version\":0,\"value\":20,\"actor\":\"untrusted\"}")).andExpect(status().isOk());
+				String input = """
+						{"code":"priority","name":"优先级","sortOrder":0,"enabled":true,
+						"items":[{"code":"high","name":"高","sortOrder":0,"enabled":true}]}
+						""";
+				mvc.perform(post("/api/system/dictionary/create").contentType("application/json")
+					.content(input.replace("high", "!"))).andExpect(status().isBadRequest());
+				mvc.perform(post("/api/system/dictionary/create").contentType("application/json")
+					.content(input.replace("Order\":0", "Order\":0.5"))).andExpect(status().isBadRequest());
+				mvc.perform(post("/api/system/dictionary/create").contentType("application/json")
+					.content(input.replace("true", "\"true\""))).andExpect(status().isBadRequest());
+				mvc.perform(post("/api/system/dictionary/create").contentType("application/json").content(input))
+					.andExpect(status().isOk());
+				var draft = dictionaries.findDictionaries("priority", 1, 20).items().getFirst();
+				mvc.perform(post("/api/system/dictionary/{id}/delete", draft.id()).contentType("application/json")
+					.content("{}")).andExpect(status().isBadRequest());
+				mvc.perform(post("/api/system/dictionary/{id}/delete", draft.id()).contentType("application/json")
+					.content("{\"version\":0.5}")).andExpect(status().isBadRequest());
+				dictionaries.update(draft.id(),
+						new DictionaryCommandDTO(draft.code(), "紧急程度", true, 0, draft.items(), draft.version()),
+						BusinessWriteFixtures.metadata());
+				mvc.perform(post("/api/system/dictionary/{id}/delete", draft.id()).contentType("application/json")
+					.content("{\"version\":0}")).andExpect(status().isConflict());
+				assertThat(dictionaries.findDictionaries("紧急程度", 1, 20).total()).isOne();
+				mvc.perform(post("/api/system/dictionary/{id}/delete", draft.id()).contentType("application/json")
+					.content("{\"version\":1}")).andExpect(status().isOk());
+			}).doesNotThrowAnyException();
+			assertThat(parameters.findParameters().getFirst().value()).isEqualTo(20);
+			var audit = context.getBean(DSLContext.class).fetchOne("""
+					select actor_subject, previous_state->>'value', resulting_state->>'value'
+					from sys_change_audit_log where resource_type='PARAMETER'
+					""");
+			assertThat(audit.intoArray()).containsExactly("menu-admin", "100", "20");
+			assertThat(dictionaries.findDictionaries("priority", 1, 20).total()).isZero();
+		});
+	}
+
+	/**
+	 * 验证真实代理在撤销权限后的下一次调用阻止读写，拒绝请求不留下数据和审计。
+	 */
+	@Test
+	void protectsConfigurationEndpointsAfterRevocation() {
+		withContext(context -> {
+			var parameters = context.getBean(SystemParameterService.class);
+			var parameter = parameters.findParameters().getFirst();
+			var authorization = context.getBean(AuthorizationService.class);
+			var mvc = configurationMvc(context);
+			assertThat(context.getEnvironment().getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
+			assertThatCode(() -> {
+				mvc.perform(get("/api/system/parameter/list")).andExpect(status().isOk());
+				mvc.perform(get("/api/system/dictionary/list")).andExpect(status().isOk());
+				for (String permission : List.of("system:parameter:read", "system:parameter:update",
+						"system:dictionary:read", "system:dictionary:create")) {
+					doThrow(new BusinessException(403, "ACCESS_DENIED", "无权操作")).when(authorization)
+						.checkPermission(permission);
+				}
+				mvc.perform(get("/api/system/parameter/list")).andExpect(status().isForbidden());
+				mvc.perform(get("/api/system/dictionary/list")).andExpect(status().isForbidden());
+				mvc.perform(get("/api/system/dictionary/item-limit")).andExpect(status().isForbidden());
+				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
+					.content("{\"version\":0,\"value\":10}")).andExpect(status().isForbidden());
+				mvc.perform(post("/api/system/dictionary/create").contentType("application/json").content("""
+						{"code":"priority","name":"优先级","sortOrder":0,"enabled":true,"items":[]}
+						""")).andExpect(status().isForbidden());
+			}).doesNotThrowAnyException();
+			assertThat(parameters.findParameters().getFirst()).isEqualTo(parameter);
+			assertThat(context.getBean(DictionaryService.class).findDictionaries("", 1, 20).total()).isZero();
+			assertThat(context.getBean(DSLContext.class)
+				.fetchOne("select count(*) from sys_change_audit_log where resource_type in ('PARAMETER','DICTIONARY')")
+				.get(0, Integer.class)).isZero();
+		});
+	}
+
+	/**
+	 * 两个操作者基于同一版本提交不同参数时只能成功一次。
+	 */
+	@Test
+	void rejectsConcurrentParameterUpdates() {
+		withContext(context -> {
+			var service = context.getBean(SystemParameterService.class);
+			var parameter = service.findParameters().getFirst();
+			var metadata = BusinessWriteFixtures.metadata();
+			var start = new CountDownLatch(1);
+			try (var executor = Executors.newFixedThreadPool(2)) {
+				var results = List.of(10, 20).stream().map(value -> CompletableFuture.supplyAsync(() -> {
+					try {
+						start.await();
+						service.update(parameter.id(), value, parameter.version(), metadata);
+						return true;
+					}
+					catch (InterruptedException ex) {
+						Thread.currentThread().interrupt();
+						throw new IllegalStateException(ex);
+					}
+					catch (org.springframework.dao.OptimisticLockingFailureException ex) {
+						return false;
+					}
+					catch (io.ontoaxis.core.exception.BusinessException ex) {
+						assertThat(ex.status()).isEqualTo(409);
+						return false;
+					}
+				}, executor)).toList();
+				start.countDown();
+				assertThat(results.stream().map(CompletableFuture::join).toList()).containsExactlyInAnyOrder(true,
+						false);
+			}
+			assertThat(service.findParameters().getFirst().version()).isOne();
+		});
 	}
 
 	/** 操作字典与动态路由使用同一菜单版本，停用旧引用可保留且禁止新挂载。 */
@@ -309,7 +576,7 @@ class MenuManagementTest {
 	void migratesMenuTreeAndDescriptions() {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
-			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(4);
+			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(6);
 			assertThat(dsl.fetch(
 					"select tablename from pg_tables where schemaname='public' and tablename in ('sys_initialization_state','sys_menu','sys_resource_lock','sys_change_audit_log')")
 				.getValues(0, String.class)).containsExactlyInAnyOrder("sys_initialization_state", "sys_menu",
@@ -347,7 +614,7 @@ class MenuManagementTest {
 				.perform(post("/api/system/menu/{id}/delete", menu.id()))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))).doesNotThrowAnyException();
-			assertThat(service.listMenus()).hasSize(4);
+			assertThat(service.listMenus()).hasSize(6);
 			DSLContext database = context.getBean(DSLContext.class);
 			var createdAudit = database.fetchOne(
 					"select actor_issuer,actor_subject,resulting_state->'parentId' as parent, (select count(*) from jsonb_object_keys(resulting_state)) as fields from sys_change_audit_log where resource_type='MENU' and operation='CREATE'");
@@ -528,7 +795,7 @@ class MenuManagementTest {
 			dsl.execute(
 					"alter table sys_change_audit_log add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
 			assertThat(service.create(directory(null, "保存成功", null), BusinessWriteFixtures.metadata())).isNotNull();
-			assertThat(service.listMenus()).hasSize(5);
+			assertThat(service.listMenus()).hasSize(7);
 			assertThat(dsl.fetchOne("select count(*) from sys_change_audit_log where resource_type='MENU'")
 				.get(0, Integer.class)).isZero();
 			dsl.execute("alter table sys_change_audit_log drop constraint reject_audit");
@@ -585,8 +852,11 @@ class MenuManagementTest {
 	void serializesConcurrentCapacityChecks() {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
-			dsl.execute(
-					"insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code,version) select 'bulk-' || i,null,'APPLICATION','目录','Folder',0,true,null,0 from generate_series(1,495) i");
+			dsl.execute("""
+					insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code,version)
+					select 'bulk-' || i,null,'APPLICATION','目录','Folder',0,true,null,0
+					from generate_series(1, 499 - (select count(*) from sys_menu)) i
+					""");
 			MenuService service = context.getBean(MenuService.class);
 			CountDownLatch start = new CountDownLatch(1);
 			try (var executor = Executors.newFixedThreadPool(2)) {
@@ -668,7 +938,7 @@ class MenuManagementTest {
 				.thenReturn(Set.of(io.ontoaxis.basic.capability.RolePermissions.MANAGE_PERMISSION));
 			var service = context.getBean(io.ontoaxis.basic.service.MenuAuthorizationService.class);
 			var menus = service.findAuthorizationMenus();
-			assertThat(menus).hasSize(4);
+			assertThat(menus).hasSize(6);
 			assertThat(menus.stream()
 				.filter(menu -> "system.menus".equals(menu.entryCode()))
 				.findFirst()
@@ -690,7 +960,7 @@ class MenuManagementTest {
 			.withUserConfiguration(io.ontoaxis.web.config.CapabilityConfiguration.class, TestConfiguration.class)
 			.run(context -> {
 				assertThat(context).hasNotFailed();
-				assertThat(context.getBean(CapabilityRegistry.class).permissions()).hasSize(8);
+				assertThat(context.getBean(CapabilityRegistry.class).permissions()).hasSize(15);
 				assertThatThrownBy(
 						() -> context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
 					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class)
@@ -726,11 +996,12 @@ class MenuManagementTest {
 	private void withContext(Consumer<AssertableApplicationContext> assertions) {
 		login();
 		try {
-			new ApplicationContextRunner()
+			new ApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
+				.withPropertyValues("spring.config.location=classpath:/application.yaml")
 				.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
 						HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 						DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
-						JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
+						JooqAutoConfiguration.class, FlywayAutoConfiguration.class, JacksonAutoConfiguration.class))
 				.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class,
 						() -> org.mockito.Mockito
 							.mock(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class))
@@ -756,11 +1027,9 @@ class MenuManagementTest {
 	 *
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, BasicConfiguration.class,
-
-			io.ontoaxis.basic.controller.MenuController.class,
-			io.ontoaxis.basic.controller.OperationTypeController.class,
-			io.ontoaxis.access.config.PermissionInterceptionConfiguration.class })
+	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, BasicConfiguration.class, MenuController.class,
+			io.ontoaxis.basic.controller.OperationTypeController.class, DictionaryController.class,
+			SystemParameterController.class, io.ontoaxis.access.config.PermissionInterceptionConfiguration.class })
 	static class TestConfiguration {
 
 		/**

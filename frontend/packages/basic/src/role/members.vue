@@ -1,7 +1,7 @@
 <template>
     <ont-management-dialog
         :title="`角色成员 · ${role.name}`"
-        description="查看当前成员，或通过姓名、昵称、用户名检索已登记用户后分配。"
+        description="可按姓名、用户名搜索或按部门筛选（含下级）。切换部门、搜索或翻页会保留已选用户。"
         width="min(94vw, 840px)"
         :busy="busy"
         @close="$emit('close')">
@@ -10,16 +10,22 @@
             :title="error"
             type="error"
             :closable="false" />
-        <section class="ont-dialog-section">
-            <div class="ont-dialog-section-heading">
+        <el-card
+            class="ont-dialog-section"
+            header-class="ont-dialog-section-heading"
+            body-class="ont-card-table">
+            <template #header>
                 <h3>当前成员</h3>
                 <el-button
                     :disabled="busy || !canOperate('/system/roles', 'members')"
                     :loading="loading"
                     @click="load">
+                    <template #icon>
+                        <ont-icon name="lucide:refresh-cw" />
+                    </template>
                     刷新成员
                 </el-button>
-            </div>
+            </template>
             <p
                 v-if="loading"
                 class="ont-member-status"
@@ -64,112 +70,210 @@
                                     busy ||
                                     !canOperate('/system/roles', 'members')
                                 "
-                                @click="change(row, 'revoke')">
+                                @click="revoke(row)">
+                                <template #icon>
+                                    <ont-icon name="lucide:user-round-minus" />
+                                </template>
                                 撤销
                             </el-button>
                         </ont-row-actions>
                     </template>
                 </identity-column>
             </ont-data-table>
-        </section>
-        <section class="ont-dialog-section">
-            <div class="ont-dialog-section-heading"><h3>添加成员</h3></div>
-            <div class="ont-dialog-section-body">
-                <el-form
-                    class="ont-dialog-form"
-                    label-position="top"
-                    @submit.prevent="search">
-                    <div class="ont-member-search-row">
-                        <el-form-item
-                            class="ont-member-query"
-                            label="检索已登记身份">
-                            <el-input
-                                v-model="q"
-                                maxlength="128"
-                                placeholder="输入姓名、昵称或用户名检索"
-                                clearable />
-                        </el-form-item>
-                        <el-button
-                            native-type="submit"
-                            :loading="searching">
-                            搜索身份
-                        </el-button>
-                    </div>
-                    <el-form-item
-                        class="ont-form-field"
-                        label="选择用户">
-                        <template #label>
-                            <ont-form-label
-                                label="选择用户"
-                                description="新用户完成身份验证后会登记到目录；登记本身不会授予角色。请先检索并确认用户，再分配当前角色。" />
-                        </template>
-                        <el-select
-                            v-model="selected"
-                            aria-label="选择用户"
-                            placeholder="请先搜索，再选择要分配的用户"
-                            value-key="key"
-                            :disabled="searching || busy"
-                            class="ont-field-control">
-                            <el-option
-                                v-for="option in identities.map((identity) => ({
-                                    key: JSON.stringify([
-                                        identity.issuer,
-                                        identity.subject,
-                                    ]),
-                                    identity,
-                                }))"
-                                :key="option.key"
-                                :label="
-                                    getIdentityOptionLabel(option.identity) +
-                                    ' · ' +
-                                    option.identity.issuer +
-                                    ' · ' +
-                                    option.identity.subject
-                                "
-                                :value="option" />
-                        </el-select>
+        </el-card>
+        <el-card
+            class="ont-dialog-section"
+            header-class="ont-dialog-section-heading">
+            <template #header>
+                <h3>添加成员</h3>
+                <span>
+                    已选 {{ selectedIds.length }} / {{ memberLimit }} 人
+                </span>
+            </template>
+            <el-form
+                class="ont-dialog-form"
+                label-position="top"
+                @submit.prevent="search">
+                <div class="ont-form-grid">
+                    <el-form-item label="筛选部门">
+                        <el-tree-select
+                            :key="treeVersion"
+                            v-model="departmentId"
+                            :props="treeProps"
+                            node-key="id"
+                            lazy
+                            check-strictly
+                            clearable
+                            :load="loadDepartmentNodes"
+                            :disabled="busy"
+                            aria-label="筛选部门"
+                            placeholder="全部用户"
+                            class="ont-field-control"
+                            @change="browseDepartment" />
+                        <p
+                            v-if="departmentError"
+                            role="alert">
+                            {{ departmentError }}
+                            <el-button @click="retryTree">
+                                <template #icon>
+                                    <ont-icon name="lucide:rotate-cw" />
+                                </template>
+                                重试部门目录
+                            </el-button>
+                        </p>
                     </el-form-item>
-                </el-form>
-                <p
-                    v-if="searched && !identities.length"
-                    class="ont-field-help">
-                    没有匹配的已登记身份。
-                </p>
+                    <el-form-item label="全局搜索">
+                        <el-input
+                            v-model="q"
+                            class="ont-field-control"
+                            maxlength="128"
+                            placeholder="输入姓名或用户名"
+                            :disabled="busy"
+                            clearable
+                            @clear="search">
+                            <template #append>
+                                <el-button
+                                    native-type="submit"
+                                    :loading="searching"
+                                    :disabled="busy">
+                                    <template #icon>
+                                        <ont-icon name="lucide:search" />
+                                    </template>
+                                    搜索用户
+                                </el-button>
+                            </template>
+                        </el-input>
+                    </el-form-item>
+                </div>
+                <el-form-item
+                    class="ont-form-field"
+                    label="选择用户">
+                    <template #label>
+                        <ont-form-label
+                            label="选择用户"
+                            description="可以多选，也可选择尚未登录本枢的用户。已有成员和停用账号不可选。" />
+                    </template>
+                    <el-select
+                        v-model="selectedIds"
+                        multiple
+                        clearable
+                        collapse-tags
+                        collapse-tags-tooltip
+                        :max-collapse-tags="3"
+                        :multiple-limit="memberLimit"
+                        aria-label="选择用户"
+                        placeholder="请选择要分配的用户（可多选）"
+                        :loading="searching"
+                        :disabled="busy"
+                        class="ont-field-control">
+                        <el-option
+                            v-for="user in userOptions"
+                            :key="user.id"
+                            :label="user.label"
+                            :value="user.id"
+                            :disabled="user.disabled" />
+                    </el-select>
+                </el-form-item>
+            </el-form>
+            <p
+                v-if="candidateError"
+                role="alert">
+                {{ candidateError }}
+                <el-button @click="loadCandidates(page)">
+                    <template #icon>
+                        <ont-icon name="lucide:rotate-cw" />
+                    </template>
+                    重试用户目录
+                </el-button>
+            </p>
+            <p
+                v-else-if="candidates && !candidates.users.length"
+                class="ont-field-help">
+                {{
+                    departmentId
+                        ? '该部门及下级部门暂无成员。'
+                        : '没有匹配的用户。'
+                }}
+            </p>
+            <div
+                v-if="page > 1 || candidates?.hasMore"
+                class="ont-member-pages">
+                <el-button
+                    :disabled="busy || searching || page === 1"
+                    @click="loadCandidates(page - 1)">
+                    <template #icon>
+                        <ont-icon name="lucide:chevron-left" />
+                    </template>
+                    上一页
+                </el-button>
+                <span>第 {{ page }} 页</span>
+                <el-button
+                    :disabled="busy || searching || !candidates?.hasMore"
+                    @click="loadCandidates(page + 1)">
+                    下一页
+                    <ont-icon
+                        name="lucide:chevron-right"
+                        class="el-icon--right" />
+                </el-button>
             </div>
-        </section>
+        </el-card>
         <template #footer>
             <el-button
                 :disabled="busy || !canOperate('/system/roles', 'members')"
                 @click="$emit('close')">
+                <template #icon><ont-icon name="lucide:x" /></template>
                 关闭
             </el-button>
             <el-button
                 type="primary"
                 :loading="busy"
-                :disabled="!selected || !canOperate('/system/roles', 'members')"
-                @click="selected && change(selected.identity, 'assign')">
+                :disabled="
+                    !selectedIds.length ||
+                    searching ||
+                    !candidates ||
+                    !canOperate('/system/roles', 'members')
+                "
+                @click="assign">
+                <template #icon>
+                    <ont-icon name="lucide:user-round-plus" />
+                </template>
                 分配成员
             </el-button>
         </template>
     </ont-management-dialog>
+    <ont-confirm-dialog
+        v-if="pendingRevoke"
+        title="撤销成员"
+        :message="`撤销“${getIdentityOptionLabel(pendingRevoke)}”的角色会关闭弹窗，已选的 ${selectedIds.length} 人将不会被添加。是否继续？`"
+        confirm-text="继续撤销"
+        confirm-icon="lucide:user-round-minus"
+        cancel-text="返回选人"
+        cancel-icon="lucide:arrow-left"
+        @close="pendingRevoke = null"
+        @confirm="confirmRevoke" />
 </template>
 <script lang="ts" setup>
 import {
     usePermissions,
+    OntIcon,
     OntDataTable,
     OntRowActions,
+    OntConfirmDialog,
     OntManagementDialog,
     OntFormLabel,
 } from '@ontoaxis/ui'
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
+import { useDepartmentTree } from './use-department-tree'
 import {
     ElAlert,
     ElButton,
+    ElCard,
     ElTableColumn,
     ElForm,
     ElFormItem,
     ElInput,
     ElSelect,
+    ElTreeSelect,
     ElOption,
 } from 'element-plus'
 import {
@@ -179,8 +283,9 @@ import {
 } from '@ontoaxis/web'
 import {
     fetchMembers,
-    fetchIdentities,
-    changeMember,
+    fetchMemberCandidates,
+    assignMembers,
+    revokeMember,
     type Role,
     type Identity,
 } from './api'
@@ -192,53 +297,124 @@ defineOptions({ name: 'OntRoleMembers' })
 const { canOperate } = usePermissions()
 const props = defineProps<{ role: Role }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
-const current = ref(props.role),
-    members = ref<Identity[]>([]),
-    identities = ref<Identity[]>([]),
-    selected = ref<{ key: string; identity: Identity } | null>(null),
+const memberLimit = 100
+const pendingRevoke = ref<Identity | null>(null)
+const members = ref<Identity[]>([]),
+    candidates = ref<Awaited<ReturnType<typeof fetchMemberCandidates>>>(),
+    selectedIds = ref<string[]>([]),
+    departmentId = ref<string>(),
+    page = ref(1),
+    candidateError = ref(''),
     q = ref(''),
     error = ref(''),
     busy = ref(false),
     loading = ref(false),
-    searching = ref(false),
-    searched = ref(false)
+    searching = ref(false)
+const {
+    departmentError,
+    treeVersion,
+    treeProps,
+    loadDepartmentNodes,
+    retryDepartments,
+} = useDepartmentTree('member')
+const userOptions = computed(() => {
+    const result = candidates.value
+    if (!result) return []
+    const assigned = new Set(
+        members.value
+            .filter((member) => member.issuer === result.issuer)
+            .map((member) => member.subject)
+    )
+    return result.users.map((user) => {
+        const label = getIdentityOptionLabel(user)
+        if (!user.enabled)
+            return { id: user.id, label: label + '（已停用）', disabled: true }
+        if (assigned.has(user.id))
+            return {
+                id: user.id,
+                label: label + '（已是成员）',
+                disabled: true,
+            }
+        return { id: user.id, label, disabled: false }
+    })
+})
+let issuer = ''
 let searchSequence = 0
+let query = ''
 async function load() {
     loading.value = true
     error.value = ''
     try {
-        members.value = await fetchMembers(current.value.id)
+        members.value = await fetchMembers(props.role.id)
     } catch (e) {
         error.value = failureMessage(e)
     } finally {
         loading.value = false
     }
 }
-async function search() {
+function browseDepartment() {
+    q.value = ''
+    query = ''
+    void loadCandidates(1)
+}
+function retryTree() {
+    departmentId.value = undefined
+    retryDepartments()
+    browseDepartment()
+}
+function search() {
+    departmentId.value = undefined
+    query = q.value.trim()
+    void loadCandidates(1)
+}
+async function loadCandidates(requestedPage: number) {
     const sequence = ++searchSequence
     searching.value = true
-    selected.value = null
-    error.value = ''
+    candidates.value = undefined
+    candidateError.value = ''
+    page.value = requestedPage
     try {
-        const found = await fetchIdentities(q.value)
-        if (sequence === searchSequence) {
-            identities.value = found
-            searched.value = true
-        }
+        const found = await fetchMemberCandidates(
+            query,
+            requestedPage,
+            departmentId.value
+        )
+        if (sequence !== searchSequence) return
+        // 主体标识仅在同一签发者下唯一。
+        if (issuer && issuer !== found.issuer) selectedIds.value = []
+        issuer = found.issuer
+        candidates.value = found
     } catch (e) {
-        if (sequence === searchSequence) error.value = failureMessage(e)
+        if (sequence === searchSequence)
+            candidateError.value = `用户目录不可用：${failureMessage(e)}`
     } finally {
         if (sequence === searchSequence) searching.value = false
     }
 }
-async function change(member: Identity, action: 'assign' | 'revoke') {
+function assign() {
+    if (!candidates.value || !selectedIds.value.length) return
+    void change(() =>
+        assignMembers(props.role.id, { issuer, subjects: selectedIds.value })
+    )
+}
+function revoke(member: Identity) {
+    // 撤销成功后会刷新权限并关闭弹窗，先提示尚未提交的选择。
+    pendingRevoke.value = member
+    if (!selectedIds.value.length) confirmRevoke()
+}
+function confirmRevoke() {
+    const member = pendingRevoke.value
+    pendingRevoke.value = null
+    if (member) void change(() => revokeMember(props.role.id, member))
+}
+async function change(save: () => Promise<Role>) {
     if (!canOperate('/system/roles', 'members') || busy.value) return
     busy.value = true
     error.value = ''
     try {
-        current.value = await changeMember(current.value, member, action)
+        await save()
+        selectedIds.value = []
         emit('changed')
-        selected.value = null
         await load()
     } catch (e) {
         error.value = failureMessage(e)
@@ -246,31 +422,27 @@ async function change(member: Identity, action: 'assign' | 'revoke') {
         busy.value = false
     }
 }
-onMounted(load)
+onMounted(() => {
+    void load()
+    void loadCandidates(1)
+})
 </script>
 
 <style scoped>
-.ont-member-search-row {
+.ont-member-pages {
     display: flex;
-    align-items: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
     gap: 12px;
-    margin-bottom: 18px;
+    margin-top: 16px;
 }
-.ont-member-query {
-    flex: 1;
-    margin: 0;
-    min-width: 0;
+p[role='alert'] {
+    color: var(--el-color-danger);
+    overflow-wrap: anywhere;
 }
 .ont-member-status {
     padding: 16px;
     color: var(--el-text-color-secondary);
-}
-@media (max-width: 600px) {
-    .ont-member-search-row {
-        flex-wrap: wrap;
-    }
-    .ont-member-query {
-        flex-basis: 100%;
-    }
 }
 </style>

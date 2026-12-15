@@ -8,7 +8,7 @@
 
 当前最小闭环实现及未覆盖范围见[登录实现说明](login-implementation.md)。
 
-菜单、字典、参数、通知等继续按[system 需求](../requirements/system.md)及其关联契约实现；本次仅细化身份集成，不宣称其余能力已有详细接口设计。
+字典定义、选项、历史版本保护及参数的声明和生效方式见[字典与系统参数](dictionary-parameters.md)。其余基础能力见[系统需求](../requirements/system.md)。
 认证方案变更见 [ADR-0010](../adr/0010-server-oauth2-client.md)，具体实现和版本兼容性仍需验证。
 
 前后端构建、Nginx 统一入口、Docker/Compose 与独立更新见[独立部署说明](separate-deployment.md)。
@@ -25,7 +25,7 @@
 
 访问管理仓储分工、外部身份引用用途及用户ID关联示例、登录日志区别、授权/菜单审计历史与增量接口见[访问管理持久化](access-persistence.md)。
 
-角色、菜单及后续字典/参数共用的审计字段、设施归属、白名单快照与提交后故障隔离见[统一管理操作审计](operation-audit.md)。
+角色、菜单、字典与参数共用的审计字段、设施归属、白名单快照与提交后故障隔离见[统一管理操作审计](operation-audit.md)。
 
 初始建表文件、独立数据脚本、全局Flyway版本及jOOQ执行范围见[数据库脚本组织](database-scripts.md)。
 

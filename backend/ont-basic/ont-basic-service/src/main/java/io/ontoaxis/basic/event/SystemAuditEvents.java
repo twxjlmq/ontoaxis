@@ -5,10 +5,12 @@ import java.util.List;
 import java.util.Map;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
+import io.ontoaxis.basic.dto.DictionaryDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.dto.RoleDataScopeSnapshotDTO;
+import io.ontoaxis.basic.entity.SysParameter;
 import io.ontoaxis.core.Auditable;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import org.slf4j.Logger;
@@ -38,7 +40,7 @@ public final class SystemAuditEvents {
 	 */
 	public static void publish(ApplicationEventPublisher events, Class<?> entityType, Object before, Object after,
 			DataChangeMetadataDTO metadata) {
-		if (!Auditable.class.isAssignableFrom(entityType) || !supports(after == null ? before : after)
+		if (!Auditable.class.isAssignableFrom(entityType) || !supports(entityType, after == null ? before : after)
 				|| metadata.actor() == null) {
 			return;
 		}
@@ -60,30 +62,40 @@ public final class SystemAuditEvents {
 	private static Map<String, Object> previousDetails(DataChangeMetadataDTO metadata) {
 		if (!metadata.details().containsKey("previousPermissionCodes"))
 			return metadata.details();
-		var details = new LinkedHashMap<>(metadata.details());
+		Map<String, Object> details = new LinkedHashMap<>(metadata.details());
 		details.put("permissionCodes", metadata.details().get("previousPermissionCodes"));
 		return Map.copyOf(details);
 	}
 
 	/**
 	 * 只消费本模块明确支持的快照类型，不因未知对象实现标识而序列化其全部字段。
+	 * @param entityType 来源实体
 	 * @param resource 业务快照
 	 * @return 本模块是否有白名单映射
 	 */
-	private static boolean supports(Object resource) {
+	private static boolean supports(Class<?> entityType, Object resource) {
 		return resource instanceof MenuDTO || resource instanceof OperationTypeDTO || resource instanceof RoleDTO
-				|| resource instanceof RoleDataScopeSnapshotDTO;
+				|| resource instanceof RoleDataScopeSnapshotDTO || resource instanceof DictionaryDTO
+				|| (entityType == SysParameter.class && resource instanceof Integer);
 	}
 
 	/**
 	 * 选择当前资源类型允许记录的字段，删除保留原值，新增不伪造历史值。
 	 * @param resource 不可变业务快照
-	 * @param details 业务补充事实，仅角色权限编码被选取
+	 * @param details 仅选取角色权限编码或参数编码
 	 * @return 可序列化白名单对象，缺少快照时为空
 	 */
 	private static Map<String, Object> snapshot(Object resource, Map<String, Object> details) {
 		if (resource == null) {
 			return null;
+		}
+		if (resource instanceof Integer value && details.get("parameterCode") instanceof String code) {
+			return Map.of("code", code, "value", value);
+		}
+		if (resource instanceof DictionaryDTO dictionary) {
+			return Map.of("id", dictionary.id(), "code", dictionary.code(), "name", dictionary.name(), "enabled",
+					dictionary.enabled(), "sortOrder", dictionary.sortOrder(), "items", dictionary.items(),
+					"publishedVersion", dictionary.publishedVersion(), "version", dictionary.version());
 		}
 		if (resource instanceof MenuDTO menu) {
 			Map<String, Object> state = new LinkedHashMap<>();

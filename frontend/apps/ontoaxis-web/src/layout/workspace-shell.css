@@ -1,15 +1,16 @@
 .ont-workspace {
-    --ont-rail-width: 64px;
-    --ont-sidebar-width: 224px;
-    --ont-rail-bg: #15232e;
-    --ont-rail-text: #c2cdd7;
-    --ont-rail-active: #2b4355;
+    --ont-rail-width: 72px;
+    --ont-sidebar-width: 216px;
+    --ont-shell-color: color-mix(
+        in srgb,
+        var(--el-color-primary) 6%,
+        var(--el-bg-color)
+    );
     display: flex;
     height: 100dvh;
     width: 100%;
     overflow: hidden;
-    color: var(--el-text-color-primary);
-    background: var(--el-fill-color-light);
+    background: var(--el-bg-color-page);
 }
 .ont-workspace-main {
     display: flex;
@@ -18,12 +19,12 @@
     min-width: 0;
 }
 .ont-workspace-header {
-    height: 64px;
+    height: 68px;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 20px;
-    padding: 0 24px;
+    padding: 0 28px 0 20px;
     background: var(--el-bg-color);
     border-bottom: 1px solid var(--el-border-color-lighter);
     flex: none;
@@ -31,33 +32,72 @@
 .ont-workspace-title {
     display: flex;
     align-items: center;
-    gap: 12px;
-    font-size: 15px;
-    font-weight: 600;
-    min-width: 150px;
+    gap: 10px;
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    min-width: 0;
     white-space: nowrap;
 }
 .ont-workspace-title > .el-icon {
-    font-size: 23px;
-    color: var(--el-color-primary);
+    font-size: 14px;
+    color: var(--el-text-color-placeholder);
+}
+.ont-page-title {
+    color: var(--el-text-color-regular);
+    font-size: var(--el-font-size-base);
+    font-weight: 500;
+    letter-spacing: normal;
+    max-width: 12em;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .ont-header-search {
-    width: min(34vw, 440px);
+    width: min(30vw, 400px);
     margin: 0 auto;
+    --el-input-bg-color: var(--el-fill-color-light);
+    --el-input-border-color: transparent;
+    --el-input-border-radius: 12px;
 }
 .ont-header-actions {
-    --ont-toolbar-font-size: var(--el-font-size-base, 14px);
-    font-size: var(--ont-toolbar-font-size);
-    font-weight: 400;
     display: flex;
-    gap: 8px;
     align-items: center;
+    gap: 8px;
     margin-left: auto;
     white-space: nowrap;
+    font-size: var(--el-font-size-base);
+    font-weight: 400;
 }
 .ont-header-actions .el-button {
     margin-left: 0;
+}
+.ont-header-actions .ont-toolbar-button,
+.ont-settings-entry {
+    font: inherit;
+    line-height: 1;
+}
+.ont-settings-entry {
+    display: inline-flex;
+    align-items: center;
     gap: 6px;
+    height: var(--el-component-size);
+    padding: 0 10px;
+    border-radius: var(--el-border-radius-base);
+    color: var(--el-text-color-regular);
+    text-decoration: none;
+}
+.ont-settings-entry:hover,
+.ont-settings-entry.router-link-active {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+}
+.ont-settings-entry:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 2px;
+}
+.ont-toolbar-icon {
+    flex: none;
+    font-size: inherit;
 }
 .ont-workspace-body {
     display: flex;
@@ -69,49 +109,37 @@
     flex: none;
     padding: 0 12px 20px;
     box-sizing: border-box;
-    background: var(--el-bg-color);
+    background: linear-gradient(
+        160deg,
+        var(--ont-shell-color),
+        var(--el-bg-color) 65%
+    );
     border-right: 1px solid var(--el-border-color-lighter);
     overflow-y: auto;
 }
 .ont-sidebar-heading {
     display: flex;
     align-items: center;
-    min-height: 56px;
-    box-sizing: border-box;
-    padding: 16px 12px;
-    border-bottom: 1px solid var(--el-border-color-lighter);
-    margin-bottom: 8px;
-}
-.ont-sidebar-heading strong {
-    font-size: 14px;
-    font-weight: 600;
+    gap: 10px;
+    padding: 26px 12px 16px;
+    font-size: var(--el-font-size-medium);
     overflow-wrap: anywhere;
+}
+.ont-sidebar-heading .el-icon {
+    color: var(--el-color-primary);
+    font-size: 19px;
+    flex: none;
 }
 .ont-workspace-content {
     flex: 1;
     min-width: 0;
     overflow: auto;
-    padding: 24px;
-}
-.ont-workspace-content :deep(section > h2) {
-    font-size: 22px;
-    margin-top: 0;
-    font-weight: 600;
-}
-.ont-page-breadcrumb {
-    display: flex;
-    gap: 10px;
-    margin-bottom: 16px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-}
-.ont-page-breadcrumb span {
-    color: var(--el-border-color);
+    padding: clamp(22px, 2.5vw, 40px);
 }
 .ont-workspace-loading {
     padding: 48px 0;
     text-align: center;
-    font-size: 13px;
+    font-size: var(--el-font-size-base);
     color: var(--el-text-color-secondary);
 }
 .ont-mobile-menu {
@@ -123,6 +151,10 @@
 @media (max-width: 1100px) {
     .ont-header-search {
         width: 200px;
+    }
+    .ont-workspace-title > .el-icon,
+    .ont-page-title {
+        display: none;
     }
 }
 @media (max-width: 900px) {
@@ -136,88 +168,54 @@
         padding: 0 16px;
         gap: 8px;
     }
-    .ont-workspace-title {
-        min-width: 0;
+    .ont-header-actions {
+        gap: 4px;
     }
-    .ont-workspace-content {
-        padding: 22px;
+    .ont-header-actions .el-button {
+        padding: 8px;
+    }
+}
+@media (max-width: 760px) {
+    .ont-action-label {
+        display: none;
+    }
+    .ont-header-search {
+        width: min(26vw, 200px);
     }
 }
 @media (max-width: 600px) {
     .ont-workspace {
         --ont-rail-width: 54px;
     }
-    .ont-header-search,
-    .ont-action-label {
+    .ont-header-search {
         display: none;
     }
     .ont-workspace-header {
         height: 56px;
         padding: 0 8px;
+        gap: 4px;
     }
     .ont-workspace-title {
-        font-size: 13px;
-        max-width: 120px;
+        font-size: 16px;
         overflow: hidden;
     }
     .ont-workspace-title span {
         overflow: hidden;
         text-overflow: ellipsis;
     }
+    .ont-mobile-menu,
+    .ont-settings-entry {
+        padding: 0 8px;
+    }
     .ont-header-actions {
         gap: 0;
     }
-    .ont-header-actions .el-button {
-        padding: 8px;
-    }
     .ont-workspace-content {
-        padding: 18px 14px;
+        padding: 20px 14px;
     }
 }
-
-.ont-settings-entry {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: var(--el-component-size, 32px);
-    box-sizing: border-box;
-    padding: 0 8px;
-    line-height: 1;
-    border-radius: 4px;
-    color: var(--el-text-color-regular);
-    text-decoration: none;
-}
-.ont-settings-entry:hover {
-    color: var(--el-color-primary);
-    background: var(--el-fill-color-light);
-}
-.ont-settings-entry:focus-visible {
-    outline: 2px solid var(--el-color-primary);
-    outline-offset: 2px;
-}
-@media (max-width: 600px) {
-    .ont-workspace-title {
-        max-width: 90px;
+@media (max-width: 374px) {
+    .ont-settings-label {
+        display: none;
     }
-    .ont-settings-entry {
-        padding: 0 4px;
-        gap: 3px;
-    }
-}
-
-/* 顶栏操作文字统一继承基准字体，避免原生按钮和Element Plus标签各自取默认值。 */
-.ont-header-actions .ont-toolbar-button,
-.ont-header-actions .ont-settings-entry {
-    font-family: inherit;
-    font-size: inherit;
-    font-weight: inherit;
-}
-
-.ont-settings-label {
-    line-height: 1;
-}
-.ont-toolbar-icon {
-    flex: none;
-    width: 1em;
-    height: 1em;
 }

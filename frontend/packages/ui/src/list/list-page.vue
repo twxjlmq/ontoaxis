@@ -4,40 +4,47 @@
             <h2>{{ title }}</h2>
             <p v-if="description">{{ description }}</p>
         </header>
-        <div class="ont-list-card">
-            <form
+        <el-card
+            class="ont-list-card"
+            body-class="ont-card-table">
+            <template
                 v-if="searchLabel || $slots.filters || $slots.actions"
-                class="ont-list-toolbar"
-                @submit.prevent="emit('search')">
-                <div
-                    v-if="searchLabel || $slots.filters"
-                    class="ont-list-filters">
-                    <slot name="filters">
-                        <label
-                            class="ont-list-search-field"
-                            :for="searchInputId">
-                            <span>{{ searchLabel }}</span>
-                            <el-input
-                                :id="searchInputId"
-                                v-model="query"
-                                class="ont-list-search-input"
-                                :placeholder="searchPlaceholder"
-                                clearable />
-                        </label>
-                        <el-button
-                            native-type="submit"
-                            :loading="loading">
-                            <ont-icon name="Search" />
-                            <span>搜索</span>
-                        </el-button>
-                    </slot>
-                </div>
-                <div
-                    v-if="$slots.actions"
-                    class="ont-list-toolbar-actions">
-                    <slot name="actions" />
-                </div>
-            </form>
+                #header>
+                <form
+                    class="ont-list-toolbar"
+                    @submit.prevent="emit('search')">
+                    <div
+                        v-if="searchLabel || $slots.filters"
+                        class="ont-list-filters">
+                        <slot name="filters">
+                            <label
+                                class="ont-list-search-field"
+                                :for="searchInputId">
+                                <span>{{ searchLabel }}</span>
+                                <el-input
+                                    :id="searchInputId"
+                                    v-model="query"
+                                    class="ont-list-search-input"
+                                    :placeholder="searchPlaceholder"
+                                    clearable />
+                            </label>
+                            <el-button
+                                native-type="submit"
+                                :loading="loading">
+                                <template #icon>
+                                    <ont-icon name="lucide:search" />
+                                </template>
+                                搜索
+                            </el-button>
+                        </slot>
+                    </div>
+                    <div
+                        v-if="$slots.actions"
+                        class="ont-list-toolbar-actions">
+                        <slot name="actions" />
+                    </div>
+                </form>
+            </template>
             <div
                 v-if="error"
                 class="ont-list-error">
@@ -45,7 +52,12 @@
                     :title="error"
                     type="error"
                     :closable="false" />
-                <el-button @click="emit('retry')">重试</el-button>
+                <el-button @click="emit('retry')">
+                    <template #icon>
+                        <ont-icon name="lucide:rotate-cw" />
+                    </template>
+                    重试
+                </el-button>
             </div>
             <p
                 v-if="loading"
@@ -54,25 +66,27 @@
                 {{ loadingText }}
             </p>
             <slot v-else />
-            <footer
+            <template
                 v-if="total !== undefined || $slots.footer"
-                class="ont-list-footer">
-                <slot name="footer">
-                    <el-pagination
-                        :current-page="page"
-                        :page-size="pageSize"
-                        :total="total"
-                        layout="total, prev, pager, next"
-                        @current-change="emit('page-change', $event)" />
-                </slot>
-            </footer>
-        </div>
+                #footer>
+                <footer class="ont-list-footer">
+                    <slot name="footer">
+                        <el-pagination
+                            :current-page="page"
+                            :page-size="pageSize"
+                            :total="total"
+                            layout="total, prev, pager, next"
+                            @current-change="emit('page-change', $event)" />
+                    </slot>
+                </footer>
+            </template>
+        </el-card>
         <slot name="overlays" />
     </section>
 </template>
 <script lang="ts" setup>
 import { useId } from 'vue'
-import { ElInput, ElButton, ElAlert, ElPagination } from 'element-plus'
+import { ElAlert, ElButton, ElCard, ElInput, ElPagination } from 'element-plus'
 import OntIcon from '../icon.vue'
 
 defineOptions({ name: 'OntListPage' })

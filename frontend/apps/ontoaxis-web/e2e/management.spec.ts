@@ -5,9 +5,13 @@ import {
     operationTypes,
 } from './fixtures/workspace'
 import { expect, test } from '@playwright/test'
+import {
+    expectActionIcons,
+    expectButtonContentCentered,
+} from './fixtures/actions'
 
 // 独立前端交互测试：HTTP 在浏览器内模拟，不代表真实后端授权验收。
-test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复入口', async ({
+test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单恢复入口', async ({
     page,
 }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -40,10 +44,17 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
     }[] = []
     const identity = {
         issuer: 'https://identity.example',
-        subject: 'registered-user',
+        subject: 'directory-user',
         username: 'alice',
         displayName: '艾丽丝',
     }
+    const bob = {
+        ...identity,
+        subject: 'search-user',
+        username: 'bob',
+        displayName: '鲍勃',
+    }
+    let attempts = 0
     const permissions = managementPermissions
     let csrfCount = 0
     await page.route(
@@ -83,7 +94,7 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
                 expect(request.headers()['x-csrf-token']).toBe('fresh-token')
                 const body = request.postDataJSON()
                 if (path.endsWith('/delete')) expect(body).toEqual({})
-                if (path.includes('/member/'))
+                if (path.endsWith('/member/revoke'))
                     expect(body).toEqual({
                         issuer: identity.issuer,
                         subject: identity.subject,
@@ -189,20 +200,87 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
             else if (path.endsWith('/permission/change')) {
                 roles[0] = { ...roles[0], version: roles[0].version + 1 }
                 result = roles[0]
-            } else if (path === '/api/system/identity/list')
+            } else if (
+                path.endsWith('/identity-platform/member/department/list')
+            ) {
+                result =
+                    url.searchParams.get('parentId') === 'company'
+                        ? [
+                              {
+                                  id: 'dept',
+                                  parentId: 'company',
+                                  name: '研发部门',
+                                  path: '/本体/研发部门',
+                                  hasChildren: false,
+                              },
+                          ]
+                        : [
+                              {
+                                  id: 'empty',
+                                  parentId: null,
+                                  name: 'Departments',
+                                  path: '/Departments',
+                                  hasChildren: false,
+                              },
+                              {
+                                  id: 'company',
+                                  parentId: null,
+                                  name: '本体',
+                                  path: '/本体',
+                                  hasChildren: true,
+                              },
+                          ]
+            } else if (path.endsWith('/identity-platform/member/user/list')) {
+                const department = url.searchParams.get('departmentId')
+                const filtered =
+                    department === 'company' || department === 'dept'
+                const query = url.searchParams.get('q')
+                const searched = query === 'bob' || query === 'carol'
+                const parentFirstPage =
+                    department === 'company' &&
+                    url.searchParams.get('page') === '1'
+                const user =
+                    query === 'carol'
+                        ? {
+                              subject: 'another-user',
+                              username: 'carol',
+                              displayName: '卡萝',
+                          }
+                        : searched || parentFirstPage
+                          ? bob
+                          : identity
                 result = {
-                    items: [
-                        identity,
-                        { ...identity, subject: 'recreated-user' },
+                    issuer: identity.issuer,
+                    users: [
+                        {
+                            id:
+                                filtered || searched
+                                    ? user.subject
+                                    : 'disabled-user',
+                            username: user.username,
+                            displayName: user.displayName,
+                            enabled: filtered || searched,
+                        },
                     ],
-                    total: 2,
+                    hasMore: parentFirstPage,
                 }
-            else if (path.endsWith('/member/list')) result = members
+            } else if (path.endsWith('/member/list')) result = members
             else if (path.endsWith('/member/assign')) {
-                members = [identity]
+                expect(request.postDataJSON()).toEqual({
+                    issuer: identity.issuer,
+                    subjects: [bob.subject, identity.subject],
+                })
+                if (++attempts === 1) {
+                    await route.fulfill({
+                        status: 409,
+                        json: { code: 409, msg: '成员变更失败，请重试' },
+                    })
+                    return
+                }
+                members = [identity, bob]
                 result = roles[0]
             } else if (path.endsWith('/member/revoke')) {
-                members = []
+                members = [bob]
                 result = roles[0]
             } else if (path === '/api/system/entry/list')
                 result = [
@@ -253,6 +331,17 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
         path: 'test-results/management-desktop.png',
         fullPage: true,
     })
+    await page.screenshot({
+        path: '../.local/appearance-roles.png',
+        animations: 'disabled',
+    })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await page.screenshot({
+        path: '../.local/appearance-roles-dark.png',
+        animations: 'disabled',
+    })
+    await page.emulateMedia({ colorScheme: 'light' })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByRole('button', { name: '新增角色', exact: true }).click()
     const dialog = page.getByRole('dialog')
@@ -274,9 +363,94 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
         .getByRole('button', { name: '成员', exact: true })
         .first()
         .click()
-    await dialog.getByRole('button', { name: '搜索身份' }).click()
-    await dialog.locator('.el-select').click()
-    await page.getByRole('option', { name: /alice.*registered-user$/ }).click()
+    const users = dialog.getByRole('combobox', { name: '选择用户' })
+    const department = dialog.getByRole('combobox', { name: '筛选部门' })
+    const query = dialog.getByPlaceholder('输入姓名或用户名')
+    const search = dialog.getByRole('button', { name: '搜索用户' })
+    await expect(query).toBeVisible()
+    await expect(search).toBeEnabled()
+    await expect(dialog.locator('.el-input-group__append')).toContainText(
+        '搜索'
+    )
+    await expectActionIcons(dialog, [
+        '刷新成员',
+        '搜索用户',
+        '关闭',
+        '分配成员',
+    ])
+    const filterCenters = () =>
+        dialog
+            .locator('.ont-form-grid .ont-field-control, button[type="submit"]')
+            .evaluateAll((controls) =>
+                controls.map((control) => {
+                    const { top, height } = control.getBoundingClientRect()
+                    return top + height / 2
+                })
+            )
+    const [departmentY, queryY] = await filterCenters()
+    expect(queryY).toBeGreaterThan(departmentY)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    const centers = await filterCenters()
+    expect(centers).toHaveLength(3)
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1)
+    await expectButtonContentCentered(search)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const alice = page.getByRole('option', {
+        name: '艾丽丝（alice）',
+        exact: true,
+    })
+    await users.press('Enter')
+    await expect(
+        page.getByRole('option', {
+            name: '艾丽丝（alice）（已停用）',
+            exact: true,
+        })
+    ).toBeDisabled()
+    await users.press('Escape')
+    await query.fill('bob')
+    await query.press('Enter')
+    await users.press('Enter')
+    await page.getByRole('option', { name: '鲍勃（bob）', exact: true }).click()
+    await users.press('Escape')
+    await expect(dialog.getByText('鲍勃（bob）', { exact: true })).toBeVisible()
+    await expect(dialog).not.toContainText('search-user')
+    await department.press('Enter')
+    await expect(page.getByText('Departments', { exact: true })).toBeVisible()
+    await page.getByText('本体', { exact: true }).click()
+    await dialog.getByRole('button', { name: '下一页', exact: true }).click()
+    await expect(dialog.getByText('第 2 页')).toBeVisible()
+    await users.press('Enter')
+    await alice.click()
+    await users.press('Escape')
+    await expect(dialog.getByText('鲍勃（bob）', { exact: true })).toBeVisible()
+    await expect(
+        dialog.getByText('艾丽丝（alice）', { exact: true })
+    ).toBeVisible()
+    await department.press('Enter')
+    await page
+        .getByRole('treeitem', { name: '本体' })
+        .locator('.el-tree-node__expand-icon')
+        .first()
+        .click()
+    await page.getByText('研发部门', { exact: true }).click()
+    await expect(dialog.getByText('第 2 页')).toHaveCount(0)
+    await users.press('Enter')
+    await expect(alice).toHaveAttribute('aria-selected', 'true')
+    await alice.click()
+    await expect(
+        dialog.getByText('艾丽丝（alice）', { exact: true })
+    ).toHaveCount(0)
+    await alice.click()
+    await users.press('Escape')
+    await expect(dialog.getByText('鲍勃（bob）', { exact: true })).toBeVisible()
+    await expect(dialog).not.toContainText(identity.subject)
+    await dialog.getByRole('button', { name: '分配成员' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('请刷新后重试')
+    await expect(dialog.getByText('已选 2 / 100 人')).toBeVisible()
+    await expect(dialog.getByText('鲍勃（bob）', { exact: true })).toBeVisible()
+    await expect(
+        dialog.getByText('艾丽丝（alice）', { exact: true })
+    ).toBeVisible()
     await dialog.getByRole('button', { name: '分配成员' }).click()
     // 自身权限变更后重新读取能力，关闭旧页面状态。
     await expect(dialog).not.toBeVisible()
@@ -285,12 +459,65 @@ test('模拟接口：角色CRUD、授权、已登记身份成员与菜单恢复�
         .first()
         .click()
     await expect(dialog.getByText('alice', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('bob', { exact: true })).toBeVisible()
+    await query.fill('bob')
+    await search.click()
+    await users.press('Enter')
+    await expect(
+        page.getByRole('option', {
+            name: '鲍勃（bob）（已是成员）',
+            exact: true,
+        })
+    ).toBeDisabled()
+    await users.press('Escape')
+    await expect(
+        dialog.getByRole('button', { name: '分配成员' })
+    ).toBeDisabled()
     await expect(dialog.getByText('艾丽丝', { exact: true })).toBeVisible()
     await expect(
-        dialog.getByText('registered-user', { exact: true })
+        dialog.getByText('directory-user', { exact: true })
     ).toBeVisible()
-    await dialog.getByRole('button', { name: '撤销', exact: true }).click()
-    await expect(dialog).not.toBeVisible()
+    await query.fill('carol')
+    await search.click()
+    await users.press('Enter')
+    await page.getByRole('option', { name: '卡萝（carol）' }).click()
+    await users.press('Escape')
+    const revokeAlice = dialog
+        .getByRole('row')
+        .filter({ hasText: 'alice' })
+        .getByRole('button', { name: '撤销', exact: true })
+    await expect(revokeAlice.locator('svg')).toBeVisible()
+    const panel = dialog.locator('.el-dialog')
+    await panel.screenshot({
+        path: '../.local/role-members-mobile.png',
+        animations: 'disabled',
+    })
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await panel.screenshot({
+        path: '../.local/role-members-desktop.png',
+        animations: 'disabled',
+    })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expectButtonContentCentered(search)
+    await panel.screenshot({
+        path: '../.local/role-members-dark.png',
+        animations: 'disabled',
+    })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    const confirmation = page.getByRole('dialog', { name: '撤销成员' })
+    await revokeAlice.click()
+    await expectActionIcons(confirmation, ['返回选人', '继续撤销'])
+    await confirmation.getByRole('button', { name: '返回选人' }).click()
+    await expect(confirmation).not.toBeVisible()
+    await expect(
+        dialog.getByText('卡萝（carol）', { exact: true })
+    ).toBeVisible()
+    await revokeAlice.click()
+    await confirmation.getByRole('button', { name: '继续撤销' }).click()
+    await expect(confirmation).not.toBeVisible()
+    await expect(dialog).toHaveCount(0)
     await page
         .getByRole('row')
         .filter({ hasText: 'editor' })

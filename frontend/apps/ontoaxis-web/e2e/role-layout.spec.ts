@@ -51,11 +51,23 @@ test('角色筛选控件对齐，侧栏无冗余标题，列表在窄屏内滚�
     await expect(row.getByText('启用', { exact: true })).toBeVisible()
     await expect(row.getByRole('button', { name: '编辑' })).toBeDisabled()
     await expect(row.getByRole('button', { name: '删除' })).toBeDisabled()
+    await expect(create.locator('svg')).toBeVisible()
+    for (const name of ['编辑', '授权', '成员', '删除']) {
+        await expect(
+            row.getByRole('button', { name, exact: true }).locator('svg')
+        ).toBeVisible()
+    }
     for (const width of [1024, 390]) {
         await page.setViewportSize({ width, height: 844 })
         await expect(input).toBeVisible()
         await expect(search).toBeVisible()
         await expect(create).toBeVisible()
+        if (width === 390) {
+            const searchBox = await search.boundingBox()
+            const createBox = await create.boundingBox()
+            if (!searchBox || !createBox) throw new Error('列表操作不可见')
+            expect(Math.abs(searchBox.y - createBox.y)).toBeLessThanOrEqual(1)
+        }
         await expect(page.locator('body')).toHaveJSProperty(
             'scrollWidth',
             width

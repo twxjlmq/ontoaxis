@@ -5,16 +5,19 @@
         :current-user="currentUser" />
     <main
         v-else
-        class="ont-login-page">
+        class="ont-login-page ont-wallpaper">
         <div
             v-if="$slots.toolbar"
             class="ont-login-toolbar">
             <slot name="toolbar" />
         </div>
-        <section
+        <el-card
             class="ont-login-card"
+            role="region"
             aria-labelledby="login-title">
-            <p class="ont-brand">ONTOAXIS</p>
+            <span class="ont-brand ont-app-mark">
+                <ont-icon name="lucide:orbit" />
+            </span>
             <h1 id="login-title">OntoAxis</h1>
             <p class="ont-tagline">连接数据、知识与行动。</p>
             <p
@@ -36,17 +39,24 @@
                     <el-button
                         :loading="isSubmitting"
                         @click="handleLogout">
+                        <template #icon>
+                            <ont-icon name="lucide:log-out" />
+                        </template>
                         退出登录
                     </el-button>
                 </slot>
             </template>
             <template v-else>
-                <p>登录后，开启你的业务工作空间。</p>
                 <el-button
                     type="primary"
+                    size="large"
+                    class="ont-login-action"
                     :disabled="isSubmitting"
                     @click="navigateToLogin">
                     登录 OntoAxis
+                    <ont-icon
+                        class="el-icon--right"
+                        name="lucide:arrow-right" />
                 </el-button>
             </template>
             <el-alert
@@ -60,15 +70,17 @@
                 v-if="hasLoadError"
                 link
                 @click="loadSession">
+                <template #icon><ont-icon name="lucide:rotate-cw" /></template>
                 重新检查
             </el-button>
-        </section>
+        </el-card>
     </main>
 </template>
 
 <script lang="ts" setup>
 import { onMounted, onUnmounted, ref } from 'vue'
-import { ElAlert, ElButton, ElTag } from 'element-plus'
+import { ElAlert, ElButton, ElCard, ElTag } from 'element-plus'
+import { OntIcon } from '@ontoaxis/ui'
 import type { components } from '@ontoaxis/contract/session'
 import { HttpError, navigateToLogin, submitLogout } from '@ontoaxis/web'
 import { fetchCurrentUser } from './api'
@@ -139,6 +151,8 @@ onUnmounted(() =>
     position: absolute;
     top: 16px;
     right: 20px;
+    border-radius: 50%;
+    background: var(--el-bg-color);
 }
 .ont-login-page {
     min-height: 100vh;
@@ -147,46 +161,41 @@ onUnmounted(() =>
     grid-template-columns: minmax(0, 1fr);
     padding: 64px 24px 24px;
     box-sizing: border-box;
-    background: var(--el-bg-color-page);
     color: var(--el-text-color-primary);
 }
 .ont-login-card {
-    min-width: 0;
-    max-width: 100%;
-    width: min(100%, 440px);
-    padding: 40px;
+    width: min(100%, 408px);
     box-sizing: border-box;
-    border: 1px solid var(--el-border-color-light);
-    border-radius: var(--el-border-radius-base);
-    background: var(--el-bg-color);
+    text-align: center;
+    --el-card-padding: clamp(24px, 5vw, 44px);
+    --el-card-border-radius: 24px;
+    box-shadow: var(--el-box-shadow);
 }
 .ont-brand {
-    color: var(--el-color-primary);
-    letter-spacing: 0.18em;
+    font-size: 40px;
 }
 h1 {
-    margin: 12px 0;
-    font-size: 40px;
+    margin: 22px 0 8px;
+    font-size: 36px;
+    letter-spacing: -0.04em;
 }
 h2 {
     font-size: 20px;
 }
 .ont-tagline {
-    margin-bottom: 32px;
+    margin: 0 0 32px;
+    font-size: var(--el-font-size-base);
     color: var(--el-text-color-secondary);
+}
+.ont-login-action {
+    width: 100%;
 }
 .ont-login-error {
     margin-top: 20px;
 }
-</style>
-
-<style scoped>
 @media (max-width: 600px) {
     .ont-login-page {
         padding: 60px 12px 12px;
-    }
-    .ont-login-card {
-        padding: 20px;
     }
 }
 </style>

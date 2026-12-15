@@ -1,5 +1,6 @@
 <template>
     <el-tag
+        round
         :type="enabled ? 'success' : 'info'"
         effect="light">
         {{ enabled ? '启用' : '停用' }}

@@ -6,29 +6,29 @@
 
 - 角色授权分为菜单/页面、功能操作、数据权限。菜单树只组织已声明功能权限，仍保存ont_role_permission，不新增第二套role-menu关联；多个页面共享一个功能权限时在界面明确说明，不能宣称可独立隔离。
 - 每个普通角色配置一个数据范围：SELF、DEPARTMENT、DEPARTMENT_AND_DESCENDANTS、ALL、CUSTOM。未配置默认SELF，管理员内置角色固定ALL且不可编辑。
-- 部门取配置的Realm Group根节点及其后代；其它群组不参与。一个人直接属于多个部门时，部门范围取这些部门的并集；部门不默认包含祖先，部门及下级才展开后代。CUSTOM的部门选择只含指定部门，不暗含其子部门；人和部门取并集。
+- 当前身份域的所有 Realm Groups 均作为部门。一个人直接属于多个部门时，部门范围取这些部门的并集；部门不默认包含祖先，部门及下级才展开后代。CUSTOM的部门选择只含指定部门，不暗含其子部门；人和部门取并集。
 - 个人数据以可信ownerIssuer/ownerSubject判定，部门数据以资源归属departmentId判定；修改人不是所有者。数据所属部门由资源拥有模块受控写入，不能信任客户端伪造。
 - 数据范围只能缩小功能权限允许的数据；按当前操作权限筛选有效角色后合并范围，避免把无该功能权限的ALL角色扩大另一SELF角色的权限。未匹配、目录不可用或归属缺失均不放行。
 - 当前业务数据模块仍是骨架；实现可执行的统一范围解析、单资源判定及jOOQ条件接口，并在隔离PG验证分页/统计/更新/删除，不虚构已有数据集对象页面已接入。全局角色/菜单配置仍由独立管理权限保护，不按个人数据范围过滤。
 - 数据范围写入首期仅系统管理员可配置，避免有角色管理功能权限的受限管理者给自己扩权；查询仍受角色管理权限保护。后续委派扩展须证明范围包含关系，不默许全量委派。
-- 用户和部门候选从Keycloak Admin REST读取，无本地目录兜底。独立client_credentials注册keycloak-directory，网页登录client不获取管理权限；只授予实际读取所需最小realm-management权限。部门根群组可配置。未配置时目录接口明确503，其它登录和SELF配置仍可用。
+- 用户和部门候选从Keycloak Admin REST读取，无本地目录兜底。独立client_credentials注册keycloak-directory，网页登录client不获取管理权限；只授予实际读取所需最小realm-management权限。不限定单一根群组。未配置只读客户端时目录接口明确503，其它登录和SELF配置仍可用。
 - 自定义选择保存稳定用户/群组ID及服务端核实的配置时展示快照；当前列表来自Keycloak，快照不作为身份或成员事实来源。最多100用户、100部门。失效引用不扩权。
 - 保存以独立数据范围版本防止整批覆盖，创建版本为0、成功保存后递增。变更提交成功后发布事件，由独立审计消费者按需处理；外部目录核实先于数据库写事务。
 
 ## 接口契约
 
-- GET /api/system/sysRole/{roleId}/data-scope：DataResponse<RoleDataScopeView>
-- POST /api/system/sysRole/{roleId}/data-scope/save：请求RoleDataScopeSave，DataResponse<RoleDataScopeView>
+- GET /api/system/role/{roleId}/data-scope：DataResponse<RoleDataScopeVO>
+- POST /api/system/role/{roleId}/data-scope/save：请求SaveRoleDataScopeVO，DataResponse<RoleDataScopeVO>
 - GET /api/system/identity-platform/user/list?q=&page=1&pageSize=20：PageResponse<DirectoryUser>
-- GET /api/system/identity-platform/department/list?parentId=：ListResponse<DirectoryDepartment>，懒加载根群组或该群组直接子节点，每次最多500，超过上限拒绝并提示。
+- GET /api/system/identity-platform/department/list?parentId=：ListResponse<DirectoryDepartment>，按需加载所有顶级群组或指定群组的直接子节点，每次最多500，超过上限拒绝并提示。
 - 菜单授权树通过/api/system/authorization-menu/list提供受角色授权权限保护的完整菜单/路由/操作配置，不让前端用本人已过滤导航充当完整授权目录，也不要求角色管理员拥有菜单管理权限。旧/entry/list固定页面目录已移除。
 
 DirectoryUser={id,username,displayName,enabled}。
 DirectoryDepartment={id,parentId,name,path,hasChildren}。
-RoleDataScopeSave={mode,userIds:string[],departmentIds:string[],version:integer>=0}。
-RoleDataScopeView={roleId,mode,userIds:string[],departmentIds:string[],users:DirectoryUser[],departments:DirectoryDepartment[],version:integer>=0,editable:boolean}。
+SaveRoleDataScopeVO={mode,userIds:string[],departmentIds:string[],version:integer>=0}。
+RoleDataScopeVO={roleId,mode,userIds:string[],departmentIds:string[],users:DirectoryUser[],departments:DirectoryDepartment[],version:integer>=0,editable:boolean}。
 
-Java出站目录契约：io.ontoaxis.access.service.IdentityPlatformDirectory：issuer()、findUsers(q,page,pageSize):AccessPage<DirectoryUser>、findDepartments(parentId):List<DirectoryDepartment>、getUser(userId):DirectoryUser、getDepartment(departmentId):DirectoryDepartment、findUserDepartmentIds(userId):Set<String>、findDepartmentAndDescendantIds(Set<String>):Set<String>。getDepartment须验证部门在配置根内；所有调用有界、错误不泄漏凭据。
+Java出站目录契约：io.ontoaxis.core.security.identity.IdentityPlatformDirectory：issuer()、findUsers(q,page,pageSize):AccessPage<DirectoryUser>、findDepartments(parentId):List<DirectoryDepartment>、getUser(userId):DirectoryUser、getDepartment(departmentId):DirectoryDepartment、findUserDepartmentIds(userId):Set<String>、findDepartmentAndDescendantIds(Set<String>):Set<String>。按稳定标识实时核对当前身份域中的部门。调用上限和故障降级见[身份目录](identity-platform-directory.md)。
 
 ## 验收
 

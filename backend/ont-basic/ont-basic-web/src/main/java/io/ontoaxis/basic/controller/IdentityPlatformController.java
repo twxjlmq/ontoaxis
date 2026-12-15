@@ -3,18 +3,21 @@ package io.ontoaxis.basic.controller;
 import jakarta.validation.Valid;
 
 import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.basic.vo.RoleMemberCandidatesVO;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
 import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.ListResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import org.springframework.data.domain.Slice;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -60,11 +63,44 @@ public class IdentityPlatformController {
 	}
 
 	/**
-	 * 加载根或父节点直接子部门。
+	 * 搜索全域用户或分页浏览所选部门及全部下级部门的成员，使用独立的成员管理权限。
+	 * @param q 用户搜索词
+	 * @param departmentId 可空部门标识
+	 * @param pageRequest 统一分页参数
+	 * @return 可信签发者和当前页人员
+	 */
+	@Operation(operationId = "roleMemberCandidates", summary = "搜索身份平台用户或浏览部门及其全部下级成员。")
+	@GetMapping("/member/user/list")
+	@RequiresPermission(value = RolePermissions.MEMBERS_PERMISSION, label = "管理角色成员")
+	public DataResponse<RoleMemberCandidatesVO> memberUsers(
+			@Parameter(description = "全域搜索词，按部门浏览时留空") @RequestParam(defaultValue = "") String q,
+			@Parameter(description = "部门标识，含全部下级部门") @RequestParam(required = false) String departmentId,
+			@Valid @ModelAttribute PageRequest pageRequest) {
+		Slice<DirectoryUser> users = this.identityPlatformDirectory.findMemberCandidates(q, departmentId,
+				pageRequest.getPage(), pageRequest.getPageSize());
+		return DataResponse.success(new RoleMemberCandidatesVO(this.identityPlatformDirectory.issuer(),
+				users.getContent(), users.hasNext()));
+	}
+
+	/**
+	 * 为成员选择加载部门，不要求拥有角色授权权限。
+	 * @param parentId 可空父部门标识
+	 * @return 顶级群组或直接子部门
+	 */
+	@Operation(operationId = "roleMemberDepartments", summary = "加载角色成员筛选部门。")
+	@GetMapping("/member/department/list")
+	@RequiresPermission(value = RolePermissions.MEMBERS_PERMISSION, label = "管理角色成员")
+	public ListResponse<DirectoryDepartment> memberDepartments(
+			@Parameter(description = "父部门标识") @RequestParam(required = false) String parentId) {
+		return ListResponse.success(this.identityPlatformDirectory.findDepartments(parentId));
+	}
+
+	/**
+	 * 加载顶级群组或父节点直接子部门。
 	 * @param parentId 可空父部门ID
 	 * @return 部门列表
 	 */
-	@Operation(operationId = "identityPlatformDepartments", summary = "加载根或父节点直接子部门。")
+	@Operation(operationId = "identityPlatformDepartments", summary = "加载顶级群组或父节点直接子部门。")
 	@GetMapping("/department/list")
 	@RequiresPermission(value = RolePermissions.MANAGE_PERMISSION, label = "配置角色授权")
 	public ListResponse<DirectoryDepartment> departments(

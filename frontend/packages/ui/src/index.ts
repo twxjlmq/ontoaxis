@@ -6,6 +6,7 @@ export { default as OntRowActions } from './list/row-actions.vue'
 export { default as OntStatusTag } from './list/status-tag.vue'
 
 export { default as OntManagementDialog } from './dialog/management-dialog.vue'
+export { default as OntConfirmDialog } from './dialog/confirm-dialog.vue'
 export { default as OntIconPicker } from './icons/icon-picker.vue'
 
 export { default as OntFormLabel } from './form-label.vue'

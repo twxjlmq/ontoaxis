@@ -9,8 +9,10 @@ import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.MenuRepositoryOperations;
 import io.ontoaxis.basic.repository.OperationTypeRepositoryOperations;
 import io.ontoaxis.basic.service.OperationTypeService;
+import io.ontoaxis.basic.service.SystemParameterService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
+import io.ontoaxis.core.pagination.PageRequest;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,55 +26,61 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DefaultOperationTypeService implements OperationTypeService {
 
-	private final OperationTypeRepositoryOperations operationTypeRepository;
+	private final OperationTypeRepositoryOperations operationTypeRepositoryOperations;
 
-	private final MenuRepositoryOperations menuRepository;
+	private final MenuRepositoryOperations menuRepositoryOperations;
+
+	private final SystemParameterService systemParameterService;
 
 	/**
 	 * 创建操作类型用例。
-	 * @param operationTypeRepository 类型仓储
-	 * @param menuRepository 引用配置事务锁
+	 * @param operationTypeRepositoryOperations 类型仓储
+	 * @param menuRepositoryOperations 引用配置事务锁
+	 * @param systemParameterService 操作类型总数上限
 	 */
-	public DefaultOperationTypeService(OperationTypeRepositoryOperations operationTypeRepository,
-			MenuRepositoryOperations menuRepository) {
-		this.operationTypeRepository = operationTypeRepository;
-		this.menuRepository = menuRepository;
+	public DefaultOperationTypeService(OperationTypeRepositoryOperations operationTypeRepositoryOperations,
+			MenuRepositoryOperations menuRepositoryOperations, SystemParameterService systemParameterService) {
+		this.systemParameterService = systemParameterService;
+		this.operationTypeRepositoryOperations = operationTypeRepositoryOperations;
+		this.menuRepositoryOperations = menuRepositoryOperations;
 	}
 
 	@Override
 	public AccessPage<OperationTypeDTO> findTypes(String query, int page, int pageSize) {
-		if (query == null || query.length() > 128 || page < 1 || page > 10000 || pageSize < 1 || pageSize > 100) {
+		PageRequest.validateSearch(query, page, pageSize);
+		if (page > 10000) {
 			throw invalid("目录分页参数不正确");
 		}
-		return this.operationTypeRepository.findTypes(query.strip(), page, pageSize);
+		return this.operationTypeRepositoryOperations.findTypes(query.strip(), page, pageSize);
 	}
 
 	@Override
 	public List<OperationTypeDTO> findOperationTypeOptions() {
-		return this.operationTypeRepository.findOperationTypes();
+		return this.operationTypeRepositoryOperations.findOperationTypes();
 	}
 
 	@Override
 	@Transactional
 	public OperationTypeDTO create(OperationTypeCommandDTO command, WriteMetadataDTO metadata) {
-		this.menuRepository.lockTree();
+		this.menuRepositoryOperations.lockTree();
 		validate(command);
-		if (this.operationTypeRepository.findOperationTypes().size() >= 500) {
-			throw invalid("操作类型最多500项");
+		int limit = this.systemParameterService.getOperationTypeLimit();
+		if (this.operationTypeRepositoryOperations.countOperationTypes() >= limit) {
+			throw invalid("操作类型最多" + limit + "项");
 		}
-		if (this.operationTypeRepository.existsCode(command.code())) {
+		if (this.operationTypeRepositoryOperations.existsCode(command.code())) {
 			throw conflict("操作类型编码已存在");
 		}
 		OperationTypeDTO type = new OperationTypeDTO(UUID.randomUUID().toString(), command.code(),
 				command.name().strip(), command.description(), false, command.enabled(), command.sortOrder(), 0);
-		this.operationTypeRepository.insert(type, metadata);
+		this.operationTypeRepositoryOperations.insert(type, metadata);
 		return type;
 	}
 
 	@Override
 	@Transactional
 	public OperationTypeDTO update(String id, OperationTypeCommandDTO command, WriteMetadataDTO metadata) {
-		this.menuRepository.lockTree();
+		this.menuRepositoryOperations.lockTree();
 		validate(command);
 		OperationTypeDTO before = getType(id);
 		if (!before.code().equals(command.code())) {
@@ -84,7 +92,7 @@ public class DefaultOperationTypeService implements OperationTypeService {
 		OperationTypeDTO after = new OperationTypeDTO(before.id(), before.code(), command.name().strip(),
 				command.description(), before.builtin(), command.enabled(), command.sortOrder(),
 				Math.addExact(before.version(), 1));
-		if (!this.operationTypeRepository.update(after, before.version(), metadata)) {
+		if (!this.operationTypeRepositoryOperations.update(after, before.version(), metadata)) {
 			throw conflict("操作类型已被其他操作修改，请刷新");
 		}
 		return after;
@@ -93,15 +101,15 @@ public class DefaultOperationTypeService implements OperationTypeService {
 	@Override
 	@Transactional
 	public void delete(String id, WriteMetadataDTO metadata) {
-		this.menuRepository.lockTree();
+		this.menuRepositoryOperations.lockTree();
 		OperationTypeDTO type = getType(id);
 		if (type.builtin()) {
 			throw new BusinessException(403, "BUILTIN_OPERATION_TYPE", "内置操作类型不能删除");
 		}
-		if (this.operationTypeRepository.isReferenced(id)) {
+		if (this.operationTypeRepositoryOperations.isReferenced(id)) {
 			throw conflict("操作类型仍被菜单引用，不能删除");
 		}
-		if (!this.operationTypeRepository.deleteType(id, metadata)) {
+		if (!this.operationTypeRepositoryOperations.deleteType(id, metadata)) {
 			throw conflict("操作类型已被其他操作修改");
 		}
 	}
@@ -112,16 +120,7 @@ public class DefaultOperationTypeService implements OperationTypeService {
 	 * @return 存在的目录项
 	 */
 	private OperationTypeDTO getType(String id) {
-		if (id == null) {
-			throw invalid("操作类型标识不正确");
-		}
-		try {
-			UUID.fromString(id);
-		}
-		catch (IllegalArgumentException exception) {
-			throw invalid("操作类型标识不正确");
-		}
-		return this.operationTypeRepository.findOperationTypeById(id)
+		return this.operationTypeRepositoryOperations.findOperationTypeById(id)
 			.orElseThrow(() -> new BusinessException(404, "OPERATION_TYPE_NOT_FOUND", "操作类型不存在"));
 	}
 

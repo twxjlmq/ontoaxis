@@ -124,7 +124,8 @@ class AccessControllerRoutingTest {
 		when(this.rolePermissionService.changeRolePermissions(ROLE_ID, List.of(), List.of(),
 				BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
-		when(this.roleMemberService.assignRoleMember(ROLE_ID, "issuer", "subject", BusinessWriteFixtures.metadata()))
+		when(this.roleMemberService.assignRoleMembers(ROLE_ID, "issuer", List.of("subject"),
+				BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
 		when(this.roleMemberService.revokeRoleMember(ROLE_ID, "issuer", "subject", BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
@@ -153,7 +154,8 @@ class AccessControllerRoutingTest {
 		verify(this.roleManagementService).deleteRole(ROLE_ID, BusinessWriteFixtures.metadata());
 		verify(this.rolePermissionService).changeRolePermissions(ROLE_ID, List.of(), List.of(),
 				BusinessWriteFixtures.metadata());
-		verify(this.roleMemberService).assignRoleMember(ROLE_ID, "issuer", "subject", BusinessWriteFixtures.metadata());
+		verify(this.roleMemberService).assignRoleMembers(ROLE_ID, "issuer", List.of("subject"),
+				BusinessWriteFixtures.metadata());
 		verify(this.roleMemberService).revokeRoleMember(ROLE_ID, "issuer", "subject", BusinessWriteFixtures.metadata());
 	}
 

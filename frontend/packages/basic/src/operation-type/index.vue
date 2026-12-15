@@ -18,6 +18,7 @@
                 type="primary"
                 :disabled="loading"
                 @click="openEditor(null)">
+                <template #icon><ont-icon name="lucide:plus" /></template>
                 新增操作类型
             </el-button>
         </template>
@@ -62,7 +63,7 @@
                 width="80" />
             <operation-type-column
                 label="操作"
-                width="140">
+                width="156">
                 <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
@@ -70,6 +71,9 @@
                             link
                             type="primary"
                             @click="openEditor(row)">
+                            <template #icon>
+                                <ont-icon name="lucide:square-pen" />
+                            </template>
                             编辑
                         </el-button>
                         <el-button
@@ -77,7 +81,10 @@
                             link
                             type="danger"
                             :disabled="row.builtin || busy"
-                            @click="remove(row)">
+                            @click="pendingDelete = row">
+                            <template #icon>
+                                <ont-icon name="lucide:trash" />
+                            </template>
                             删除
                         </el-button>
                     </ont-row-actions>
@@ -85,6 +92,13 @@
             </operation-type-column>
         </ont-data-table>
         <template #overlays>
+            <ont-confirm-dialog
+                v-if="pendingDelete"
+                title="删除操作类型"
+                :message="`确认删除操作类型“${pendingDelete.name}”？`"
+                confirm-icon="lucide:trash"
+                @close="pendingDelete = null"
+                @confirm="remove" />
             <operation-editor
                 v-if="
                     showEditor &&
@@ -98,8 +112,10 @@
 </template>
 <script lang="ts" setup>
 import { ref, onMounted } from 'vue'
-import { ElButton, ElTag, ElTableColumn, ElMessageBox } from 'element-plus'
+import { ElButton, ElTag, ElTableColumn } from 'element-plus'
 import {
+    OntIcon,
+    OntConfirmDialog,
     OntListPage,
     OntDataTable,
     OntRowActions,
@@ -125,6 +141,7 @@ const items = ref<OperationType[]>([]),
     loading = ref(false),
     busy = ref(false),
     error = ref(''),
+    pendingDelete = ref<OperationType | null>(null),
     editing = ref<OperationType | null>(null),
     showEditor = ref(false)
 function openEditor(value: OperationType | null) {
@@ -160,23 +177,11 @@ function changePage(value: number) {
     page.value = value
     void load()
 }
-async function remove(value: OperationType) {
-    if (busy.value || value.builtin || !canOperate(path, 'delete')) return
-    try {
-        await ElMessageBox.confirm(
-            `确认删除操作类型“${value.name}”？`,
-            '删除操作类型',
-            {
-                closeOnClickModal: false,
-                confirmButtonText: '确定',
-                cancelButtonText: '取消',
-                type: 'warning',
-            }
-        )
-    } catch {
+async function remove() {
+    const value = pendingDelete.value
+    pendingDelete.value = null
+    if (!value || busy.value || value.builtin || !canOperate(path, 'delete'))
         return
-    }
-    if (!canOperate(path, 'delete')) return
     busy.value = true
     try {
         await deleteOperationType(value.id)

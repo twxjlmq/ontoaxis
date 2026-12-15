@@ -14,11 +14,11 @@ Controller 通过 `AuthorizationMetadataContext.requireCurrent()` 读取本次�
 |---|---|
 | RoleManagementService | 角色查询/CRUD、内置角色保护、业务版本和引用 |
 | RolePermissionService | 角色权限数据、增量/替换形状、版本与关联变更 |
-| RoleMemberService | 成员关联完整性、启用角色、最后管理员保护 |
+| RoleMemberService / RoleMemberWriter | 实时复核目录用户，按角色保护版本、成员完整性和最后管理员，原子保存展示缓存与成员关联 |
 | RoleDataScopeService / RoleDataScopeWriter | 范围配置形状、目标引用与原子保存，不判断调用者是否管理员 |
 | MenuService / MenuAuthorizationService | 菜单/路由/操作配置、配置授权树，不判断调用者权限 |
 | OperationTypeService | 类型目录、稳定编码、引用和内置保护 |
-| IdentityDirectoryService | 同步已验证的身份映射并查询本地目录 |
+| IdentityDirectoryService | 实时查询外部用户，登录或分配角色时更新已验证身份的展示缓存 |
 | IdentityPlatformDirectory | 向已鉴权的 IdentityPlatformController 提供外部身份源的只读目录 |
 | PermissionCatalogService | 同步代码声明并向 PermissionController 提供权限目录 |
 | AuthorizationQueryService（直接实现 AuthorizationDataProvider）及目标事实提供者 | 只读取授权/目标事实，不自行鉴权 |

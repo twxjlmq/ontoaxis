@@ -24,6 +24,7 @@
                         showEditor = true
                     }
                 ">
+                <template #icon><ont-icon name="lucide:plus" /></template>
                 新增角色
             </el-button>
         </template>
@@ -67,7 +68,7 @@
             </role-column>
             <role-column
                 label="操作"
-                width="240">
+                width="288">
                 <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
@@ -81,6 +82,9 @@
                                     showEditor = true
                                 }
                             ">
+                            <template #icon>
+                                <ont-icon name="lucide:square-pen" />
+                            </template>
                             编辑
                         </el-button>
                         <el-button
@@ -88,6 +92,9 @@
                             type="primary"
                             v-if="canOperate('/system/roles', 'authorize')"
                             @click="authorizing = row">
+                            <template #icon>
+                                <ont-icon name="lucide:shield-check" />
+                            </template>
                             授权
                         </el-button>
                         <el-button
@@ -95,6 +102,9 @@
                             type="primary"
                             v-if="canOperate('/system/roles', 'members')"
                             @click="memberRole = row">
+                            <template #icon>
+                                <ont-icon name="lucide:users-round" />
+                            </template>
                             成员
                         </el-button>
                         <el-button
@@ -102,7 +112,10 @@
                             link
                             type="danger"
                             :disabled="row.builtin || busy"
-                            @click="remove(row)">
+                            @click="pendingDelete = row">
+                            <template #icon>
+                                <ont-icon name="lucide:trash" />
+                            </template>
                             删除
                         </el-button>
                     </ont-row-actions>
@@ -110,6 +123,13 @@
             </role-column>
         </ont-data-table>
         <template #overlays>
+            <ont-confirm-dialog
+                v-if="pendingDelete"
+                title="删除角色"
+                :message="`确认删除角色“${pendingDelete.name}”？`"
+                confirm-icon="lucide:trash"
+                @close="pendingDelete = null"
+                @confirm="remove" />
             <role-editor
                 v-if="
                     showEditor &&
@@ -150,10 +170,12 @@
 </template>
 <script lang="ts" setup>
 import { ref, onMounted } from 'vue'
-import { ElButton, ElTag, ElTableColumn, ElMessageBox } from 'element-plus'
+import { ElButton, ElTag, ElTableColumn } from 'element-plus'
 import { failureMessage } from '@ontoaxis/web'
 import {
     usePermissions,
+    OntIcon,
+    OntConfirmDialog,
     OntListPage,
     OntDataTable,
     OntRowActions,
@@ -178,6 +200,7 @@ const q = ref(''),
     busy = ref(false),
     error = ref(''),
     showEditor = ref(false),
+    pendingDelete = ref<Role | null>(null),
     editing = ref<Role | null>(null),
     authorizing = ref<Role | null>(null),
     memberRole = ref<Role | null>(null)
@@ -209,19 +232,16 @@ function search() {
     page.value = 1
     load()
 }
-async function remove(role: Role) {
-    if (!canOperate('/system/roles', 'delete')) return
-    try {
-        await ElMessageBox.confirm(`确认删除角色“${role.name}”？`, '删除角色', {
-            type: 'warning',
-            closeOnClickModal: false,
-            confirmButtonText: '确定',
-            cancelButtonText: '取消',
-        })
-    } catch {
+async function remove() {
+    const role = pendingDelete.value
+    pendingDelete.value = null
+    if (
+        !role ||
+        busy.value ||
+        role.builtin ||
+        !canOperate('/system/roles', 'delete')
+    )
         return
-    }
-    if (!canOperate('/system/roles', 'delete')) return
     busy.value = true
     try {
         await deleteRole(role)

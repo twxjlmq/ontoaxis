@@ -19,6 +19,7 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
@@ -123,6 +124,7 @@ class JooqRepositorySupportTest {
 			.withBean(AuthorizationService.class, () -> mock(AuthorizationService.class))
 			.withBean(DataScopeService.class, () -> mock(DataScopeService.class))
 			.withBean(DefaultIdentityDirectoryService.class)
+			.withBean(IdentityPlatformDirectory.class, () -> mock(IdentityPlatformDirectory.class))
 			.run(context -> {
 				assertThat(context).hasNotFailed();
 				var directory = context.getBean(DefaultIdentityDirectoryService.class);

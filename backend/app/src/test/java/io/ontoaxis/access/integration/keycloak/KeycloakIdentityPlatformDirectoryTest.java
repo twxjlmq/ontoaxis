@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import com.sun.net.httpserver.HttpServer;
-import io.ontoaxis.access.config.IdentityPlatformProperties;
 import io.ontoaxis.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 
@@ -46,19 +45,19 @@ class KeycloakIdentityPlatformDirectoryTest {
 
 	@Test
 	void missingConfigurationFailsClosed() {
-		var directory = new KeycloakIdentityPlatformDirectory(new IdentityPlatformProperties(), Optional.empty());
+		var directory = new KeycloakIdentityPlatformDirectory(Optional.empty());
 		assertThatThrownBy(directory::issuer).isInstanceOf(BusinessException.class).extracting("status").isEqualTo(503);
 	}
 
 	@Test
 	void oversizedPageRejectedBeforeNetwork() {
-		var directory = new KeycloakIdentityPlatformDirectory(new IdentityPlatformProperties(), Optional.empty());
+		var directory = new KeycloakIdentityPlatformDirectory(Optional.empty());
 		assertThatThrownBy(() -> directory.findUsers("", 1, 101)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
 	void pathTraversalRejectedBeforeNetwork() {
-		var directory = new KeycloakIdentityPlatformDirectory(new IdentityPlatformProperties(), Optional.empty());
+		var directory = new KeycloakIdentityPlatformDirectory(Optional.empty());
 		assertThatThrownBy(() -> directory.getUser("../admin")).isInstanceOf(IllegalArgumentException.class);
 	}
 
@@ -67,16 +66,61 @@ class KeycloakIdentityPlatformDirectoryTest {
 		withServer(false, directory -> {
 			assertThat(directory.findUsers("alice", 1, 20).total()).isEqualTo(1);
 			assertThat(directory.getUser("u").enabled()).isTrue();
-			assertThat(directory.findUserDepartmentIds("u")).containsExactly("child");
-			assertThat(directory.findDepartments(null)).extracting("id").containsExactly("root");
+			assertThat(directory.findUserDepartmentIds("u")).containsExactlyInAnyOrder("child", "outside");
+			var roots = directory.findDepartments(null);
+			assertThat(roots).extracting("id").containsExactly("root", "outside");
+			assertThat(roots).extracting("hasChildren").containsExactly(true, false);
+			assertThat(directory.findDepartments("root")).extracting("id").containsExactly("child");
+			assertThat(directory.getDepartment("outside").parentId()).isNull();
 			assertThat(directory.findDepartmentAndDescendantIds(Set.of("root"))).containsExactlyInAnyOrder("root",
 					"child");
-			assertThatThrownBy(() -> directory.getDepartment("outside")).isInstanceOf(BusinessException.class)
+			assertThatThrownBy(() -> directory.getDepartment("missing")).isInstanceOf(BusinessException.class)
 				.extracting("status")
 				.isEqualTo(404);
 			assertThatThrownBy(() -> directory.getUser("missing")).isInstanceOf(BusinessException.class)
 				.extracting("status")
 				.isEqualTo(404);
+		});
+	}
+
+	@Test
+	void pagesDirectMembersAndRejectsUnknownDepartments() throws Exception {
+		withServer(false, directory -> {
+			var page = directory.findMemberCandidates("", "child", 2, 1);
+			assertThat(page.getContent()).extracting("id").containsExactly("u2");
+			assertThat(page.hasNext()).isTrue();
+			assertThat(directory.findMemberCandidates("alice", null, 1, 20).getContent()).extracting("id")
+				.containsExactly("u");
+			assertThatThrownBy(() -> directory.findMemberCandidates("", "missing", 1, 20))
+				.isInstanceOf(BusinessException.class)
+				.extracting("status")
+				.isEqualTo(404);
+			assertThatThrownBy(() -> directory.findMemberCandidates("alice", "child", 1, 20))
+				.isInstanceOf(IllegalArgumentException.class);
+		});
+	}
+
+	@Test
+	void pagesUniqueMembersAcrossAllDepartmentLevels() throws Exception {
+		this.scenario = "subtree";
+		withServer(false, directory -> {
+			var first = directory.findMemberCandidates("", "root", 1, 2);
+			assertThat(first.getContent()).extracting("id").containsExactly("u", "u2");
+			assertThat(first.hasNext()).isTrue();
+			var last = directory.findMemberCandidates("", "root", 2, 2);
+			assertThat(last.getContent()).extracting("id").containsExactly("u3");
+			assertThat(last.hasNext()).isFalse();
+			assertThat(directory.findMemberCandidates("", "outside", 1, 20).getContent()).isEmpty();
+		});
+	}
+
+	@Test
+	void continuesPastAFullMemberBatchBeforeReadingTheNextGroup() throws Exception {
+		this.scenario = "large";
+		withServer(false, directory -> {
+			var page = directory.findMemberCandidates("", "root", 2, 100);
+			assertThat(page.getContent()).extracting("id").containsExactly("last", "child-user");
+			assertThat(page.hasNext()).isFalse();
 		});
 	}
 
@@ -143,7 +187,7 @@ class KeycloakIdentityPlatformDirectoryTest {
 		});
 	}
 
-	/** 使用真实HTTP和独立client_credentials验证令牌、查询与根限制。 */
+	/** 使用真实HTTP和独立client_credentials验证令牌和多棵部门树。 */
 	private void withServer(boolean fail, java.util.function.Consumer<KeycloakIdentityPlatformDirectory> assertions)
 			throws Exception {
 		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -177,6 +221,21 @@ class KeycloakIdentityPlatformDirectoryTest {
 				else if (path.endsWith("/users/u/groups")) {
 					body = "[{\"id\":\"child\"},{\"id\":\"outside\"}]";
 				}
+				else if (path.endsWith("/groups") && !path.contains("/users/")) {
+					body = """
+							[{"id":"root","name":"公司","path":"/公司","subGroupCount":1},
+							 {"id":"outside","name":"外部","path":"/外部","subGroupCount":0}]
+							""";
+				}
+				else if (path.contains("/groups/missing")) {
+					status = 404;
+				}
+				else if (path.endsWith("/groups/child/members")
+						&& exchange.getRequestURI().getQuery().contains("first=1&max=2")) {
+					body = """
+							[{"id":"u2","username":"bob","enabled":true},{"id":"u3","username":"carol","enabled":true}]
+							""";
+				}
 				else if (path.endsWith("/groups/root")) {
 					body = "{\"id\":\"root\",\"name\":\"公司\",\"path\":\"/公司\"}";
 				}
@@ -197,6 +256,32 @@ class KeycloakIdentityPlatformDirectoryTest {
 			if (!fail && path.endsWith("/groups/child/children") && "cycle".equals(this.scenario)) {
 				body = "[{\"id\":\"child\",\"parentId\":\"child\"}]";
 			}
+			if ("large".equals(this.scenario) && path.endsWith("/groups/root/members")) {
+				body = exchange.getRequestURI().getQuery().contains("first=0&")
+						? java.util.stream.IntStream.range(0, 100)
+							.mapToObj(i -> "{\"id\":\"u" + i + "\"}")
+							.collect(java.util.stream.Collectors.joining(",", "[", "]"))
+						: "[{\"id\":\"last\",\"username\":\"last\"}]";
+			}
+			if ("large".equals(this.scenario) && path.endsWith("/groups/child/members")) {
+				body = "[{\"id\":\"u0\"},{\"id\":\"child-user\",\"username\":\"child\"}]";
+			}
+			if ("subtree".equals(this.scenario)) {
+				if (path.endsWith("/groups/child/children")) {
+					body = "[{\"id\":\"team\",\"parentId\":\"child\",\"subGroupCount\":0}]";
+				}
+				else if (path.endsWith("/groups/root/members")) {
+					body = "[{\"id\":\"u\",\"username\":\"alice\",\"enabled\":true}]";
+				}
+				else if (path.endsWith("/groups/child/members")) {
+					body = """
+							[{"id":"u","username":"alice","enabled":true},{"id":"u2","username":"bob","enabled":true}]
+							""";
+				}
+				else if (path.endsWith("/groups/team/members")) {
+					body = "[{\"id\":\"u3\",\"username\":\"carol\",\"enabled\":true}]";
+				}
+			}
 			byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().set("Content-Type", "application/json");
 			exchange.sendResponseHeaders(status, bytes.length);
@@ -208,9 +293,7 @@ class KeycloakIdentityPlatformDirectoryTest {
 			String issuer = "http://127.0.0.1:" + server.getAddress().getPort() + "/realms/test";
 			var login = registration("keycloak", "login", "login-secret", issuer);
 			var reader = registration("keycloak-directory", "reader", "reader-secret", issuer);
-			var properties = new IdentityPlatformProperties();
-			properties.setRootGroupId("root");
-			var directory = new KeycloakIdentityPlatformDirectory(properties,
+			var directory = new KeycloakIdentityPlatformDirectory(
 					Optional.of(new InMemoryClientRegistrationRepository(login, reader)));
 			assertions.accept(directory);
 		}

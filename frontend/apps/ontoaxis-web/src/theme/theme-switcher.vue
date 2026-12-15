@@ -4,15 +4,17 @@
         trigger="click"
         placement="bottom-end"
         @command="handleCommand">
-        <button
-            class="ont-theme-trigger"
-            type="button"
+        <el-button
+            text
+            circle
             :aria-label="`切换外观主题，当前${currentOption.label}`"
             :title="`外观主题：${currentOption.label}`"
             aria-haspopup="menu"
             @keydown.esc.stop="dropdown?.handleClose()">
-            <ont-icon :name="currentOption.icon" />
-        </button>
+            <ont-icon
+                :name="currentOption.icon"
+                :size="18" />
+        </el-button>
         <template #dropdown>
             <el-dropdown-menu>
                 <el-dropdown-item
@@ -39,14 +41,20 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
 import type { DropdownInstance } from 'element-plus'
-import { ElDropdown, ElDropdownMenu, ElDropdownItem } from 'element-plus'
+import {
+    ElButton,
+    ElDropdown,
+    ElDropdownMenu,
+    ElDropdownItem,
+} from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
-import { themePreference, setThemePreference } from './theme'
-import type { ThemePreference } from './theme'
+import type { BasicColorSchema } from '@vueuse/core'
+import { useThemePreference } from './use-theme-preference'
 
+const themePreference = useThemePreference()
 const dropdown = ref<DropdownInstance>()
-const options: { value: ThemePreference; label: string; icon: string }[] = [
-    { value: 'system', label: '跟随系统', icon: 'Monitor' },
+const options: { value: BasicColorSchema; label: string; icon: string }[] = [
+    { value: 'auto', label: '跟随系统', icon: 'Monitor' },
     { value: 'light', label: '浅色模式', icon: 'Sunny' },
     { value: 'dark', label: '深色模式', icon: 'Moon' },
 ]
@@ -59,33 +67,10 @@ const currentOption = computed(
 /** 下拉菜单仅接受声明过的主题，避免任意命令写入偏好。 */
 function handleCommand(value: unknown): void {
     const option = options.find((option) => option.value === value)
-    if (option) setThemePreference(option.value)
+    if (option) themePreference.value = option.value
 }
 </script>
 <style scoped>
-.ont-theme-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--el-border-radius-base);
-    background: transparent;
-    color: var(--el-text-color-regular);
-    font-size: 18px;
-    cursor: pointer;
-}
-.ont-theme-trigger:hover {
-    color: var(--el-color-primary);
-    background: var(--el-fill-color-light);
-}
-.ont-theme-trigger:focus-visible {
-    outline: 2px solid var(--el-color-primary);
-    outline-offset: 2px;
-}
 .ont-theme-option {
     display: flex;
     align-items: center;

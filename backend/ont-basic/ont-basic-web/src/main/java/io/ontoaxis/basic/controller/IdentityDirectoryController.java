@@ -21,15 +21,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 适配已登记外部身份目录的查询的HTTP请求，响应禁止缓存。
+ * 实时查询身份平台用户，响应禁止缓存。
  * <p>
- * 入口拦截负责授权，业务事务由{@link IdentityDirectoryService}负责，本控制器仅处理该资源的协议适配。
+ * 入口拦截负责授权，{@link IdentityDirectoryService} 查询目录时不写入本地身份缓存。
  * </p>
  *
  * @author 乌草坡
  * @since 0.1.0
  */
-@Tag(name = "identityDirectory", description = "适配已登记外部身份目录的查询的HTTP请求，响应禁止缓存。")
+@Tag(name = "identityDirectory", description = "实时查询身份平台用户，响应禁止缓存。")
 @RestController
 @RequestMapping("/api/system/identity")
 public class IdentityDirectoryController {
@@ -37,7 +37,7 @@ public class IdentityDirectoryController {
 	private final IdentityDirectoryService identityDirectoryService;
 
 	/**
-	 * 创建已登记外部身份目录的查询控制器。
+	 * 创建实时身份查询控制器。
 	 * @param identityDirectoryService 对应的业务服务
 	 */
 	public IdentityDirectoryController(IdentityDirectoryService identityDirectoryService) {
@@ -46,7 +46,7 @@ public class IdentityDirectoryController {
 
 	/**
 	 * 执行身份目录查询用例。
-	 * @param q 主体标识或用户名搜索词
+	 * @param q 姓名或用户名搜索词
 	 * @param pageRequest 统一分页参数及默认值
 	 * @return 用例执行结果
 	 */

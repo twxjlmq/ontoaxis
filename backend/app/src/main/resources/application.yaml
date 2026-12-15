@@ -25,6 +25,11 @@ spring:
         provider:
           keycloak:
             issuer-uri: ${ONTOAXIS_OIDC_ISSUER:http://localhost:18080/realms/ontoaxis}
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
   jpa:
     open-in-view: false
     hibernate:

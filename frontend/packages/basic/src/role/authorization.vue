@@ -42,6 +42,7 @@
             <el-button
                 v-if="failed"
                 @click="load">
+                <template #icon><ont-icon name="lucide:rotate-cw" /></template>
                 重新加载
             </el-button>
             <p
@@ -57,10 +58,11 @@
                 v-model="selected"
                 :menus="menus"
                 :disabled="busy || role.builtin" />
-            <section
+            <el-card
                 v-if="!loading && !failed && unboundPermissions.length"
-                class="ont-dialog-section">
-                <h3>未绑定到当前菜单的已有授权</h3>
+                class="ont-dialog-section"
+                header-class="ont-dialog-section-heading">
+                <template #header><h3>未绑定到当前菜单的已有授权</h3></template>
                 <p>
                     菜单配置移除后，已有权限仍然有效，直到手动撤销。这里只列出该角色原有授权，不新增其它权限。
                 </p>
@@ -74,12 +76,13 @@
                         {{ permission.name }}（{{ permission.code }}）
                     </el-checkbox>
                 </el-checkbox-group>
-            </section>
+            </el-card>
         </div>
         <template #footer>
             <el-button
                 :disabled="busy || scopeBusy"
                 @click="$emit('close')">
+                <template #icon><ont-icon name="lucide:x" /></template>
                 取消
             </el-button>
             <el-button
@@ -93,6 +96,7 @@
                 "
                 :loading="busy"
                 @click="save">
+                <template #icon><ont-icon name="lucide:save" /></template>
                 保存授权
             </el-button>
         </template>
@@ -107,12 +111,13 @@ import {
     ElTag,
     ElAlert,
     ElButton,
+    ElCard,
     ElEmpty,
     ElCheckboxGroup,
     ElCheckbox,
 } from 'element-plus'
 import { failureMessage } from '@ontoaxis/web'
-import { usePermissions, OntManagementDialog } from '@ontoaxis/ui'
+import { usePermissions, OntIcon, OntManagementDialog } from '@ontoaxis/ui'
 import RoleDataScope from './data-scope.vue'
 import MenuPermissions from './menu-permissions.vue'
 import {
@@ -253,35 +258,5 @@ onMounted(load)
     justify-content: space-between;
     margin: 18px 0 14px;
     font-size: var(--el-font-size-base);
-}
-.ont-permission-options {
-    display: grid;
-    gap: 8px;
-    padding: 12px;
-}
-.ont-permission-option {
-    margin: 0;
-    padding: 10px 12px;
-    height: auto;
-    min-height: 56px;
-    box-sizing: border-box;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: var(--el-border-radius-base);
-}
-.ont-permission-label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    line-height: 1.5;
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-.ont-permission-label small {
-    color: var(--el-text-color-secondary);
-    font-size: var(--el-font-size-small);
-}
-.ont-dialog-section-heading > span {
-    color: var(--el-text-color-secondary);
-    font-size: var(--el-font-size-small);
 }
 </style>

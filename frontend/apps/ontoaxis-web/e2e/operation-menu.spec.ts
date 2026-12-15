@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectActionIcons } from './fixtures/actions'
 import {
     mockWorkspace,
     managementNavigation,
@@ -79,10 +80,16 @@ test('操作类型CRUD：稳定编码、内置删除保护和版本保存', asyn
     await expect(
         page.getByRole('button', { name: '删除', exact: true })
     ).toBeDisabled()
+    await expectActionIcons(page.getByRole('main'), [
+        '新增操作类型',
+        '编辑',
+        '删除',
+    ])
     await page
         .getByRole('button', { name: '新增操作类型', exact: true })
         .click()
     let dialog = page.getByRole('dialog')
+    await expectActionIcons(dialog, ['取消', '保存操作类型'])
     await dialog
         .getByRole('textbox', { name: '编码', exact: true })
         .fill('download')
@@ -108,6 +115,20 @@ test('操作类型CRUD：稳定编码、内置删除保护和版本保存', asyn
     await dialog.getByRole('button', { name: '保存操作类型' }).click()
     await expect(dialog).not.toBeVisible()
     expect(writes[1]?.version).toBe(0)
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await page.screenshot({
+        path: '../.local/operation-actions.png',
+        animations: 'disabled',
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: '删除', exact: true }).last().click()
+    await expectActionIcons(
+        page.getByRole('dialog', { name: '删除操作类型' }),
+        ['取消', '确定']
+    )
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).not.toBeVisible()
+    await expect(page.getByText('下载资料', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '删除', exact: true }).last().click()
     await page.getByRole('button', { name: '确定', exact: true }).click()
     await expect(page.getByText('下载资料', { exact: true })).toHaveCount(0)
@@ -118,8 +139,24 @@ test('菜单手填路由与权限，操作绑定选择稳定类型并防重复',
     await page.emulateMedia({ colorScheme: 'dark' })
     const state = await mockWorkspace(page)
     await page.goto('/system/menus')
+    await expectActionIcons(page.getByRole('main'), [
+        '新增菜单',
+        '刷新菜单',
+        '编辑',
+        '删除',
+    ])
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(page.locator('html')).not.toHaveClass(/dark/)
+    await page.screenshot({
+        path: '../.local/menu-actions.png',
+        animations: 'disabled',
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ colorScheme: 'dark' })
     await page.getByRole('button', { name: '新增菜单', exact: true }).click()
     const dialog = page.getByRole('dialog')
+    await expectActionIcons(dialog, ['保存菜单', '取消'])
     await dialog
         .getByRole('textbox', { name: '名称', exact: true })
         .fill('业务角色页')
@@ -139,6 +176,7 @@ test('菜单手填路由与权限，操作绑定选择稳定类型并防重复',
         .fill('system:role:read')
     await page.getByRole('option', { name: /system:role:read/ }).click()
     await dialog.getByRole('button', { name: '添加操作', exact: true }).click()
+    await expectActionIcons(dialog, ['添加操作', '移除操作'])
     await dialog
         .getByRole('combobox', { name: '操作类型', exact: true })
         .press('Enter')

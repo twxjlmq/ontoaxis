@@ -2,13 +2,14 @@
     min-width: 0;
 }
 .ont-list-heading {
-    margin-bottom: 20px;
+    margin-bottom: 24px;
 }
 .ont-list-heading h2 {
     margin: 0;
     font-size: var(--el-font-size-extra-large);
     font-weight: 600;
     line-height: 1.4;
+    letter-spacing: -0.02em;
 }
 .ont-list-heading p {
     margin: 6px 0 0;
@@ -16,20 +17,11 @@
     color: var(--el-text-color-secondary);
     line-height: 1.5;
 }
-.ont-list-card {
-    min-width: 0;
-    overflow: hidden;
-    background: var(--el-bg-color);
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: var(--el-border-radius-base);
-}
 .ont-list-toolbar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 12px;
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .ont-list-filters,
 .ont-list-toolbar-actions {
@@ -55,6 +47,7 @@
 }
 .ont-list-search-field > span {
     flex: none;
+    font-weight: 500;
 }
 .ont-list-search-input {
     width: 260px;
@@ -76,16 +69,12 @@
 .ont-list-footer {
     display: flex;
     justify-content: flex-end;
-    padding: 16px 20px;
     color: var(--el-text-color-secondary);
     font-size: var(--el-font-size-base);
 }
 @media (max-width: 600px) {
-    .ont-list-toolbar {
-        padding: 16px;
-    }
     .ont-list-filters:has(.ont-list-search-field) {
-        flex: 1 1 100%;
+        display: contents;
     }
     .ont-list-search-field {
         flex: 1 1 100%;
@@ -97,7 +86,6 @@
         width: 100%;
     }
     .ont-list-footer {
-        padding: 12px 8px;
         justify-content: center;
     }
 }

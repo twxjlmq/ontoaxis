@@ -47,13 +47,24 @@ export async function fetchRoles(q: string, page: number) {
     )
     return { items: list(data.items, parseRole), total: integer(data.total) }
 }
-export async function fetchIdentities(q: string) {
+export async function fetchMemberCandidates(
+    q: string,
+    page: number,
+    departmentId?: string
+): Promise<components['schemas']['RoleMemberCandidatesVO']> {
+    const params = new URLSearchParams({ page: String(page), pageSize: '20' })
+    if (departmentId) params.set('departmentId', departmentId)
+    else params.set('q', q)
     const data = record(
         await requestJson(
-            `/api/system/identity/list?q=${encodeURIComponent(q)}&page=1&pageSize=20`
+            `/api/system/identity-platform/member/user/list?${params}`
         )
     )
-    return list(data.items, parseIdentity)
+    return {
+        issuer: string(data.issuer),
+        users: list(data.users, parseDirectoryUser),
+        hasMore: boolean(data.hasMore),
+    }
 }
 export async function fetchPermissions(): Promise<Permission[]> {
     return list(
@@ -141,14 +152,21 @@ export async function replacePermissions(
         )
     )
 }
-export async function changeMember(
-    value: Role,
-    member: Identity,
-    action: 'assign' | 'revoke'
+export async function assignMembers(
+    roleId: string,
+    body: components['schemas']['AssignRoleMembersVO']
 ) {
     return parseRole(
         await requestJson(
-            `/api/system/role/${encodeURIComponent(value.id)}/member/${action}`,
+            `/api/system/role/${encodeURIComponent(roleId)}/member/assign`,
+            body
+        )
+    )
+}
+export async function revokeMember(roleId: string, member: Identity) {
+    return parseRole(
+        await requestJson(
+            `/api/system/role/${encodeURIComponent(roleId)}/member/revoke`,
             {
                 issuer: member.issuer,
                 subject: member.subject,
@@ -236,11 +254,14 @@ export async function searchDirectoryUsers(q: string, page: number) {
     }
 }
 export async function fetchDepartments(
-    parentId?: string
+    parentId?: string,
+    usage: 'scope' | 'member' = 'scope'
 ): Promise<DirectoryDepartment[]> {
+    const prefix = usage === 'member' ? 'member/' : ''
+    const query = parentId ? `?parentId=${encodeURIComponent(parentId)}` : ''
     return list(
         await requestJson(
-            `/api/system/identity-platform/department/list${parentId ? `?parentId=${encodeURIComponent(parentId)}` : ''}`
+            `/api/system/identity-platform/${prefix}department/list${query}`
         ),
         parseDepartment
     )

@@ -4,6 +4,9 @@
         description="配置应用、目录、页面路径及页面可用操作。路径不会自动生成页面。"
         width="min(94vw, 800px)"
         :busy="busy"
+        save-text="保存菜单"
+        :save-disabled="loading || failed || !canSave()"
+        @save="save"
         @close="$emit('close')">
         <el-alert
             v-if="error"
@@ -13,6 +16,7 @@
         <el-button
             v-if="failed"
             @click="loadOptions">
+            <template #icon><ont-icon name="lucide:rotate-cw" /></template>
             重新加载配置目录
         </el-button>
         <el-form
@@ -148,20 +152,6 @@
                     :original-type-ids="originalTypeIds" />
             </el-form-item>
         </el-form>
-        <template #footer>
-            <el-button
-                :disabled="busy"
-                @click="$emit('close')">
-                取消
-            </el-button>
-            <el-button
-                type="primary"
-                :disabled="loading || failed || !canSave()"
-                :loading="busy"
-                @click="save">
-                保存菜单
-            </el-button>
-        </template>
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
@@ -176,7 +166,12 @@ import {
     ElInputNumber,
     ElSwitch,
 } from 'element-plus'
-import { OntManagementDialog, OntFormLabel, OntIconPicker } from '@ontoaxis/ui'
+import {
+    OntIcon,
+    OntManagementDialog,
+    OntFormLabel,
+    OntIconPicker,
+} from '@ontoaxis/ui'
 import type { Menu } from './api'
 import OperationEditor from './operation-editor.vue'
 import { useMenuEditor } from './use-menu-editor'

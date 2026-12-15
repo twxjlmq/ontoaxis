@@ -1,3 +1,9 @@
+:root {
+    --ont-icon-blue: linear-gradient(150deg, #36b4ff, #0669ed 58%, #2845d5);
+    --ont-icon-violet: linear-gradient(150deg, #9880ff, #5844d5 80%);
+    --ont-icon-teal: linear-gradient(150deg, #13bbbc, #007b85 80%);
+    --ont-icon-orange: linear-gradient(150deg, #ffb442, #e46408 80%);
+}
 html,
 body,
 #app {
@@ -14,4 +20,62 @@ body,
 body {
     background: var(--el-bg-color-page);
     color: var(--el-text-color-primary);
+}
+button,
+input,
+textarea,
+select {
+    font-family: inherit;
+}
+
+/* 仅用于品牌图标与应用入口，图标和文字不依赖外部字体。 */
+.ont-app-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 1.65em;
+    aspect-ratio: 1;
+    border-radius: 28%;
+    color: var(--el-color-white);
+    background: var(--ont-icon-blue);
+    box-shadow:
+        inset 0 1px 1px #ffffff54,
+        0 4px 10px #0763db2b;
+}
+
+/* 工作空间与登录页共用的曲面背景，仅出现在引导区。 */
+.ont-wallpaper {
+    background-color: var(--el-color-primary-light-9);
+    background-image:
+        radial-gradient(
+            ellipse 82% 175% at 18% -75%,
+            transparent 68%,
+            #ffffff5c 87%,
+            transparent 87.5%
+        ),
+        radial-gradient(
+            ellipse 90% 160% at 108% 180%,
+            #673dde 18%,
+            #8671fa 44%,
+            #cebfff 61%,
+            transparent 61.6%
+        ),
+        radial-gradient(
+            ellipse 77% 180% at 97% 168%,
+            #0c54de 36%,
+            #187cf5 55%,
+            #84cfff 65%,
+            transparent 65.5%
+        ),
+        radial-gradient(
+            ellipse 74% 168% at 49% -76%,
+            #77cfff 10%,
+            #b0ebff 62%,
+            #deffff 74%,
+            transparent 74.6%
+        ),
+        linear-gradient(128deg, #dbedff 20%, #5ed6fd 62%, #3564df 92%);
+}
+html.dark .ont-wallpaper {
+    background-color: #121b36;
+    background-blend-mode: soft-light, soft-light, normal, soft-light, overlay;
 }

@@ -515,6 +515,8 @@ class AccessManagementTest {
 					"{\"permissionCodes\":[\"test:secret:manage\"]}", 403);
 			http(context, "/api/system/role/" + target.id() + "/member/assign",
 					"{\"issuer\":\"" + ISSUER + "\",\"subject\":\"entry-manager\"}", 403);
+			http(context, "/api/system/role/" + target.id() + "/member/assign",
+					"{\"issuer\":\"" + ISSUER + "\",\"subjects\":[\"first\",\"second\"]}", 403);
 			http(context, "/api/system/role/" + empty.id() + "/member/assign",
 					"{\"issuer\":\"https://untrusted.invalid\",\"subject\":\"entry-manager\"}", 403);
 			http(context, "/api/system/role/" + roleId(context, "system_admin") + "/member/revoke",
@@ -1093,26 +1095,133 @@ class AccessManagementTest {
 		});
 	}
 
-	/** 搜索按字面量匹配百分号和下划线，跨页顺序及总数保持稳定。 */
+	/** 身份查询以平台为准，已登记的旧账号不能混入候选或在目录故障时变成授权依据。 */
 	@Test
-	void pagesIdentityMatchesWithLiteralWildcardCharacters() {
+	void readsIdentityCandidatesFromPlatformOnly() {
 		withContext(context -> {
 			var directory = context.getBean(IdentityDirectoryService.class);
-			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "match-b", "prefix-a%_2", ""));
-			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "match-a", "alice", "A%_"));
-			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "other", "aXY", "a%X"));
-			var first = directory.findIdentities("a%_", 1, 1);
-			var second = directory.findIdentities("A%_", 2, 1);
-			assertThat(first.total()).isEqualTo(2);
-			assertThat(second.total()).isEqualTo(2);
-			assertThat(first.items()).singleElement()
-				.satisfies(item -> assertThat(item.subject()).isEqualTo("match-a"));
-			assertThat(second.items()).singleElement()
-				.satisfies(item -> assertThat(item.subject()).isEqualTo("match-b"));
+			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "old-id", "selected"));
+			var result = directory.findIdentities("selected", 1, 20);
+			assertThat(result.total()).isOne();
+			assertThat(result.items()).singleElement().satisfies(user -> {
+				assertThat(user.subject()).isEqualTo("selected");
+				assertThat(user.issuer()).isEqualTo(ISSUER);
+			});
+			this.scopeDirectory.available = false;
+			assertThatThrownBy(() -> directory.findIdentities("selected", 1, 20))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class)
+				.extracting("status")
+				.isEqualTo(503);
 		});
 	}
 
-	/** 姓名可检索、关联和更新；同名不同主体仍隔离，缺失名称清空旧值且不丢成员。 */
+	/** 成员关联写入失败时，新建的显示缓存也必须回滚。 */
+	@Test
+	void rollsBackDisplayCacheWhenMemberInsertFails() {
+		withContext(context -> {
+			var role = context.getBean(RoleManagementService.class)
+				.createRole("member_rollback", "成员回滚", true, BusinessWriteFixtures.metadata());
+			DSLContext database = context.getBean(DSLContext.class);
+			database.execute("alter table sys_subject_role add constraint reject_member check (subject <> 'fail')");
+			var members = context.getBean(RoleMemberService.class);
+			assertThatThrownBy(() -> members.assignRoleMembers(role.id(), ISSUER, List.of("before", "fail"),
+					BusinessWriteFixtures.metadata()))
+				.isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+			assertThat(database.fetch("select subject from sys_identity where subject in ('before', 'fail')"))
+				.isEmpty();
+			assertThat(members.findRoleMembers(role.id())).isEmpty();
+		});
+	}
+
+	/** 目录用户无需先登录即可分配，已停用或目录故障时不能通过历史登记绕过复核。 */
+	@Test
+	void assignsDirectoryUserBeforeFirstLogin() {
+		withContext(context -> {
+			context.getBean(IdentityInitializationService.class)
+				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
+			login("admin");
+			var role = context.getBean(RoleManagementService.class)
+				.createRole("directory_member", "目录分配", true, BusinessWriteFixtures.metadata());
+			String path = "/api/system/role/" + role.id() + "/member/";
+			String target = "{\"issuer\":\"" + ISSUER + "\",\"subject\":\"selected\"}";
+			http(context, path + "assign", target, 200);
+			assertThat(http(context, path + "list", null, 200)).contains("姓名-selected");
+			this.scopeDirectory.renamed = true;
+			assertThat(http(context, path + "list", null, 200)).contains("新姓名-selected");
+			context.getBean(IdentityDirectoryService.class)
+				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "disabled", "已停用"));
+			http(context, path + "assign", target.replace("selected", "disabled"), 400);
+			this.scopeDirectory.available = false;
+			assertThat(http(context, path + "list", null, 200)).contains("姓名-selected");
+			http(context, path + "revoke", target, 200);
+			http(context, path + "assign", target, 503);
+			assertThat(context.getBean(RoleMemberService.class).findRoleMembers(role.id())).isEmpty();
+		});
+	}
+
+	/** 一次分配多名成员，任一身份不合法时整批拒绝，重复成员只审计一次。 */
+	@Test
+	void assignsRoleMembersAtomically() {
+		withContext(context -> {
+			context.getBean(IdentityInitializationService.class)
+				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
+			login("admin");
+			var role = context.getBean(RoleManagementService.class)
+				.createRole("multi_member", "多成员", true, BusinessWriteFixtures.metadata());
+			var members = context.getBean(RoleMemberService.class);
+			var database = context.getBean(DSLContext.class);
+			String path = "/api/system/role/" + role.id() + "/member/assign";
+			String body = "{\"issuer\":\"" + ISSUER + "\",\"subjects\":[\"first\",\"second\"]}";
+			http(context, path, body.replace("second", "disabled"), 400);
+			http(context, path, body.replace("\"first\",\"second\"",
+					String.join(",", java.util.Collections.nCopies(101, "\"many\""))), 400);
+			http(context, path, body.replace("\"first\",\"second\"", ""), 400);
+			http(context, path, body.replace("\"subjects\"", "\"subject\":\"one\",\"subjects\""), 400);
+			assertThat(members.findRoleMembers(role.id())).isEmpty();
+			http(context, path, body, 200);
+			http(context, path, body, 200);
+			http(context, path, body.replace("second", "first"), 200);
+			assertThat(members.findRoleMembers(role.id())).extracting("subject").containsExactly("first", "second");
+			assertThat(database.fetchOne(
+					"select count(*) from sys_change_audit_log where resource_id=? and operation='ROLE_MEMBER_ASSIGNED'",
+					role.id())
+				.get(0, Integer.class)).isEqualTo(2);
+
+			database.execute("""
+					insert into sys_subject_role (role_id, issuer, subject, granted_at)
+					select ?, ?, 'filler-' || n, now() from generate_series(1, 997) as t(n)
+					""", role.id(), ISSUER);
+			http(context, path, body.replace("first", "third").replace("second", "fourth"), 409);
+			assertThat(database.fetchOne("select count(*) from sys_subject_role where role_id=?", role.id())
+				.get(0, Integer.class)).isEqualTo(999);
+			http(context, path, body.replace("second", "third"), 200);
+			http(context, path, body, 200);
+			http(context, path, body.replace("second", "fourth"), 409);
+			assertThat(database.fetchOne("select count(*) from sys_subject_role where role_id=?", role.id())
+				.get(0, Integer.class)).isEqualTo(1000);
+		});
+	}
+
+	/** 角色成员候选实时取自目录，浏览不登记身份。 */
+	@Test
+	void browsesMemberDirectoryWithoutRegisteringAccounts() {
+		withContext(context -> {
+			context.getBean(IdentityInitializationService.class)
+				.initializeIfEligible(new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis"));
+			login("admin");
+			String base = "/api/system/identity-platform/member/";
+			assertThat(http(context, base + "user/list", null, 200)).contains("selected", ISSUER);
+			assertThat(http(context, base + "department/list", null, 200)).contains("dept-a");
+			assertThat(http(context, base + "user/list?departmentId=dept-a", null, 200)).contains("dept-member");
+			assertThat(context.getBean(DSLContext.class)
+				.fetch("select subject from sys_identity where subject = ?", "selected")).isEmpty();
+			login("unauthorized");
+			http(context, base + "user/list", null, 403);
+			http(context, base + "department/list", null, 403);
+		});
+	}
+
+	/** 姓名缓存可关联和更新，同名不同主体仍隔离，缺失名称清空旧值且不丢成员。 */
 	@Test
 	void synchronizesDisplayNamesWithoutChangingRoleMembership() {
 		withContext(context -> {
@@ -1124,12 +1233,15 @@ class AccessManagementTest {
 			var members = context.getBean(RoleMemberService.class);
 			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "member-a", "alice", "张三"));
 			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "member-b", "bob", "张三"));
-			assertThat(directory.findIdentities("张三", 1, 20).items()).hasSize(2);
+			var database = context.getBean(DSLContext.class);
+			assertThat(database.fetch("select subject from sys_identity where display_name = ?", "张三")).hasSize(2);
+			this.scopeDirectory.displayName = "张三";
 			var role = roles.createRole("name_test", "名称测试", true, BusinessWriteFixtures.metadata());
 			members.assignRoleMember(role.id(), ISSUER, "member-a", BusinessWriteFixtures.metadata());
 			assertThat(members.findRoleMembers(role.id())).singleElement()
 				.satisfies(member -> assertThat(member.displayName()).isEqualTo("张三"));
 			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "member-a", "alice-new", "李四"));
+			this.scopeDirectory.available = false;
 			assertThat(members.findRoleMembers(role.id())).singleElement().satisfies(member -> {
 				assertThat(member.subject()).isEqualTo("member-a");
 				assertThat(member.username()).isEqualTo("alice-new");
@@ -1143,7 +1255,7 @@ class AccessManagementTest {
 				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
 			directory.syncVerifiedIdentity(
 					new AuthenticatedIdentity("https://untrusted.invalid", "member-a", "alice", "伪造姓名"));
-			assertThat(directory.findIdentities("伪造姓名", 1, 20).items()).hasSize(1);
+			assertThat(members.findRoleMembers(role.id()).getFirst().displayName()).isEmpty();
 		});
 	}
 
@@ -1169,6 +1281,23 @@ class AccessManagementTest {
 			assertThat(saved.version()).isEqualTo(1);
 			assertThat(saved.users().getFirst().displayName()).isEqualTo("姓名-selected");
 			assertThat(scopes.getRoleDataScope(role.id()).userIds()).containsExactly("selected");
+			this.scopeDirectory.renamed = true;
+			var refreshed = scopes.getRoleDataScope(role.id());
+			assertThat(refreshed.users().getFirst().displayName()).isEqualTo("新姓名-selected");
+			assertThat(refreshed.departments().getFirst().name()).isEqualTo("新部门-dept-b");
+			this.scopeDirectory.available = false;
+			assertThat(scopes.getRoleDataScope(role.id()).departments().getFirst().name()).isEqualTo("部门-dept-b");
+			this.scopeDirectory.available = true;
+			this.scopeDirectory.renamed = false;
+			this.scopeDirectory.missing = true;
+			var missing = scopes.getRoleDataScope(role.id());
+			assertThat(missing.userIds()).containsExactly("selected");
+			assertThat(missing.users().getFirst().username()).isEmpty();
+			assertThat(missing.users().getFirst().displayName()).isEqualTo("姓名-selected（已失效）");
+			assertThat(missing.users().getFirst().enabled()).isFalse();
+			assertThat(missing.departmentIds()).containsExactly("dept-b");
+			assertThat(missing.departments().getFirst().path()).isEqualTo("/部门-dept-b（已失效）");
+			this.scopeDirectory.missing = false;
 			assertThatThrownBy(() -> scopes.saveRoleDataScope(role.id(),
 					io.ontoaxis.core.security.policy.DataScopeMode.ALL, List.of(), List.of(), 0,
 					BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata()))
@@ -1341,6 +1470,12 @@ class AccessManagementTest {
 
 		boolean available = true;
 
+		boolean renamed;
+
+		boolean missing;
+
+		String displayName;
+
 		@Override
 		public String issuer() {
 			return ISSUER;
@@ -1353,6 +1488,13 @@ class AccessManagementTest {
 		}
 
 		@Override
+		public org.springframework.data.domain.Slice<io.ontoaxis.core.security.identity.DirectoryUser> findMemberCandidates(
+				String q, String departmentId, int page, int pageSize) {
+			return new org.springframework.data.domain.SliceImpl<>(
+					List.of(getUser(departmentId == null ? "selected" : "dept-member")));
+		}
+
+		@Override
 		public List<io.ontoaxis.core.security.identity.DirectoryDepartment> findDepartments(String parentId) {
 			return List.of(getDepartment("dept-a"));
 		}
@@ -1360,13 +1502,15 @@ class AccessManagementTest {
 		@Override
 		public io.ontoaxis.core.security.identity.DirectoryUser getUser(String id) {
 			check();
-			return new io.ontoaxis.core.security.identity.DirectoryUser(id, id, "姓名-" + id, !"disabled".equals(id));
+			String name = this.displayName != null ? this.displayName : (this.renamed ? "新姓名-" : "姓名-") + id;
+			return new io.ontoaxis.core.security.identity.DirectoryUser(id, id, name, !"disabled".equals(id));
 		}
 
 		@Override
 		public io.ontoaxis.core.security.identity.DirectoryDepartment getDepartment(String id) {
 			check();
-			return new io.ontoaxis.core.security.identity.DirectoryDepartment(id, null, "部门-" + id, "/部门/" + id, false);
+			String name = (this.renamed ? "新部门-" : "部门-") + id;
+			return new io.ontoaxis.core.security.identity.DirectoryDepartment(id, null, name, "/" + name, false);
 		}
 
 		@Override
@@ -1384,10 +1528,12 @@ class AccessManagementTest {
 			return java.util.Set.copyOf(result);
 		}
 
-		/** 模拟上游不可用。 */
+		/** 模拟上游不可用或引用已失效。 */
 		private void check() {
 			if (!available)
 				throw new io.ontoaxis.core.exception.BusinessException(503, "DIRECTORY_UNAVAILABLE", "目录不可用");
+			if (missing)
+				throw new io.ontoaxis.core.exception.BusinessException(404, "DIRECTORY_NOT_FOUND", "用户或部门不存在");
 		}
 
 	}
@@ -1542,6 +1688,7 @@ class AccessManagementTest {
 	private String http(AssertableApplicationContext context, String path, String json, int status) {
 		try {
 			Object[] controllers = { context.getBean(OwnedResourceController.class),
+					context.getBean(io.ontoaxis.basic.controller.IdentityPlatformController.class),
 					context.getBean(io.ontoaxis.basic.controller.RoleController.class),
 					context.getBean(io.ontoaxis.basic.controller.RolePermissionController.class),
 					context.getBean(io.ontoaxis.basic.controller.RoleMemberController.class),
@@ -1716,6 +1863,7 @@ class AccessManagementTest {
 			io.ontoaxis.access.config.IdentityPlatformConfiguration.class,
 			io.ontoaxis.access.config.PermissionInterceptionConfiguration.class,
 			io.ontoaxis.basic.controller.RoleController.class,
+			io.ontoaxis.basic.controller.IdentityPlatformController.class,
 			io.ontoaxis.basic.controller.RolePermissionController.class,
 			io.ontoaxis.basic.controller.RoleMemberController.class,
 			io.ontoaxis.basic.controller.RoleDataScopeController.class,

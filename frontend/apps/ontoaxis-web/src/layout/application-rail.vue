@@ -1,10 +1,10 @@
 <template>
     <aside class="ont-application-rail">
         <router-link
-            class="ont-brand-mark"
+            class="ont-brand-mark ont-app-mark"
             to="/"
             aria-label="OntoAxis 工作台">
-            <ont-icon name="Grid" />
+            <ont-icon name="lucide:orbit" />
         </router-link>
         <nav
             aria-label="应用导航"
@@ -14,7 +14,7 @@
                 class="ont-rail-link"
                 aria-label="工作台"
                 :class="{ 'is-selected': isHome }">
-                <ont-icon name="HomeFilled" />
+                <ont-icon name="lucide:house" />
             </router-link>
             <span class="ont-rail-divider" />
             <el-tooltip
@@ -52,7 +52,7 @@
                 :to="{ name: 'system.settings' }"
                 aria-label="系统设置"
                 :class="{ 'is-selected': isSettings }">
-                <ont-icon name="Setting" />
+                <ont-icon name="lucide:settings" />
                 <span>设置</span>
             </router-link>
         </nav>
@@ -80,93 +80,99 @@ defineProps<{
 .ont-application-rail {
     width: var(--ont-rail-width);
     flex: none;
-    background: var(--ont-rail-bg);
-    color: var(--ont-rail-text);
+    background: linear-gradient(
+        var(--el-bg-color),
+        var(--ont-shell-color) 34%,
+        var(--el-bg-color)
+    );
+    border-right: 1px solid var(--el-border-color-lighter);
+    color: var(--el-text-color-regular);
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 16px 0;
+    box-sizing: border-box;
+    padding: 15px 0 20px;
     gap: 20px;
     overflow-y: auto;
 }
 .ont-brand-mark {
-    color: var(--el-color-primary-light-3);
-    font-size: 27px;
-    display: grid;
-    place-items: center;
-    height: 36px;
+    font-size: 23px;
+    flex: none;
 }
 .ont-applications,
 .ont-rail-tools {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
 }
 .ont-applications {
     flex: 1;
 }
-.ont-rail-link {
-    display: grid;
-    place-items: center;
-    width: 42px;
-    height: 42px;
-    border-radius: 6px;
+.ont-rail-link,
+.ont-settings-rail {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    width: 44px;
+    min-height: 44px;
+    gap: 4px;
+    border-radius: 13px;
     color: inherit;
     font-size: 21px;
     text-decoration: none;
-    border: 1px solid transparent;
-    box-sizing: border-box;
+    transition:
+        background-color 0.18s,
+        color 0.18s;
+}
+.ont-settings-rail {
+    padding: 6px 0;
+}
+.ont-settings-rail span {
+    font-size: 11px;
 }
 .ont-rail-link:hover,
-.ont-rail-link.is-selected {
-    color: var(--el-color-white);
-    background: var(--ont-rail-active);
+.ont-settings-rail:hover {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
 }
-.ont-rail-link.is-selected {
-    box-shadow: inset 3px 0 var(--el-color-primary-light-3);
+.is-selected {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-8);
 }
-.ont-rail-link:focus-visible {
-    outline: 2px solid var(--el-color-primary-light-3);
+.ont-application-rail a:focus-visible {
+    outline: 2px solid var(--el-color-primary);
     outline-offset: 2px;
 }
 .ont-rail-divider {
-    width: 24px;
-    border-top: 1px solid var(--ont-rail-active);
+    width: 26px;
+    border-top: 1px solid var(--el-border-color);
     margin: 4px 0;
 }
 .ont-rail-avatar {
     display: grid;
     place-items: center;
-    background: var(--ont-rail-active);
-    color: var(--el-color-white);
-    width: 30px;
-    height: 30px;
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 600;
 }
-.ont-settings-rail {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 8px;
-    color: inherit;
-    text-decoration: none;
-    border-radius: 6px;
-    font-size: 20px;
-}
-.ont-settings-rail span {
-    font-size: 10px;
-}
-.ont-settings-rail:hover,
-.ont-settings-rail.is-selected {
-    background: var(--ont-rail-active);
-    color: var(--el-color-white);
-}
-.ont-settings-rail:focus-visible {
-    outline: 2px solid var(--el-color-primary-light-3);
-    outline-offset: 2px;
+@media (max-width: 600px) {
+    .ont-application-rail {
+        padding-top: 12px;
+    }
+    .ont-brand-mark {
+        font-size: 20px;
+    }
+    .ont-rail-link,
+    .ont-settings-rail {
+        width: 38px;
+        min-height: 38px;
+    }
 }
 </style>

@@ -1,0 +1,51 @@
+@forward 'element-plus/theme-chalk/src/dark/var.scss' with (
+    $colors: (
+        'primary': (
+            'base': #69afff,
+        ),
+        'success': (
+            'base': #51d691,
+        ),
+        'warning': (
+            'base': #ffb34c,
+        ),
+        'danger': (
+            'base': #ff737d,
+        ),
+        'error': (
+            'base': #ff737d,
+        ),
+        'info': (
+            'base': #b2bccd,
+        ),
+    ),
+    $bg-color: (
+        'page': #101114,
+        '': #1c1c1e,
+        'overlay': #28282d,
+    ),
+    $text-color: (
+        'primary': #fafafa,
+        'regular': #e4e6ec,
+        'secondary': #b4bac8,
+        'placeholder': #9da7b7,
+        'disabled': #747d8d,
+    ),
+    $box-shadow: (
+        '': 0 18px 64px rgba(0, 0, 0, 0.48),
+        'light': 0 8px 28px rgba(0, 0, 0, 0.32),
+        'lighter': 0 2px 10px rgba(0, 0, 0, 0.24),
+    ),
+    $card: (
+        'bg-color': var(--el-bg-color),
+    )
+);
+
+@use 'element-plus/theme-chalk/src/dark/css-vars.scss' as *;
+
+html.dark {
+    --ont-action-blue: #0767df;
+    --ont-action-hover: #116ee3;
+    --ont-action-pressed: #0658c6;
+    --el-overlay-color-lighter: rgb(0 0 0 / 55%);
+}

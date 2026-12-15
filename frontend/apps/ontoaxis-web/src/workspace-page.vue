@@ -14,22 +14,14 @@
                     text
                     aria-label="展开应用菜单"
                     @click="menuOpen = true">
-                    <ont-icon name="Expand" />
+                    <ont-icon name="lucide:panel-left" />
                 </el-button>
                 <div class="ont-workspace-title">
-                    <ont-icon
-                        :name="
-                            route.name === 'system.settings'
-                                ? 'Setting'
-                                : activeApplication?.menu.icon || 'Grid'
-                        " />
-                    <span>
-                        {{
-                            route.name === 'system.settings'
-                                ? '系统设置'
-                                : activeApplication?.menu.name || 'OntoAxis'
-                        }}
-                    </span>
+                    <span>OntoAxis</span>
+                    <template v-if="route.path !== '/'">
+                        <ont-icon name="lucide:chevron-right" />
+                        <span class="ont-page-title">{{ pageTitle }}</span>
+                    </template>
                 </div>
                 <el-input
                     v-if="route.path === '/' || activeApplication"
@@ -42,7 +34,9 @@
                     :placeholder="
                         activeApplication ? '搜索应用内页面…' : '搜索应用…'
                     ">
-                    <template #prefix><ont-icon name="Search" /></template>
+                    <template #prefix>
+                        <ont-icon name="lucide:search" />
+                    </template>
                 </el-input>
                 <div class="ont-header-actions">
                     <theme-switcher />
@@ -52,7 +46,7 @@
                         aria-label="打开系统设置">
                         <ont-icon
                             class="ont-toolbar-icon"
-                            name="Setting" />
+                            name="lucide:settings-2" />
                         <span class="ont-settings-label">系统设置</span>
                     </router-link>
                     <el-button
@@ -61,7 +55,9 @@
                         :loading="loading"
                         aria-label="刷新权限与菜单"
                         @click="refresh">
-                        <ont-icon name="Refresh" />
+                        <template #icon>
+                            <ont-icon name="lucide:refresh-cw" />
+                        </template>
                         <span class="ont-action-label">刷新</span>
                     </el-button>
                     <account-menu
@@ -78,6 +74,7 @@
                     class="ont-application-sidebar"
                     aria-label="当前应用菜单">
                     <div class="ont-sidebar-heading">
+                        <ont-icon :name="activeApplication.menu.icon" />
                         <strong>{{ activeApplication.menu.name }}</strong>
                     </div>
                     <nav aria-label="工作台导航">
@@ -116,11 +113,6 @@
                                 )
                             " />
                         <template v-else>
-                            <div class="ont-page-breadcrumb">
-                                {{ activeApplication?.menu.name || '管理工具' }}
-                                <span>/</span>
-                                {{ pageTitle }}
-                            </div>
                             <router-view
                                 v-if="allowed"
                                 v-slot="{ Component }">

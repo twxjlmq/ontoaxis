@@ -1,9 +1,11 @@
 package io.ontoaxis.core.security.identity;
 
-import io.ontoaxis.core.pagination.AccessPage;
-
 import java.util.List;
 import java.util.Set;
+
+import io.ontoaxis.core.pagination.AccessPage;
+
+import org.springframework.data.domain.Slice;
 
 /**
  * 真实身份平台只读目录，不可用时拒绝且无本地兜底。
@@ -21,16 +23,26 @@ public interface IdentityPlatformDirectory {
 	/** 查询有界用户页，page从1开始，pageSize最多100。 */
 	AccessPage<DirectoryUser> findUsers(String q, int page, int pageSize);
 
-	/** parentId空时返回根，否则最多返回500个直接子部门。 */
+	/**
+	 * 搜索当前身份域用户或浏览所选部门及全部下级部门的成员。
+	 * @param q 用户检索词，按部门浏览时须为空字符串
+	 * @param departmentId 起始部门标识，空时按关键词检索
+	 * @param page 页码，从1开始
+	 * @param pageSize 每页数量，最多100
+	 * @return 当前页及是否还有下一页
+	 */
+	Slice<DirectoryUser> findMemberCandidates(String q, String departmentId, int page, int pageSize);
+
+	/** parentId空时返回所有顶级群组，否则返回该群组的直接子部门。 */
 	List<DirectoryDepartment> findDepartments(String parentId);
 
 	/** 获取实时用户，不存在抛404。 */
 	DirectoryUser getUser(String userId);
 
-	/** 获取根内部门，不存在或根外抛404。 */
+	/** 获取当前身份域的部门，不存在抛404。 */
 	DirectoryDepartment getDepartment(String departmentId);
 
-	/** 返回根内直接群组，不自动含祖先。 */
+	/** 返回所有直接群组，不自动含祖先。 */
 	Set<String> findUserDepartmentIds(String userId);
 
 	/** 有界展开起点及后代，循环或溢出拒绝。 */

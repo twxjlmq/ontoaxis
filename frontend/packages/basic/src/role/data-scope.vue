@@ -7,6 +7,7 @@
     <el-button
         v-if="failed || (error && !busy)"
         @click="load">
+        <template #icon><ont-icon name="lucide:rotate-cw" /></template>
         重新加载数据权限
     </el-button>
     <p
@@ -58,22 +59,24 @@
                         v-for="user in userOptions"
                         :key="user.id"
                         :value="user.id"
-                        :label="
-                            user.displayName
-                                ? `${user.displayName}（${user.username}）`
-                                : user.username
-                        "
+                        :label="getIdentityOptionLabel(user)"
                         :disabled="!user.enabled" />
                 </el-select>
                 <el-button
                     v-if="users.length < total"
                     :loading="usersLoading"
                     @click="loadUsers(false)">
+                    <template #icon>
+                        <ont-icon name="lucide:chevrons-down" />
+                    </template>
                     查看更多用户
                 </el-button>
                 <el-button
                     v-if="userError"
                     @click="loadUsers(true)">
+                    <template #icon>
+                        <ont-icon name="lucide:rotate-cw" />
+                    </template>
                     重试用户目录
                 </el-button>
                 <p
@@ -106,6 +109,9 @@
                 <el-button
                     v-if="departmentError"
                     @click="retryDepartments">
+                    <template #icon>
+                        <ont-icon name="lucide:rotate-cw" />
+                    </template>
                     重试部门目录
                 </el-button>
                 <p
@@ -127,6 +133,7 @@
                 (mode === 'CUSTOM' && !!(userError || departmentError))
             "
             @click="save">
+            <template #icon><ont-icon name="lucide:save" /></template>
             保存数据权限
         </el-button>
         <p
@@ -147,13 +154,13 @@ import {
     ElOption,
     ElTreeSelect,
 } from 'element-plus'
-import { usePermissions, OntFormLabel } from '@ontoaxis/ui'
-import { failureMessage } from '@ontoaxis/web'
+import { usePermissions, OntIcon, OntFormLabel } from '@ontoaxis/ui'
+import { failureMessage, getIdentityOptionLabel } from '@ontoaxis/web'
+import { useDepartmentTree } from './use-department-tree'
 import {
     fetchDataScope,
     saveDataScope,
     searchDirectoryUsers,
-    fetchDepartments,
     type Role,
     type RoleDataScope,
     type DirectoryUser,
@@ -173,9 +180,14 @@ const loading = ref(true),
     busy = ref(false),
     error = ref(''),
     saved = ref(false)
-const userError = ref(''),
-    departmentError = ref(''),
-    treeVersion = ref(0)
+const userError = ref('')
+const {
+    departmentError,
+    treeVersion,
+    treeProps,
+    loadDepartmentNodes,
+    retryDepartments,
+} = useDepartmentTree('scope')
 let query = '',
     page = 1,
     sequence = 0
@@ -205,7 +217,6 @@ const departmentCache = computed(() =>
         isLeaf: !item.hasChildren,
     }))
 )
-const treeProps = { label: 'name', children: 'children', isLeaf: 'isLeaf' }
 async function load() {
     loading.value = true
     failed.value = false
@@ -252,25 +263,6 @@ async function loadUsers(reset: boolean) {
     } finally {
         if (ticket === sequence) usersLoading.value = false
     }
-}
-async function loadDepartmentNodes(
-    node: { level: number; data: Record<string, unknown> },
-    resolve: (items: Record<string, unknown>[]) => void,
-    reject?: () => void
-) {
-    try {
-        const items = await fetchDepartments(
-            node.level === 0 ? undefined : String(node.data.id)
-        )
-        departmentError.value = ''
-        resolve(items.map((item) => ({ ...item, isLeaf: !item.hasChildren })))
-    } catch (e) {
-        departmentError.value = `部门目录不可用：${failureMessage(e)}`
-        reject?.()
-    }
-}
-function retryDepartments() {
-    treeVersion.value++
 }
 async function save() {
     if (

@@ -100,11 +100,12 @@ class OpenApiContractTest {
 			Path snapshot = Path.of("../../docs/contracts/" + group + ".openapi.json");
 			if (Boolean.getBoolean("ontoaxis.openapi.update")) {
 				Object canonical = canonical(this.jsonMapper.readValue(json, Object.class));
-				Files.writeString(snapshot,
-						this.jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(canonical) + "\n");
+				String formatted = this.jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(canonical);
+				Files.writeString(snapshot, formatted.replace("\r\n", "\n") + "\n");
 			}
-			assertThat(actual).as("%s 契约变化，请运行显式更新命令", group)
-				.isEqualTo(this.jsonMapper.readTree(Files.readString(snapshot)));
+			String saved = Files.readString(snapshot);
+			assertThat(saved).as("%s 契约文件应使用 LF 换行", group).doesNotContain("\r");
+			assertThat(actual).as("%s 契约变化，请运行显式更新命令", group).isEqualTo(this.jsonMapper.readTree(saved));
 			if (group.equals("management")) {
 				JsonNode schemas = actual.path("components").path("schemas");
 				assertThat(schemas.path("PageDataRoleVO")

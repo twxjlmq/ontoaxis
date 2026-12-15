@@ -1,12 +1,36 @@
 import { h } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { RolesPage, MenusPage, OperationTypesPage } from '@ontoaxis/basic'
+import {
+    RolesPage,
+    MenusPage,
+    OperationTypesPage,
+    DictionariesPage,
+    ParametersPage,
+} from '@ontoaxis/basic'
 import SystemSettingsPage from '../settings/index.vue'
 
 /** 实际页面只在此处配置路由；菜单通过管理员填写的routePath引用。 */
 export const router = createRouter({
     history: createWebHistory(),
     routes: [
+        {
+            name: 'system.dictionaries',
+            path: '/system/dictionaries',
+            component: DictionariesPage,
+            meta: {
+                title: '字典管理',
+                requiredPermissions: ['system:dictionary:read'],
+            },
+        },
+        {
+            name: 'system.parameters',
+            path: '/system/parameters',
+            component: ParametersPage,
+            meta: {
+                title: '系统参数',
+                requiredPermissions: ['system:parameter:read'],
+            },
+        },
         {
             name: 'system.operation-types',
             path: '/system/operation-types',

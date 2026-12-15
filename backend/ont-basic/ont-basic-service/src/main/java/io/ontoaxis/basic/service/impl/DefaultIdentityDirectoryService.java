@@ -1,6 +1,5 @@
 package io.ontoaxis.basic.service.impl;
 
-import java.util.Locale;
 import java.util.Optional;
 
 import io.ontoaxis.basic.dto.IdentityDTO;
@@ -10,7 +9,9 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityMappingService;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,27 +30,36 @@ public class DefaultIdentityDirectoryService implements IdentityDirectoryService
 
 	private final Optional<IdentityMappingRepository> identityMappingRepository;
 
+	private final IdentityPlatformDirectory identityPlatformDirectory;
+
 	/**
 	 * @param identityMappingRepository 未配置业务数据库时不装配身份仓储
+	 * @param identityPlatformDirectory 受信任的实时目录
 	 */
-	public DefaultIdentityDirectoryService(Optional<IdentityMappingRepository> identityMappingRepository) {
+	public DefaultIdentityDirectoryService(Optional<IdentityMappingRepository> identityMappingRepository,
+			IdentityPlatformDirectory identityPlatformDirectory) {
 		this.identityMappingRepository = identityMappingRepository;
+		this.identityPlatformDirectory = identityPlatformDirectory;
 	}
 
 	@Override
 	public AccessPage<IdentityDTO> findIdentities(String q, int page, int size) {
 		PageRequest.validateSearch(q, page, size);
-		var repository = this.identityMappingRepository
-			.orElseThrow(() -> new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库"));
-		var result = repository.findIdentities(q.toLowerCase(Locale.ROOT),
-				org.springframework.data.domain.PageRequest.of(page - 1, size));
-		return new AccessPage<>(result.getContent(), result.getTotalElements());
+		if (this.identityMappingRepository.isEmpty()) {
+			throw new BusinessException(403, "DATABASE_REQUIRED", "管理功能需要业务数据库");
+		}
+		String issuer = this.identityPlatformDirectory.issuer();
+		AccessPage<DirectoryUser> result = this.identityPlatformDirectory.findUsers(q, page, size);
+		return new AccessPage<>(result.items()
+			.stream()
+			.map(user -> new IdentityDTO(issuer, user.id(), user.username(), user.displayName()))
+			.toList(), result.total());
 	}
 
 	@Override
 	@Transactional
 	public void syncVerifiedIdentity(AuthenticatedIdentity identity) {
-		var repository = this.identityMappingRepository.orElse(null);
+		IdentityMappingRepository repository = this.identityMappingRepository.orElse(null);
 		if (repository == null) {
 			return;
 		}

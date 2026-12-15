@@ -1,5 +1,5 @@
 .ont-role-code {
-    color: var(--el-text-color-secondary);
+    color: var(--el-text-color-regular);
     font-family: var(--el-font-family-mono, 'Consolas', monospace);
     font-size: var(--el-font-size-small);
 }
@@ -7,6 +7,8 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
 }
 .ont-role-name > span {
     min-width: 0;

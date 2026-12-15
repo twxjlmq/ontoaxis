@@ -72,13 +72,18 @@
             <el-button
                 v-if="failed"
                 @click="load">
+                <template #icon><ont-icon name="lucide:rotate-cw" /></template>
                 重试
             </el-button>
-            <el-button @click="open = false">取消</el-button>
+            <el-button @click="open = false">
+                <template #icon><ont-icon name="lucide:x" /></template>
+                取消
+            </el-button>
             <el-button
                 type="primary"
                 :disabled="!selected || loading || failed"
                 @click="confirm">
+                <template #icon><ont-icon name="lucide:check" /></template>
                 使用图标
             </el-button>
         </template>

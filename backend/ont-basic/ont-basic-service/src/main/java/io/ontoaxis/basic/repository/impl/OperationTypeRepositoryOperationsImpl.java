@@ -23,6 +23,7 @@ import io.ontoaxis.core.repository.UuidIdentifier;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
@@ -38,20 +39,21 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	private final Optional<EntityManager> entityManager;
 
-	private final ObjectProvider<OperationTypeRepository> repositoryProvider;
+	private final ObjectProvider<OperationTypeRepository> operationTypeRepositoryProvider;
 
-	private final ApplicationEventPublisher eventPublisher;
+	private final ApplicationEventPublisher applicationEventPublisher;
 
 	/**
 	 * @param entityManager Spring Data 提供的事务感知实体管理器，未配置数据库时为空
-	 * @param repositoryProvider 延迟获取当前片段所属的 Spring Data 仓储，避免循环依赖
-	 * @param eventPublisher 实体变更及审计事件发布器
+	 * @param operationTypeRepositoryProvider 延迟获取当前片段所属的 Spring Data 仓储，避免循环依赖
+	 * @param applicationEventPublisher 实体变更及审计事件发布器
 	 */
 	public OperationTypeRepositoryOperationsImpl(Optional<EntityManager> entityManager,
-			ObjectProvider<OperationTypeRepository> repositoryProvider, ApplicationEventPublisher eventPublisher) {
+			ObjectProvider<OperationTypeRepository> operationTypeRepositoryProvider,
+			ApplicationEventPublisher applicationEventPublisher) {
 		this.entityManager = entityManager;
-		this.repositoryProvider = repositoryProvider;
-		this.eventPublisher = eventPublisher;
+		this.operationTypeRepositoryProvider = operationTypeRepositoryProvider;
+		this.applicationEventPublisher = applicationEventPublisher;
 	}
 
 	/**
@@ -59,7 +61,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 	 */
 	private OperationTypeRepository requireRepository() {
 		requireEntityManager();
-		return this.repositoryProvider.getObject();
+		return this.operationTypeRepositoryProvider.getObject();
 	}
 
 	/**
@@ -72,7 +74,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public AccessPage<OperationTypeDTO> findTypes(String q, int page, int pageSize) {
-		var result = requireRepository().findAll(
+		Page<SysOperationType> result = requireRepository().findAll(
 				(root, query, builder) -> builder.or(
 						builder.gt(builder.locate(builder.lower(root.get("code")), q.toLowerCase(Locale.ROOT)), 0),
 						builder.gt(builder.locate(builder.lower(root.get("name")), q.toLowerCase(Locale.ROOT)), 0)),
@@ -82,10 +84,15 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public List<OperationTypeDTO> findOperationTypes() {
-		var rows = requireRepository().findFirst501ByOrderBySortOrderAscCodeAsc();
+		List<SysOperationType> rows = requireRepository().findFirst501ByOrderBySortOrderAscCodeAsc();
 		if (rows.size() > 500)
 			throw new BusinessException(503, "OPERATION_TYPE_LIMIT", "操作类型目录超出上限");
 		return rows.stream().map(this::snapshot).toList();
+	}
+
+	@Override
+	public long countOperationTypes() {
+		return requireRepository().count();
 	}
 
 	@Override
@@ -110,7 +117,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public void insert(OperationTypeDTO type, WriteMetadataDTO metadata) {
-		var row = new SysOperationType();
+		SysOperationType row = new SysOperationType();
 		row.setId(UuidIdentifier.normalize(type.id()).toString());
 		row.setCode(type.code());
 		row.setName(type.name());
@@ -120,17 +127,17 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 		row.setSortOrder(type.sortOrder());
 		metadata.applyRecordActor(row, true);
 		requireRepository().saveAndFlush(row);
-		var after = snapshot(row);
-		SystemAuditEvents.publish(this.eventPublisher, SysOperationType.class, null, after,
+		OperationTypeDTO after = snapshot(row);
+		SystemAuditEvents.publish(this.applicationEventPublisher, SysOperationType.class, null, after,
 				changeMetadata(after, "CREATE", metadata));
 	}
 
 	@Override
 	public boolean update(OperationTypeDTO type, int expectedVersion, WriteMetadataDTO metadata) {
-		var row = requireRepository().find(UuidIdentifier.normalize(type.id()));
+		SysOperationType row = requireRepository().find(UuidIdentifier.normalize(type.id()));
 		if (row == null || row.getVersion() != expectedVersion)
 			return false;
-		var before = snapshot(row);
+		OperationTypeDTO before = snapshot(row);
 		row.setName(type.name());
 		row.setDescription(type.description());
 		row.setEnabled(type.enabled());
@@ -139,8 +146,8 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 		requireRepository().saveAndFlush(row);
 		if (row.getVersion() == expectedVersion)
 			requireEntityManager().lock(row, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-		var after = snapshot(row);
-		SystemAuditEvents.publish(this.eventPublisher, SysOperationType.class, before, after,
+		OperationTypeDTO after = snapshot(row);
+		SystemAuditEvents.publish(this.applicationEventPublisher, SysOperationType.class, before, after,
 				changeMetadata(after, "UPDATE", metadata));
 		return true;
 	}
@@ -155,12 +162,12 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 
 	@Override
 	public boolean deleteType(String id, WriteMetadataDTO metadata) {
-		var row = requireRepository().find(UuidIdentifier.normalize(id));
+		SysOperationType row = requireRepository().find(UuidIdentifier.normalize(id));
 		if (row == null)
 			return false;
-		var before = snapshot(row);
+		OperationTypeDTO before = snapshot(row);
 		requireRepository().delete(row);
-		SystemAuditEvents.publish(this.eventPublisher, SysOperationType.class, before, null,
+		SystemAuditEvents.publish(this.applicationEventPublisher, SysOperationType.class, before, null,
 				changeMetadata(before, "DELETE", metadata));
 		return true;
 	}

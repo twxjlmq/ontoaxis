@@ -19,20 +19,18 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
  * @since 0.1.0
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({ IdentityAdmissionProperties.class, IdentityPlatformProperties.class })
+@EnableConfigurationProperties(IdentityAdmissionProperties.class)
 public class IdentityPlatformConfiguration {
 
 	/**
 	 * 装配可替换的目录能力。
-	 * @param properties 部门根配置
 	 * @param registrations 可缺省OAuth2注册
 	 * @return 无本地兜底的真实目录
 	 */
 	@Bean
 	@ConditionalOnMissingBean(IdentityPlatformDirectory.class)
-	IdentityPlatformDirectory identityPlatformDirectory(IdentityPlatformProperties properties,
-			Optional<ClientRegistrationRepository> registrations) {
-		return new KeycloakIdentityPlatformDirectory(properties, registrations);
+	IdentityPlatformDirectory identityPlatformDirectory(Optional<ClientRegistrationRepository> registrations) {
+		return new KeycloakIdentityPlatformDirectory(registrations);
 	}
 
 }

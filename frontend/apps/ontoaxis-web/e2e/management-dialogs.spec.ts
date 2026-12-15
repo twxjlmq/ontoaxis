@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectActionIcons } from './fixtures/actions'
 import { mockWorkspace } from './fixtures/workspace'
 
 test('图标库离线加载，支持搜索预览、取消、确认、保存与重新打开', async ({
@@ -27,6 +28,7 @@ test('图标库离线加载，支持搜索预览、取消、确认、保存与�
     await trigger.click()
     const picker = page.getByRole('dialog', { name: '选择图标', exact: true })
     await expect(picker.locator('.ont-icon-choice')).toHaveCount(60)
+    await expectActionIcons(picker, ['取消', '使用图标'])
     const firstIcon = await picker
         .locator('.ont-icon-choice')
         .first()

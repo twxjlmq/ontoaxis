@@ -11,30 +11,21 @@
         <div
             v-else
             class="ont-settings-grid">
-            <router-link
+            <navigation-card
                 v-for="link in links"
                 :key="link.title"
                 :to="{ name: link.name, query: link.query }"
-                class="ont-settings-card"
+                :icon="link.icon"
+                :description="link.description"
                 :aria-label="link.title">
-                <span class="ont-settings-icon">
-                    <ont-icon :name="link.icon" />
-                </span>
-                <div>
-                    <h2>{{ link.title }}</h2>
-                    <p>{{ link.description }}</p>
-                </div>
-                <ont-icon
-                    name="ArrowRight"
-                    class="ont-settings-arrow" />
-            </router-link>
+                <h2>{{ link.title }}</h2>
+            </navigation-card>
         </div>
     </section>
 </template>
 <script lang="ts" setup>
-import { RouterLink } from 'vue-router'
 import { ElAlert } from 'element-plus'
-import { OntIcon } from '@ontoaxis/ui'
+import NavigationCard from '../layout/navigation-card.vue'
 defineOptions({ name: 'OntSystemSettingsPage' })
 defineProps<{
     links: {
@@ -50,64 +41,25 @@ defineProps<{
 .ont-settings-page {
     max-width: 1040px;
     margin: 0 auto;
-    padding: 12px 0;
 }
 h1 {
-    font-size: 26px;
+    font-size: var(--el-font-size-extra-large);
     font-weight: 600;
     margin: 0 0 12px;
 }
 .ont-settings-intro {
-    font-size: 13px;
+    font-size: var(--el-font-size-base);
     color: var(--el-text-color-secondary);
     margin-bottom: 30px;
 }
 .ont-settings-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-    gap: 20px;
-}
-.ont-settings-card {
-    display: flex;
-    align-items: center;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
     gap: 16px;
-    padding: 26px 22px;
-    color: var(--el-text-color-primary);
-    border: 1px solid var(--el-border-color-lighter);
-    background: var(--el-bg-color);
-    border-radius: 6px;
-    text-decoration: none;
-}
-.ont-settings-card:hover {
-    border-color: var(--el-color-primary-light-5);
-    box-shadow: var(--el-box-shadow-lighter);
-}
-.ont-settings-card:focus-visible {
-    outline: 2px solid var(--el-color-primary);
-    outline-offset: 2px;
-}
-.ont-settings-icon {
-    display: flex;
-    padding: 12px;
-    border-radius: 6px;
-    color: var(--el-color-primary);
-    background: var(--el-color-primary-light-9);
-    font-size: 24px;
 }
 h2 {
-    margin: 0 0 8px;
-    font-size: 15px;
-    font-weight: 600;
-}
-.ont-settings-card p {
     margin: 0;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    line-height: 1.6;
-}
-.ont-settings-arrow {
-    margin-left: auto;
-    color: var(--el-text-color-placeholder);
-    flex: none;
+    font-size: var(--el-font-size-medium);
+    font-weight: 600;
 }
 </style>

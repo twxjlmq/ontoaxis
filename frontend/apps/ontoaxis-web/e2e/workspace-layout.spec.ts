@@ -1,6 +1,26 @@
 import { expect, test } from '@playwright/test'
 import { mockWorkspace } from './fixtures/workspace'
 
+test('应用和系统设置的整张卡片支持键盘打开，保留各自路由', async ({ page }) => {
+    await mockWorkspace(page)
+    await page.goto('/')
+    const application = page.getByRole('link', {
+        name: /系统管理.*个可访问页面/,
+    })
+    await application.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/system\/roles\?application=system$/)
+    await page.getByRole('link', { name: '打开系统设置' }).click()
+    const roles = page
+        .getByRole('link', { name: '角色管理', exact: true })
+        .filter({
+            has: page.getByRole('heading', { name: '角色管理' }),
+        })
+    await roles.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/system\/roles(?:\?|$)/)
+})
+
 test('应用栏常驻，切换应用仅展示所属菜单并保留深链上下文', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 960 })
     await mockWorkspace(page)

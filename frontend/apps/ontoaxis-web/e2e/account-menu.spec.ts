@@ -149,13 +149,18 @@ test('系统设置图标和文字使用相同行盒且垂直居中，窄屏账�
                 labelHeight: b.height,
                 centerDelta: Math.abs(a.y + a.height / 2 - b.y - b.height / 2),
                 height: element.getBoundingClientRect().height,
+                defaultHeight: parseFloat(
+                    getComputedStyle(element).getPropertyValue(
+                        '--el-component-size'
+                    )
+                ),
             }
         })
         expect(
             Math.abs(bounds.iconHeight - bounds.labelHeight)
         ).toBeLessThanOrEqual(0.5)
         expect(bounds.centerDelta).toBeLessThanOrEqual(0.5)
-        expect(bounds.height).toBe(32)
+        expect(bounds.height).toBe(bounds.defaultHeight)
         await expect(
             page.getByRole('button', {
                 name: '用户菜单：测试姓名',

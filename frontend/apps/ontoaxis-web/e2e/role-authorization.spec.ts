@@ -146,13 +146,19 @@ async function setup(
                     data = {
                         items: [
                             {
-                                id: 'alice',
+                                id: '63c34a91-93b4-4825-a33e-b813e6367972',
                                 username: 'alice',
                                 displayName: '艾丽丝',
                                 enabled: true,
                             },
+                            {
+                                id: 'other-user',
+                                username: 'bob',
+                                displayName: 'bob',
+                                enabled: true,
+                            },
                         ],
-                        total: 1,
+                        total: 2,
                         page: 1,
                         pageSize: 20,
                     }
@@ -205,8 +211,25 @@ test('五种范围独立保存并递增版本，CUSTOM远程用户与部门选�
         if (index === 4) {
             await page
                 .getByRole('combobox', { name: '指定用户', exact: true })
+                .press('Enter')
+            await expect(
+                page.getByRole('option', {
+                    name: '艾丽丝（alice）',
+                    exact: true,
+                })
+            ).toBeVisible()
+            await expect(
+                page.getByRole('option', { name: 'bob', exact: true })
+            ).toBeVisible()
+            await page
+                .getByRole('combobox', { name: '指定用户', exact: true })
                 .fill('alice')
-            await page.getByRole('option', { name: '艾丽丝（alice）' }).click()
+            await page
+                .getByRole('option', { name: '艾丽丝（alice）', exact: true })
+                .click()
+            await expect(page.getByRole('dialog')).not.toContainText(
+                '63c34a91-93b4-4825-a33e-b813e6367972'
+            )
             await page
                 .getByRole('combobox', { name: '指定部门', exact: true })
                 .press('Enter')
@@ -228,7 +251,7 @@ test('五种范围独立保存并递增版本，CUSTOM远程用户与部门选�
         'ALL',
         'CUSTOM',
     ])
-    expect(saves[4]?.userIds).toEqual(['alice'])
+    expect(saves[4]?.userIds).toEqual(['63c34a91-93b4-4825-a33e-b813e6367972'])
     expect(saves[4]?.departmentIds).toEqual(['dept'])
 })
 

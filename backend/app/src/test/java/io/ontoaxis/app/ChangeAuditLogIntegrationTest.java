@@ -103,7 +103,7 @@ class ChangeAuditLogIntegrationTest {
 					""").get(0, Integer.class)).isZero();
 			assertThat(dsl.fetchOne("""
 					select count(*) from pg_tables where schemaname='public'
-					and tablename like '%dictionary%'
+					and tablename like '%dictionary%' and tablename like '%audit%'
 					""").get(0, Integer.class)).isZero();
 		});
 	}

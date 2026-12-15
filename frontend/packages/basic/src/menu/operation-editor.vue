@@ -1,13 +1,16 @@
 <template>
     <div class="ont-operation-editor">
-        <section
+        <el-card
             v-for="(item, index) in modelValue"
             :key="rowKeys[index]"
+            body-class="ont-form-grid"
+            :body-style="{ rowGap: '12px' }"
             class="ont-operation-row">
             <el-form-item
                 label="操作类型"
                 required>
                 <el-select
+                    class="ont-field-control"
                     :model-value="item.operationTypeId"
                     aria-label="操作类型"
                     placeholder="选择操作类型"
@@ -44,6 +47,7 @@
                 label="功能权限"
                 required>
                 <el-select
+                    class="ont-field-control"
                     :model-value="item.permissionCode"
                     filterable
                     aria-label="操作功能权限"
@@ -80,12 +84,16 @@
                 type="danger"
                 plain
                 @click="remove(index)">
+                <template #icon>
+                    <ont-icon name="lucide:circle-minus" />
+                </template>
                 移除操作
             </el-button>
-        </section>
+        </el-card>
         <el-button
             :disabled="modelValue.length >= 50"
             @click="add">
+            <template #icon><ont-icon name="lucide:circle-plus" /></template>
             添加操作
         </el-button>
     </div>
@@ -93,7 +101,9 @@
 <script lang="ts" setup>
 import type { Permission } from '../permission'
 import { ref } from 'vue'
+import { OntIcon } from '@ontoaxis/ui'
 import {
+    ElCard,
     ElFormItem,
     ElSelect,
     ElOption,
@@ -154,20 +164,6 @@ function remove(index: number) {
     min-width: 0;
 }
 .ont-operation-row {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    padding: 16px;
     margin-bottom: 12px;
-    border: 1px solid var(--el-border-color);
-    border-radius: var(--el-border-radius-base);
-}
-.ont-operation-row :deep(.el-select) {
-    width: 100%;
-}
-@media (max-width: 600px) {
-    .ont-operation-row {
-        grid-template-columns: minmax(0, 1fr);
-    }
 }
 </style>

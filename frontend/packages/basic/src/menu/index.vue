@@ -24,8 +24,8 @@
             <el-button
                 :loading="loading"
                 @click="load">
-                <ont-icon name="Refresh" />
-                <span>刷新菜单</span>
+                <template #icon><ont-icon name="lucide:refresh-cw" /></template>
+                刷新菜单
             </el-button>
         </template>
         <template #actions>
@@ -39,6 +39,7 @@
                         showEditor = true
                     }
                 ">
+                <template #icon><ont-icon name="lucide:plus" /></template>
                 新增菜单
             </el-button>
         </template>
@@ -93,7 +94,7 @@
             </menu-column>
             <menu-column
                 label="操作"
-                width="140">
+                width="156">
                 <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
@@ -107,6 +108,9 @@
                                     showEditor = true
                                 }
                             ">
+                            <template #icon>
+                                <ont-icon name="lucide:square-pen" />
+                            </template>
                             编辑
                         </el-button>
                         <el-button
@@ -114,7 +118,10 @@
                             link
                             type="danger"
                             :disabled="busy || failed"
-                            @click="remove(row)">
+                            @click="pendingDelete = row">
+                            <template #icon>
+                                <ont-icon name="lucide:trash" />
+                            </template>
                             删除
                         </el-button>
                     </ont-row-actions>
@@ -123,6 +130,13 @@
         </ont-data-table>
         <template #footer>共 {{ menus.length }} 项菜单</template>
         <template #overlays>
+            <ont-confirm-dialog
+                v-if="pendingDelete"
+                title="删除菜单"
+                :message="`确认删除菜单“${pendingDelete.name}”？`"
+                confirm-icon="lucide:trash"
+                @close="pendingDelete = null"
+                @confirm="remove" />
             <menu-editor
                 v-if="
                     showEditor &&
@@ -147,19 +161,14 @@
 <script lang="ts" setup>
 import {
     OntIcon,
+    OntConfirmDialog,
     OntListPage,
     OntDataTable,
     OntRowActions,
     OntStatusTag,
 } from '@ontoaxis/ui'
 import { ref, computed, onMounted } from 'vue'
-import {
-    ElButton,
-    ElTag,
-    ElAlert,
-    ElTableColumn,
-    ElMessageBox,
-} from 'element-plus'
+import { ElButton, ElTag, ElAlert, ElTableColumn } from 'element-plus'
 import { failureMessage } from '@ontoaxis/web'
 import {
     fetchMenus,
@@ -188,6 +197,7 @@ const menus = ref<Menu[]>([]),
     failed = ref(false),
     error = ref(''),
     showEditor = ref(false),
+    pendingDelete = ref<Menu | null>(null),
     editing = ref<Menu | null>(null)
 type MenuNode = Menu & { children: MenuNode[] }
 const tree = computed(() => {
@@ -219,19 +229,10 @@ async function load() {
         loading.value = false
     }
 }
-async function remove(menu: Menu) {
-    if (!canManageMenu('delete')) return
-    try {
-        await ElMessageBox.confirm(`确认删除菜单“${menu.name}”？`, '删除菜单', {
-            type: 'warning',
-            closeOnClickModal: false,
-            confirmButtonText: '确定',
-            cancelButtonText: '取消',
-        })
-    } catch {
-        return
-    }
-    if (!canManageMenu('delete')) return
+async function remove() {
+    const menu = pendingDelete.value
+    pendingDelete.value = null
+    if (!menu || busy.value || failed.value || !canManageMenu('delete')) return
     busy.value = true
     try {
         await deleteMenu(menu)
