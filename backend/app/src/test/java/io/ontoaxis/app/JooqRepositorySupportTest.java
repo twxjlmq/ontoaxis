@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import io.ontoaxis.access.config.PermissionInterceptionConfiguration;
-import io.ontoaxis.access.service.DataScopeService;
+import io.ontoaxis.core.security.authorization.DataScopeService;
 import io.ontoaxis.basic.repository.impl.JpaChangeAuditLogRepository;
 import io.ontoaxis.basic.repository.impl.JpaPermissionRepository;
 import io.ontoaxis.basic.repository.impl.JpaRolePermissionRepository;

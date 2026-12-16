@@ -82,6 +82,37 @@ class KeycloakIdentityPlatformDirectoryTest {
 		});
 	}
 
+	/** 角色范围只读取直属成员，成员候选的下级展开不能扩大授权。 */
+	@Test
+	void readsOnlyActiveDirectUsersForDataScope() throws Exception {
+		this.scenario = "subtree";
+		withServer(false, directory -> {
+			assertThat(directory.findDepartmentMemberIds("root")).containsExactly("u");
+			assertThat(directory.findDepartmentMemberIds("child")).containsExactlyInAnyOrder("u", "u2");
+			assertThat(directory.findDepartmentMemberIds("outside")).isEmpty();
+			assertThatThrownBy(() -> directory.findDepartmentMemberIds("../root"))
+				.isInstanceOf(IllegalArgumentException.class);
+			this.scenario = "scope";
+			assertThat(directory.findDepartmentMemberIds("root")).hasSize(101)
+				.contains("last")
+				.doesNotContain("disabled", "machine");
+		});
+	}
+
+	/** 不能用部分结果或未知启用状态授权。 */
+	@Test
+	void rejectsIncompleteMemberReads() throws Exception {
+		withServer(false, directory -> {
+			for (String scenario : java.util.List.of("missing-state", "second-page-error", "too-many")) {
+				this.scenario = scenario;
+				assertThatThrownBy(() -> directory.findDepartmentMemberIds("root"))
+					.isInstanceOf(BusinessException.class)
+					.extracting("status")
+					.isIn(422, 503);
+			}
+		});
+	}
+
 	@Test
 	void pagesDirectMembersAndRejectsUnknownDepartments() throws Exception {
 		withServer(false, directory -> {
@@ -296,6 +327,28 @@ class KeycloakIdentityPlatformDirectoryTest {
 			}
 			if ("large".equals(this.scenario) && path.endsWith("/groups/child/members")) {
 				body = "[{\"id\":\"u0\"},{\"id\":\"child-user\",\"username\":\"child\"}]";
+			}
+			if (path.endsWith("/groups/root/members")) {
+				if ("missing-state".equals(this.scenario)) {
+					body = "[{\"id\":\"unknown\"}]";
+				}
+				else if (java.util.Set.of("scope", "second-page-error", "too-many").contains(this.scenario)) {
+					if ("too-many".equals(this.scenario) || exchange.getRequestURI().getQuery().contains("first=0&")) {
+						body = java.util.stream.IntStream.range(0, 100)
+							.mapToObj(i -> "{\"id\":\"u" + i + "\",\"username\":\"u" + i + "\",\"enabled\":true}")
+							.collect(java.util.stream.Collectors.joining(",", "[", "]"));
+					}
+					else if ("second-page-error".equals(this.scenario)) {
+						status = 503;
+					}
+					else {
+						body = """
+								[{"id":"last","username":"last","enabled":true},{"id":"disabled","enabled":false},
+								{"id":"robot","username":"service-account-sync","enabled":true},
+								{"id":"machine","enabled":true,"serviceAccountClientId":"client"}]
+								""";
+					}
+				}
 			}
 			if ("subtree".equals(this.scenario)) {
 				if (path.endsWith("/groups/child/children")) {

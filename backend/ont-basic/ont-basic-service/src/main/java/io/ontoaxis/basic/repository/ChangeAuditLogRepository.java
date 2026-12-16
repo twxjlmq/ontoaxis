@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import io.ontoaxis.basic.audit.AuditCategory;
 import io.ontoaxis.basic.dto.AuditEntryDTO;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.pagination.AccessPage;
 
 /**
@@ -25,6 +26,7 @@ public interface ChangeAuditLogRepository {
 
 	/**
 	 * 按服务端指定类别查询，不向上层传递原始快照。
+	 * @param scope 已按当前操作解析的可信操作人范围
 	 * @param category 类别
 	 * @param query 搜索词
 	 * @param start 起始时间
@@ -33,7 +35,7 @@ public interface ChangeAuditLogRepository {
 	 * @param pageSize 每页条数
 	 * @return 当前页
 	 */
-	AccessPage<AuditEntryDTO> findEntries(AuditCategory category, String query, OffsetDateTime start,
-			OffsetDateTime end, int page, int pageSize);
+	AccessPage<AuditEntryDTO> findEntries(UserDataScopeDTO scope, AuditCategory category, String query,
+			OffsetDateTime start, OffsetDateTime end, int page, int pageSize);
 
 }

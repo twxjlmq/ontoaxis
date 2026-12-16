@@ -495,24 +495,25 @@ class ChangeAuditLogIntegrationTest {
 			context.publishEvent(audit("ROLE", "r1", "ROLE_CREATED", null, Map.of("name", "测试角色")));
 			io.ontoaxis.core.audit.SessionAudit.LOGIN_FAILURE.publish(context, null);
 			context.publishEvent(audit("SESSION", "keycloak", "LOGIN_SUCCESS", null, null));
-			var operations = service.findEntries(AuditCategory.OPERATION, "测试菜单", null, null, 1, 10);
+			var scope = new io.ontoaxis.core.dto.UserDataScopeDTO(ACTOR.issuer(), true, java.util.Set.of());
+			var operations = service.findEntries(scope, AuditCategory.OPERATION, "测试菜单", null, null, 1, 10);
 			assertThat(operations.total()).isEqualTo(1);
 			assertThat(operations.items().getFirst().resourceName()).isEqualTo("测试菜单");
 			assertThat(operations.toString()).doesNotContain("hidden");
-			var logins = service.findEntries(AuditCategory.LOGIN, "", null, null, 2, 1);
+			var logins = service.findEntries(scope, AuditCategory.LOGIN, "", null, null, 2, 1);
 			assertThat(logins.total()).isEqualTo(2);
 			assertThat(logins.items()).hasSize(1);
-			assertThat(service.findEntries(AuditCategory.SECURITY, "", null, null, 1, 20).items())
+			assertThat(service.findEntries(scope, AuditCategory.SECURITY, "", null, null, 1, 20).items())
 				.extracting(io.ontoaxis.basic.dto.AuditEntryDTO::operation)
 				.containsExactlyInAnyOrder("LOGIN_FAILURE", "ROLE_CREATED");
-			assertThat(service.findEntries(AuditCategory.LOGIN, "login_failure", null, null, 1, 20)
+			assertThat(service.findEntries(scope, AuditCategory.LOGIN, "login_failure", null, null, 1, 20)
 				.items()
 				.getFirst()
 				.actor()).isEqualTo("未认证");
 			var time = operations.items().getFirst().occurredAt();
-			assertThat(service.findEntries(AuditCategory.OPERATION, "", null, time, 1, 10).total()).isZero();
-			assertThat(service.findEntries(AuditCategory.OPERATION, "", time, null, 1, 10).total()).isEqualTo(1);
-			assertThatThrownBy(() -> service.findEntries(AuditCategory.OPERATION, "", time, time, 1, 10))
+			assertThat(service.findEntries(scope, AuditCategory.OPERATION, "", null, time, 1, 10).total()).isZero();
+			assertThat(service.findEntries(scope, AuditCategory.OPERATION, "", time, null, 1, 10).total()).isEqualTo(1);
+			assertThatThrownBy(() -> service.findEntries(scope, AuditCategory.OPERATION, "", time, time, 1, 10))
 				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
 		});
 	}

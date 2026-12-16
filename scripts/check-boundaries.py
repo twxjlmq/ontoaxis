@@ -298,7 +298,7 @@ assert set(re.findall(r"String\s+(\w+)\(\)", annotation)) == {"value", "label", 
 assert "resourceTypes()" in read_text(core_java / "security/authorization/PermissionResourceDataProvider.java"), "提供者声明自动匹配资源范围"
 access_permission = ROOT / "backend/ont-access/src/main/java/io/ontoaxis/access/security/permission"
 checker = read_text(access_permission / "ResourcePermissionChecker.java")
-assert "resolveCurrentScope(permission.value())" in checker and "scope.allows(" in checker, "统一入口须接入真实角色数据范围"
+assert "getCurrentUserDataScope(permission.value())" in checker and "scope.hasDataPermission(" in checker, "统一入口须接入真实角色数据范围"
 assert "io.ontoaxis.basic." not in checker and "org.jooq" not in checker, "access不能直接查询业务表"
 for source in (basic_java / "integration/authorization").glob("*PermissionDataProvider.java"):
     content = read_text(source)
@@ -338,7 +338,7 @@ manager = read_text(access_permission / "RequiresPermissionAuthorizationManager.
 assert "implements AuthorizationManager<MethodInvocation>" in manager, "使用原生方法授权接口"
 assert "invocation.proceed(" not in manager and "return null" not in manager, "Manager只作明确决策，不执行方法或弃权"
 scope = read_text(access_permission / "AuthorizationMetadataContextInterceptor.java")
-assert not re.search(r"PermissionEvaluator|AuthorizationService|ResourcePermissionChecker|SecurityContextHolder|checkPermission|resolveCurrentScope", scope), "入口作用域不重复鉴权"
+assert not re.search(r"PermissionEvaluator|AuthorizationService|ResourcePermissionChecker|SecurityContextHolder|checkPermission|getCurrentUserDataScope", scope), "入口作用域不重复鉴权"
 configuration = read_text(ROOT / "backend/ont-access/src/main/java/io/ontoaxis/access/config/PermissionInterceptionConfiguration.java")
 assert "EnableTransactionManagement" not in configuration, "权限配置不强制启用事务代理，交由 Spring Boot 按条件装配"
 assert "AuthorizationManagerBeforeMethodInterceptor" in configuration and "AnnotationMatchingPointcut" in configuration, "原生拦截器匹配RequiresPermission入口"

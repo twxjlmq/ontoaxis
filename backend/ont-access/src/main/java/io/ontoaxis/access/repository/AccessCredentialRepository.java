@@ -6,9 +6,14 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 
 import io.ontoaxis.access.entity.OntAccessCredential;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
+import io.ontoaxis.core.repository.jpa.DataScopeSpecification;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -40,13 +45,25 @@ public interface AccessCredentialRepository extends Repository<OntAccessCredenti
 			String ownerSubject, Pageable pageable);
 
 	/**
-	 * 按签发者查询应用。
-	 * @param issuer 签发者
-	 * @param pageable 分页
+	 * 复用 Spring Data 的条件分页，避免暴露凭据的通用批量写入方法。
+	 * @param specification 查询条件
+	 * @param pageable 排序与分页
+	 * @return 凭据页
+	 */
+	Page<OntAccessCredential> findAll(Specification<OntAccessCredential> specification, Pageable pageable);
+
+	/**
+	 * 从同一身份源按负责人查询应用，排除个人令牌。
+	 * @param scope 授权范围
+	 * @param page 分页
 	 * @return 应用页
 	 */
-	Page<OntAccessCredential> findByIssuerAndClientIdIsNotNullOrderByCreateTimeDescIdDesc(String issuer,
-			Pageable pageable);
+	default Page<OntAccessCredential> findMachineApplications(UserDataScopeDTO scope, PageRequest page) {
+		Specification<OntAccessCredential> machines = (root, query, builder) -> builder
+			.and(builder.isNotNull(root.get("clientId")), DataScopeSpecification.createDataScopePredicate(scope,
+					builder, root.get("issuer"), root.get("ownerSubject")));
+		return findAll(machines, page.withSort(Sort.Direction.DESC, "createTime", "id"));
+	}
 
 	/**
 	 * 查询摘要完全匹配的个人凭据。

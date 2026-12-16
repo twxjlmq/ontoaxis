@@ -57,6 +57,8 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	private static final int MEMBER_BATCH_SIZE = 100;
 
+	private static final int MAX_SCOPE_MEMBERS = 1000;
+
 	private final Optional<ClientRegistrationRepository> clientRegistrationRepository;
 
 	private final RestClient restClient;
@@ -296,6 +298,33 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	}
 
 	@Override
+	public Set<String> findDepartmentMemberIds(String departmentId) {
+		id(departmentId);
+		return budget(() -> {
+			Set<String> ids = new HashSet<>();
+			// 最后一批须能证明已读完。满页时继续探测，不能把被截断的成员用作授权依据。
+			for (int offset = 0; offset <= MAX_SCOPE_MEMBERS; offset += MEMBER_BATCH_SIZE) {
+				User[] members = directMembers(departmentId, offset, MEMBER_BATCH_SIZE);
+				if (offset + members.length > MAX_SCOPE_MEMBERS) {
+					throw limit();
+				}
+				for (User member : members) {
+					if (member == null || member.enabled() == null || !validId(member.id())) {
+						throw unavailable();
+					}
+					if (isDepartmentUser(member)) {
+						ids.add(member.id());
+					}
+				}
+				if (members.length < MEMBER_BATCH_SIZE) {
+					return Set.copyOf(ids);
+				}
+			}
+			throw limit();
+		});
+	}
+
+	@Override
 	public String getServiceAccountSubject(String clientId) {
 		return budget(() -> {
 			ClientRegistration directory = registration();
@@ -360,6 +389,21 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 			}
 			return user(found);
 		});
+	}
+
+	/**
+	 * Keycloak 26.8.2 的成员及用户详情可能省略服务账号关联。 仅在部门自动展开时保守排除默认服务账号前缀，不能以用户名授予数据权限。
+	 * @param user 已读取的目录成员
+	 * @return 是否可自动纳入部门的用户范围
+	 */
+	private boolean isDepartmentUser(User user) {
+		if (!user.enabled() || user.serviceAccountClientId() != null) {
+			return false;
+		}
+		if (user.username() == null || user.username().isBlank()) {
+			throw unavailable();
+		}
+		return !user.username().startsWith("service-account-");
 	}
 
 	/** 将必要用户字段投影为公开快照。 */
@@ -500,9 +544,17 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	/** 拒绝路径控制字符和任意URL。 */
 	private void id(String id) {
-		if (id == null || !id.matches("[A-Za-z0-9_-]{1,128}")) {
+		if (!validId(id)) {
 			throw new IllegalArgumentException("身份目录标识不正确");
 		}
+	}
+
+	/**
+	 * @param id 请求或目录返回的稳定标识
+	 * @return 是否符合当前目录标识约束
+	 */
+	private boolean validId(String id) {
+		return id != null && id.matches("[A-Za-z0-9_-]{1,128}");
 	}
 
 	/**

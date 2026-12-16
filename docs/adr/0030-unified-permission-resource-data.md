@@ -1,7 +1,7 @@
 # ADR-0030：以统一注解执行功能权限与数据范围
 
 - 日期：2026-12-08
-- 状态：已接受；注解参数及提供者选择由 [ADR-0031](0031-minimal-permission-annotation.md) 更新；验证记录见[统一鉴权复查](../reviews/2026-12-08-unified-permission-resource-data.md)。
+- 状态：已接受；注解参数及提供者选择由 [ADR-0031](0031-minimal-permission-annotation.md) 更新，部门归属判定由 [ADR-0041](0041-creator-data-scope.md) 更新；验证记录见[统一鉴权复查](../reviews/2026-12-08-unified-permission-resource-data.md)。
 - 替代：ADR-0029 中的操作策略枚举、逐操作事实/策略注册与分发方案；保留其入口鉴权、纯业务服务、可信审计元数据和版本前置条件。
 
 ## 问题
@@ -27,4 +27,4 @@ ROLE_TARGET、ROLE_GRANT 等全局枚举无法穷举业务功能，并使新增�
 
 ## 相关文档
 
-[权限控制详细设计](../design/authorization.md)、[数据范围](../design/sysRole-data-scope.md)、[入口与业务职责](../design/access-services.md)、[后端规范](../standards/backend.md#requirespermission-的目标参数与数据范围)。
+[权限控制详细设计](../design/authorization.md)、[数据范围](../design/role-data-scope.md)、[入口与业务职责](../design/access-services.md)、[后端规范](../standards/backend.md#requirespermission-的目标参数与数据范围)。

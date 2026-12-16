@@ -94,7 +94,7 @@ public class DefaultMenuService implements MenuService {
 			codes.add(menu.accessPermissionCode());
 		}
 		menu.operations().forEach(operation -> codes.add(operation.permissionCode()));
-		return new PermissionResourceDTO(menu.id(), (long) menu.version(), null, null, null, false, codes, false);
+		return new PermissionResourceDTO(menu.id(), (long) menu.version(), null, null, false, codes, false);
 	}
 
 	/**

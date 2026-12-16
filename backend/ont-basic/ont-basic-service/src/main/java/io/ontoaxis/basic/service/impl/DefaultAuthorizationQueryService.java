@@ -131,7 +131,7 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 		Set<String> codes = new HashSet<>(this.permissionRepository
 			.findEnabledPermissionCodes(this.rolePermissionRepository.findRolePermissionCodes(resourceId)));
 		codes.retainAll(this.permissionCatalogService.findDeclaredCodes());
-		return new PermissionResourceDTO(role.id(), role.version(), null, null, null, role.builtin(), codes, false);
+		return new PermissionResourceDTO(role.id(), role.version(), null, null, role.builtin(), codes, false);
 	}
 
 }

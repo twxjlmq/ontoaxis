@@ -1,7 +1,7 @@
 # 权限控制详细设计：功能权限与数据权限
 
 - 日期：2026-12-06
-- 状态：角色 CRUD、角色权限与成员配置、管理用例的 RequiresPermission 功能权限拦截已实现；五种角色数据范围、范围解析和jOOQ条件编译已实现；通用资源表达式与字段权限仍待实现。
+- 状态：角色 CRUD、角色权限与成员配置、管理用例的 RequiresPermission 功能权限拦截已实现；五种角色数据范围、范围解析、JPA 和 jOOQ 条件编译已实现；通用资源表达式与字段权限仍待实现。
 - 覆盖：ACL-02、ACL-03、ACL-04、ACL-07、ACL-12；相关验收见 E2E-09/15/17/18/19/21/25/30。
 - 关联：[访问管理需求](../requirements/access.md)、[身份集成](foundation-identity.md)、[首次初始化](system-initialization.md)、[授权边界 ADR](../adr/0001-authorization-boundary.md)。
 
@@ -9,7 +9,7 @@
 
 当前已实现 public 下角色、身份角色关联、权限、角色权限关联，以及 RoleService 的有效角色/功能权限查询。
 系统管理员是 system_admin 内置角色；前端 administrator 字段仅为展示投影。
-当前已有角色、权限、成员和菜单管理界面，以及 RequiresPermission 方法权限拦截；已提供基于可信所有者/部门的单资源范围判定及查询条件；字段授权、通用资源表达式尚未实现。
+当前已有角色、权限、成员和菜单管理界面，以及 RequiresPermission 方法权限拦截；已提供基于可信创建人和 SSO 当前部门成员的单资源范围判定及查询条件；字段授权、通用资源表达式尚未实现。
 权限表存在一条记录、角色能查询到权限，都不代表业务接口已经被保护。
 
 本设计固定下述职责与执行方式，后续业务实现直接遵守，不再按功能各自发明权限入口。
@@ -47,7 +47,7 @@ SQL 保留首次内置种子，运行时有效权限仍与可信代码目录取�
 
 HTTP可信身份与参数绑定 → Spring 原生方法拦截器调用 AuthorizationManager → 检查功能编码、目标事实及数据范围 → 返回明确允许/拒绝 → 授权通过后建立可信入口上下文 → 原生 PreAuthorize 检查敏感角色操作 → Controller 传入可信操作者和版本 → Service 业务约束与事务、版本比较 → 提交后通知辅助消费者。
 
-仅声明 value、label 的入口检查功能权限；label 仅作为目录显示名称，不参与是否放行的判断。单条目标声明 resourceId；dataProvider 可显式指定，也可按权限前两段与提供者 resourceTypes 唯一匹配。普通资源事实默认 dataScoped=true。数据来源必须实现 PermissionResourceDataProvider，按数据库结果返回 PermissionResourceDTO；不信任请求中的 ownerIssuer、ownerSubject、departmentId。ALL 仍要求身份源一致、归属存在。
+仅声明 value、label 的入口检查功能权限；label 仅作为目录显示名称，不参与是否放行的判断。单条目标声明 resourceId；dataProvider 可显式指定，也可按权限前两段与提供者 resourceTypes 唯一匹配。普通资源事实默认 dataScoped=true。数据来源必须实现 PermissionResourceDataProvider，按数据库结果返回 PermissionResourceDTO；记录归属取可信身份源与数据库中的创建人或负责人 ID，部门仅用于展开 SSO 成员。ALL 仍要求身份源一致、归属存在。
 
 ```java
 @RequiresPermission(

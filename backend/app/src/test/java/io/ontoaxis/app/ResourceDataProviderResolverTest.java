@@ -103,7 +103,7 @@ class ResourceDataProviderResolverTest {
 		@Override
 		public PermissionResourceDTO getResource(String resourceId) {
 			this.reads++;
-			return new PermissionResourceDTO(resourceId, null, "issuer", "owner", null, false, Set.of());
+			return new PermissionResourceDTO(resourceId, null, "issuer", "owner", false, Set.of());
 		}
 
 	}

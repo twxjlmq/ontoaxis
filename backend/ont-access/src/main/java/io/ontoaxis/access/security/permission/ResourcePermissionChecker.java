@@ -2,13 +2,13 @@ package io.ontoaxis.access.security.permission;
 
 import java.lang.reflect.Method;
 
-import io.ontoaxis.access.service.DataScopeService;
 import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.dto.PermissionResourceDTO;
-import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.authorization.DataScopeService;
 import io.ontoaxis.core.security.permission.PermissionTargetId;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 
@@ -60,8 +60,8 @@ public final class ResourcePermissionChecker {
 		boolean administrator = authorization.roles().contains("system_admin");
 		PermissionResourceDTO resource = loadResource(permission, method, arguments);
 		if (resource != null && resource.dataScoped()) {
-			ResolvedDataScopeDTO scope = this.dataScopeService.resolveCurrentScope(permission.value());
-			if (!scope.allows(resource.ownerIssuer(), resource.ownerSubject(), resource.departmentId())) {
+			UserDataScopeDTO scope = this.dataScopeService.getCurrentUserDataScope(permission.value());
+			if (!scope.hasDataPermission(resource.ownerIssuer(), resource.ownerSubject())) {
 				throw new BusinessException(403, "DATA_PERMISSION_DENIED", "没有该记录的数据操作权限");
 			}
 		}

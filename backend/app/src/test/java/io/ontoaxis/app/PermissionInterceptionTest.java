@@ -540,9 +540,8 @@ class PermissionInterceptionTest {
 		 * @return 仅用于版本前置条件回归的可信个人范围
 		 */
 		@Bean
-		io.ontoaxis.access.service.DataScopeService testDataScopeService() {
-			return code -> new io.ontoaxis.core.dto.ResolvedDataScopeDTO("https://idp.invalid", false, Set.of("user"),
-					Set.of());
+		io.ontoaxis.core.security.authorization.DataScopeService testDataScopeService() {
+			return code -> new io.ontoaxis.core.dto.UserDataScopeDTO("https://idp.invalid", false, Set.of("user"));
 		}
 
 		@Bean
@@ -712,7 +711,7 @@ class PermissionInterceptionTest {
 			String id = TARGET_UUID.equalsIgnoreCase(resourceId) ? TARGET_UUID : resourceId;
 			return new PermissionResourceDTO(resourceId.equals("mismatch-target") ? "other" : id,
 					resourceId.equals("no-version") ? null : 42L, "https://idp.invalid",
-					resourceId.equals("outside") ? "other" : "user", null, false, Set.of());
+					resourceId.equals("outside") ? "other" : "user", false, Set.of());
 		}
 
 	}

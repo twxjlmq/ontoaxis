@@ -1,26 +1,43 @@
 package io.ontoaxis.access.service.impl;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
-import io.ontoaxis.access.service.DataScopeService;
-import io.ontoaxis.core.dto.ResolvedDataScopeDTO;
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.dto.RoleDataScopeDTO;
+import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
+import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.authorization.DataScopeService;
+import io.ontoaxis.core.security.identity.DirectoryDepartment;
 import io.ontoaxis.core.security.identity.DirectoryLookupBudget;
+import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.core.security.policy.DataScopeMode;
-import io.ontoaxis.core.exception.BusinessException;
 
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 /**
- * 按操作关联的有效角色合并五种范围，目录未知时失败关闭；不跨角色串用全量范围。
+ * 仅合并授予当前操作的角色。部门在查询前转换为 SSO 当前成员，历史记录跟随创建人调动。
+ * <p>
+ * 在同一请求、同一授权快照内按操作复用结果，按部门复用直接成员。无请求时只在本次计算内复用。 目录故障或范围超限时中止，不返回部分结果。
+ * </p>
  *
  * @author 乌草坡
  * @since 0.1.0
  */
 @Service
 public class DefaultDataScopeService implements DataScopeService {
+
+	private static final String SCOPE_ATTRIBUTE = DefaultDataScopeService.class.getName() + ".scopes";
+
+	private static final int MAX_TARGETS = 1000;
 
 	private final IdentityPlatformDirectory identityPlatformDirectory;
 
@@ -38,78 +55,167 @@ public class DefaultDataScopeService implements DataScopeService {
 	}
 
 	@Override
-	public ResolvedDataScopeDTO resolveCurrentScope(String permissionCode) {
-		// 中央范围引擎自身不产出越过功能授权的范围，业务入口仍使用RequiresPermission拦截。
-		var authorization = this.authorizationService.currentAuthorization();
+	public UserDataScopeDTO getCurrentUserDataScope(String permissionCode) {
+		EffectiveAuthorizationDTO authorization = this.authorizationService.currentAuthorization();
 		if (!authorization.permissions().contains(permissionCode)) {
 			throw new BusinessException(403, "PERMISSION_DENIED", "没有操作权限");
 		}
-		var identity = authorization.identity();
-		var grants = authorization.scopes()
-			.getOrDefault(permissionCode, java.util.List.of())
-			.stream()
-			.filter(scope -> identity.issuer().equals(scope.issuer()))
-			.toList();
-		if (grants.stream().anyMatch(scope -> scope.mode() == DataScopeMode.ALL))
-			return new ResolvedDataScopeDTO(identity.issuer(), true, Set.of(), Set.of());
-		Set<String> users = new HashSet<>(), departments = new HashSet<>();
-		Set<String> ownDepartments = null;
-		Set<String> ownDescendants = null;
-		Set<String> checkedUsers = new HashSet<>(), checkedDepartments = new HashSet<>();
-		var budget = new DirectoryLookupBudget();
-		for (var scope : grants) {
-			budget.check();
-			switch (scope.mode()) {
-				case SELF -> users.add(identity.subject());
-				case DEPARTMENT, DEPARTMENT_AND_DESCENDANTS -> {
-					assertDirectoryIssuer(identity.issuer());
-					if (ownDepartments == null)
-						ownDepartments = this.identityPlatformDirectory.findUserDepartmentIds(identity.subject());
-					budget.check();
-					if (scope.mode() == DataScopeMode.DEPARTMENT)
-						departments.addAll(ownDepartments);
-					else {
-						if (ownDescendants == null)
-							ownDescendants = this.identityPlatformDirectory
-								.findDepartmentAndDescendantIds(ownDepartments);
-						budget.check();
-						departments.addAll(ownDescendants);
-					}
-				}
-				case CUSTOM -> {
-					assertDirectoryIssuer(identity.issuer());
-					var targets = authorization.targets().get(scope.roleId());
-					for (var user : targets.users())
-						if (checkedUsers.add(user.id())) {
-							budget.check();
-							var current = this.identityPlatformDirectory.getUser(user.id());
-							budget.check();
-							if (current.enabled())
-								users.add(current.id());
-						}
-					for (var department : targets.departments())
-						if (checkedDepartments.add(department.id())) {
-							budget.check();
-							var current = this.identityPlatformDirectory.getDepartment(department.id());
-							budget.check();
-							departments.add(current.id());
-						}
-				}
-				case ALL -> throw new IllegalStateException("全量范围应在合并前处理");
-			}
-			if (users.size() > 1000 || departments.size() > 1000)
-				throw new BusinessException(503, "DATA_SCOPE_LIMIT", "合并数据范围超过上限");
-		}
-		return new ResolvedDataScopeDTO(identity.issuer(), false, users, departments);
+		RequestScopes scopes = getRequestScopes(authorization);
+		return scopes.operations.computeIfAbsent(permissionCode, code -> calculateDataScope(scopes, code));
 	}
 
 	/**
-	 * 拒绝目录指向其它身份源。
-	 * @param issuer 当前可信签发者
+	 * @param authorization 当前身份及凭据对应的有效授权
+	 * @return 与该快照绑定的请求内结果，切换身份或凭据后不能复用
 	 */
-	private void assertDirectoryIssuer(String issuer) {
-		if (!issuer.equals(this.identityPlatformDirectory.issuer()))
+	private RequestScopes getRequestScopes(EffectiveAuthorizationDTO authorization) {
+		RequestAttributes request = RequestContextHolder.getRequestAttributes();
+		if (request == null) {
+			return new RequestScopes(authorization);
+		}
+		if (request.getAttribute(SCOPE_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof RequestScopes current
+				&& current.authorization == authorization) {
+			return current;
+		}
+		RequestScopes scopes = new RequestScopes(authorization);
+		request.setAttribute(SCOPE_ATTRIBUTE, scopes, RequestAttributes.SCOPE_REQUEST);
+		return scopes;
+	}
+
+	/**
+	 * 先合并指定目标，再展开部门，避免重叠角色反复请求目录。
+	 * @param scopes 本次请求的可信事实
+	 * @param permissionCode 当前操作
+	 * @return 已去重的创建人范围
+	 */
+	private UserDataScopeDTO calculateDataScope(RequestScopes scopes, String permissionCode) {
+		EffectiveAuthorizationDTO authorization = scopes.authorization;
+		String issuer = authorization.identity().issuer();
+		String subject = authorization.identity().subject();
+		List<RoleDataScopeDTO> grants = authorization.scopes()
+			.getOrDefault(permissionCode, List.of())
+			.stream()
+			.filter(scope -> issuer.equals(scope.issuer()))
+			.toList();
+		if (grants.stream().anyMatch(scope -> scope.mode() == DataScopeMode.ALL)) {
+			return new UserDataScopeDTO(issuer, true, Set.of());
+		}
+		Set<String> users = new HashSet<>();
+		Set<String> selectedUsers = new HashSet<>();
+		Set<String> departments = new HashSet<>();
+		boolean direct = false;
+		boolean descendants = false;
+		for (RoleDataScopeDTO grant : grants) {
+			switch (grant.mode()) {
+				case SELF -> users.add(subject);
+				case DEPARTMENT -> direct = true;
+				case DEPARTMENT_AND_DESCENDANTS -> descendants = true;
+				case CUSTOM -> {
+					RoleDataScopeTargetsDTO targets = authorization.targets().get(grant.roleId());
+					if (targets == null) {
+						throw new BusinessException(503, "DATA_SCOPE_UNAVAILABLE", "指定范围配置不完整");
+					}
+					for (DirectoryUser user : targets.users()) {
+						selectedUsers.add(user.id());
+					}
+					for (DirectoryDepartment department : targets.departments()) {
+						departments.add(department.id());
+					}
+					checkLimit(selectedUsers.size());
+					checkLimit(departments.size());
+				}
+				case ALL -> throw new IllegalStateException("全量范围应在合并前处理");
+			}
+		}
+		if (!direct && !descendants && selectedUsers.isEmpty() && departments.isEmpty()) {
+			return new UserDataScopeDTO(issuer, false, users);
+		}
+		if (!issuer.equals(this.identityPlatformDirectory.issuer())) {
 			throw new BusinessException(503, "IDENTITY_SOURCE_MISMATCH", "目录与登录身份源不一致");
+		}
+		DirectoryLookupBudget budget = new DirectoryLookupBudget();
+		if (direct || descendants) {
+			departments.addAll(findCurrentDepartments(scopes, descendants, budget));
+		}
+		checkLimit(departments.size());
+		for (String departmentId : departments) {
+			budget.check();
+			users.addAll(scopes.members.computeIfAbsent(departmentId,
+					this.identityPlatformDirectory::findDepartmentMemberIds));
+			checkLimit(users.size());
+		}
+		for (String userId : selectedUsers) {
+			budget.check();
+			DirectoryUser user = scopes.users.computeIfAbsent(userId, this.identityPlatformDirectory::getUser);
+			if (user.enabled()) {
+				users.add(user.id());
+			}
+			checkLimit(users.size());
+		}
+		budget.check();
+		return new UserDataScopeDTO(issuer, false, users);
+	}
+
+	/**
+	 * 直属和下级两种授权同时存在时只展开一次。自定义部门不经过此处。
+	 * @param scopes 同一请求的目录读取结果
+	 * @param descendants 是否包含下级
+	 * @param budget 当前操作的目录总预算
+	 * @return 登录用户所在的部门范围
+	 */
+	private Set<String> findCurrentDepartments(RequestScopes scopes, boolean descendants,
+			DirectoryLookupBudget budget) {
+		if (scopes.directDepartments == null) {
+			scopes.directDepartments = this.identityPlatformDirectory
+				.findUserDepartmentIds(scopes.authorization.identity().subject());
+		}
+		budget.check();
+		if (!descendants || scopes.directDepartments.isEmpty()) {
+			return scopes.directDepartments;
+		}
+		if (scopes.departmentTree == null) {
+			scopes.departmentTree = this.identityPlatformDirectory
+				.findDepartmentAndDescendantIds(scopes.directDepartments);
+		}
+		return scopes.departmentTree;
+	}
+
+	/**
+	 * @param size 去重后的目标数量
+	 */
+	private void checkLimit(int size) {
+		if (size > MAX_TARGETS) {
+			throw new BusinessException(503, "DATA_SCOPE_LIMIT", "合并数据范围超过上限");
+		}
+	}
+
+	/**
+	 * 仅保存当前授权快照已成功读取的目录事实和完整操作范围。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	private static final class RequestScopes {
+
+		private final EffectiveAuthorizationDTO authorization;
+
+		private final Map<String, UserDataScopeDTO> operations = new HashMap<>();
+
+		private final Map<String, Set<String>> members = new HashMap<>();
+
+		private final Map<String, DirectoryUser> users = new HashMap<>();
+
+		private Set<String> directDepartments;
+
+		private Set<String> departmentTree;
+
+		/**
+		 * @param authorization 当前请求有效授权
+		 */
+		private RequestScopes(EffectiveAuthorizationDTO authorization) {
+			this.authorization = authorization;
+		}
+
 	}
 
 }

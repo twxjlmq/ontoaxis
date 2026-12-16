@@ -238,7 +238,7 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 仅声明 value、label 时只检查功能权限。声明 resourceId 后必须读取可信目标并检查适用的数据范围；单独声明 dataProvider 而不提供 resourceId 属于配置错误，明确拒绝。
 - dataProvider 显式指定时优先按 Bean 名称及 PermissionResourceDataProvider 类型查找；缺失或类型错误直接失败，不退回自动匹配。未指定时按权限编码前两段匹配提供者 resourceTypes，例如 dataset:dataset:delete 匹配 dataset:dataset；必须唯一，零个或多个均拒绝，不按方法名、类名或表名猜测。
 - resourceId 从 Spring MVC 已绑定的方法参数读取：path/query 的 #id、body 的 #request.id，以及明确的嵌套属性。支持具名 Java 参数和显式 Web 参数别名，不需要再配置来源枚举；禁止任意 SpEL、Bean 调用、类型访问、SQL、固定参数下标。缺失、歧义、空值、类型错误或属性读取失败均拒绝。路径长度256、深度8、集合展开500，单条目标只允许唯一非空字符串。
-- 普通资源 PermissionResourceDTO 默认 dataScoped=true：按实际授予该操作的有效角色合并 SELF、DEPARTMENT、DEPARTMENT_AND_DESCENDANTS、ALL、CUSTOM，使用数据库真实 ownerIssuer、ownerSubject、departmentId 判定；ALL 不绕过身份源隔离和归属完整性。不能采用客户端自报归属。
+- 普通资源 PermissionResourceDTO 默认 dataScoped=true：按实际授予该操作的有效角色合并 SELF、DEPARTMENT、DEPARTMENT_AND_DESCENDANTS、ALL、CUSTOM，按[角色数据范围](../design/role-data-scope.md)将部门转换为 SSO 当前成员，再用可信 ownerIssuer 和数据库真实 ownerSubject 判定。ALL 仍要求身份源一致且归属有效。不能采用客户端自报归属。
 - 角色、菜单等无所属人/部门的全局配置，由可信提供者显式返回 dataScoped=false，不编造归属；这是资源性质，不是接口开关。普通业务资源不得因此默认关闭行范围。返回目标必须与请求一致，不存在时明确拒绝。
 - 角色委派、目标权限覆盖、管理员及可信身份源限制独立于通用注解：当前在 Controller 使用 Spring Security 原生 PreAuthorize，由 access 的 RoleManagementAuthorization 执行，不回到 Service，不建立全局操作枚举或逐操作 SPI。菜单绑定描述页面能力，不要求配置者持有被绑定的全部权限，也不会自动给配置者或角色授予权限。
 - 业务版本是否必需由完整业务用例决定。需要防止检查后陈旧写入时，提供者返回版本，Controller 传入业务并在事务或原子 SQL 中比较；通用权限拦截不因写操作强制版本或事务。

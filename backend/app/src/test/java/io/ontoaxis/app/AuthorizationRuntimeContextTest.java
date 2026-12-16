@@ -1,16 +1,25 @@
 package io.ontoaxis.app;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
+import io.ontoaxis.access.service.impl.DefaultDataScopeService;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.dto.RoleDataScopeDTO;
+import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
+import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
+import io.ontoaxis.core.security.identity.DirectoryDepartment;
+import io.ontoaxis.core.security.identity.DirectoryUser;
+import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
+import io.ontoaxis.core.security.policy.DataScopeMode;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -63,6 +72,66 @@ class AuthorizationRuntimeContextTest {
 				.isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.status()).isEqualTo(403));
 			assertThat(execution.currentPermissions()).isEmpty();
 			assertThat(reads.get()).isEqualTo(2);
+		});
+	}
+
+	/**
+	 * 重叠部门取并集，自定义只包含直属成员，跨身份域的全量范围无效。
+	 */
+	@Test
+	void combinesCurrentMembersForOnlyTheGrantedOperation() {
+		var directory = mock(IdentityPlatformDirectory.class);
+		var authorization = mock(AuthorizationService.class);
+		var service = new DefaultDataScopeService(directory, authorization);
+		String issuer = IDENTITY.issuer();
+		var self = new RoleDataScopeDTO("self", issuer, DataScopeMode.SELF, 0);
+		var direct = new RoleDataScopeDTO("direct", issuer, DataScopeMode.DEPARTMENT, 1);
+		var custom = new RoleDataScopeDTO("custom", issuer, DataScopeMode.CUSTOM, 1);
+		var foreign = new RoleDataScopeDTO("foreign", "other", DataScopeMode.ALL, 1);
+		var targets = new RoleDataScopeTargetsDTO(List.of(new DirectoryUser("u", "u", "u", true)),
+				List.of(new DirectoryDepartment("a", null, "a", "/a", false)));
+		when(authorization.currentAuthorization()).thenReturn(new EffectiveAuthorizationDTO(
+				IDENTITY, Set.of(), Set.of("read", "update", "custom"), Map.of("read",
+						List.of(self, direct, custom, foreign), "update", List.of(direct), "custom", List.of(custom)),
+				Map.of("custom", targets)));
+		when(directory.issuer()).thenReturn(issuer);
+		when(directory.findUserDepartmentIds("subject")).thenReturn(Set.of("a", "b"), Set.of());
+		when(directory.findDepartmentMemberIds("a")).thenReturn(Set.of("one", "both"));
+		when(directory.findDepartmentMemberIds("b")).thenReturn(Set.of("two", "both"));
+		when(directory.getUser("u")).thenReturn(new DirectoryUser("u", "u", "u", false));
+		inRequest(() -> {
+			var read = service.getCurrentUserDataScope("read");
+			assertThat(read.all()).isFalse();
+			assertThat(read.userIds()).containsExactlyInAnyOrder("subject", "one", "both", "two");
+			assertThat(service.getCurrentUserDataScope("custom").userIds()).containsExactlyInAnyOrder("one", "both");
+			org.mockito.Mockito.verify(directory).findDepartmentMemberIds("a");
+			org.mockito.Mockito.verify(directory).getUser("u");
+		});
+		inRequest(() -> assertThat(service.getCurrentUserDataScope("update").userIds()).isEmpty());
+	}
+
+	/**
+	 * 目录来源不一致、合并后超过上限都不能返回部分范围。
+	 */
+	@Test
+	void rejectsMismatchedDirectoryAndExcessiveUserUnion() {
+		var directory = mock(IdentityPlatformDirectory.class);
+		var authorization = mock(AuthorizationService.class);
+		var service = new DefaultDataScopeService(directory, authorization);
+		var grant = new RoleDataScopeDTO("reader", IDENTITY.issuer(), DataScopeMode.DEPARTMENT, 1);
+		when(authorization.currentAuthorization()).thenReturn(new EffectiveAuthorizationDTO(IDENTITY, Set.of(),
+				Set.of("read"), Map.of("read", List.of(grant)), Map.of()));
+		when(directory.issuer()).thenReturn("other", IDENTITY.issuer());
+		when(directory.findUserDepartmentIds("subject")).thenReturn(Set.of("a", "b"));
+		when(directory.findDepartmentMemberIds("a")).thenReturn(java.util.stream.IntStream.range(0, 1000)
+			.mapToObj(String::valueOf)
+			.collect(java.util.stream.Collectors.toSet()));
+		when(directory.findDepartmentMemberIds("b")).thenReturn(Set.of("extra"));
+		inRequest(() -> {
+			assertThatThrownBy(() -> service.getCurrentUserDataScope("read")).isInstanceOf(BusinessException.class)
+				.hasMessageContaining("身份源");
+			assertThatThrownBy(() -> service.getCurrentUserDataScope("read")).isInstanceOf(BusinessException.class)
+				.hasMessageContaining("上限");
 		});
 	}
 

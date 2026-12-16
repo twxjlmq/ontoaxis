@@ -65,8 +65,8 @@ public class PersonalTokenController {
 	@GetMapping("/list")
 
 	public PageResponse<CredentialVO> list(@Valid @ModelAttribute PageRequest pageRequest) {
-		AccessPage<CredentialDTO> page = this.credentialService.findCredentials(
-				this.authorizationService.currentAuthorization().identity(), false, pageRequest.getPage(),
+		AccessPage<CredentialDTO> page = this.credentialService.findPersonalTokens(
+				this.authorizationService.currentAuthorization().identity(), pageRequest.getPage(),
 				pageRequest.getPageSize());
 		return PageResponse.success(page.items().stream().map(CredentialVO::fromDTO).toList(), page.total(),
 				pageRequest);

@@ -6,6 +6,7 @@ import io.ontoaxis.access.dto.CredentialDTO;
 import io.ontoaxis.access.dto.CredentialIdentityDTO;
 import io.ontoaxis.access.dto.IssuedTokenDTO;
 import io.ontoaxis.access.dto.MachineApplicationDTO;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
@@ -20,12 +21,20 @@ public interface CredentialService {
 	/**
 	 * 分页读取安全元数据，个人令牌仅限本人。
 	 * @param actor 当前已验证身份
-	 * @param machine 是否查询机器应用
 	 * @param page 页码
 	 * @param size 每页条数
 	 * @return 元数据页
 	 */
-	AccessPage<CredentialDTO> findCredentials(AuthenticatedIdentity actor, boolean machine, int page, int size);
+	AccessPage<CredentialDTO> findPersonalTokens(AuthenticatedIdentity actor, int page, int size);
+
+	/**
+	 * 按授权范围分页查询机器应用。
+	 * @param scope 服务端核实的负责人范围
+	 * @param page 页码
+	 * @param size 每页条数
+	 * @return 应用元数据页
+	 */
+	AccessPage<CredentialDTO> findMachineApplications(UserDataScopeDTO scope, int page, int size);
 
 	/**
 	 * 创建有限期令牌并且只交付一次原文。

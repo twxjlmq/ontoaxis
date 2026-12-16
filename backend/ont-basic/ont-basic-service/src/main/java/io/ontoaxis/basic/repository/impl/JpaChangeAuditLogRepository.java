@@ -15,6 +15,7 @@ import io.ontoaxis.basic.dto.AuditEntryDTO;
 import io.ontoaxis.basic.entity.SysChangeAuditLog;
 import io.ontoaxis.basic.repository.ChangeAuditLogRepository;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 
@@ -66,8 +67,11 @@ public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 	}
 
 	@Override
-	public AccessPage<AuditEntryDTO> findEntries(AuditCategory category, String query, OffsetDateTime start,
-			OffsetDateTime end, int page, int pageSize) {
+	public AccessPage<AuditEntryDTO> findEntries(UserDataScopeDTO scope, AuditCategory category, String query,
+			OffsetDateTime start, OffsetDateTime end, int page, int pageSize) {
+		if (scope == null || (!scope.all() && scope.userIds().isEmpty())) {
+			return new AccessPage<>(List.of(), 0);
+		}
 		String categoryFilter = switch (category) {
 			case OPERATION -> "l.resourceType in ('MENU','OPERATION_TYPE','PARAMETER','DICTIONARY')";
 			case LOGIN -> "l.resourceType='SESSION' and l.operation<>'ACCESS_DENIED'";
@@ -80,6 +84,12 @@ public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 				left join SysIdentity t on t.issuer=l.targetIssuer and t.subject=l.targetSubject
 				where
 				""" + categoryFilter;
+		// 仅匿名登录失败没有操作者，限全量审计权限查看；目标用户不参与授权。
+		from += scope.all() ? """
+				 and ((l.actorIssuer=:issuer and trim(l.actorSubject)<>'')
+				 or (l.actorIssuer is null and l.actorSubject is null
+				 and l.resourceType='SESSION' and l.operation='LOGIN_FAILURE'))
+				""" : " and l.actorIssuer=:issuer and l.actorSubject in :subjects";
 		if (start != null)
 			from += " and l.occurredAt>=:start";
 		if (end != null)
@@ -103,6 +113,10 @@ public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 		TypedQuery<AuditEntryDTO> rows = manager
 			.createQuery(projection + from + " order by l.occurredAt desc,l.id desc", AuditEntryDTO.class);
 		for (Query statement : List.of(count, rows)) {
+			statement.setParameter("issuer", scope.issuer());
+			if (!scope.all()) {
+				statement.setParameter("subjects", scope.userIds());
+			}
 			if (start != null)
 				statement.setParameter("start", start);
 			if (end != null)

@@ -54,6 +54,13 @@ public interface IdentityPlatformDirectory {
 	/** 返回所有直接群组，不自动含祖先。 */
 	Set<String> findUserDepartmentIds(String userId);
 
+	/**
+	 * 完整读取指定部门的直属、启用的普通用户，不自动包含下级部门。
+	 * @param departmentId 已核实的部门标识
+	 * @return 当前身份域的用户 ID 集合，读取失败或超限时抛出异常
+	 */
+	Set<String> findDepartmentMemberIds(String departmentId);
+
 	/** 有界展开起点及后代，循环或溢出拒绝。 */
 	Set<String> findDepartmentAndDescendantIds(Set<String> departmentIds);
 

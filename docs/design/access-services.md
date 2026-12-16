@@ -71,7 +71,7 @@ RequiresPermissionAuthorizationManager 从 Spring Security 获取当前认证主
     resourceId = "#request.id")
 ```
 
-上例是未来数据集业务的接入示例，不表示数据集删除功能已经实现。dataProvider 是该模块提供的只读 Spring Bean 名称，必须实现 PermissionResourceDataProvider；resourceId 仅定位记录，资源真实所属人和部门仍从数据库查询。普通业务资源事实默认 dataScoped=true；角色和菜单配置无归属字段，由可信提供者返回 dataScoped=false，保留功能权限及独立的敏感角色授权保护。dataProvider 可省略，此时按权限前两段与提供者 resourceTypes 唯一匹配；显式配置失败不回退，匹配缺失或歧义均拒绝。
+上例是未来数据集业务的接入示例，不表示数据集删除功能已经实现。dataProvider 是该模块提供的只读 Spring Bean 名称，必须实现 PermissionResourceDataProvider；resourceId 仅定位记录，所属模块提供可信身份源和实际创建人 ID，部门由 access 按 SSO 当前成员展开。普通业务资源事实默认 dataScoped=true；角色和菜单配置无归属字段，由可信提供者返回 dataScoped=false，保留功能权限及独立的敏感角色授权保护。dataProvider 可省略，此时按权限前两段与提供者 resourceTypes 唯一匹配；显式配置失败不回退，匹配缺失或歧义均拒绝。
 
 RolePermissionDataProvider、MenuPermissionDataProvider 分别提供当前配置资源事实，由 basic 组件扫描装配；独立菜单功能不需要注册角色操作。Bean 名称与公共接口查询兼容 JDK、类代理，不强制全局代理方式。数据读取端没有授权判断，access 没有业务表访问或逐操作策略选择。
 

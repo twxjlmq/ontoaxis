@@ -24,12 +24,16 @@ import io.ontoaxis.basic.service.PermissionCatalogService;
 import io.ontoaxis.basic.service.RoleManagementService;
 import io.ontoaxis.basic.service.RoleMemberService;
 import io.ontoaxis.basic.service.RolePermissionService;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
 import io.ontoaxis.core.event.DataChangeEvent;
+import io.ontoaxis.core.repository.jooq.DataScopeConditionFactory;
+import io.ontoaxis.core.repository.jpa.DataScopeSpecification;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
+import io.ontoaxis.core.security.policy.DataScopeMode;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +59,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -66,6 +71,8 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import static io.ontoaxis.app.RepositoryTestTransactions.write;
 import static io.ontoaxis.app.RepositoryTestTransactions.writeResult;
@@ -1369,8 +1376,7 @@ class AccessManagementTest {
 			var permissions = context.getBean(RolePermissionService.class);
 			var members = context.getBean(RoleMemberService.class);
 			var scopes = context.getBean(io.ontoaxis.basic.service.RoleDataScopeService.class);
-			var dataScopeService = context.getBean(io.ontoaxis.access.service.DataScopeService.class);
-			var conditions = context.getBean(io.ontoaxis.access.service.impl.DataScopeConditionFactory.class);
+			var dataScopeService = context.getBean(io.ontoaxis.core.security.authorization.DataScopeService.class);
 			var database = context.getBean(DSLContext.class);
 			var role = roles.createRole("scope_reader", "读取数据", true, BusinessWriteFixtures.metadata());
 			permissions.grantRolePermissions(role.id(), List.of("test:secret:manage"),
@@ -1400,22 +1406,19 @@ class AccessManagementTest {
 				.containsExactly(unrelated.id());
 			assertThat(byPermission.get("test:missing:read31")).isEmpty();
 			assertThat(repository.findEffectiveScopes(identity, Set.of(role.id(), unrelated.id()), Set.of())).isEmpty();
-			database.execute(
-					"create table public.test_scoped_resource(id varchar(10) primary key, owner_issuer varchar(512), owner_subject varchar(255), department_id varchar(255), label varchar(50))");
-			String[][] rows = { { "1", ISSUER, "member-a", "dept-a" }, { "2", ISSUER, "colleague", "dept-a" },
-					{ "3", ISSUER, "child", "dept-a-child" }, { "4", ISSUER, "other", "dept-b" },
-					{ "5", ISSUER, "selected", "dept-z" }, { "6", ISSUER, "other", "dept-c" },
-					{ "7", ISSUER, null, null }, { "8", "https://foreign.invalid", "member-a", "dept-a" },
-					{ "9", ISSUER, "child-b", "dept-b-child" } };
-			for (var row : rows)
-				database.execute(
-						"insert into public.test_scoped_resource(id,owner_issuer,owner_subject,department_id) values(?,?,?,?)",
-						(Object[]) row);
+			database.execute("""
+					create table public.test_scoped_resource(
+					id varchar(10) primary key, creator_id varchar(50), label varchar(50))
+					""");
+			database.execute("""
+					insert into public.test_scoped_resource(id,creator_id) values
+					('1','member-a'),('2','colleague'),('3','child'),('4','other'),('5','selected'),
+					('6','outside'),('7',null),('8',' '),('9','child-b')
+					""");
 			var table = org.jooq.impl.DSL.table(org.jooq.impl.DSL.name("public", "test_scoped_resource"));
 			var id = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("id"), String.class);
-			var issuer = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("owner_issuer"), String.class);
-			var owner = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("owner_subject"), String.class);
-			var department = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("department_id"), String.class);
+			var issuer = org.jooq.impl.DSL.val(ISSUER);
+			var creator = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("creator_id"), String.class);
 			var modes = io.ontoaxis.core.security.policy.DataScopeMode.values();
 			var expected = Map.of(io.ontoaxis.core.security.policy.DataScopeMode.SELF, List.of("1"),
 					io.ontoaxis.core.security.policy.DataScopeMode.DEPARTMENT, List.of("1", "2"),
@@ -1430,10 +1433,13 @@ class AccessManagementTest {
 						mode == io.ontoaxis.core.security.policy.DataScopeMode.CUSTOM ? List.of("dept-b") : List.of(),
 						version++, BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata());
 				login("member-a");
-				var resolved = dataScopeService.resolveCurrentScope("test:secret:manage");
-				assertThat(resolved.allows("https://foreign.invalid", "member-a", "dept-a")).isFalse();
-				assertThat(resolved.allows(ISSUER, null, null)).isFalse();
-				var condition = conditions.createCondition(resolved, issuer, owner, department);
+				var resolved = dataScopeService.getCurrentUserDataScope("test:secret:manage");
+				assertThat(resolved.hasDataPermission("https://foreign.invalid", "member-a")).isFalse();
+				assertThat(resolved.hasDataPermission(ISSUER, null)).isFalse();
+				var condition = DataScopeConditionFactory.createDataScopeCondition(resolved, issuer, creator);
+				assertThat(database.fetchCount(table, DataScopeConditionFactory.createDataScopeCondition(resolved,
+						org.jooq.impl.DSL.val("https://foreign.invalid"), creator)))
+					.isZero();
 				assertThat(database.select(id).from(table).where(condition).orderBy(id).fetch(id))
 					.isEqualTo(expected.get(mode));
 				assertThat(database.fetchCount(table, condition)).isEqualTo(expected.get(mode).size());
@@ -1450,15 +1456,101 @@ class AccessManagementTest {
 					BusinessWriteFixtures.metadata());
 			login("member-a");
 			this.scopeDirectory.available = false;
-			assertThatThrownBy(() -> dataScopeService.resolveCurrentScope("test:secret:manage")).isInstanceOfSatisfying(
-					io.ontoaxis.core.exception.BusinessException.class, e -> assertThat(e.status()).isEqualTo(503));
+			assertThatThrownBy(() -> dataScopeService.getCurrentUserDataScope("test:secret:manage"))
+				.isInstanceOfSatisfying(io.ontoaxis.core.exception.BusinessException.class,
+						e -> assertThat(e.status()).isEqualTo(503));
 			this.scopeDirectory.available = true;
 			login("admin");
 			var current = roles.findRoles("scope_reader", 1, 20).items().getFirst();
 			roles.updateRole(current.id(), current.name(), false, current.version(), BusinessWriteFixtures.metadata());
 			login("member-a");
-			assertThatThrownBy(() -> dataScopeService.resolveCurrentScope("test:secret:manage")).isInstanceOfSatisfying(
-					io.ontoaxis.core.exception.BusinessException.class, e -> assertThat(e.status()).isEqualTo(403));
+			assertThatThrownBy(() -> dataScopeService.getCurrentUserDataScope("test:secret:manage"))
+				.isInstanceOfSatisfying(io.ontoaxis.core.exception.BusinessException.class,
+						e -> assertThat(e.status()).isEqualTo(403));
+		});
+	}
+
+	/**
+	 * 使用普通创建人映射验证 JPA 条件，不改变系统配置资源自身的授权策略。
+	 */
+	@Test
+	void filtersJpaCreatorWithoutDepartmentColumn() {
+		withContext(context -> {
+			var roles = context.getBean(RoleManagementService.class);
+			var repository = context.getBean(RoleRepository.class);
+			login("colleague");
+			var first = roles.createRole("owned_first", "创建记录一", true, BusinessWriteFixtures.metadata());
+			login("other");
+			roles.createRole("owned_other", "其他记录", true, BusinessWriteFixtures.metadata());
+			var scope = new UserDataScopeDTO(ISSUER, false, Set.of("colleague"));
+			var page = repository.findAll(DataScopeSpecification.forCreator(scope, ISSUER),
+					org.springframework.data.domain.PageRequest.of(0, 1));
+			assertThat(page.getTotalElements()).isOne();
+			assertThat(page.getContent().getFirst().getId()).isEqualTo(first.id());
+			assertThat(repository.count(DataScopeSpecification.forCreator(scope, "foreign"))).isZero();
+			assertThat(repository
+				.count(DataScopeSpecification.forCreator(new UserDataScopeDTO(ISSUER, false, Set.of()), ISSUER)))
+				.isZero();
+		});
+	}
+
+	/**
+	 * 同一请求复用当前操作和相同部门，下一次请求重新读取调动后的成员。
+	 */
+	@Test
+	void scopesAuditListsByActorAndRefreshesMembershipOnNextRequest() {
+		withContext(context -> {
+			String roleId = prepareOwnedResourceFixture(context);
+			var permissions = context.getBean(RolePermissionService.class);
+			permissions.grantRolePermissions(roleId,
+					List.of("system:operation-log:read", "system:login-log:read", "system:security-log:read"),
+					BusinessWriteFixtures.metadata());
+			var scopes = context.getBean(io.ontoaxis.basic.service.RoleDataScopeService.class);
+			scopes.saveRoleDataScope(roleId, DataScopeMode.DEPARTMENT, List.of(), List.of(), 0, ISSUER,
+					BusinessWriteFixtures.metadata());
+			for (String subject : List.of("limited", "colleague", "child", "outside")) {
+				var actor = new AuthenticatedIdentity(ISSUER, subject, subject);
+				context.publishEvent(new io.ontoaxis.core.dto.ChangeAuditLogDTO("MENU", UUID.randomUUID().toString(),
+						"CREATE", actor, "范围测试", null, Map.of("name", "scope-" + subject), null, null));
+				context.publishEvent(new io.ontoaxis.core.dto.ChangeAuditLogDTO("SESSION", "keycloak", "LOGIN_SUCCESS",
+						actor, "登录成功", null, null, null, null));
+			}
+			io.ontoaxis.core.audit.SessionAudit.LOGIN_FAILURE.publish(context, null);
+			login("limited");
+			var dataScopes = context.getBean(io.ontoaxis.core.security.authorization.DataScopeService.class);
+			var request = new ServletRequestAttributes(new MockHttpServletRequest());
+			RequestContextHolder.setRequestAttributes(request);
+			try {
+				var operation = dataScopes.getCurrentUserDataScope("system:operation-log:read");
+				assertThat(operation.userIds()).contains("colleague").doesNotContain("child");
+				assertThat(dataScopes.getCurrentUserDataScope("system:operation-log:read")).isSameAs(operation);
+				assertThat(dataScopes.getCurrentUserDataScope("system:login-log:read").userIds()).contains("colleague");
+				assertThat(this.scopeDirectory.memberReads).isOne();
+				login("admin");
+				assertThat(dataScopes.getCurrentUserDataScope("system:operation-log:read").all()).isTrue();
+			}
+			finally {
+				request.requestCompleted();
+				RequestContextHolder.resetRequestAttributes();
+			}
+			login("limited");
+			String base = "/api/system/audit/";
+			String path = base + "operation/list?q=scope-&pageSize=1";
+			assertThat(http(context, path, null, 200)).contains("\"total\":2").doesNotContain("scope-outside");
+			assertThat(http(context, base + "operation/list?q=outside", null, 200)).contains("\"total\":0");
+			assertThat(http(context, base + "login/list", null, 200)).contains("\"total\":2", "colleague")
+				.doesNotContain("LOGIN_FAILURE", "child");
+			assertThat(http(context, base + "security/list?q=login_failure", null, 200)).contains("\"total\":0");
+			this.scopeDirectory.transferred = true;
+			assertThat(http(context, path + "&userIds=colleague&all=true", null, 200))
+				.contains("\"total\":1", "scope-limited")
+				.doesNotContain("scope-colleague");
+			this.scopeDirectory.available = false;
+			http(context, path, null, 503);
+			login("admin");
+			assertThat(http(context, path, null, 200)).contains("\"total\":4");
+			assertThat(http(context, base + "security/list?q=login_failure", null, 200)).contains("\"total\":1",
+					"LOGIN_FAILURE");
 		});
 	}
 
@@ -1474,6 +1566,10 @@ class AccessManagementTest {
 	static class ScopeDirectory implements io.ontoaxis.core.security.identity.IdentityPlatformDirectory {
 
 		boolean available = true;
+
+		boolean transferred;
+
+		int memberReads;
 
 		boolean renamed;
 
@@ -1531,6 +1627,20 @@ class AccessManagementTest {
 		}
 
 		@Override
+		public Set<String> findDepartmentMemberIds(String departmentId) {
+			check();
+			this.memberReads++;
+			return switch (departmentId) {
+				case "dept-a" ->
+					this.transferred ? Set.of("member-a", "limited") : Set.of("member-a", "limited", "colleague");
+				case "dept-a-child" -> Set.of("child", "member-a");
+				case "dept-b" -> this.transferred ? Set.of("other", "colleague") : Set.of("other");
+				case "dept-b-child" -> Set.of("child-b");
+				default -> Set.of();
+			};
+		}
+
+		@Override
 		public java.util.Set<String> findDepartmentAndDescendantIds(java.util.Set<String> ids) {
 			check();
 			var result = new java.util.HashSet<>(ids);
@@ -1580,7 +1690,7 @@ class AccessManagementTest {
 			.assignRoleMember(role.id(), ISSUER, "limited", BusinessWriteFixtures.metadata());
 		context.getBean(DSLContext.class)
 			.execute(
-					"create table public.test_owned_resource (id text primary key, owner_issuer text, owner_subject text, department_id text, version bigint not null default 0)");
+					"create table public.test_owned_resource (id text primary key, owner_issuer text, creator_id text, version bigint not null default 0)");
 		return role.id();
 	}
 
@@ -1591,7 +1701,7 @@ class AccessManagementTest {
 			String roleId = prepareOwnedResourceFixture(context);
 			DSLContext database = context.getBean(DSLContext.class);
 			database.execute(
-					"insert into public.test_owned_resource(id,owner_issuer,owner_subject,department_id) values ('own',?,'limited','dept-a'), ('other',?,'other','dept-a'), ('cross',?,'limited','dept-a')",
+					"insert into public.test_owned_resource(id,owner_issuer,creator_id) values ('own',?,'limited'), ('other',?,'other'), ('cross',?,'limited')",
 					ISSUER, ISSUER, "https://other.invalid");
 			login("limited");
 			http(context, "/api/test-owned/own/delete", "{}", 200);
@@ -1628,13 +1738,15 @@ class AccessManagementTest {
 						mode == io.ontoaxis.core.security.policy.DataScopeMode.CUSTOM ? List.of("dept-b") : List.of(),
 						version++, ISSUER, BusinessWriteFixtures.metadata());
 				database.execute("delete from public.test_owned_resource");
-				database.execute(
-						"insert into public.test_owned_resource(id,owner_issuer,owner_subject,department_id) values ('own',?,'limited','outside'),('dept',?,'other','dept-a'),('child',?,'other','dept-a-child'),('selected',?,'selected','outside'),('custom-dept',?,'other','dept-b'),('outside',?,'other','outside'),('cross',?,'limited','dept-a'),('missing',?,null,null)",
-						ISSUER, ISSUER, ISSUER, ISSUER, ISSUER, ISSUER, "https://other.invalid", ISSUER);
+				database.execute("""
+						insert into public.test_owned_resource(id,owner_issuer,creator_id) values
+						('own',?,'limited'),('dept',?,'colleague'),('child',?,'child'),('selected',?,'selected'),
+						('custom-dept',?,'other'),('outside',?,'outside'),('cross',?,'limited'),('missing',?,null)
+						""", ISSUER, ISSUER, ISSUER, ISSUER, ISSUER, ISSUER, "https://other.invalid", ISSUER);
 				java.util.Set<String> allowed = switch (mode) {
 					case SELF -> java.util.Set.of("own");
-					case DEPARTMENT -> java.util.Set.of("dept");
-					case DEPARTMENT_AND_DESCENDANTS -> java.util.Set.of("dept", "child");
+					case DEPARTMENT -> java.util.Set.of("own", "dept");
+					case DEPARTMENT_AND_DESCENDANTS -> java.util.Set.of("own", "dept", "child");
 					case CUSTOM -> java.util.Set.of("selected", "custom-dept");
 					case ALL -> java.util.Set.of("own", "dept", "child", "selected", "custom-dept", "outside");
 				};
@@ -1655,13 +1767,13 @@ class AccessManagementTest {
 			prepareOwnedResourceFixture(context);
 			DSLContext database = context.getBean(DSLContext.class);
 			database.execute(
-					"insert into public.test_owned_resource(id,owner_issuer,owner_subject,department_id) values ('moving',?,'limited','dept-a')",
+					"insert into public.test_owned_resource(id,owner_issuer,creator_id) values ('moving',?,'limited')",
 					ISSUER);
 			context.getBean(OwnedResourceDataProvider.class).afterRead.set(() -> database.execute(
-					"update public.test_owned_resource set owner_subject='other',version=version+1 where id='moving'"));
+					"update public.test_owned_resource set creator_id='other',version=version+1 where id='moving'"));
 			login("limited");
 			http(context, "/api/test-owned/moving/delete", "{}", 409);
-			assertThat(database.fetchOne("select owner_subject from public.test_owned_resource where id='moving'")
+			assertThat(database.fetchOne("select creator_id from public.test_owned_resource where id='moving'")
 				.get(0, String.class)).isEqualTo("other");
 			assertThatThrownBy(
 					() -> context.getBean(io.ontoaxis.core.security.context.AuthorizationMetadataContext.class)
@@ -1711,6 +1823,7 @@ class AccessManagementTest {
 					context.getBean(io.ontoaxis.basic.controller.MenuController.class),
 					context.getBean(io.ontoaxis.access.controller.PersonalTokenController.class),
 					context.getBean(io.ontoaxis.access.controller.MachineApplicationController.class),
+					context.getBean(io.ontoaxis.basic.controller.AuditLogController.class),
 					context.getBean(io.ontoaxis.basic.controller.NotificationController.class),
 					context.getBean(io.ontoaxis.basic.controller.IntegrationOptionController.class),
 					context.getBean(io.ontoaxis.basic.controller.OperationTypeController.class) };
@@ -1769,14 +1882,12 @@ class AccessManagementTest {
 		public io.ontoaxis.core.dto.PermissionResourceDTO getResource(String id) {
 			this.reads.incrementAndGet();
 			var row = this.dslContext.fetchOne(
-					"select id, owner_issuer, owner_subject, department_id, version from public.test_owned_resource where id = ?",
-					id);
+					"select id, owner_issuer, creator_id, version from public.test_owned_resource where id = ?", id);
 			if (row == null)
 				throw new io.ontoaxis.core.exception.BusinessException(404, "RESOURCE_NOT_FOUND", "记录不存在");
 			var resource = new io.ontoaxis.core.dto.PermissionResourceDTO(row.get("id", String.class),
 					row.get("version", Long.class), row.get("owner_issuer", String.class),
-					row.get("owner_subject", String.class), row.get("department_id", String.class), false,
-					java.util.Set.of());
+					row.get("creator_id", String.class), false, java.util.Set.of());
 			Runnable action = this.afterRead.getAndSet(null);
 			if (action != null)
 				action.run();
@@ -1891,6 +2002,7 @@ class AccessManagementTest {
 			io.ontoaxis.basic.controller.PermissionController.class, io.ontoaxis.basic.controller.MenuController.class,
 			io.ontoaxis.access.controller.PersonalTokenController.class,
 			io.ontoaxis.access.controller.MachineApplicationController.class, ExternalAuthenticationManager.class,
+			io.ontoaxis.basic.controller.AuditLogController.class,
 			io.ontoaxis.basic.controller.NotificationController.class,
 			io.ontoaxis.basic.controller.IntegrationOptionController.class,
 			io.ontoaxis.basic.controller.OperationTypeController.class })
@@ -2172,8 +2284,8 @@ class AccessManagementTest {
 			assertThat(java.time.Duration.between(first.validAfter(), first.expiresAt()))
 				.isEqualTo(java.time.Duration.ofDays(7));
 			assertThat(http(context, base + "/list", null, 200)).doesNotContain(token, digest);
-			assertThat(service.findCredentials(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"), false, 1, 20)
-				.total()).isZero();
+			assertThat(service.findPersonalTokens(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"), 1, 20).total())
+				.isZero();
 			assertThatThrownBy(() -> service.revokeToken(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"),
 					first.id(), first.version()))
 				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
@@ -2187,7 +2299,7 @@ class AccessManagementTest {
 				.containsExactly("system:operation-type:read");
 			http(context, "/api/integration/operation-type/options", null, 200);
 			http(context, "/api/integration/dictionary/unknown/options", null, 403);
-			assertThat(service.findCredentials(actor, false, 1, 20).items().getFirst().lastUsedAt()).isNotNull();
+			assertThat(service.findPersonalTokens(actor, 1, 20).items().getFirst().lastUsedAt()).isNotNull();
 			login("admin");
 			assertThatThrownBy(() -> service.rotateToken(actor, Set.of(), first.id(), first.version()))
 				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
@@ -2240,7 +2352,7 @@ class AccessManagementTest {
 				}, executor)).toList();
 				assertThat(attempts.stream().map(CompletableFuture::join)).containsExactlyInAnyOrder(200, 409);
 			}
-			assertThat(service.findCredentials(actor, false, 1, 20).items()).filteredOn(row -> row.revokedAt() == null)
+			assertThat(service.findPersonalTokens(actor, 1, 20).items()).filteredOn(row -> row.revokedAt() == null)
 				.hasSize(1);
 			String expiring = service.createToken(actor, scopes, "已过期", scopes, 1).token();
 			String digest = PersonalToken.digest(expiring);
@@ -2284,6 +2396,24 @@ class AccessManagementTest {
 			http(context, base + "/create", json.replace("operation-type:read", "dictionary:read"), 403);
 			http(context, base + "/create", json, 200);
 			http(context, base + "/create", json, 409);
+			assertThat(http(context, base + "/list", null, 200)).contains("\"total\":1", "selected");
+			context.getBean(RolePermissionService.class)
+				.grantRolePermissions(role.id(), List.of("system:machine-application:read"),
+						BusinessWriteFixtures.metadata());
+			context.getBean(IdentityDirectoryService.class)
+				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"));
+			context.getBean(RoleMemberService.class)
+				.assignRoleMember(role.id(), ISSUER, "viewer", BusinessWriteFixtures.metadata());
+			login("viewer");
+			assertThat(http(context, base + "/list?ownerSubject=selected", null, 200)).contains("\"total\":0")
+				.doesNotContain("selected");
+			login("admin");
+			context.getBean(io.ontoaxis.basic.service.RoleDataScopeService.class)
+				.saveRoleDataScope(role.id(), DataScopeMode.CUSTOM, List.of("selected"), List.of(), 0, ISSUER,
+						BusinessWriteFixtures.metadata());
+			login("viewer");
+			assertThat(http(context, base + "/list?pageSize=1", null, 200)).contains("\"total\":1", "selected");
+			login("admin");
 			var first = service.findMachine(ISSUER, "sync");
 			assertThat(first.subject()).isEqualTo("service-sync");
 			String path = base + "/" + first.id();

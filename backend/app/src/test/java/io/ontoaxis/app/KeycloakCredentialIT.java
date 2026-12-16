@@ -72,14 +72,19 @@ class KeycloakCredentialIT {
 			     "protocolMappers":[{"name":"api","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper",
 			       "config":{"included.custom.audience":"ontoaxis-api","access.token.claim":"true"}}]}
 			  ],
+			  "groups":[{"name":"engineering","subGroups":[{"name":"backend"}]}],
 			  "users":[
-			    {"username":"ontoaxis","enabled":true},
+			    {"username":"ontoaxis","enabled":true,"groups":["/engineering"]},
+			    {"username":"service-account-person","enabled":true,"groups":["/engineering"]},
+			    {"username":"inactive","enabled":false,"groups":["/engineering"]},
+			    {"username":"developer","enabled":true,"groups":["/engineering/backend"]},
 			    {"username":"service-account-directory","serviceAccountClientId":"directory","enabled":true,
 			     "clientRoles":{"realm-management":["view-users","view-clients"]}},
-			    {"username":"service-account-sync","serviceAccountClientId":"sync","enabled":true}
+			    {"username":"service-account-sync","serviceAccountClientId":"sync","enabled":true,"groups":["/engineering"]}
 			  ]
 			}
-			""".formatted(DIRECTORY_SECRET, MACHINE_SECRET);
+			"""
+		.formatted(DIRECTORY_SECRET, MACHINE_SECRET);
 
 	@Container
 	static final GenericContainer<?> keycloak = new GenericContainer<>(DockerImageName
@@ -157,6 +162,27 @@ class KeycloakCredentialIT {
 			Thread.sleep(Duration.ofSeconds(1));
 		}
 		throw new AssertionError("Keycloak 签发时间持续早于应用登记时间，请检查容器时钟");
+	}
+
+	/**
+	 * 在真实目录中区分直属成员和下级成员，排除停用身份与服务账号。
+	 */
+	@Test
+	void readsDirectMembersForCreatorScope() {
+		var directory = this.context.getBean(IdentityPlatformDirectory.class);
+		String owner = directory.findUsers("ontoaxis", 1, 10).items().getFirst().id();
+		String person = directory.findUsers("service-account-person", 1, 10).items().getFirst().id();
+		String developer = directory.findUsers("developer", 1, 10).items().getFirst().id();
+		assertThat(directory.getUser(person).enabled()).isTrue();
+		var direct = directory.findUserDepartmentIds(owner);
+		assertThat(direct).hasSize(1);
+		assertThat(directory.findDepartmentMemberIds(direct.iterator().next()))
+			.doesNotContain(directory.getServiceAccountSubject("sync"), developer, person)
+			.containsExactly(owner);
+		var descendants = directory.findDepartmentAndDescendantIds(direct);
+		assertThat(descendants).hasSize(2);
+		assertThat(descendants.stream().flatMap(id -> directory.findDepartmentMemberIds(id).stream()))
+			.containsExactlyInAnyOrder(owner, developer);
 	}
 
 	/**

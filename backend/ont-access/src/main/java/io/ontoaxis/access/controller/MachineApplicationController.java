@@ -19,6 +19,7 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
+import io.ontoaxis.core.security.authorization.DataScopeService;
 import io.ontoaxis.core.security.authorization.MachineRoleProvider;
 import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
@@ -52,6 +53,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 public class MachineApplicationController {
 
+	private static final String READ_PERMISSION = "system:machine-application:read";
+
+	private final DataScopeService dataScopeService;
+
 	private final CredentialService credentialService;
 
 	private final AuthorizationService authorizationService;
@@ -62,13 +67,16 @@ public class MachineApplicationController {
 
 	/**
 	 * 注入机器应用管理的依赖。
+	 * @param dataScopeService 入口数据范围
 	 * @param credentialService 凭据管理
 	 * @param authorizationService 当前授权
 	 * @param machineRoleProvider 业务角色
 	 * @param identityPlatformDirectory 身份平台目录
 	 */
-	public MachineApplicationController(CredentialService credentialService, AuthorizationService authorizationService,
-			MachineRoleProvider machineRoleProvider, IdentityPlatformDirectory identityPlatformDirectory) {
+	public MachineApplicationController(DataScopeService dataScopeService, CredentialService credentialService,
+			AuthorizationService authorizationService, MachineRoleProvider machineRoleProvider,
+			IdentityPlatformDirectory identityPlatformDirectory) {
+		this.dataScopeService = dataScopeService;
 		this.credentialService = credentialService;
 		this.authorizationService = authorizationService;
 		this.machineRoleProvider = machineRoleProvider;
@@ -82,10 +90,10 @@ public class MachineApplicationController {
 	 */
 	@Operation(operationId = "machineApplicationList", summary = "查询机器应用。")
 	@GetMapping("/list")
-	@RequiresPermission(value = "system:machine-application:read", label = "查看机器应用")
+	@RequiresPermission(value = READ_PERMISSION, label = "查看机器应用")
 	public PageResponse<CredentialVO> list(@Valid @ModelAttribute PageRequest pageRequest) {
-		AccessPage<CredentialDTO> page = this.credentialService.findCredentials(
-				this.authorizationService.currentAuthorization().identity(), true, pageRequest.getPage(),
+		AccessPage<CredentialDTO> page = this.credentialService.findMachineApplications(
+				this.dataScopeService.getCurrentUserDataScope(READ_PERMISSION), pageRequest.getPage(),
 				pageRequest.getPageSize());
 		return PageResponse.success(page.items().stream().map(CredentialVO::fromDTO).toList(), page.total(),
 				pageRequest);
@@ -97,7 +105,7 @@ public class MachineApplicationController {
 	 */
 	@Operation(operationId = "machineApplicationRoles", summary = "读取机器应用可用角色和范围。")
 	@GetMapping("/roles")
-	@RequiresPermission(value = "system:machine-application:read", label = "查看机器应用")
+	@RequiresPermission(value = READ_PERMISSION, label = "查看机器应用")
 	@PreAuthorize("@roleManagementAuthorization.administrator()")
 	public ListResponse<MachineRoleVO> roles() {
 		Set<String> permissions = CredentialScopes.options(this.authorizationService.currentPermissions()).keySet();
@@ -115,7 +123,7 @@ public class MachineApplicationController {
 	 */
 	@Operation(operationId = "machineApplicationOwners", summary = "从身份平台查询负责人。")
 	@GetMapping("/owners")
-	@RequiresPermission(value = "system:machine-application:read", label = "查看机器应用")
+	@RequiresPermission(value = READ_PERMISSION, label = "查看机器应用")
 	@PreAuthorize("@roleManagementAuthorization.administrator()")
 	public PageResponse<DirectoryUser> owners(
 			@Parameter(description = "搜索关键词") @RequestParam(defaultValue = "") String query,

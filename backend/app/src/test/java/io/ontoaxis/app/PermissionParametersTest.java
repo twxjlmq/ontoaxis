@@ -86,8 +86,8 @@ class PermissionParametersTest {
 		new ApplicationContextRunner().withUserConfiguration(PermissionInterceptionConfiguration.class)
 			.withBean(io.ontoaxis.core.security.authorization.AuthorizationService.class,
 					() -> org.mockito.Mockito.mock(io.ontoaxis.core.security.authorization.AuthorizationService.class))
-			.withBean(io.ontoaxis.access.service.DataScopeService.class,
-					() -> org.mockito.Mockito.mock(io.ontoaxis.access.service.DataScopeService.class))
+			.withBean(io.ontoaxis.core.security.authorization.DataScopeService.class,
+					() -> org.mockito.Mockito.mock(io.ontoaxis.core.security.authorization.DataScopeService.class))
 			.run(context -> assertThat(context).hasNotFailed());
 	}
 

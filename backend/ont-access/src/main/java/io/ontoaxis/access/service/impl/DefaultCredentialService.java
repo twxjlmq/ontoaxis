@@ -18,6 +18,7 @@ import io.ontoaxis.access.security.PersonalToken;
 import io.ontoaxis.access.service.CredentialService;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.security.authorization.MachineRoleProvider;
@@ -60,14 +61,21 @@ public class DefaultCredentialService implements CredentialService {
 
 	@Override
 	@Transactional(readOnly = true)
-	public AccessPage<CredentialDTO> findCredentials(AuthenticatedIdentity actor, boolean machine, int page, int size) {
+	public AccessPage<CredentialDTO> findPersonalTokens(AuthenticatedIdentity actor, int page, int size) {
 		io.ontoaxis.core.pagination.PageRequest.validateSearch("", page, size);
-		PageRequest request = PageRequest.of(page - 1, size);
-		Page<OntAccessCredential> result = machine
-				? requireRepository().findByIssuerAndClientIdIsNotNullOrderByCreateTimeDescIdDesc(actor.issuer(),
-						request)
-				: requireRepository().findByIssuerAndOwnerSubjectAndClientIdIsNullOrderByValidAfterDescIdDesc(
-						actor.issuer(), actor.subject(), request);
+		Page<OntAccessCredential> result = requireRepository()
+			.findByIssuerAndOwnerSubjectAndClientIdIsNullOrderByValidAfterDescIdDesc(actor.issuer(), actor.subject(),
+					PageRequest.of(page - 1, size));
+		return new AccessPage<>(result.getContent().stream().map(this::toCredentialDTO).toList(),
+				result.getTotalElements());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public AccessPage<CredentialDTO> findMachineApplications(UserDataScopeDTO scope, int page, int size) {
+		io.ontoaxis.core.pagination.PageRequest.validateSearch("", page, size);
+		Page<OntAccessCredential> result = requireRepository().findMachineApplications(scope,
+				PageRequest.of(page - 1, size));
 		return new AccessPage<>(result.getContent().stream().map(this::toCredentialDTO).toList(),
 				result.getTotalElements());
 	}

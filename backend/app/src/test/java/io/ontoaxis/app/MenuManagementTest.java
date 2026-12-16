@@ -1041,8 +1041,8 @@ class MenuManagementTest {
 		}
 
 		@Bean
-		io.ontoaxis.access.service.DataScopeService dataScopeService() {
-			return org.mockito.Mockito.mock(io.ontoaxis.access.service.DataScopeService.class);
+		io.ontoaxis.core.security.authorization.DataScopeService dataScopeService() {
+			return org.mockito.Mockito.mock(io.ontoaxis.core.security.authorization.DataScopeService.class);
 		}
 
 		@Bean

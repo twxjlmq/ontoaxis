@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 
 import io.ontoaxis.basic.audit.AuditCategory;
 import io.ontoaxis.basic.dto.AuditEntryDTO;
+import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.pagination.AccessPage;
 
 /**
@@ -16,6 +17,7 @@ public interface AuditQueryService {
 
 	/**
 	 * 分页读取指定类别的白名单字段。
+	 * @param scope 已按当前操作解析的可信操作人范围
 	 * @param category 日志类别
 	 * @param query 搜索词
 	 * @param start 起始时间，含
@@ -24,7 +26,7 @@ public interface AuditQueryService {
 	 * @param pageSize 每页条数
 	 * @return 审计页
 	 */
-	AccessPage<AuditEntryDTO> findEntries(AuditCategory category, String query, OffsetDateTime start,
-			OffsetDateTime end, int page, int pageSize);
+	AccessPage<AuditEntryDTO> findEntries(UserDataScopeDTO scope, AuditCategory category, String query,
+			OffsetDateTime start, OffsetDateTime end, int page, int pageSize);
 
 }
