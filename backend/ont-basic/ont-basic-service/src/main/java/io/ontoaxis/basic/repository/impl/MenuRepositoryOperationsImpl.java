@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
@@ -129,7 +128,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 		return menus.stream().map(menu -> {
 			var route = routes.get(menu.id());
 			return new MenuDTO(menu.id(), menu.parentId(), MenuType.valueOf(menu.menuType().name()), menu.name(),
-					menu.icon(), menu.sortOrder(), menu.enabled(), menu.entryCode(), menu.version(),
+					menu.icon(), menu.sortOrder(), menu.enabled(), menu.entryCode(),
 					route == null ? null : route.getRoutePath(), route == null ? null : route.getAccessPermissionCode(),
 					operations.getOrDefault(menu.id(), List.of()));
 		}).toList();
@@ -137,10 +136,9 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 
 	@Override
 	public void insert(MenuDTO menu, WriteMetadataDTO metadata) {
-		var row = entity(menu, null);
+		var row = entity(menu);
 		metadata.applyRecordActor(row, true);
-		var saved = requireRepository().saveAndFlush(row);
-		row.setVersion(saved.getVersion());
+		requireRepository().saveAndFlush(row);
 		var after = snapshot(row);
 		replaceBindings(after);
 		SystemAuditEvents.publish(this.eventPublisher, SysMenu.class, null, after,
@@ -148,17 +146,13 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	}
 
 	@Override
-	public boolean update(MenuDTO menu, int expectedVersion, WriteMetadataDTO metadata) {
+	public boolean update(MenuDTO menu, WriteMetadataDTO metadata) {
 		var before = findMenuById(menu.id()).orElse(null);
-		if (before == null || before.version() != expectedVersion)
+		if (before == null)
 			return false;
-		var row = entity(menu, expectedVersion);
+		var row = entity(menu);
 		metadata.applyRecordActor(row, false);
-		var saved = requireRepository().saveAndFlush(row);
-		// 关联单独变化时，也要推进菜单聚合版本。
-		if (saved.getVersion() == expectedVersion)
-			requireEntityManager().lock(saved, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-		row.setVersion(saved.getVersion());
+		requireRepository().saveAndFlush(row);
 		var after = snapshot(row);
 		replaceBindings(after);
 		SystemAuditEvents.publish(this.eventPublisher, SysMenu.class, before, after,
@@ -193,16 +187,15 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	 */
 	private MenuDTO snapshot(SysMenu row) {
 		return new MenuDTO(row.getId(), row.getParentId(), MenuType.valueOf(row.getMenuType()), row.getName(),
-				row.getIcon(), row.getSortOrder(), row.getEnabled(), row.getEntryCode(), row.getVersion(),
-				row.getRoutePath(), row.getAccessPermissionCode(), row.getOperations());
+				row.getIcon(), row.getSortOrder(), row.getEnabled(), row.getEntryCode(), row.getRoutePath(),
+				row.getAccessPermissionCode(), row.getOperations());
 	}
 
 	/**
 	 * @param menu 完整业务快照
-	 * @param version 待更新版本，新增为空
 	 * @return 独立实体
 	 */
-	private SysMenu entity(MenuDTO menu, Integer version) {
+	private SysMenu entity(MenuDTO menu) {
 		var row = new SysMenu();
 		row.setId(menu.id());
 		row.setParentId(menu.parentId());
@@ -212,7 +205,6 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 		row.setSortOrder(menu.sortOrder());
 		row.setEnabled(menu.enabled());
 		row.setEntryCode(menu.entryCode());
-		row.setVersion(version);
 		row.setRoutePath(menu.routePath());
 		row.setAccessPermissionCode(menu.accessPermissionCode());
 		row.setOperations(menu.operations());
@@ -227,7 +219,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	 */
 	private DataChangeMetadataDTO changeMetadata(MenuDTO menu, String operation, WriteMetadataDTO metadata) {
 		return new DataChangeMetadataDTO("MENU", menu.id(), operation, metadata == null ? null : metadata.actor(), null,
-				(long) menu.version(), Map.of());
+				null, Map.of());
 	}
 
 	/**

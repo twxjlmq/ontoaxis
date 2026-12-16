@@ -1,7 +1,7 @@
 package io.ontoaxis.basic.dto;
 
 /**
- * 映射 sys_operation_type 的操作语义定义与编辑版本。
+ * 映射 sys_operation_type 的操作语义定义。
  *
  * @param id 稳定类型标识
  * @param code 不可变语义编码
@@ -10,10 +10,9 @@ package io.ontoaxis.basic.dto;
  * @param builtin 内置类型不可删除
  * @param enabled 是否允许新增引用
  * @param sortOrder 排序值
- * @param version 编辑版本
  * @author 乌草坡
  * @since 0.1.0
  */
 public record OperationTypeDTO(String id, String code, String name, String description, boolean builtin,
-		boolean enabled, int sortOrder, int version) {
+		boolean enabled, int sortOrder) {
 }

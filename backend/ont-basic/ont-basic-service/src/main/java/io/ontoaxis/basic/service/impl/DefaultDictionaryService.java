@@ -1,27 +1,22 @@
 package io.ontoaxis.basic.service.impl;
 
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
 import io.ontoaxis.basic.dto.DictionaryCommandDTO;
 import io.ontoaxis.basic.dto.DictionaryDTO;
-import io.ontoaxis.basic.dto.DictionaryItemDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.entity.SysDictionary;
 import io.ontoaxis.basic.repository.impl.DictionaryStore;
 import io.ontoaxis.basic.service.DictionaryService;
-import io.ontoaxis.basic.service.SystemParameterService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
+import io.ontoaxis.core.repository.UuidIdentifier;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -33,48 +28,83 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DefaultDictionaryService implements DictionaryService {
 
+	private static final int MAX_TREE_ROWS = 10000;
+
 	private final DictionaryStore dictionaryStore;
 
-	private final SystemParameterService systemParameterService;
+	/**
+	 * @param dictionaryStore 节点存储
+	 */
+	public DefaultDictionaryService(DictionaryStore dictionaryStore) {
+		this.dictionaryStore = dictionaryStore;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public AccessPage<DictionaryDTO> findDictionaries(String parentId, String query, int page, int pageSize) {
+		PageRequest.validateSearch(query, page, pageSize);
+		return this.dictionaryStore.page(parentId == null ? null : UuidIdentifier.normalize(parentId), query.strip(),
+				page, pageSize, false);
+	}
+
+	@Override
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public AccessPage<DictionaryDTO> findChildren(String code, String parentId, int page, int pageSize) {
+		PageRequest.validateSearch("", page, pageSize);
+		if ((code == null) == (parentId == null))
+			throw invalid("请指定根字典编码或上级标识之一");
+		String id = code == null ? UuidIdentifier.normalize(parentId) : this.dictionaryStore.root(code).getId();
+		if (!selectable(id))
+			return new AccessPage<>(List.of(), 0);
+		return this.dictionaryStore.page(id, "", page, pageSize, true);
+	}
+
+	@Override
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public List<DictionaryDTO> findTree(String code) {
+		SysDictionary root = this.dictionaryStore.root(code);
+		return root.getEnabled() ? descendants(root.getId()) : List.of();
+	}
+
+	@Override
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public List<DictionaryDTO> findOptions(String id) {
+		String key = UuidIdentifier.normalize(id);
+		return selectable(key) ? descendants(key) : List.of();
+	}
 
 	/**
-	 * @param dictionaryStore 字典存储
-	 * @param systemParameterService 当前选项数量上限
+	 * @param id 节点标识
+	 * @return 当前节点及所有祖先是否启用
 	 */
-	public DefaultDictionaryService(DictionaryStore dictionaryStore, SystemParameterService systemParameterService) {
-		this.dictionaryStore = dictionaryStore;
-		this.systemParameterService = systemParameterService;
+	private boolean selectable(String id) {
+		return this.dictionaryStore.ancestors(id).stream().allMatch(SysDictionary::getEnabled);
 	}
 
-	@Override
-	@Transactional(readOnly = true)
-	public AccessPage<DictionaryDTO> findDictionaries(String query, int page, int pageSize) {
-		PageRequest.validateSearch(query, page, pageSize);
-		return this.dictionaryStore.findDictionaries(query.strip(), page, pageSize);
-	}
-
-	@Override
-	@Transactional(readOnly = true)
-	public List<DictionaryItemDTO> findOptions(String id) {
-		SysDictionary row = this.dictionaryStore.getDictionary(id);
-		if (!row.getEnabled())
-			return List.of();
-		List<DictionaryItemDTO> items = row.getItems();
-		Map<String, DictionaryItemDTO> byCode = indexItems(items);
-		return items.stream().filter(item -> isSelectable(item, byCode)).toList();
+	/**
+	 * @param id 启用的起点
+	 * @return 有界的完整后代，保留同级顺序
+	 */
+	private List<DictionaryDTO> descendants(String id) {
+		List<DictionaryDTO> rows = this.dictionaryStore.branch(id, MAX_TREE_ROWS + 1);
+		if (rows.size() > MAX_TREE_ROWS)
+			throw invalid("字典结果过大，请按上级分页查询");
+		return rows.stream()
+			.sorted(Comparator.comparingInt(DictionaryDTO::sortOrder).thenComparing(DictionaryDTO::code))
+			.toList();
 	}
 
 	@Override
 	@Transactional
 	public DictionaryDTO create(DictionaryCommandDTO command, WriteMetadataDTO metadata) {
 		validateDefinition(command);
-		if (command.version() != null) {
-			throw invalid("新增字典不能指定版本");
-		}
-		if (this.dictionaryStore.existsCode(command.code())) {
-			throw conflict("字典编码已存在");
-		}
 		SysDictionary row = new SysDictionary();
+		if (command.parentId() != null) {
+			this.dictionaryStore.lockRoot(command.parentId());
+			row.setParentId(this.dictionaryStore.getDictionary(command.parentId()).getId());
+		}
+		if (this.dictionaryStore.existsCode(row.getParentId(), command.code()))
+			throw conflict("字典编码已存在");
 		row.setCode(command.code());
 		applyDefinition(row, command);
 		return this.dictionaryStore.save(row, null, metadata);
@@ -84,133 +114,63 @@ public class DefaultDictionaryService implements DictionaryService {
 	@Transactional
 	public DictionaryDTO update(String id, DictionaryCommandDTO command, WriteMetadataDTO metadata) {
 		validateDefinition(command);
-		SysDictionary row = getCurrentDictionary(id, command.version());
-		if (!row.getCode().equals(command.code())) {
+		String root = this.dictionaryStore.lockRoot(id).getId();
+		SysDictionary row = this.dictionaryStore.getDictionary(id);
+		if (!row.getCode().equals(command.code()))
 			throw invalid("字典编码不可修改");
-		}
 		DictionaryDTO before = this.dictionaryStore.snapshot(row);
-		applyDefinition(row, command);
-		if (before.equals(this.dictionaryStore.snapshot(row))) {
-			return before;
+		String parentId = command.parentId() == null ? null : UuidIdentifier.normalize(command.parentId());
+		if (!Objects.equals(row.getParentId(), parentId)) {
+			if (row.getParentId() == null || parentId == null)
+				throw invalid("不能改变根字典身份");
+			List<SysDictionary> path = this.dictionaryStore.ancestors(parentId);
+			if (path.stream().noneMatch(node -> root.equals(node.getId()))
+					|| path.stream().anyMatch(node -> row.getId().equals(node.getId()))) {
+				throw invalid("上级必须属于同一字典且不能形成循环");
+			}
+			if (this.dictionaryStore.existsCode(parentId, row.getCode()))
+				throw conflict("目标上级下已存在相同编码");
+			row.setParentId(parentId);
 		}
+		applyDefinition(row, command);
+		if (before.equals(this.dictionaryStore.snapshot(row)))
+			return before;
 		return this.dictionaryStore.save(row, before, metadata);
 	}
 
 	@Override
 	@Transactional
-	public void delete(String id, int version, WriteMetadataDTO metadata) {
-		SysDictionary row = getCurrentDictionary(id, version);
-
+	public void delete(String id, WriteMetadataDTO metadata) {
+		this.dictionaryStore.lockRoot(id);
+		SysDictionary row = this.dictionaryStore.getDictionary(id);
+		if (this.dictionaryStore.hasChildren(row.getId()))
+			throw conflict("请先移动或删除下级节点");
 		this.dictionaryStore.delete(row, metadata);
 	}
 
 	/**
-	 * @param id 字典标识
-	 * @param version 编辑时读取的版本
-	 * @return 未发生变更的字典
-	 */
-	private SysDictionary getCurrentDictionary(String id, Integer version) {
-		SysDictionary row = this.dictionaryStore.getDictionary(id);
-		if (!row.getVersion().equals(version)) {
-			throw conflict("字典已被修改，请刷新后重试");
-		}
-		return row;
-	}
-
-	/**
-	 * @param command 完整字典定义
+	 * @param command 单个节点输入
 	 */
 	private void validateDefinition(DictionaryCommandDTO command) {
-		if (command == null || command.code() == null || !command.code().matches("[a-z][a-z0-9_-]{0,63}")
-				|| !isValidDisplay(command.name(), command.sortOrder()) || command.items().size() > 200) {
-			throw invalid("字典编码、名称、排序或选项数量不正确");
+		if (command == null || command.code() == null
+				|| !command.code()
+					.matches(command.parentId() == null ? "[a-z][a-z0-9_-]{0,63}" : "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
+				|| command.name() == null || command.name().isBlank() || command.name().length() > 80
+				|| command.sortOrder() < 0 || command.sortOrder() > 100000
+				|| (command.remark() != null && command.remark().length() > 500)) {
+			throw invalid("字典编码、名称、排序或备注不正确");
 		}
 	}
 
 	/**
-	 * @param name 展示名称
-	 * @param sortOrder 排序值
-	 * @return 名称和排序是否符合定义
-	 */
-	private boolean isValidDisplay(String name, int sortOrder) {
-		return name != null && !name.isBlank() && name.length() <= 80 && sortOrder >= 0 && sortOrder <= 100000;
-	}
-
-	/**
-	 * 在写入前检查完整的父子关系。
-	 * @param row 当前聚合
-	 * @param command 完整替换输入
+	 * @param row 字典节点
+	 * @param command 已校验输入
 	 */
 	private void applyDefinition(SysDictionary row, DictionaryCommandDTO command) {
-		Map<String, String> existing = row.getItems()
-			.stream()
-			.collect(Collectors.toMap(DictionaryItemDTO::id, DictionaryItemDTO::code));
-		Set<String> codes = new HashSet<>();
-		Set<String> retained = new HashSet<>();
-		List<DictionaryItemDTO> items = new ArrayList<>();
-		for (DictionaryItemDTO item : command.items()) {
-			if (item.code() == null || !item.code().matches("[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
-					|| !isValidDisplay(item.name(), item.sortOrder())) {
-				throw invalid("字典项编码、名称或排序不正确");
-			}
-			if (!codes.add(item.code())) {
-				throw invalid("字典项编码不能重复");
-			}
-			String id = item.id();
-			if (id == null) {
-				if (existing.containsValue(item.code())) {
-					throw invalid("已有字典项必须保留原标识");
-				}
-				id = UUID.randomUUID().toString();
-			}
-			else if (!item.code().equals(existing.get(id)) || !retained.add(id)) {
-				throw invalid("字典项标识无效或编码已更改");
-			}
-			items.add(new DictionaryItemDTO(id, item.code(), item.name().strip(), item.enabled(), item.sortOrder(),
-					item.parentCode()));
-		}
-		if (items.size() > retained.size()) {
-			int limit = this.systemParameterService.getDictionaryItemLimit();
-			if (items.size() > limit) {
-				throw invalid("每个字典最多允许 " + limit + " 个选项");
-			}
-		}
-		Map<String, DictionaryItemDTO> byCode = indexItems(items);
-		for (DictionaryItemDTO item : items)
-			isSelectable(item, byCode);
-		items.sort(Comparator.comparingInt(DictionaryItemDTO::sortOrder).thenComparing(DictionaryItemDTO::code));
-		row.setItems(List.copyOf(items));
 		row.setEnabled(command.enabled());
 		row.setName(command.name().strip());
 		row.setSortOrder(command.sortOrder());
-	}
-
-	/**
-	 * @param items 同一字典的全部节点
-	 * @return 编码索引
-	 */
-	private Map<String, DictionaryItemDTO> indexItems(List<DictionaryItemDTO> items) {
-		return items.stream().collect(Collectors.toMap(DictionaryItemDTO::code, item -> item));
-	}
-
-	/**
-	 * 遍历父链校验归属和环，即使停用也校验完整路径。
-	 * @param item 当前节点
-	 * @param byCode 字典内编码索引
-	 * @return 本项及所有祖先是否均启用
-	 */
-	private boolean isSelectable(DictionaryItemDTO item, Map<String, DictionaryItemDTO> byCode) {
-		boolean enabled = item.enabled();
-		int remaining = byCode.size();
-		while (item.parentCode() != null) {
-			if (--remaining == 0)
-				throw invalid("字典项上级不能形成循环");
-			item = byCode.get(item.parentCode());
-			if (item == null)
-				throw invalid("上级字典项不存在");
-			enabled &= item.enabled();
-		}
-		return enabled;
+		row.setRemark(command.remark() == null ? null : command.remark().strip());
 	}
 
 	/**

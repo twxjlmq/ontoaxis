@@ -32,9 +32,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 维护菜单树、站内页面路由及操作类型关联，保障版本与引用一致性。
+ * 维护菜单树、站内页面路由及操作类型关联，保障层级与引用一致性。
  * <p>
- * 写用例锁定菜单树状态行维护整树约束；整树校验与版本更新处于同一事务，提交后发布变更通知。
+ * 写用例锁定菜单树状态行维护整树约束；整树校验与配置更新处于同一事务，提交后发布变更通知。
  * </p>
  *
  * @author 乌草坡
@@ -94,20 +94,20 @@ public class DefaultMenuService implements MenuService {
 			codes.add(menu.accessPermissionCode());
 		}
 		menu.operations().forEach(operation -> codes.add(operation.permissionCode()));
-		return new PermissionResourceDTO(menu.id(), (long) menu.version(), null, null, false, codes, false);
+		return new PermissionResourceDTO(menu.id(), null, null, null, false, codes, false);
 	}
 
 	/**
 	 * 新增菜单并发布变更。
 	 * @param command 菜单配置
-	 * @param metadata 服务端审计身份及目标版本前置条件
+	 * @param metadata 服务端审计身份
 	 * @return 新菜单
 	 */
 	@Override
 	@Transactional
 	public MenuDTO create(MenuCommandDTO command, WriteMetadataDTO metadata) {
 		this.menuRepository.lockTree();
-		MenuDTO menu = buildValidatedMenu(UUID.randomUUID().toString(), command, 0, null);
+		MenuDTO menu = buildValidatedMenu(UUID.randomUUID().toString(), command, null);
 		List<MenuDTO> menus = new ArrayList<>(this.menuRepository.findMenus());
 		menus.add(menu);
 		validateTree(menus);
@@ -116,11 +116,11 @@ public class DefaultMenuService implements MenuService {
 	}
 
 	/**
-	 * 替换菜单并校验预期版本。
+	 * 替换菜单。
 	 * @param id 菜单标识
-	 * @param command 完整配置和预期版本
-	 * @param metadata 服务端审计身份及目标版本前置条件
-	 * @return 新版本菜单
+	 * @param command 完整配置
+	 * @param metadata 服务端审计身份
+	 * @return 更新后的菜单
 	 */
 	@Override
 	@Transactional
@@ -128,13 +128,11 @@ public class DefaultMenuService implements MenuService {
 		this.menuRepository.lockTree();
 		List<MenuDTO> menus = new ArrayList<>(this.menuRepository.findMenus());
 		MenuDTO before = findMenu(menus, id);
-		metadata.verifyVersion(before.version());
-		checkVersion(command.version(), before);
-		MenuDTO after = buildValidatedMenu(id, command, Math.addExact(before.version(), 1), before);
+		MenuDTO after = buildValidatedMenu(id, command, before);
 		menus.remove(before);
 		menus.add(after);
 		validateTree(menus);
-		if (!this.menuRepository.update(after, command.version(), metadata)) {
+		if (!this.menuRepository.update(after, metadata)) {
 			throw conflict("菜单已被其他操作修改");
 		}
 		return after;
@@ -143,7 +141,7 @@ public class DefaultMenuService implements MenuService {
 	/**
 	 * 删除无子项菜单。
 	 * @param id 菜单标识
-	 * @param metadata 服务端审计身份及目标版本前置条件
+	 * @param metadata 服务端审计身份
 	 */
 	@Override
 	@Transactional
@@ -151,7 +149,6 @@ public class DefaultMenuService implements MenuService {
 		this.menuRepository.lockTree();
 		List<MenuDTO> menus = this.menuRepository.findMenus();
 		MenuDTO before = findMenu(menus, id);
-		metadata.verifyVersion(before.version());
 		if (menus.stream().anyMatch(menu -> id.equals(menu.parentId()))) {
 			throw conflict("请先移除子菜单");
 		}
@@ -164,11 +161,10 @@ public class DefaultMenuService implements MenuService {
 	 * 校验完整输入。
 	 * @param id 标识
 	 * @param command 输入
-	 * @param version 新版本
 	 * @param before 可空旧配置，用于保留原停用类型引用
 	 * @return 不可变配置
 	 */
-	private MenuDTO buildValidatedMenu(String id, MenuCommandDTO command, int version, MenuDTO before) {
+	private MenuDTO buildValidatedMenu(String id, MenuCommandDTO command, MenuDTO before) {
 		if (command == null || command.name() == null || command.name().isBlank() || command.name().length() > 80
 				|| command.sortOrder() == null || command.sortOrder() < 0 || command.sortOrder() > 100000
 				|| command.enabled() == null || !MenuIconCatalog.supports(command.icon())
@@ -214,7 +210,7 @@ public class DefaultMenuService implements MenuService {
 			throw invalid("目录和页面必须放在应用或目录内");
 		}
 		return new MenuDTO(id, command.parentId(), command.menuType(), command.name().strip(), command.icon(),
-				command.sortOrder(), command.enabled(), command.entryCode(), version, command.routePath(),
+				command.sortOrder(), command.enabled(), command.entryCode(), command.routePath(),
 				command.accessPermissionCode(), operations);
 	}
 
@@ -323,20 +319,6 @@ public class DefaultMenuService implements MenuService {
 			.filter(menu -> menu.id().equals(id))
 			.findFirst()
 			.orElseThrow(() -> new BusinessException(404, "MENU_NOT_FOUND", "菜单不存在"));
-	}
-
-	/**
-	 * 校验并发版本。
-	 * @param version 请求版本
-	 * @param menu 已存菜单
-	 */
-	private void checkVersion(Integer version, MenuDTO menu) {
-		if (version == null || version < 0) {
-			throw invalid("请提供有效菜单版本");
-		}
-		if (version != menu.version()) {
-			throw conflict("菜单已被其他操作修改，请刷新");
-		}
 	}
 
 	/**

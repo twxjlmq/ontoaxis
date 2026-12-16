@@ -14,10 +14,6 @@ export type DictionaryInput = components['schemas']['SaveDictionaryVO']
 export const dictionaryPath = '/system/dictionaries'
 const base = '/api/system/dictionary'
 
-export async function fetchItemLimit() {
-    return integer(await requestJson(base + '/item-limit'))
-}
-
 function parseDictionary(value: unknown): Dictionary {
     const data = record(value)
     return {
@@ -26,18 +22,10 @@ function parseDictionary(value: unknown): Dictionary {
         name: string(data.name),
         enabled: boolean(data.enabled),
         sortOrder: integer(data.sortOrder),
-        version: integer(data.version),
-        items: list(data.items, (entry) => {
-            const item = record(entry)
-            return {
-                id: string(item.id),
-                parentCode: nullableString(item.parentCode ?? null),
-                code: string(item.code),
-                name: string(item.name),
-                enabled: boolean(item.enabled),
-                sortOrder: integer(item.sortOrder),
-            }
-        }),
+        parentId: nullableString(data.parentId ?? null),
+        remark: nullableString(data.remark ?? null),
+        hasChildren:
+            data.hasChildren == null ? null : boolean(data.hasChildren),
     }
 }
 
@@ -49,9 +37,14 @@ async function loadPage(path: string) {
     }
 }
 
-export function fetchDictionaries(query: string, page: number) {
+export function fetchDictionaries(
+    query: string,
+    page: number,
+    parentId?: string
+) {
     return loadPage(
-        `${base}/list?query=${encodeURIComponent(query)}&page=${page}&pageSize=20`
+        `${base}/list?query=${encodeURIComponent(query)}&page=${page}&pageSize=20` +
+            (parentId ? '&parentId=' + encodeURIComponent(parentId) : '')
     )
 }
 
@@ -65,15 +58,6 @@ export async function saveDictionary(
     return parseDictionary(await requestJson(path, body))
 }
 
-function versionCommand(
-    dictionary: Dictionary
-): components['schemas']['DictionaryVersionVO'] {
-    return { version: dictionary.version }
-}
-
 export async function deleteDictionary(dictionary: Dictionary) {
-    await requestJson(
-        `${base}/${encodeURIComponent(dictionary.id)}/delete`,
-        versionCommand(dictionary)
-    )
+    await requestJson(`${base}/${encodeURIComponent(dictionary.id)}/delete`, {})
 }

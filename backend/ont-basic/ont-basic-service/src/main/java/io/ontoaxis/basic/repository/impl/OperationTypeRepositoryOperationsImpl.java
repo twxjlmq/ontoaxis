@@ -8,7 +8,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 
 import io.ontoaxis.basic.dto.DataChangeMetadataDTO;
 import io.ontoaxis.basic.dto.OperationTypeDTO;
@@ -133,9 +132,9 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 	}
 
 	@Override
-	public boolean update(OperationTypeDTO type, int expectedVersion, WriteMetadataDTO metadata) {
+	public boolean update(OperationTypeDTO type, WriteMetadataDTO metadata) {
 		SysOperationType row = requireRepository().find(UuidIdentifier.normalize(type.id()));
-		if (row == null || row.getVersion() != expectedVersion)
+		if (row == null)
 			return false;
 		OperationTypeDTO before = snapshot(row);
 		row.setName(type.name());
@@ -144,8 +143,6 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 		row.setSortOrder(type.sortOrder());
 		metadata.applyRecordActor(row, false);
 		requireRepository().saveAndFlush(row);
-		if (row.getVersion() == expectedVersion)
-			requireEntityManager().lock(row, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		OperationTypeDTO after = snapshot(row);
 		SystemAuditEvents.publish(this.applicationEventPublisher, SysOperationType.class, before, after,
 				changeMetadata(after, "UPDATE", metadata));
@@ -180,7 +177,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 	 */
 	private DataChangeMetadataDTO changeMetadata(OperationTypeDTO type, String operation, WriteMetadataDTO metadata) {
 		return new DataChangeMetadataDTO("OPERATION_TYPE", type.id(), operation,
-				metadata == null ? null : metadata.actor(), null, (long) type.version(), Map.of());
+				metadata == null ? null : metadata.actor(), null, null, Map.of());
 	}
 
 	/**
@@ -189,7 +186,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 	 */
 	private OperationTypeDTO snapshot(SysOperationType row) {
 		return new OperationTypeDTO(row.getId().toString(), row.getCode(), row.getName(), row.getDescription(),
-				row.getBuiltin(), row.getEnabled(), row.getSortOrder(), row.getVersion());
+				row.getBuiltin(), row.getEnabled(), row.getSortOrder());
 	}
 
 }

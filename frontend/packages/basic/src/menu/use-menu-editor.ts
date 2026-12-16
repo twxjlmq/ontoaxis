@@ -184,10 +184,7 @@ export function useMenuEditor(
                 entryCode: null,
                 operations,
             }
-            await saveMenu(
-                props.menu?.id ?? null,
-                props.menu ? { ...body, version: props.menu.version } : body
-            )
+            await saveMenu(props.menu?.id ?? null, body)
             onSaved()
         } catch (e) {
             error.value = failureMessage(e)

@@ -551,16 +551,15 @@ class AccessManagementTest {
 			http(context, "/api/system/menu/create", configuredMenu.replace("/custom/denied", "/custom/created"), 200);
 			var configured = context.getBean(io.ontoaxis.basic.service.MenuService.class)
 				.create(new io.ontoaxis.basic.dto.MenuCommandDTO("system", MenuType.PAGE, "业务先配置", "Setting", 30, true,
-						null, null, "/custom/denied", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
-			http(context, "/api/system/menu/" + configured.id() + "/update",
-					configuredMenu.substring(0, configuredMenu.length() - 1) + ",\"version\":0}", 200);
+						null, "/custom/denied", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
+			http(context, "/api/system/menu/" + configured.id() + "/update", configuredMenu, 200);
 			assertThat(context.getBean(io.ontoaxis.basic.service.MenuService.class)
 				.listMenus()
 				.stream()
 				.filter(menu -> configured.id().equals(menu.id()))
 				.findFirst()
 				.orElseThrow()
-				.version()).isEqualTo(1);
+				.operations()).hasSize(1);
 			assertThat(context.getBean(io.ontoaxis.core.security.authorization.AuthorizationService.class)
 				.currentPermissions()).doesNotContain("test:secret:manage");
 			http(context, "/api/system/role/" + empty.id().toUpperCase(java.util.Locale.ROOT) + "/update",
@@ -673,7 +672,7 @@ class AccessManagementTest {
 				.findFirst()
 				.orElseThrow();
 			var menu = menus.create(new io.ontoaxis.basic.dto.MenuCommandDTO("system", MenuType.PAGE, "动态业务", "Setting",
-					40, true, null, null, "/dynamic/permission-proof", "system:menu:read",
+					40, true, null, "/dynamic/permission-proof", "system:menu:read",
 					List.of(new io.ontoaxis.basic.dto.MenuOperationDTO(type.id(), "执行修改", "system:menu:update", true,
 							10))),
 					BusinessWriteFixtures.metadata());

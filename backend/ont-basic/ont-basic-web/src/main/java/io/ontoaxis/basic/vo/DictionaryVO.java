@@ -1,7 +1,5 @@
 package io.ontoaxis.basic.vo;
 
-import java.util.List;
-
 import io.ontoaxis.basic.dto.DictionaryDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -13,8 +11,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param name 字典名称
  * @param enabled 是否启用
  * @param sortOrder 显示顺序
- * @param items 包含层级的字典项
- * @param version 并发更新校验值
+ * @param parentId 上级节点，根字典为空
+ * @param remark 备注
+ * @param hasChildren 管理列表中是否有下级，其他场景为空
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -24,14 +23,15 @@ public record DictionaryVO(@Schema(description = "字典标识", requiredMode = 
 		@Schema(description = "字典名称", requiredMode = Schema.RequiredMode.REQUIRED) String name,
 		@Schema(description = "是否启用", requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
 		@Schema(description = "显示顺序", requiredMode = Schema.RequiredMode.REQUIRED) int sortOrder,
-		@Schema(description = "本版本的字典项", requiredMode = Schema.RequiredMode.REQUIRED) List<DictionaryItemVO> items,
-		@Schema(description = "当前字典版本", requiredMode = Schema.RequiredMode.REQUIRED) int version) {
+		@Schema(description = "上级标识，根节点为空", nullable = true) String parentId,
+		@Schema(description = "备注", nullable = true) String remark,
+		@Schema(description = "管理列表是否有下级", nullable = true) Boolean hasChildren) {
 	/**
 	 * @param source 业务快照
 	 * @return 管理页面所需的字段
 	 */
 	public static DictionaryVO fromDTO(DictionaryDTO source) {
 		return new DictionaryVO(source.id(), source.code(), source.name(), source.enabled(), source.sortOrder(),
-				source.items().stream().map(DictionaryItemVO::fromDTO).toList(), source.version());
+				source.parentId(), source.remark(), source.hasChildren());
 	}
 }

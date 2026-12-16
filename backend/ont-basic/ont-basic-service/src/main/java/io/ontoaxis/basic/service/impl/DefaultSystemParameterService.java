@@ -22,12 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DefaultSystemParameterService implements SystemParameterService {
 
-	private static final String DICTIONARY_LIMIT = "dictionary.item-limit";
-
 	private static final String OPERATION_LIMIT = "operation-type.limit";
 
-	private static final Map<String, IntegerParameter> DEFINITIONS = Map.of(DICTIONARY_LIMIT,
-			new IntegerParameter("单个字典的选项上限", "新增字典或增加选项时生效。降低上限不会删除已有选项。", 1, 200, 100), OPERATION_LIMIT,
+	private static final Map<String, IntegerParameter> DEFINITIONS = Map.of(OPERATION_LIMIT,
 			new IntegerParameter("操作类型总数上限", "新增操作类型时生效，包含内置类型和停用类型。", 14, 500, 500));
 
 	private final ParameterStore parameterStore;
@@ -50,12 +47,10 @@ public class DefaultSystemParameterService implements SystemParameterService {
 
 	@Override
 	@Transactional
-	public SystemParameterDTO update(String id, int value, int version, WriteMetadataDTO metadata) {
+	public SystemParameterDTO update(String id, int value, WriteMetadataDTO metadata) {
 		SysParameter row = this.parameterStore.getParameter(id);
 		SystemParameterDTO before = snapshot(row);
-		if (version != before.version()) {
-			throw new BusinessException(409, "PARAMETER_CONFLICT", "参数已被修改，请刷新后重试");
-		}
+
 		if (value < before.minimum() || value > before.maximum()) {
 			throw new BusinessException(400, "INVALID_PARAMETER",
 					"参数值应在 " + before.minimum() + " 至 " + before.maximum() + " 之间");
@@ -64,12 +59,6 @@ public class DefaultSystemParameterService implements SystemParameterService {
 			this.parameterStore.update(row, before.value(), value, metadata);
 		}
 		return snapshot(row);
-	}
-
-	@Override
-	@Transactional
-	public int getDictionaryItemLimit() {
-		return snapshot(this.parameterStore.getLimit(DICTIONARY_LIMIT)).value();
 	}
 
 	@Override
@@ -92,7 +81,7 @@ public class DefaultSystemParameterService implements SystemParameterService {
 			throw new BusinessException(503, "PARAMETER_INVALID", "系统参数超出允许范围，请检查配置");
 		}
 		return new SystemParameterDTO(row.getId(), row.getCode(), definition.name(), definition.description(),
-				definition.minimum(), definition.maximum(), definition.defaultValue(), value, row.getVersion());
+				definition.minimum(), definition.maximum(), definition.defaultValue(), value);
 	}
 
 	/**

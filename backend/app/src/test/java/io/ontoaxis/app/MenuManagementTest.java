@@ -16,7 +16,6 @@ import io.ontoaxis.basic.controller.DictionaryController;
 import io.ontoaxis.basic.controller.MenuController;
 import io.ontoaxis.basic.controller.SystemParameterController;
 import io.ontoaxis.basic.dto.DictionaryCommandDTO;
-import io.ontoaxis.basic.dto.DictionaryItemDTO;
 import io.ontoaxis.basic.dto.MenuCommandDTO;
 import io.ontoaxis.basic.dto.MenuDTO;
 import io.ontoaxis.basic.dto.MenuOperationDTO;
@@ -76,6 +75,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
  * 在真实 PostgreSQL 上验证菜单约束、导航过滤、乐观并发和事务审计。
@@ -103,106 +103,218 @@ class MenuManagementTest {
 			.clean();
 	}
 
-	/** 从原有的已发布字典迁移当前数据，保留选项标识并允许删除字典。 */
+	/**
+	 * 从旧版 JSON 字典升级，保留标识、发布归档及后续双表写入的父子关系。
+	 */
 	@Test
-	void migratesDictionaryItems() throws Exception {
-		Flyway.configure()
-			.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-			.target("030")
-			.load()
-			.migrate();
+	void upgradesDictionaryHistory() throws Exception {
+		var config = Flyway.configure()
+			.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+		config.target("030").load().migrate();
 		try (var connection = java.sql.DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
 				postgres.getPassword())) {
-			var database = org.jooq.impl.DSL.using(connection, org.jooq.SQLDialect.POSTGRES);
-			database.execute(
-					"""
-							insert into sys_dictionary(code,name,enabled,sort_order,items,published_version,version)
-							values ('test','测试',true,1,'[{"id":"legacy","name":"旧项","code":"old","enabled":true,"sortOrder":9}]',1,2)
-							""");
-			database.execute(
-					"insert into sys_dictionary_release(dictionary_id,revision,snapshot) select id,1,'{}' from sys_dictionary");
+			var db = org.jooq.impl.DSL.using(connection, org.jooq.SQLDialect.POSTGRES);
+			db.execute("""
+					insert into sys_dictionary(id,code,name,enabled,sort_order,items,published_version,version)
+					values ('first','region','地区',true,0,
+					'[{"id":"province","code":"A","name":"省","enabled":true,"sortOrder":9}]',1,2),
+					('second','category','分类',true,1,'[]',0,0)
+					""");
+			db.execute("insert into sys_dictionary_release(dictionary_id,revision,snapshot) values ('first',1,'{}')");
+			config.target("032").load().migrate();
+			db.execute("""
+					insert into sys_dictionary_item(id,dictionary_id,parent_code,code,name,enabled,sort_order)
+					values ('city','first','A','B','市',true,3), ('district','first','B','C','区',false,1),
+					('category','second',null,'A','甲',true,2), ('detail','second','A','B','乙',true,4)
+					""");
+			var latest = Flyway.configure()
+				.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+				.load();
+			latest.migrate();
+			assertThat(latest.migrate().migrationsExecuted).isZero();
+			assertThat(db.fetchOne("select count(*) from sys_dictionary_release_archive").get(0, Long.class)).isOne();
+			assertThat(db.fetchOne("select count(*) from sys_dictionary").get(0, Long.class)).isEqualTo(7);
+			assertThat(db.fetchOne("select to_regclass('sys_dictionary_item')").get(0)).isNull();
+			assertThat(db.fetchOne("select parent_id,enabled,sort_order from sys_dictionary where id='district'")
+				.intoArray()).containsExactly("city", false, 1);
+			assertThat(db.fetchOne("select parent_id from sys_dictionary where id='detail'").get(0))
+				.isEqualTo("category");
 		}
 		withContext(context -> {
 			var service = context.getBean(DictionaryService.class);
-			var row = service.findDictionaries("test", 1, 10).items().getFirst();
-			assertThat(row.items()).containsExactly(new DictionaryItemDTO("legacy", "old", "旧项", true, 9, null));
-			service.delete(row.id(), row.version(), BusinessWriteFixtures.metadata());
+			var tree = io.ontoaxis.basic.vo.DictionaryTreeVO.tree(service.findTree("region"));
+			assertThat(tree.getFirst().id()).isEqualTo("province");
+			assertThat(tree.getFirst().children().getFirst().id()).isEqualTo("city");
+			assertThat(tree.getFirst().children().getFirst().children()).isEmpty();
 		});
 	}
 
-	/** 多级字典即时生效，父项停用隐藏后代，环和孤儿拒绝写入。 */
+	/**
+	 * 非法父链必须中断迁移，回滚表结构与数据。
+	 */
+	@Test
+	void rollsBackDictionaryCycleMigration() throws Exception {
+		var config = Flyway.configure()
+			.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+		config.target("033").load().migrate();
+		try (var connection = java.sql.DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
+				postgres.getPassword())) {
+			var db = org.jooq.impl.DSL.using(connection, org.jooq.SQLDialect.POSTGRES);
+			db.execute("alter table sys_dictionary add column root_id varchar(50) references sys_dictionary(id)");
+			db.execute(
+					"insert into sys_dictionary(id,code,name,enabled,sort_order) values ('root','type','类型',true,0)");
+			db.execute("""
+					insert into sys_dictionary_item(id,dictionary_id,parent_code,code,name,enabled,sort_order)
+					values ('a','root','b','a','甲',true,0), ('b','root','a','b','乙',true,1)
+					""");
+			var latest = Flyway.configure()
+				.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+				.load();
+			assertThatThrownBy(latest::migrate).hasStackTraceContaining("字典项存在循环");
+			assertThat(db.fetchOne("select root_id from sys_dictionary where id='root'").get(0)).isNull();
+			assertThat(db.fetchOne("select count(*) from sys_dictionary_item").get(0, Long.class)).isEqualTo(2);
+			assertThat(db.fetchOne("select count(*) from sys_dictionary").get(0, Long.class)).isOne();
+			db.execute("update sys_dictionary_item set parent_code=null where id='a'");
+			latest.migrate();
+			assertThat(db.fetchOne("select count(*) from sys_dictionary").get(0, Long.class)).isEqualTo(3);
+			assertThat(db.fetchOne("""
+					select count(*) from information_schema.columns
+					where table_schema='public' and table_name='sys_dictionary' and column_name='root_id'
+					""").get(0, Long.class)).isZero();
+		}
+	}
+
+	/** 同一字典的两个兄弟节点并发互挂，只能有一个成功。 */
+	@Test
+	void serializesDictionaryMoves() {
+		withContext(context -> {
+			var service = context.getBean(DictionaryService.class);
+			var metadata = BusinessWriteFixtures.metadata();
+			var root = service.create(new DictionaryCommandDTO("region", "地区", true, 0, null, null), metadata);
+			var first = service.create(new DictionaryCommandDTO("a", "甲", true, 0, root.id(), null), metadata);
+			var second = service.create(new DictionaryCommandDTO("b", "乙", true, 0, root.id(), null), metadata);
+			CountDownLatch start = new CountDownLatch(1);
+			try (var executor = Executors.newFixedThreadPool(2)) {
+				List<CompletableFuture<Boolean>> tasks = java.util.stream.IntStream.range(0, 2)
+					.mapToObj(index -> CompletableFuture.supplyAsync(() -> {
+						login();
+						try {
+							start.await();
+							var own = index == 0 ? first : second;
+							var other = index == 0 ? second : first;
+							service.update(own.id(),
+									new DictionaryCommandDTO(own.code(), own.name(), true, 0, other.id(), null),
+									BusinessWriteFixtures.metadata());
+							return true;
+						}
+						catch (InterruptedException exception) {
+							Thread.currentThread().interrupt();
+							throw new IllegalStateException(exception);
+						}
+						catch (BusinessException exception) {
+							assertThat(exception).hasMessageContaining("循环");
+							return false;
+						}
+						finally {
+							SecurityContextHolder.clearContext();
+						}
+					}, executor))
+					.toList();
+				start.countDown();
+				assertThat(tasks.stream().map(CompletableFuture::join).filter(Boolean::booleanValue).count())
+					.isEqualTo(1);
+			}
+		});
+	}
+
+	/** 超过旧上限时仍能独立添加节点，管理和业务查询都在数据库分页。 */
+	@Test
+	void pagesLargeDictionary() {
+		withContext(context -> {
+			var service = context.getBean(DictionaryService.class);
+			var metadata = BusinessWriteFixtures.metadata();
+			var root = service.create(new DictionaryCommandDTO("region", "地区", true, 0, null, null), metadata);
+			context.getBean(DSLContext.class).execute("""
+					insert into sys_dictionary(parent_id, code, name, enabled, sort_order)
+					select ?, i::text, i::text, true, i from generate_series(1,200) i
+					""", root.id());
+			var last = service.create(new DictionaryCommandDTO("201", "末项", true, 201, root.id(), null), metadata);
+			assertThat(service.findDictionaries(root.id(), "", 1, 100).total()).isEqualTo(201);
+			assertThat(service.findChildren("region", null, 3, 100).items()).containsExactly(last);
+			assertThat(service.findTree("region")).hasSize(201);
+		});
+	}
+
+	/** 验证单节点写入、同级查询、父链校验和停用分支。 */
 	@Test
 	void managesDictionaryTree() {
 		withContext(context -> {
 			var service = context.getBean(DictionaryService.class);
 			var metadata = BusinessWriteFixtures.metadata();
-			var root = new DictionaryItemDTO(null, "a", "一级", true, 1, null);
-			var child = new DictionaryItemDTO(null, "b", "二级", true, 2, "a");
-			var leaf = new DictionaryItemDTO(null, "c", "三级", true, 3, "b");
-			var saved = service.create(
-					new DictionaryCommandDTO("priority", "级别", true, 0, List.of(child, root, leaf), null), metadata);
-			String id = saved.id();
-			assertThat(service.findOptions(id)).containsExactlyElementsOf(saved.items());
-			assertThat(service.findDictionaries("priority", 1, 20).items()).containsExactly(saved);
-			var items = saved.items();
-			for (String parent : List.of("c", "invalid")) {
-				var bad = new DictionaryItemDTO(items.getFirst().id(), "a", "一级", true, 1, parent);
-				assertThatThrownBy(
-						() -> service.update(id,
-								new DictionaryCommandDTO("priority", "级别", true, 0,
-										List.of(bad, items.get(1), items.get(2)), saved.version()),
-								metadata))
-					.hasMessageContaining("上级");
-			}
-			var disabled = new DictionaryItemDTO(items.getFirst().id(), "a", "一级", false, 1, null);
-			var updated = service.update(id, new DictionaryCommandDTO("priority", "级别", true, 0,
-					List.of(disabled, items.get(1), items.get(2)), saved.version()), metadata);
-			assertThat(service.findOptions(id)).isEmpty();
-			assertThatThrownBy(() -> service.delete(id, saved.version(), metadata)).hasMessageContaining("刷新");
-			var trimmed = service.update(id,
-					new DictionaryCommandDTO("priority", "级别", true, 0, List.of(disabled), updated.version()),
-					metadata);
-			assertThat(service.findDictionaries("", 1, 20).items()).containsExactly(trimmed);
-			service.delete(id, trimmed.version(), metadata);
-			assertThat(service.findDictionaries("", 1, 20).items()).isEmpty();
+			var root = service.create(new DictionaryCommandDTO("region", "地区", true, 0, null, null), metadata);
+			var province = service.create(new DictionaryCommandDTO("A", "省", true, 2, root.id(), null), metadata);
+			var city = service.create(new DictionaryCommandDTO("B", "市", true, 1, province.id(), "备注"), metadata);
+			var district = service.create(new DictionaryCommandDTO("C", "区", true, 0, city.id(), null), metadata);
+			assertThat(service.findChildren("region", null, 1, 20).items()).containsExactly(province);
+			assertThat(service.findChildren(null, city.id(), 1, 20).items()).containsExactly(district);
+			var tree = io.ontoaxis.basic.vo.DictionaryTreeVO.tree(service.findTree("region"));
+			assertThatCode(() -> {
+				var mvc = configurationMvc(context);
+				mvc.perform(get("/api/system/dictionary/tree").param("code", "region"))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.data[0].children[0].children[0].code").value("C"));
+				mvc.perform(get("/api/system/dictionary/children").param("parentId", province.id()))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.data.items[0].code").value("B"));
+			}).doesNotThrowAnyException();
+			assertThat(tree.getFirst().children().getFirst().children().getFirst().id()).isEqualTo(district.id());
+			assertThatThrownBy(() -> service.delete(city.id(), metadata)).hasMessageContaining("下级");
+			assertThatThrownBy(() -> service.update(province.id(),
+					new DictionaryCommandDTO("A", "省", true, 2, district.id(), null), metadata))
+				.hasMessageContaining("循环");
+			assertThatThrownBy(
+					() -> service.create(new DictionaryCommandDTO("B", "重复", true, 1, province.id(), null), metadata))
+				.hasMessageContaining("已存在");
+			var sibling = service.create(new DictionaryCommandDTO("B", "另一省", true, 1, root.id(), null), metadata);
+			assertThat(service.findTree("region")).hasSize(4);
+			assertThatThrownBy(() -> service.update(city.id(),
+					new DictionaryCommandDTO("B", "市", true, 1, root.id(), null), metadata))
+				.hasMessageContaining("已存在");
+			service.delete(sibling.id(), metadata);
+			service.update(province.id(), new DictionaryCommandDTO("A", "省", false, 2, root.id(), null), metadata);
+			assertThat(service.findOptions(root.id())).isEmpty();
+			assertThat(service.findChildren(null, city.id(), 1, 20).items()).isEmpty();
+			assertThat(service.findDictionaries(city.id(), "", 1, 20).items().getFirst().id()).isEqualTo(district.id());
+			service.update(city.id(), new DictionaryCommandDTO("B", "市", true, 1, root.id(), null), metadata);
+			assertThat(service.findTree("region")).hasSize(2);
+			service.delete(province.id(), metadata);
 		});
 	}
 
 	/**
-	 * 参数由已声明编码限定，写入成功后两处真实业务立即使用新上限。
+	 * 参数由已声明编码限定，写入成功后操作类型立即使用新上限。
 	 */
 	@Test
-	void enforcesDeclaredParameterLimitsAndVersions() {
+	void enforcesDeclaredParameterLimits() {
 		withContext(context -> {
 			var service = context.getBean(SystemParameterService.class);
 			var metadata = BusinessWriteFixtures.metadata();
 			var limits = service.findParameters();
-			assertThat(limits).hasSize(2);
-			var dictionary = limits.getFirst();
+			assertThat(limits).hasSize(1);
+
 			var operation = limits.getLast();
 			var db = context.getBean(DSLContext.class);
 			String unknown = db.fetchOne("insert into sys_parameter(code) values ('unregistered') returning id")
 				.get(0, String.class);
-			assertThatThrownBy(() -> service.update(unknown, 10, 0, metadata)).hasMessageContaining("未声明");
-			assertThat(service.findParameters()).hasSize(2);
-			assertThatThrownBy(() -> service.update(dictionary.id(), 201, 0, metadata)).hasMessageContaining("之间");
-			var saved = service.update(dictionary.id(), 1, 0, metadata);
-			assertThat(saved.version()).isOne();
-			assertThatThrownBy(() -> service.update(dictionary.id(), 2, 0, metadata)).hasMessageContaining("刷新");
-			var input = new DictionaryCommandDTO("priority", "优先级", true, 0,
-					List.of(new DictionaryItemDTO(null, "a", "首项", true, 1, null),
-							new DictionaryItemDTO(null, "b", "次项", true, 2, null)),
-					null);
-			var dictionaries = context.getBean(DictionaryService.class);
-			assertThatThrownBy(() -> dictionaries.create(input, metadata)).hasMessageContaining("最多");
-			service.update(saved.id(), saved.defaultValue(), saved.version(), metadata);
-			assertThat(dictionaries.create(input, metadata).items()).hasSize(2);
-			service.update(operation.id(), 14, 0, metadata);
+			assertThatThrownBy(() -> service.update(unknown, 10, metadata)).hasMessageContaining("未声明");
+			assertThat(service.findParameters()).hasSize(1);
+			assertThatThrownBy(() -> service.update(operation.id(), 501, metadata)).hasMessageContaining("之间");
+			service.update(operation.id(), 14, metadata);
 			assertThatThrownBy(() -> context.getBean(OperationTypeService.class)
-				.create(new OperationTypeCommandDTO("test", "新操作", "", true, 10, null), metadata))
+				.create(new OperationTypeCommandDTO("test", "新操作", "", true, 10), metadata))
 				.hasMessageContaining("最多14项");
 			assertThat(db.fetchOne("select count(*) from sys_change_audit_log where resource_type='PARAMETER'")
-				.get(0, Integer.class)).isEqualTo(3);
+				.get(0, Integer.class)).isEqualTo(1);
 		});
 	}
 
@@ -234,46 +346,36 @@ class MenuManagementTest {
 			var mvc = configurationMvc(context);
 			assertThatCode(() -> {
 				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
-					.content("{\"version\":0,\"value\":\"20\"}")).andExpect(status().isBadRequest());
+					.content("{\"value\":\"20\"}")).andExpect(status().isBadRequest());
 				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
-					.content("{\"version\":0,\"value\":2.5}")).andExpect(status().isBadRequest());
+					.content("{\"value\":2.5}")).andExpect(status().isBadRequest());
 				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
-					.content("{\"version\":0.5,\"value\":15}")).andExpect(status().isBadRequest());
-				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
-					.content("{\"version\":0,\"value\":20,\"actor\":\"untrusted\"}")).andExpect(status().isOk());
+					.content("{\"value\":20,\"actor\":\"untrusted\"}")).andExpect(status().isOk());
 				String input = """
-						{"code":"priority","name":"优先级","sortOrder":0,"enabled":true,
-						"items":[{"code":"high","name":"高","sortOrder":0,"enabled":true}]}
+						{"code":"priority","name":"优先级","sortOrder":0,"enabled":true}
 						""";
 				mvc.perform(post("/api/system/dictionary/create").contentType("application/json")
-					.content(input.replace("high", "!"))).andExpect(status().isBadRequest());
+					.content(input.replace("priority", "!"))).andExpect(status().isBadRequest());
 				mvc.perform(post("/api/system/dictionary/create").contentType("application/json")
 					.content(input.replace("Order\":0", "Order\":0.5"))).andExpect(status().isBadRequest());
 				mvc.perform(post("/api/system/dictionary/create").contentType("application/json")
 					.content(input.replace("true", "\"true\""))).andExpect(status().isBadRequest());
 				mvc.perform(post("/api/system/dictionary/create").contentType("application/json").content(input))
 					.andExpect(status().isOk());
-				var draft = dictionaries.findDictionaries("priority", 1, 20).items().getFirst();
-				mvc.perform(post("/api/system/dictionary/{id}/delete", draft.id()).contentType("application/json")
-					.content("{}")).andExpect(status().isBadRequest());
-				mvc.perform(post("/api/system/dictionary/{id}/delete", draft.id()).contentType("application/json")
-					.content("{\"version\":0.5}")).andExpect(status().isBadRequest());
-				dictionaries.update(draft.id(),
-						new DictionaryCommandDTO(draft.code(), "紧急程度", true, 0, draft.items(), draft.version()),
+				var draft = dictionaries.findDictionaries(null, "priority", 1, 20).items().getFirst();
+				dictionaries.update(draft.id(), new DictionaryCommandDTO(draft.code(), "紧急程度", true, 0, null, null),
 						BusinessWriteFixtures.metadata());
+				assertThat(dictionaries.findDictionaries(null, "紧急程度", 1, 20).total()).isOne();
 				mvc.perform(post("/api/system/dictionary/{id}/delete", draft.id()).contentType("application/json")
-					.content("{\"version\":0}")).andExpect(status().isConflict());
-				assertThat(dictionaries.findDictionaries("紧急程度", 1, 20).total()).isOne();
-				mvc.perform(post("/api/system/dictionary/{id}/delete", draft.id()).contentType("application/json")
-					.content("{\"version\":1}")).andExpect(status().isOk());
+					.content("{}")).andExpect(status().isOk());
 			}).doesNotThrowAnyException();
 			assertThat(parameters.findParameters().getFirst().value()).isEqualTo(20);
 			var audit = context.getBean(DSLContext.class).fetchOne("""
 					select actor_subject, previous_state->>'value', resulting_state->>'value'
 					from sys_change_audit_log where resource_type='PARAMETER'
 					""");
-			assertThat(audit.intoArray()).containsExactly("menu-admin", "100", "20");
-			assertThat(dictionaries.findDictionaries("priority", 1, 20).total()).isZero();
+			assertThat(audit.intoArray()).containsExactly("menu-admin", "500", "20");
+			assertThat(dictionaries.findDictionaries(null, "priority", 1, 20).total()).isZero();
 		});
 	}
 
@@ -298,59 +400,22 @@ class MenuManagementTest {
 				}
 				mvc.perform(get("/api/system/parameter/list")).andExpect(status().isForbidden());
 				mvc.perform(get("/api/system/dictionary/list")).andExpect(status().isForbidden());
-				mvc.perform(get("/api/system/dictionary/item-limit")).andExpect(status().isForbidden());
+				mvc.perform(get("/api/system/dictionary/tree?code=priority")).andExpect(status().isForbidden());
 				mvc.perform(post("/api/system/parameter/{id}/update", parameter.id()).contentType("application/json")
-					.content("{\"version\":0,\"value\":10}")).andExpect(status().isForbidden());
+					.content("{\"value\":10}")).andExpect(status().isForbidden());
 				mvc.perform(post("/api/system/dictionary/create").contentType("application/json").content("""
-						{"code":"priority","name":"优先级","sortOrder":0,"enabled":true,"items":[]}
+						{"code":"priority","name":"优先级","sortOrder":0,"enabled":true}
 						""")).andExpect(status().isForbidden());
 			}).doesNotThrowAnyException();
 			assertThat(parameters.findParameters().getFirst()).isEqualTo(parameter);
-			assertThat(context.getBean(DictionaryService.class).findDictionaries("", 1, 20).total()).isZero();
+			assertThat(context.getBean(DictionaryService.class).findDictionaries(null, "", 1, 20).total()).isZero();
 			assertThat(context.getBean(DSLContext.class)
 				.fetchOne("select count(*) from sys_change_audit_log where resource_type in ('PARAMETER','DICTIONARY')")
 				.get(0, Integer.class)).isZero();
 		});
 	}
 
-	/**
-	 * 两个操作者基于同一版本提交不同参数时只能成功一次。
-	 */
-	@Test
-	void rejectsConcurrentParameterUpdates() {
-		withContext(context -> {
-			var service = context.getBean(SystemParameterService.class);
-			var parameter = service.findParameters().getFirst();
-			var metadata = BusinessWriteFixtures.metadata();
-			var start = new CountDownLatch(1);
-			try (var executor = Executors.newFixedThreadPool(2)) {
-				var results = List.of(10, 20).stream().map(value -> CompletableFuture.supplyAsync(() -> {
-					try {
-						start.await();
-						service.update(parameter.id(), value, parameter.version(), metadata);
-						return true;
-					}
-					catch (InterruptedException ex) {
-						Thread.currentThread().interrupt();
-						throw new IllegalStateException(ex);
-					}
-					catch (org.springframework.dao.OptimisticLockingFailureException ex) {
-						return false;
-					}
-					catch (io.ontoaxis.core.exception.BusinessException ex) {
-						assertThat(ex.status()).isEqualTo(409);
-						return false;
-					}
-				}, executor)).toList();
-				start.countDown();
-				assertThat(results.stream().map(CompletableFuture::join).toList()).containsExactlyInAnyOrder(true,
-						false);
-			}
-			assertThat(service.findParameters().getFirst().version()).isOne();
-		});
-	}
-
-	/** 操作字典与动态路由使用同一菜单版本，停用旧引用可保留且禁止新挂载。 */
+	/** 操作字典与动态路由使用同一菜单配置，停用旧引用可保留且禁止新挂载。 */
 	@Test
 	void configuresDynamicRoutesAndOperationTypesAtomically() {
 		withContext(context -> {
@@ -358,12 +423,12 @@ class MenuManagementTest {
 				.thenReturn(Set.of("system:menu:read", "system:menu:update"));
 			var types = context.getBean(io.ontoaxis.basic.service.OperationTypeService.class);
 			var custom = types.create(
-					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("reconcile", "核对", "业务语义", true, 10, null),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("reconcile", "核对", "业务语义", true, 10),
 					BusinessWriteFixtures.metadata());
 			var menus = context.getBean(MenuService.class);
 			var operation = new io.ontoaxis.basic.dto.MenuOperationDTO(custom.id(), "核对数据", "system:menu:update", true,
 					10);
-			var menu = menus.create(new MenuCommandDTO("system", MenuType.PAGE, "动态页面", "Setting", 40, true, null, null,
+			var menu = menus.create(new MenuCommandDTO("system", MenuType.PAGE, "动态页面", "Setting", 40, true, null,
 					"/custom/page", "system:menu:read", List.of(operation)), BusinessWriteFixtures.metadata());
 			assertThat(menu.routePath()).isEqualTo("/custom/page");
 			assertThat(menu.operations()).singleElement()
@@ -371,54 +436,43 @@ class MenuManagementTest {
 			assertThatThrownBy(() -> types.delete(custom.id(), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("引用");
 			var disabled = types.update(custom.id(),
-					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("reconcile", "核对", "说明", false, 10, 0),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("reconcile", "核对", "说明", false, 10),
 					BusinessWriteFixtures.metadata());
-			assertThat(disabled.version()).isEqualTo(1);
 			assertThat(types.findOperationTypeOptions()).extracting(io.ontoaxis.basic.dto.OperationTypeDTO::id)
 				.contains(custom.id());
 			assertThat(menus
 				.update(menu.id(),
-						new MenuCommandDTO("system", MenuType.PAGE, "保留引用", "Setting", 40, true, null, 0,
-								"/custom/page", "system:menu:read", List.of(operation)),
+						new MenuCommandDTO("system", MenuType.PAGE, "保留引用", "Setting", 40, true, null, "/custom/page",
+								"system:menu:read", List.of(operation)),
 						BusinessWriteFixtures.metadata())
-				.version()).isEqualTo(1);
+				.name()).isEqualTo("保留引用");
 			assertThatThrownBy(
 					() -> menus.create(
-							new MenuCommandDTO("system", MenuType.PAGE, "新引用", "Setting", 50, true, null, null,
+							new MenuCommandDTO("system", MenuType.PAGE, "新引用", "Setting", 50, true, null,
 									"/another/page", "system:menu:read", List.of(operation)),
 							BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("停用");
-			assertThatThrownBy(() -> menus.update(menu.id(),
-					new MenuCommandDTO("system", MenuType.PAGE, "过期", "Setting", 40, true, null, 0, "/custom/page",
-							"system:menu:read", List.of()),
-					BusinessWriteFixtures.metadata()))
-				.hasMessageContaining("其他操作");
 		});
 	}
 
-	/** 目录编码稳定、内置保护、版本冲突与审计失败均在真实PG事务验证。 */
+	/** 目录编码稳定、内置保护、审计失败均在真实PG事务验证。 */
 	@Test
 	void protectsOperationTypeContractsAndRollsBackAuditFailure() {
 		withContext(context -> {
 			var types = context.getBean(io.ontoaxis.basic.service.OperationTypeService.class);
-			var custom = types.create(
-					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "检查", "", true, 10, null),
+			var custom = types.create(new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "检查", "", true, 10),
 					BusinessWriteFixtures.metadata());
-			assertThatThrownBy(() -> types.create(
-					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "重复", "", true, 10, null),
-					BusinessWriteFixtures.metadata()))
+			assertThatThrownBy(
+					() -> types.create(new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "重复", "", true, 10),
+							BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("已存在");
 			assertThatThrownBy(() -> types.update(custom.id(),
-					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("other", "改编码", "", true, 10, 0),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("other", "改编码", "", true, 10),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("不可修改");
 			types.update(custom.id(),
-					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "新名称", "", false, 10, 0),
+					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "新名称", "", false, 10),
 					BusinessWriteFixtures.metadata());
-			assertThatThrownBy(() -> types.update(custom.id(),
-					new io.ontoaxis.basic.dto.OperationTypeCommandDTO("inspect", "旧版", "", true, 10, 0),
-					BusinessWriteFixtures.metadata()))
-				.hasMessageContaining("其他操作");
 			var builtin = types.findOperationTypeOptions()
 				.stream()
 				.filter(type -> "read".equals(type.code()))
@@ -431,7 +485,7 @@ class MenuManagementTest {
 			var database = context.getBean(DSLContext.class);
 			database.execute(
 					"alter table sys_change_audit_log add constraint reject_type_audit check (resource_type <> 'OPERATION_TYPE' OR operation <> 'CREATE') not valid");
-			types.create(new io.ontoaxis.basic.dto.OperationTypeCommandDTO("rollback", "保存成功", "", true, 10, null),
+			types.create(new io.ontoaxis.basic.dto.OperationTypeCommandDTO("rollback", "保存成功", "", true, 10),
 					BusinessWriteFixtures.metadata());
 			assertThat(types.findTypes("rollback", 1, 20).total()).isEqualTo(1);
 		});
@@ -445,15 +499,15 @@ class MenuManagementTest {
 			for (String route : List.of("https://outside.invalid/page", "//outside/page", "/a/../b", "/a/%2f/b",
 					"/a?x=1", "/a#fragment", "/a\\b", "/trailing/")) {
 				assertThatThrownBy(() -> menus.create(new MenuCommandDTO("system", MenuType.PAGE, "拒绝", "Setting", 40,
-						true, null, null, route, "system:menu:read", List.of()), BusinessWriteFixtures.metadata()))
+						true, null, route, "system:menu:read", List.of()), BusinessWriteFixtures.metadata()))
 					.hasMessageContaining("路由");
 			}
-			var first = menus.create(new MenuCommandDTO("system", MenuType.PAGE, "新页面", "Setting", 40, true, null, null,
+			var first = menus.create(new MenuCommandDTO("system", MenuType.PAGE, "新页面", "Setting", 40, true, null,
 					"/custom/free-path", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
 			assertThat(first.entryCode()).isNull();
 			assertThatThrownBy(
 					() -> menus.create(
-							new MenuCommandDTO("system", MenuType.PAGE, "重复路由", "Setting", 50, true, null, null,
+							new MenuCommandDTO("system", MenuType.PAGE, "重复路由", "Setting", 50, true, null,
 									"/custom/free-path", "system:menu:read", List.of()),
 							BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("路由已被");
@@ -465,12 +519,12 @@ class MenuManagementTest {
 				.orElseThrow();
 			var binding = new io.ontoaxis.basic.dto.MenuOperationDTO(type.id(), "修改", "system:menu:update", true, 10);
 			assertThatThrownBy(() -> menus.update(first.id(),
-					new MenuCommandDTO("system", MenuType.PAGE, "重复操作", "Setting", 40, true, null, 0,
-							"/custom/free-path", "system:menu:read", List.of(binding, binding)),
+					new MenuCommandDTO("system", MenuType.PAGE, "重复操作", "Setting", 40, true, null, "/custom/free-path",
+							"system:menu:read", List.of(binding, binding)),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("重复");
-			menus.update(first.id(),
-					new MenuCommandDTO("system", MenuType.PAGE, "业务绑定", "Setting", 40, true, null, 0,
+			menus.update(
+					first.id(), new MenuCommandDTO("system", MenuType.PAGE, "业务绑定", "Setting", 40, true, null,
 							"/custom/free-path", "system:menu:read", List.of(binding)),
 					BusinessWriteFixtures.metadata());
 			var unchanged = menus.listMenus()
@@ -478,12 +532,11 @@ class MenuManagementTest {
 				.filter(menu -> first.id().equals(menu.id()))
 				.findFirst()
 				.orElseThrow();
-			assertThat(unchanged.version()).isEqualTo(1);
 			assertThat(unchanged.operations()).hasSize(1);
 		});
 	}
 
-	/** 路由与操作同菜单版本回滚，导航只基于当前页面权限且带全部配置操作。 */
+	/** 路由与操作同菜单事务回滚，导航只基于当前页面权限且带全部配置操作。 */
 	@Test
 	void returnsConfiguredOperationsAndRollsBackTheWholeMenuChange() {
 		withContext(context -> {
@@ -499,7 +552,7 @@ class MenuManagementTest {
 			var operation = new io.ontoaxis.basic.dto.MenuOperationDTO(type.id(), "业务执行", "system:menu:update", true,
 					10);
 			var menu = menus.create(
-					new MenuCommandDTO("system", MenuType.PAGE, "动态页面", "Setting", 40, true, null, null,
+					new MenuCommandDTO("system", MenuType.PAGE, "动态页面", "Setting", 40, true, null,
 							"/dynamic/implemented-in-frontend", "system:menu:read", List.of(operation)),
 					BusinessWriteFixtures.metadata());
 			var navigation = context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus();
@@ -511,7 +564,7 @@ class MenuManagementTest {
 			var database = context.getBean(DSLContext.class);
 			database.execute(
 					"alter table sys_change_audit_log add constraint reject_menu_update check (resource_type <> 'MENU' OR operation <> 'UPDATE')");
-			menus.update(menu.id(), new MenuCommandDTO("system", MenuType.PAGE, "保存成功", "Setting", 40, true, null, 0,
+			menus.update(menu.id(), new MenuCommandDTO("system", MenuType.PAGE, "保存成功", "Setting", 40, true, null,
 					"/changed/path", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
 			var unchanged = menus.listMenus()
 				.stream()
@@ -520,7 +573,6 @@ class MenuManagementTest {
 				.orElseThrow();
 			assertThat(unchanged.routePath()).isEqualTo("/changed/path");
 			assertThat(unchanged.operations()).isEmpty();
-			assertThat(unchanged.version()).isEqualTo(1);
 			when(authorization.currentPermissions()).thenReturn(Set.of());
 			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
 				.isEmpty();
@@ -556,8 +608,6 @@ class MenuManagementTest {
 			assertThat(
 					database.fetchOne("select enabled from sys_menu where id='duplicate-menus'").get(0, Boolean.class))
 				.isFalse();
-			assertThat(database.fetchOne("select version from sys_menu where id='custom-menus'").get(0, Integer.class))
-				.isEqualTo(3);
 			assertThat(database.fetchOne("select count(*) from sys_menu_route where menu_id='duplicate-menus'")
 				.get(0, Integer.class)).isZero();
 			assertThat(database.fetchOne("select count(*) from sys_menu_operation where menu_id='custom-menus'")
@@ -588,18 +638,15 @@ class MenuManagementTest {
 	}
 
 	/**
-	 * 编辑仍拒绝旧版本，HTTP删除无需请求体或版本并保留引用保护。
+	 * 编辑保存后直接生效，HTTP删除无需请求体或版本并保留引用保护。
 	 */
 	@Test
-	void enforcesVersionsAndChildReferences() {
+	void updatesMenusAndProtectsChildren() {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
-			MenuDTO menu = service.create(directory(null, "新增目录", null), BusinessWriteFixtures.metadata());
-			MenuDTO updated = service.update(menu.id(), directory(null, "修改目录", 0), BusinessWriteFixtures.metadata());
-			assertThat(updated.version()).isEqualTo(1);
-			assertThatThrownBy(
-					() -> service.update(menu.id(), directory(null, "过期", 0), BusinessWriteFixtures.metadata()))
-				.hasMessageContaining("其他操作");
+			MenuDTO menu = service.create(directory(null, "新增目录"), BusinessWriteFixtures.metadata());
+			MenuDTO updated = service.update(menu.id(), directory(null, "修改目录"), BusinessWriteFixtures.metadata());
+			assertThat(updated.name()).isEqualTo("修改目录");
 			assertThatThrownBy(() -> service.delete("system", BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("子菜单");
 			var noStoreInterceptor = new org.springframework.web.servlet.mvc.WebContentInterceptor();
@@ -618,7 +665,7 @@ class MenuManagementTest {
 			assertThat(createdAudit.get("actor_issuer", String.class)).isEqualTo("https://idp.invalid/realms/test");
 			assertThat(createdAudit.get("actor_subject", String.class)).isEqualTo("menu-admin");
 			assertThat(createdAudit.get("parent", String.class)).isEqualTo("null");
-			assertThat(createdAudit.get("fields", Integer.class)).isEqualTo(12);
+			assertThat(createdAudit.get("fields", Integer.class)).isEqualTo(11);
 
 			assertThat(context.getBean(DSLContext.class)
 				.fetchOne("select count(*) from sys_change_audit_log where resource_type='MENU'")
@@ -632,13 +679,13 @@ class MenuManagementTest {
 		withContext(context -> {
 			var service = context.getBean(MenuService.class);
 			var application = service.create(
-					new MenuCommandDTO(null, MenuType.APPLICATION, "独立应用", "Menu", 0, true, null, null),
+					new MenuCommandDTO(null, MenuType.APPLICATION, "独立应用", "Menu", 0, true, null),
 					BusinessWriteFixtures.metadata());
 			var directory = service.create(
-					new MenuCommandDTO(application.id(), MenuType.DIRECTORY, "业务目录", "Folder", 0, true, null, null),
+					new MenuCommandDTO(application.id(), MenuType.DIRECTORY, "业务目录", "Folder", 0, true, null),
 					BusinessWriteFixtures.metadata());
 			var page = service.create(new MenuCommandDTO(directory.id(), MenuType.PAGE, "业务页面", "Menu", 0, true, null,
-					null, "/custom/type-page", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
+					"/custom/type-page", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
 			assertThat(service.listMenus()).filteredOn(menu -> menu.id().equals(application.id()))
 				.extracting(MenuDTO::menuType)
 				.containsExactly(MenuType.APPLICATION);
@@ -647,15 +694,15 @@ class MenuManagementTest {
 				.containsExactly(MenuType.DIRECTORY);
 			assertThat(page.menuType()).isEqualTo(MenuType.PAGE);
 			assertThatThrownBy(() -> service.create(
-					new MenuCommandDTO(application.id(), MenuType.APPLICATION, "嵌套应用", "Menu", 0, true, null, null),
+					new MenuCommandDTO(application.id(), MenuType.APPLICATION, "嵌套应用", "Menu", 0, true, null),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("根节点");
-			assertThatThrownBy(() -> service.create(
-					new MenuCommandDTO(null, MenuType.DIRECTORY, "根目录", "Menu", 0, true, null, null),
-					BusinessWriteFixtures.metadata()))
+			assertThatThrownBy(
+					() -> service.create(new MenuCommandDTO(null, MenuType.DIRECTORY, "根目录", "Menu", 0, true, null),
+							BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("目录和页面");
 			assertThatThrownBy(() -> service.create(
-					new MenuCommandDTO(page.id(), MenuType.DIRECTORY, "页面下目录", "Menu", 0, true, null, null),
+					new MenuCommandDTO(page.id(), MenuType.DIRECTORY, "页面下目录", "Menu", 0, true, null),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("父菜单");
 		});
@@ -667,17 +714,17 @@ class MenuManagementTest {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
 			MenuDTO created = service.create(
-					new MenuCommandDTO(null, MenuType.APPLICATION, "图标测试", "lucide:database", 0, true, null, null),
+					new MenuCommandDTO(null, MenuType.APPLICATION, "图标测试", "lucide:database", 0, true, null),
 					BusinessWriteFixtures.metadata());
 			assertThat(created.icon()).isEqualTo("lucide:database");
 			MenuDTO legacyIcon = service.create(
-					new MenuCommandDTO(null, MenuType.APPLICATION, "原图标", "Menu", 1, true, null, null),
+					new MenuCommandDTO(null, MenuType.APPLICATION, "原图标", "Menu", 1, true, null),
 					BusinessWriteFixtures.metadata());
 			assertThat(legacyIcon.icon()).isEqualTo("Menu");
 			for (String invalidIcon : List.of("lucide:unknown-not-real", "https://example.com/icon.svg",
 					"<svg onload=alert(1)>")) {
 				assertThatThrownBy(() -> service.create(
-						new MenuCommandDTO(null, MenuType.APPLICATION, "拒绝", invalidIcon, 0, true, null, null),
+						new MenuCommandDTO(null, MenuType.APPLICATION, "拒绝", invalidIcon, 0, true, null),
 						BusinessWriteFixtures.metadata()))
 					.hasMessageContaining("图标");
 			}
@@ -691,32 +738,31 @@ class MenuManagementTest {
 	void rejectsInvalidTreesAndInputs() {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
-			MenuDTO parent = service.create(directory(null, "父目录", null), BusinessWriteFixtures.metadata());
-			MenuDTO child = service.create(directory(parent.id(), "子目录", null), BusinessWriteFixtures.metadata());
+			MenuDTO parent = service.create(directory(null, "父目录"), BusinessWriteFixtures.metadata());
+			MenuDTO child = service.create(directory(parent.id(), "子目录"), BusinessWriteFixtures.metadata());
 			assertThatThrownBy(
-					() -> service.update(parent.id(), directory(child.id(), "环", 0), BusinessWriteFixtures.metadata()))
+					() -> service.update(parent.id(), directory(child.id(), "环"), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("循环");
-			assertThatThrownBy(
-					() -> service.create(directory("missing", "无效父级", null), BusinessWriteFixtures.metadata()))
+			assertThatThrownBy(() -> service.create(directory("missing", "无效父级"), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("父菜单");
 			assertThatThrownBy(
-					() -> service.create(directory("system-menus", "无效父级", null), BusinessWriteFixtures.metadata()))
+					() -> service.create(directory("system-menus", "无效父级"), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("父菜单");
 			assertThatThrownBy(() -> service.create(new MenuCommandDTO("system", MenuType.PAGE, "未知", "Setting", 0,
-					true, null, null, "/unknown", "unknown:read", List.of()), BusinessWriteFixtures.metadata()))
+					true, null, "/unknown", "unknown:read", List.of()), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("已注册");
 			assertThatThrownBy(() -> service.create(
-					new MenuCommandDTO(null, MenuType.APPLICATION, "无效", "<script>", 0, true, null, null),
+					new MenuCommandDTO(null, MenuType.APPLICATION, "无效", "<script>", 0, true, null),
 					BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("图标");
 			String id = child.id();
 			for (int depth = 3; depth <= 8; depth++)
-				id = service.create(directory(id, "目录" + depth, null), BusinessWriteFixtures.metadata()).id();
+				id = service.create(directory(id, "目录" + depth), BusinessWriteFixtures.metadata()).id();
 			String deepest = id;
-			assertThatThrownBy(() -> service.create(directory(deepest, "第九层", null), BusinessWriteFixtures.metadata()))
+			assertThatThrownBy(() -> service.create(directory(deepest, "第九层"), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("8层");
-			assertThatThrownBy(() -> service.update(parent.id(), directory("system", "移动超深子树", 0),
-					BusinessWriteFixtures.metadata()))
+			assertThatThrownBy(
+					() -> service.update(parent.id(), directory("system", "移动超深子树"), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("8层");
 		});
 	}
@@ -727,7 +773,7 @@ class MenuManagementTest {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
 			assertThatThrownBy(() -> service.create(new MenuCommandDTO(null, MenuType.PAGE, "根页面", "Setting", 0, true,
-					null, null, "/root-page", "system:menu:read", List.of()), BusinessWriteFixtures.metadata()))
+					null, "/root-page", "system:menu:read", List.of()), BusinessWriteFixtures.metadata()))
 				.hasMessageContaining("页面必须");
 		});
 	}
@@ -737,13 +783,13 @@ class MenuManagementTest {
 	void reparentsExistingRootPagesIndependently() {
 		withContext(context -> {
 			DSLContext database = context.getBean(DSLContext.class);
-			database.execute(
-					"insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code,version) values "
-							+ "('legacy-a',null,'PAGE','旧页面A','Setting',30,true,'system.menus',0),"
-							+ "('legacy-b',null,'PAGE','旧页面B','Setting',40,true,'system.menus',0)");
+			database
+				.execute("insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code) values "
+						+ "('legacy-a',null,'PAGE','旧页面A','Setting',30,true,'system.menus'),"
+						+ "('legacy-b',null,'PAGE','旧页面B','Setting',40,true,'system.menus')");
 			MenuService service = context.getBean(MenuService.class);
 			MenuDTO updated = service.update("legacy-a", new MenuCommandDTO("system", MenuType.PAGE, "旧页面A", "Setting",
-					30, true, "system.menus", 0, "/legacy/a", "system:menu:read", List.of()),
+					30, true, "system.menus", "/legacy/a", "system:menu:read", List.of()),
 					BusinessWriteFixtures.metadata());
 			assertThat(updated.parentId()).isEqualTo("system");
 			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
@@ -761,7 +807,7 @@ class MenuManagementTest {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
 			AuthorizationService authorization = context.getBean(AuthorizationService.class);
-			service.create(directory(null, "空目录", null), BusinessWriteFixtures.metadata());
+			service.create(directory(null, "空目录"), BusinessWriteFixtures.metadata());
 			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
 				.extracting(io.ontoaxis.core.dto.NavigationItemDTO::id)
 				.containsExactly("system-menus", "system");
@@ -770,12 +816,12 @@ class MenuManagementTest {
 				.isEmpty();
 			when(authorization.currentPermissions()).thenReturn(Set.of(MenuPermissions.MANAGE_PERMISSION));
 			service.update("system",
-					new MenuCommandDTO(null, MenuType.APPLICATION, "系统管理", "Setting", 100, false, null, 0),
+					new MenuCommandDTO(null, MenuType.APPLICATION, "系统管理", "Setting", 100, false, null),
 					BusinessWriteFixtures.metadata());
 			assertThat(context.getBean(io.ontoaxis.access.service.NavigationService.class).findVisibleMenus())
 				.isEmpty();
 			assertThat(service.listMenus()).isNotEmpty();
-			assertThat(service.create(directory(null, "无调用者业务写入", null), BusinessWriteFixtures.metadata())).isNotNull();
+			assertThat(service.create(directory(null, "无调用者业务写入"), BusinessWriteFixtures.metadata())).isNotNull();
 			org.mockito.Mockito.verify(authorization, org.mockito.Mockito.never())
 				.checkPermission(org.mockito.ArgumentMatchers.anyString());
 		});
@@ -791,12 +837,12 @@ class MenuManagementTest {
 			MenuService service = context.getBean(MenuService.class);
 			dsl.execute(
 					"alter table sys_change_audit_log add constraint reject_audit check (resource_type <> 'MENU' OR operation <> 'CREATE')");
-			assertThat(service.create(directory(null, "保存成功", null), BusinessWriteFixtures.metadata())).isNotNull();
+			assertThat(service.create(directory(null, "保存成功"), BusinessWriteFixtures.metadata())).isNotNull();
 			assertThat(service.listMenus()).hasSize(12);
 			assertThat(dsl.fetchOne("select count(*) from sys_change_audit_log where resource_type='MENU'")
 				.get(0, Integer.class)).isZero();
 			dsl.execute("alter table sys_change_audit_log drop constraint reject_audit");
-			assertThat(service.create(directory(null, "恢复", null), BusinessWriteFixtures.metadata())).isNotNull();
+			assertThat(service.create(directory(null, "恢复"), BusinessWriteFixtures.metadata())).isNotNull();
 		});
 	}
 
@@ -850,8 +896,8 @@ class MenuManagementTest {
 		withContext(context -> {
 			DSLContext dsl = context.getBean(DSLContext.class);
 			dsl.execute("""
-					insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code,version)
-					select 'bulk-' || i,null,'APPLICATION','目录','Folder',0,true,null,0
+					insert into sys_menu (id,parent_id,menu_type,name,icon,sort_order,enabled,entry_code)
+					select 'bulk-' || i,null,'APPLICATION','目录','Folder',0,true,null
 					from generate_series(1, 499 - (select count(*) from sys_menu)) i
 					""");
 			MenuService service = context.getBean(MenuService.class);
@@ -862,7 +908,7 @@ class MenuManagementTest {
 						login();
 						try {
 							start.await();
-							service.create(directory(null, "并发" + index, null), BusinessWriteFixtures.metadata());
+							service.create(directory(null, "并发" + index), BusinessWriteFixtures.metadata());
 							return true;
 						}
 						catch (InterruptedException exception) {
@@ -892,8 +938,8 @@ class MenuManagementTest {
 	void serializesConcurrentCycleChecks() {
 		withContext(context -> {
 			MenuService service = context.getBean(MenuService.class);
-			MenuDTO first = service.create(directory(null, "甲", null), BusinessWriteFixtures.metadata());
-			MenuDTO second = service.create(directory(null, "乙", null), BusinessWriteFixtures.metadata());
+			MenuDTO first = service.create(directory(null, "甲"), BusinessWriteFixtures.metadata());
+			MenuDTO second = service.create(directory(null, "乙"), BusinessWriteFixtures.metadata());
 			CountDownLatch start = new CountDownLatch(1);
 			try (var executor = Executors.newFixedThreadPool(2)) {
 				List<CompletableFuture<Boolean>> tasks = java.util.stream.IntStream.range(0, 2)
@@ -903,7 +949,7 @@ class MenuManagementTest {
 							start.await();
 							MenuDTO own = index == 0 ? first : second;
 							MenuDTO other = index == 0 ? second : first;
-							service.update(own.id(), directory(other.id(), own.name(), 0),
+							service.update(own.id(), directory(other.id(), own.name()),
 									BusinessWriteFixtures.metadata());
 							return true;
 						}
@@ -978,12 +1024,11 @@ class MenuManagementTest {
 	 * 构造目录输入。
 	 * @param parent 父级
 	 * @param name 名称
-	 * @param version 版本
 	 * @return 输入
 	 */
-	private MenuCommandDTO directory(String parent, String name, Integer version) {
+	private MenuCommandDTO directory(String parent, String name) {
 		return new MenuCommandDTO(parent, parent == null ? MenuType.APPLICATION : MenuType.DIRECTORY, name, "Folder", 0,
-				true, null, version);
+				true, null);
 	}
 
 	/**

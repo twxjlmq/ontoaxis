@@ -41,24 +41,24 @@ public interface OperationTypeService {
 	/**
 	 * 新增操作类型。
 	 * @param command 类型定义
-	 * @param metadata 服务端审计身份及目标版本前置条件
+	 * @param metadata 服务端审计身份
 	 * @return 新建目录项
 	 */
 	OperationTypeDTO create(OperationTypeCommandDTO command, WriteMetadataDTO metadata);
 
 	/**
-	 * 按版本修改操作类型。
+	 * 修改操作类型。
 	 * @param id 类型ID
-	 * @param command 版本和完整定义
-	 * @param metadata 服务端审计身份及目标版本前置条件
-	 * @return 新版本目录项
+	 * @param command 完整定义
+	 * @param metadata 服务端审计身份
+	 * @return 更新结果目录项
 	 */
 	OperationTypeDTO update(String id, OperationTypeCommandDTO command, WriteMetadataDTO metadata);
 
 	/**
 	 * 删除无引用的非内置类型。
 	 * @param id 无引用且非内置的目录项ID
-	 * @param metadata 服务端审计身份及目标版本前置条件
+	 * @param metadata 服务端审计身份
 	 */
 	void delete(String id, WriteMetadataDTO metadata);
 

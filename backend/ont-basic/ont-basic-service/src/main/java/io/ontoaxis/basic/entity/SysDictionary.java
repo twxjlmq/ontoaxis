@@ -1,36 +1,23 @@
 package io.ontoaxis.basic.entity;
 
-import java.util.List;
-import java.util.ArrayList;
-import java.util.Map;
-import java.util.stream.Collectors;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OrderBy;
-
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 
-import io.ontoaxis.basic.dto.DictionaryItemDTO;
 import io.ontoaxis.core.Auditable;
 import io.ontoaxis.core.entity.AbstractRecordEntity;
-import org.hibernate.annotations.Fetch;
-import org.hibernate.annotations.FetchMode;
 
 /**
- * 系统字典当前定义，选项和类型共用乐观版本。
+ * 系统字典树节点。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
 @Entity
 @Access(AccessType.FIELD)
-@Table(name = "sys_dictionary", comment = "系统字典当前定义，选项和类型共用乐观版本")
+@Table(name = "sys_dictionary", comment = "系统字典树节点")
 public class SysDictionary extends AbstractRecordEntity implements Auditable {
 
 	@Column(name = "code", length = 64, nullable = false, updatable = false, comment = "稳定字典编码")
@@ -45,15 +32,11 @@ public class SysDictionary extends AbstractRecordEntity implements Auditable {
 	@Column(name = "sort_order", nullable = false, comment = "显示顺序")
 	private Integer sortOrder;
 
-	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
-	@JoinColumn(name = "dictionary_id", nullable = false)
-	@OrderBy("sortOrder, code")
-	@Fetch(FetchMode.SUBSELECT)
-	private List<SysDictionaryItem> items = new ArrayList<>();
+	@Column(name = "parent_id", length = 50, comment = "直接上级")
+	private String parentId;
 
-	@Version
-	@Column(name = "version", nullable = false, comment = "字典乐观锁版本")
-	private Integer version;
+	@Column(name = "remark", length = 500, comment = "备注")
+	private String remark;
 
 	/**
 	 * @return 稳定字典编码
@@ -112,39 +95,31 @@ public class SysDictionary extends AbstractRecordEntity implements Auditable {
 	}
 
 	/**
-	 * @return 同一版本的有限字典项
+	 * @return 直接上级
 	 */
-	public List<DictionaryItemDTO> getItems() {
-		return this.items.stream().map(SysDictionaryItem::snapshot).toList();
+	public String getParentId() {
+		return this.parentId;
 	}
 
 	/**
-	 * 复用已有节点，删除本次明确移除的节点。
-	 * @param items 已校验的完整字典项
+	 * @param parentId 直接上级
 	 */
-	public void setItems(List<DictionaryItemDTO> items) {
-		Map<String, SysDictionaryItem> existing = this.items.stream()
-			.collect(Collectors.toMap(SysDictionaryItem::getId, item -> item));
-		this.items.clear();
-		for (DictionaryItemDTO item : items) {
-			SysDictionaryItem child = existing.computeIfAbsent(item.id(), id -> new SysDictionaryItem());
-			child.apply(item);
-			this.items.add(child);
-		}
+	public void setParentId(String parentId) {
+		this.parentId = parentId;
 	}
 
 	/**
-	 * @return 字典乐观锁版本
+	 * @return 备注
 	 */
-	public Integer getVersion() {
-		return this.version;
+	public String getRemark() {
+		return this.remark;
 	}
 
 	/**
-	 * @param version 字典乐观锁版本
+	 * @param remark 备注
 	 */
-	public void setVersion(Integer version) {
-		this.version = version;
+	public void setRemark(String remark) {
+		this.remark = remark;
 	}
 
 }

@@ -72,7 +72,7 @@ public class DefaultOperationTypeService implements OperationTypeService {
 			throw conflict("操作类型编码已存在");
 		}
 		OperationTypeDTO type = new OperationTypeDTO(UUID.randomUUID().toString(), command.code(),
-				command.name().strip(), command.description(), false, command.enabled(), command.sortOrder(), 0);
+				command.name().strip(), command.description(), false, command.enabled(), command.sortOrder());
 		this.operationTypeRepositoryOperations.insert(type, metadata);
 		return type;
 	}
@@ -86,13 +86,10 @@ public class DefaultOperationTypeService implements OperationTypeService {
 		if (!before.code().equals(command.code())) {
 			throw invalid("操作类型编码不可修改");
 		}
-		if (command.version() == null || command.version() != before.version()) {
-			throw conflict("操作类型已被其他操作修改，请刷新");
-		}
+
 		OperationTypeDTO after = new OperationTypeDTO(before.id(), before.code(), command.name().strip(),
-				command.description(), before.builtin(), command.enabled(), command.sortOrder(),
-				Math.addExact(before.version(), 1));
-		if (!this.operationTypeRepositoryOperations.update(after, before.version(), metadata)) {
+				command.description(), before.builtin(), command.enabled(), command.sortOrder());
+		if (!this.operationTypeRepositoryOperations.update(after, metadata)) {
 			throw conflict("操作类型已被其他操作修改，请刷新");
 		}
 		return after;

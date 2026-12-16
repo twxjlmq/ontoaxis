@@ -115,9 +115,15 @@ public final class SystemAuditEvents {
 			return Map.of("code", code, "value", value);
 		}
 		if (resource instanceof DictionaryDTO dictionary) {
-			return Map.of("id", dictionary.id(), "code", dictionary.code(), "name", dictionary.name(), "enabled",
-					dictionary.enabled(), "sortOrder", dictionary.sortOrder(), "items", dictionary.items(), "version",
-					dictionary.version());
+			Map<String, Object> state = new LinkedHashMap<>();
+			state.put("id", dictionary.id());
+			state.put("parentId", dictionary.parentId());
+			state.put("name", dictionary.name());
+			state.put("code", dictionary.code());
+			state.put("enabled", dictionary.enabled());
+			state.put("sortOrder", dictionary.sortOrder());
+			state.put("remark", dictionary.remark());
+			return state;
 		}
 		if (resource instanceof MenuDTO menu) {
 			Map<String, Object> state = new LinkedHashMap<>();
@@ -129,7 +135,6 @@ public final class SystemAuditEvents {
 			state.put("sortOrder", menu.sortOrder());
 			state.put("enabled", menu.enabled());
 			state.put("entryCode", menu.entryCode());
-			state.put("version", menu.version());
 			state.put("routePath", menu.routePath());
 			state.put("accessPermissionCode", menu.accessPermissionCode());
 			state.put("operations", menu.operations());
@@ -137,8 +142,7 @@ public final class SystemAuditEvents {
 		}
 		if (resource instanceof OperationTypeDTO type) {
 			return Map.of("id", type.id(), "code", type.code(), "name", type.name(), "description", type.description(),
-					"builtin", type.builtin(), "enabled", type.enabled(), "sortOrder", type.sortOrder(), "version",
-					type.version());
+					"builtin", type.builtin(), "enabled", type.enabled(), "sortOrder", type.sortOrder());
 		}
 		if (resource instanceof RoleDTO role) {
 			return Map.of("roleId", role.id(), "code", role.code(), "name", role.name(), "enabled", role.enabled(),

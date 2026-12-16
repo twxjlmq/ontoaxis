@@ -106,16 +106,10 @@ async function save() {
     busy.value = true
     error.value = ''
     try {
-        await saveOperationType(
-            props.value?.id ?? null,
-            props.value
-                ? {
-                      ...draft,
-                      name: draft.name.trim(),
-                      version: props.value.version,
-                  }
-                : { ...draft, name: draft.name.trim() }
-        )
+        await saveOperationType(props.value?.id ?? null, {
+            ...draft,
+            name: draft.name.trim(),
+        })
         emit('saved')
     } catch (e) {
         error.value = failureMessage(e)

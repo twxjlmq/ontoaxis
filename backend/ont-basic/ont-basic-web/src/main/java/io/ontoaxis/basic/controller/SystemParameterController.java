@@ -60,12 +60,12 @@ public class SystemParameterController {
 	}
 
 	/**
-	 * 按版本保存系统参数。
+	 * 保存系统参数。
 	 * @param id 系统参数标识
-	 * @param command 按版本保存系统参数的输入
+	 * @param command 保存系统参数的输入
 	 * @return 操作结果
 	 */
-	@Operation(operationId = "parameterUpdate", summary = "按版本保存系统参数")
+	@Operation(operationId = "parameterUpdate", summary = "保存系统参数")
 	@PostMapping("/{id}/update")
 	@RequiresPermission(value = SystemParameterPermissions.UPDATE, label = "修改系统参数")
 	public DataResponse<SystemParameterVO> update(
@@ -73,8 +73,8 @@ public class SystemParameterController {
 			@Valid @RequestBody UpdateSystemParameterVO command) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationMetadataContext.requireCurrent());
-		return DataResponse.success(SystemParameterVO
-			.fromDTO(this.systemParameterService.update(id, command.value(), command.version(), metadata)));
+		return DataResponse
+			.success(SystemParameterVO.fromDTO(this.systemParameterService.update(id, command.value(), metadata)));
 	}
 
 }

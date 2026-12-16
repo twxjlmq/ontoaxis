@@ -21,16 +21,10 @@ public interface SystemParameterService {
 	/**
 	 * @param id 已登记的配置标识
 	 * @param value 新的整数值
-	 * @param version 预期版本
 	 * @param metadata 可信操作人
 	 * @return 保存后的生效值
 	 */
-	SystemParameterDTO update(String id, int value, int version, WriteMetadataDTO metadata);
-
-	/**
-	 * @return 当前写入事务允许的单个字典项数
-	 */
-	int getDictionaryItemLimit();
+	SystemParameterDTO update(String id, int value, WriteMetadataDTO metadata);
 
 	/**
 	 * @return 当前写入事务允许的操作类型总数

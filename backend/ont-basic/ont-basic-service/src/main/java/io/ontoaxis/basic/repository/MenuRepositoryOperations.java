@@ -38,12 +38,11 @@ public interface MenuRepositoryOperations {
 	void insert(MenuDTO menu, WriteMetadataDTO metadata);
 
 	/**
-	 * 按版本更新。
+	 * 更新。
 	 * @param menu 菜单
-	 * @param expectedVersion 预期版本
 	 * @return 是否成功
 	 */
-	boolean update(MenuDTO menu, int expectedVersion, WriteMetadataDTO metadata);
+	boolean update(MenuDTO menu, WriteMetadataDTO metadata);
 
 	/**
 	 * 按标识删除。

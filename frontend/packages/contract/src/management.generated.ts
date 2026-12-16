@@ -344,6 +344,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/dictionary/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按根编码或上级标识分页查询可选下级 */
+        get: operations["dictionaryChildren"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/dictionary/create": {
         parameters: {
             query?: never;
@@ -353,25 +370,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 新增字典与选项 */
+        /** 新增字典节点 */
         post: operations["dictionaryCreate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/system/dictionary/item-limit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 读取字典项数量上限 */
-        get: operations["dictionaryItemLimit"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -387,6 +387,23 @@ export interface paths {
         };
         /** 分页查询字典 */
         get: operations["dictionaryList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/dictionary/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按根编码获取启用的字典树 */
+        get: operations["dictionaryTree"];
         put?: never;
         post?: never;
         delete?: never;
@@ -438,7 +455,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 按版本更新字典与选项 */
+        /** 更新字典节点 */
         post: operations["dictionaryUpdate"];
         delete?: never;
         options?: never;
@@ -881,7 +898,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 按版本修改操作类型。 */
+        /** 修改操作类型。 */
         post: operations["operationTypeUpdate"];
         delete?: never;
         options?: never;
@@ -915,7 +932,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 按版本保存系统参数 */
+        /** 保存系统参数 */
         post: operations["parameterUpdate"];
         delete?: never;
         options?: never;
@@ -1451,21 +1468,6 @@ export interface components {
             msg: string;
         };
         /** @description 包含单个数据对象的响应 */
-        DataResponseInteger: {
-            /**
-             * Format: int32
-             * @description HTTP 状态码
-             */
-            code: number;
-            /**
-             * Format: int32
-             * @description 响应数据
-             */
-            data: number;
-            /** @description 可公开的响应提示 */
-            msg: string;
-        };
-        /** @description 包含单个数据对象的响应 */
         DataResponseIssuedTokenVO: {
             /**
              * Format: int32
@@ -1600,23 +1602,16 @@ export interface components {
             /** @description 可公开的响应提示 */
             msg: string;
         };
-        /** @description 字典项明细 */
-        DictionaryItemVO: {
-            /** @description 稳定选项编码 */
+        /** @description 可选字典树节点 */
+        DictionaryTreeVO: {
+            /** @description 直接下级 */
+            children: components["schemas"]["DictionaryTreeVO"][];
+            /** @description 编码 */
             code: string;
-            /** @description 是否启用 */
-            enabled: boolean;
-            /** @description 已有字典项标识，新增不传 */
+            /** @description 标识 */
             id: string;
-            /** @description 选项名称 */
+            /** @description 名称 */
             name: string;
-            /** @description 上级选项编码，一级选项为空 */
-            parentCode?: string | null;
-            /**
-             * Format: int32
-             * @description 显示顺序
-             */
-            sortOrder: number;
         };
         /** @description 字典管理定义 */
         DictionaryVO: {
@@ -1624,30 +1619,21 @@ export interface components {
             code: string;
             /** @description 是否启用 */
             enabled: boolean;
+            /** @description 管理列表是否有下级 */
+            hasChildren?: boolean | null;
             /** @description 字典标识 */
             id: string;
-            /** @description 本版本的字典项 */
-            items: components["schemas"]["DictionaryItemVO"][];
             /** @description 字典名称 */
             name: string;
+            /** @description 上级标识，根节点为空 */
+            parentId?: string | null;
+            /** @description 备注 */
+            remark?: string | null;
             /**
              * Format: int32
              * @description 显示顺序
              */
             sortOrder: number;
-            /**
-             * Format: int32
-             * @description 当前字典版本
-             */
-            version: number;
-        };
-        /** @description 删除时确认的字典版本 */
-        DictionaryVersionVO: {
-            /**
-             * Format: int32
-             * @description 预期版本
-             */
-            version: number;
         };
         /** @description 调整本地访问状态 */
         DirectoryAccessVO: {
@@ -1770,14 +1756,26 @@ export interface components {
             msg: string;
         };
         /** @description 包含列表数据的响应 */
-        ListResponseDictionaryItemVO: {
+        ListResponseDictionaryTreeVO: {
             /**
              * Format: int32
              * @description HTTP 状态码
              */
             code: number;
             /** @description 响应数据 */
-            data: components["schemas"]["DictionaryItemVO"][];
+            data: components["schemas"]["DictionaryTreeVO"][];
+            /** @description 可公开的响应提示 */
+            msg: string;
+        };
+        /** @description 包含列表数据的响应 */
+        ListResponseDictionaryVO: {
+            /**
+             * Format: int32
+             * @description HTTP 状态码
+             */
+            code: number;
+            /** @description 响应数据 */
+            data: components["schemas"]["DictionaryVO"][];
             /** @description 可公开的响应提示 */
             msg: string;
         };
@@ -1993,7 +1991,7 @@ export interface components {
          * @enum {string}
          */
         MenuType: "APPLICATION" | "DIRECTORY" | "PAGE";
-        /** @description 菜单展示配置与编辑版本。 */
+        /** @description 菜单展示配置。 */
         MenuVO: {
             /** @description 页面读取权限，目录为空 */
             accessPermissionCode: string | null;
@@ -2020,11 +2018,6 @@ export interface components {
              * @description 同级排序值
              */
             sortOrder: number;
-            /**
-             * Format: int32
-             * @description 菜单编辑版本
-             */
-            version: number;
         };
         /** @description 表示执行层所需的只读导航配置投影。 */
         NavigationItemDTO: {
@@ -2053,11 +2046,6 @@ export interface components {
              * @description 同级排序值
              */
             sortOrder: number;
-            /**
-             * Format: int32
-             * @description 配置版本
-             */
-            version: number;
         };
         /** @description 站内消息接收偏好 */
         NotificationPreferencesVO: {
@@ -2103,11 +2091,6 @@ export interface components {
              * @description 排序值
              */
             sortOrder: number;
-            /**
-             * Format: int32
-             * @description 编辑版本
-             */
-            version: number;
         };
         /** @description 统一分页结果，不将jOOQ或模块内部分页类型暴露为HTTP包装。 */
         PageDataAuditEntryVO: {
@@ -2471,44 +2454,23 @@ export interface components {
              */
             version: number;
         };
-        /** @description 编辑选项的输入 */
-        SaveDictionaryItemVO: {
-            /** @description 稳定选项编码 */
-            code: string;
-            /** @description 是否启用 */
-            enabled: boolean;
-            /** @description 已有字典项标识，新增不传 */
-            id?: string | null;
-            /** @description 选项名称 */
-            name: string;
-            /** @description 上级选项编码，一级选项为空 */
-            parentCode?: string | null;
-            /**
-             * Format: int32
-             * @description 显示顺序
-             */
-            sortOrder: number;
-        };
-        /** @description 新增或整体保存字典 */
+        /** @description 新增或修改字典节点 */
         SaveDictionaryVO: {
             /** @description 稳定字典编码 */
             code: string;
             /** @description 是否启用 */
             enabled: boolean;
-            /** @description 完整选项集合 */
-            items: components["schemas"]["SaveDictionaryItemVO"][];
             /** @description 字典名称 */
             name: string;
+            /** @description 上级标识，根节点为空 */
+            parentId?: string | null;
+            /** @description 备注 */
+            remark?: string | null;
             /**
              * Format: int32
              * @description 显示顺序
              */
             sortOrder: number;
-            /**
-             * Format: int32
-             * @description 更新时必须携带的版本
-             */
-            version?: number | null;
         };
         /** @description 创建菜单或整体更新菜单配置；应用、目录、页面使用明确类型，按钮在页面下独立配置。 */
         SaveMenuVO: {
@@ -2538,13 +2500,8 @@ export interface components {
              * @description 同级显示顺序，范围0至100000，数值越小越靠前
              */
             sortOrder: number;
-            /**
-             * Format: int32
-             * @description 更新时必填的当前菜单版本；创建时省略，过期版本返回409
-             */
-            version?: number | null;
         };
-        /** @description 提供操作类型新增或完整更新命令，版本仅更新时必需。 */
+        /** @description 提供操作类型新增或完整更新命令。 */
         SaveOperationTypeVO: {
             /** @description 稳定语义编码，更新不能改变 */
             code: string;
@@ -2559,11 +2516,6 @@ export interface components {
              * @description 零至十万排序值
              */
             sortOrder: number;
-            /**
-             * Format: int32
-             * @description 更新预期版本，创建可空
-             */
-            version?: number | null;
         };
         /** @description 数据范围保存请求。 */
         SaveRoleDataScopeVO: {
@@ -2617,11 +2569,6 @@ export interface components {
              * @description 当前生效的整数
              */
             value: number;
-            /**
-             * Format: int32
-             * @description 当前参数版本
-             */
-            version: number;
         };
         /** @description 修改角色请求。 */
         UpdateRoleVO: {
@@ -2642,11 +2589,6 @@ export interface components {
              * @description 新的参数值
              */
             value: number;
-            /**
-             * Format: int32
-             * @description 预期版本
-             */
-            version: number;
         };
         /** @description 通用选择组件选项及说明 */
         ValueLabelDescriptionVOString: {
@@ -4069,6 +4011,80 @@ export interface operations {
             };
         };
     };
+    dictionaryChildren: {
+        parameters: {
+            query?: {
+                /** @description 根编码，与上级标识二选一 */
+                code?: string;
+                /** @description 上级标识 */
+                parentId?: string;
+                /** @description 页码，从1开始 */
+                page?: number;
+                /** @description 每页条数 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseDictionaryVO"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
     dictionaryCreate: {
         parameters: {
             query?: never;
@@ -4138,74 +4154,11 @@ export interface operations {
             };
         };
     };
-    dictionaryItemLimit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DataResponseInteger"];
-                };
-            };
-            /** @description 参数或业务规则不满足 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BaseResponse"];
-                };
-            };
-            /** @description 未登录或会话失效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BaseResponse"];
-                };
-            };
-            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BaseResponse"];
-                };
-            };
-            /** @description 目标不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BaseResponse"];
-                };
-            };
-            /** @description 版本、引用或状态冲突 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BaseResponse"];
-                };
-            };
-        };
-    };
     dictionaryList: {
         parameters: {
             query?: {
+                /** @description 上级标识，留空查询根字典 */
+                parentId?: string;
                 /** @description 字典名称或编码 */
                 query?: string;
                 /** @description 页码，从1开始 */
@@ -4275,6 +4228,74 @@ export interface operations {
             };
         };
     };
+    dictionaryTree: {
+        parameters: {
+            query: {
+                /** @description 根编码 */
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListResponseDictionaryTreeVO"];
+                };
+            };
+            /** @description 参数或业务规则不满足 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 未登录或会话失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 准入、功能、数据权限或 CSRF 校验拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+            /** @description 版本、引用或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseResponse"];
+                };
+            };
+        };
+    };
     dictionaryDelete: {
         parameters: {
             query?: never;
@@ -4285,11 +4306,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DictionaryVersionVO"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -4365,7 +4382,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListResponseDictionaryItemVO"];
+                    "application/json": components["schemas"]["ListResponseDictionaryVO"];
                 };
             };
             /** @description 参数或业务规则不满足 */

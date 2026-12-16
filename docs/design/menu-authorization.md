@@ -18,7 +18,7 @@ system管理ont_menu树，menuType明确区分APPLICATION应用、DIRECTORY目�
 
 system管理ont_operation_type统一动作标识。code稳定，name可调整，内置及已引用类型不可删除。停用禁止新增引用，允许已引用配置保留。新建类型不会生成按钮、接口或新的实际业务权限。
 
-菜单的ont_menu_operation关联操作类型、显示名称、已注册permissionCode、排序和启停。同一菜单不能重复操作类型。类型ID用于引用，operationCode由服务端派生；前端不会根据“删除”等显示名称猜测行为。菜单编辑以主表version保护整次树/路由/操作修改，并在业务提交成功后通知辅助审计消费者。
+菜单的ont_menu_operation关联操作类型、显示名称、已注册permissionCode、排序和启停。同一菜单不能重复操作类型。类型ID用于引用，operationCode由服务端派生；前端不会根据“删除”等显示名称猜测行为。菜单编辑在树锁保护下统一写入菜单、路由和操作绑定。
 
 例如菜单/system/menus绑定read编码system:menu:read，其create操作绑定system:menu:create，update绑定system:menu:update，delete绑定system:menu:delete。管理员可调整显示、布局、操作组合和已注册能力绑定，但不会改变接口上RequiresPermission声明的保护语义，也不会因编辑菜单自行获得权限。
 

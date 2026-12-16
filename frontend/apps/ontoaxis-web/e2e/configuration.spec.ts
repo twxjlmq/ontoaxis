@@ -5,26 +5,11 @@ const dictionary = {
     id: 'priority',
     code: 'priority',
     name: '优先级',
-    version: 0,
     enabled: true,
     sortOrder: 0,
-    items: [
-        { id: 'high', code: 'high', name: '高', enabled: true, sortOrder: 1 },
-        { id: 'low', code: 'low', name: '低', enabled: true, sortOrder: 2 },
-    ],
+    hasChildren: false,
 }
 const parameters = [
-    {
-        id: 'limit',
-        code: 'dictionary.item-limit',
-        name: '单个字典的选项上限',
-        description: '新增字典或增加选项时生效。降低上限不会删除已有选项。',
-        minimum: 1,
-        maximum: 200,
-        defaultValue: 100,
-        value: 100,
-        version: 0,
-    },
     {
         id: 'types',
         code: 'operation-type.limit',
@@ -34,132 +19,131 @@ const parameters = [
         maximum: 500,
         defaultValue: 500,
         value: 500,
-        version: 0,
     },
 ]
-test('字典选项校验、多层关系与停用', async ({ page }) => {
+test('逐级新增字典节点、展开与停用', async ({ page }) => {
     await configurationWorkspace(page)
     await page.setViewportSize({ width: 1440, height: 960 })
-    let current: typeof dictionary | null = null
-    let writes = 0
+    const rows = new Map<
+        string,
+        typeof dictionary & { parentId: string | null }
+    >()
     await page.route('**/api/system/dictionary/**', async (route) => {
         const url = new URL(route.request().url())
-        const path = url.pathname
         let data: unknown
-        if (path.endsWith('/list'))
-            data = {
-                items: current ? [current] : [],
-                total: current ? 1 : 0,
-                page: 1,
-                pageSize: 20,
-            }
-        else if (path.endsWith('/item-limit')) data = 2
-        else {
-            writes++
+        if (url.pathname.endsWith('/list')) {
+            const items = [...rows.values()].filter(
+                (row) => row.parentId === url.searchParams.get('parentId')
+            )
+            data = { items, total: items.length, page: 1, pageSize: 20 }
+        } else {
             const body = route.request().postDataJSON()
-            if (path.endsWith('/create')) {
-                expect(body.code).toBe('priority')
-                expect(
-                    body.items.map((item: { code: string }) => item.code)
-                ).toEqual(['high', 'low'])
-                expect(body.items[1].parentCode).toBe('high')
-                current = {
-                    ...dictionary,
-                    items: body.items.map((item: { code: string }) => ({
-                        ...item,
-                        id: item.code,
-                    })),
-                }
-            } else if (path.endsWith('/update')) {
-                expect(body.version).toBe(0)
-                expect(body.items[0].id).toBe('high')
-                expect(body.items[0].enabled).toBe(false)
-                current = {
-                    ...dictionary,
-                    ...body,
-                    version: 2,
-                }
-            } else throw new Error('意外请求 ' + path)
-            data = current
+            expect(body).not.toHaveProperty('items')
+            const row = { ...dictionary, ...body, id: body.code }
+            if (row.parentId) rows.get(row.parentId)!.hasChildren = true
+            rows.set(row.id, row)
+            data = row
         }
         await route.fulfill({ json: { code: 200, msg: '成功', data } })
     })
     await page.goto('/system/dictionaries')
     const button = (name: string) =>
         page.getByRole('button', { name, exact: true })
-    await button('新增字典').click()
     const dialog = page.getByRole('dialog')
     const field = (name: string) =>
         dialog.getByRole('textbox', { name, exact: true })
-    await field('字典名称').fill('优先级')
-    await field('字典编码').fill('priority')
-    for (const i of [1, 2]) {
-        await button('添加选项').click()
-        await field('选项名称 ' + i).fill(i === 1 ? '高' : '低')
-        await field('选项编码 ' + i).fill('high')
+    for (const [name, code, parent] of [
+        ['地区', 'region', ''],
+        ['广东省', '44', '地区'],
+        ['广州市', '4401', '广东省'],
+    ]) {
+        if (parent)
+            await page
+                .getByRole('row')
+                .filter({ hasText: parent })
+                .getByRole('button', { name: '新增下级' })
+                .click()
+        else await button('新增字典').click()
+        await field('字典名称').fill(name)
+        await field('字典编码').fill(code)
+        await button('保存字典').click()
+        await expect(dialog).not.toBeVisible()
+        await expect(page.getByText(name, { exact: true })).toBeVisible()
     }
-    await expect(button('添加选项')).toBeDisabled()
-    await button('保存字典').click()
-    await expect(dialog.getByRole('alert')).toContainText('重复')
-    expect(writes).toBe(0)
-    await field('选项编码 2').fill('low')
-    await button('移除选项 1').click()
-    await expect(field('选项编码 1')).toHaveValue('low')
-    await expect(field('选项名称 1')).toHaveValue('低')
-    await field('选项编码 1').fill('high')
-    await field('选项名称 1').fill('高')
-    await button('添加选项').click()
-    await field('选项编码 2').fill('low')
-    await field('选项名称 2').fill('低')
-    await dialog.getByRole('combobox', { name: '上级选项 2' }).click()
-    await page.getByRole('treeitem', { name: '高' }).click()
-    await button('保存字典').click()
-    await expect(dialog).not.toBeVisible()
-    await expectActionIcons(page.getByRole('main'), [
-        '新增字典',
-        '编辑',
-        '查看',
-        '删除',
-    ])
-    await expect(button('发布')).toHaveCount(0)
-    await button('编辑').click()
+    expect(rows.get('4401')?.parentId).toBe('44')
+    await page.reload()
+    await button('展开地区').click()
+    await button('展开广东省').click()
+    await page
+        .getByRole('row')
+        .filter({ hasText: '广州市' })
+        .getByRole('button', { name: '编辑' })
+        .click()
     await expect(field('字典编码')).toBeDisabled()
-    await expect(button('移除选项 1')).toBeDisabled()
-    const enabled = page.getByRole('switch', { name: '启用选项 1' })
-    await dialog.locator('.el-switch').filter({ has: enabled }).click()
-    await expect(enabled).not.toBeChecked()
-    await field('选项名称 1').fill('紧急')
-    await page.screenshot({
-        path: '../.local/dictionary-edit.png',
-        animations: 'disabled',
-    })
+    await expect(dialog).toContainText('地区 (region) / 广东省 (44)')
+    await dialog.locator('.el-switch').click()
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390)
-    await page.screenshot({
-        path: '../.local/dictionary-mobile.png',
-        animations: 'disabled',
-    })
     await button('保存字典').click()
     await expect(dialog).not.toBeVisible()
-    await button('查看').click()
-    await expect(dialog.getByText('紧急', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('低', { exact: true })).toBeVisible()
-    await button('关闭').click()
-    expect(writes).toBe(2)
+    expect(rows.get('4401')?.enabled).toBe(false)
 })
 
-test('字典删除遇到版本冲突时先刷新，再由用户确认新版', async ({ page }) => {
+test('分支加载失败可重试，分页追加下级并保护父节点', async ({ page }) => {
     await configurationWorkspace(page)
-    let version = 0
+    let attempts = 0
+    await page.route('**/api/system/dictionary/list**', (route) => {
+        const params = new URL(route.request().url()).searchParams
+        const child = params.has('parentId')
+        if (child && ++attempts === 1)
+            return route.fulfill({
+                status: 500,
+                json: { code: 500, msg: '加载失败' },
+            })
+        const offset = Number(params.get('page')) === 1 ? 0 : 20
+        const items = child
+            ? Array.from({ length: offset ? 1 : 20 }, (_, i) => ({
+                  ...dictionary,
+                  id: String(offset + i),
+                  parentId: dictionary.id,
+                  code: String(offset + i),
+                  name: '条目' + (offset + i),
+              }))
+            : [{ ...dictionary, hasChildren: true }]
+        return route.fulfill({
+            json: {
+                code: 200,
+                msg: '成功',
+                data: { items, total: child ? 21 : 1 },
+            },
+        })
+    })
+    await page.goto('/system/dictionaries')
+    const button = (name: string) =>
+        page.getByRole('button', { name, exact: true })
+    await expect(button('删除')).toBeDisabled()
+    await button('展开优先级').click()
+    await expect(
+        page.getByText('操作未完成，请检查输入或稍后重试。')
+    ).toBeVisible()
+    await button('展开优先级').click()
+    await button('加载更多下级').click()
+    await expect(page.getByText('条目0', { exact: true })).toBeVisible()
+    await expect(page.getByText('条目20', { exact: true })).toBeVisible()
+    await expect(button('加载更多下级')).toHaveCount(0)
+})
+
+test('字典删除遇到引用冲突时刷新后重新确认', async ({ page }) => {
+    await configurationWorkspace(page)
+    let attempts = 0
     const deletes: unknown[] = []
     await page.route('**/api/system/dictionary/list**', (route) => {
         const items =
-            version < 2
+            attempts < 2
                 ? [
                       {
                           ...dictionary,
-                          version,
-                          name: version ? '紧急程度' : '优先级',
+                          name: attempts ? '紧急程度' : '优先级',
                       },
                   ]
                 : []
@@ -173,11 +157,11 @@ test('字典删除遇到版本冲突时先刷新，再由用户确认新版', as
     })
     await page.route('**/api/system/dictionary/priority/delete', (route) => {
         deletes.push(route.request().postDataJSON())
-        version++
-        return version === 1
+        attempts++
+        return attempts === 1
             ? route.fulfill({
                   status: 409,
-                  json: { code: 409, msg: '版本冲突' },
+                  json: { code: 409, msg: '引用冲突' },
               })
             : route.fulfill({ json: { code: 200, msg: '成功' } })
     })
@@ -190,15 +174,15 @@ test('字典删除遇到版本冲突时先刷新，再由用户确认新版', as
     await expect(page.getByRole('alert')).toContainText('刷新后重试')
     await button('重试').click()
     await expect(page.getByText('紧急程度', { exact: true })).toBeVisible()
-    expect(deletes).toEqual([{ version: 0 }])
+    expect(deletes).toEqual([{}])
     await button('删除').click()
     await expect(page.getByRole('dialog')).toContainText('紧急程度')
     await button('确认删除').click()
     await expect(page.getByText('暂无字典', { exact: true })).toBeVisible()
-    expect(deletes).toEqual([{ version: 0 }, { version: 1 }])
+    expect(deletes).toEqual([{}, {}])
 })
 
-test('参数范围、版本冲突、刷新与恢复默认', async ({ page }) => {
+test('参数范围、写入失败、刷新与恢复默认', async ({ page }) => {
     await configurationWorkspace(page)
     await page.setViewportSize({ width: 1440, height: 960 })
     await page.emulateMedia({ colorScheme: 'dark' })
@@ -211,16 +195,14 @@ test('参数范围、版本冲突、刷新与恢复默认', async ({ page }) => 
             })
         writes++
         const body = route.request().postDataJSON()
-        expect(body.version).toBe(rows[0].version)
+        expect(body).not.toHaveProperty('version')
         if (writes === 1) {
-            rows[0].version++
             rows[0].value = 42
             return route.fulfill({
                 status: 409,
                 json: { code: 409, msg: '冲突' },
             })
         }
-        rows[0].version++
         rows[0].value = body.value
         await route.fulfill({ json: { code: 200, msg: '成功', data: rows[0] } })
     })
@@ -231,10 +213,10 @@ test('参数范围、版本冲突、刷新与恢复默认', async ({ page }) => 
     await expect(
         page
             .getByRole('row')
-            .filter({ hasText: '单个字典的选项上限' })
+            .filter({ hasText: '操作类型总数上限' })
             .getByRole('cell')
             .nth(1)
-    ).toHaveText('100')
+    ).toHaveText('500')
     await page.screenshot({
         path: '../.local/system-parameters.png',
         animations: 'disabled',
@@ -242,7 +224,7 @@ test('参数范围、版本冲突、刷新与恢复默认', async ({ page }) => 
     await button('编辑').first().click()
     const dialog = page.getByRole('dialog')
     const input = dialog.getByRole('spinbutton')
-    await expect(input).toHaveAttribute('aria-valuemax', '200')
+    await expect(input).toHaveAttribute('aria-valuemax', '500')
     await input.fill('50')
     await input.blur()
     await button('保存参数').click()
@@ -259,12 +241,12 @@ test('参数范围、版本冲突、刷新与恢复默认', async ({ page }) => 
         animations: 'disabled',
     })
     await button('恢复默认').click()
-    await expect(input).toHaveValue('100')
+    await expect(input).toHaveValue('500')
     expect(writes).toBe(1)
     await button('保存参数').click()
     await expect(dialog).not.toBeVisible()
     expect(writes).toBe(2)
-    expect(rows[0].value).toBe(100)
+    expect(rows[0].value).toBe(500)
 })
 
 test('只读权限仍可查看字典和参数，不能执行写操作', async ({ page }) => {

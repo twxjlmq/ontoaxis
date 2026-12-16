@@ -6,7 +6,7 @@
 
 Controller公开入口声明权限编码、可选目标参数及数据来源。access执行功能权限、数据范围与必要的通用防提权约束。Controller不主动check/authorize，只做协议适配，消费已检查的目标版本及可信actor元数据。
 
-Controller 通过 `AuthorizationMetadataContext.requireCurrent()` 读取本次授权元数据。已有目标 ID 时使用 `requireMatchingTarget(id)` 核对目标并取回同一份元数据。拦截器在 finally 中恢复外层调用或清理线程变量。客户端不能提供已经授权或管理员标志替代检查；角色或菜单目标在授权后变化，业务前置版本比较返回409，必须重新授权。
+Controller 通过 `AuthorizationMetadataContext.requireCurrent()` 读取本次授权元数据。已有目标 ID 时使用 `requireMatchingTarget(id)` 核对目标并取回同一份元数据。拦截器在 finally 中恢复外层调用或清理线程变量。客户端不能提供已经授权或管理员标志替代检查；角色目标在授权后变化，业务前置版本比较返回409，必须重新授权。
 
 ## basic 业务层
 

@@ -66,13 +66,12 @@ public interface OperationTypeRepositoryOperations {
 	void insert(OperationTypeDTO type, WriteMetadataDTO metadata);
 
 	/**
-	 * 按版本修改操作类型。
+	 * 修改操作类型。
 	 * @param type 新状态
-	 * @param expectedVersion 预期版本
 	 * @param metadata 可信写入元数据
 	 * @return 更新是否成功
 	 */
-	boolean update(OperationTypeDTO type, int expectedVersion, WriteMetadataDTO metadata);
+	boolean update(OperationTypeDTO type, WriteMetadataDTO metadata);
 
 	/**
 	 * 检查菜单是否引用类型。

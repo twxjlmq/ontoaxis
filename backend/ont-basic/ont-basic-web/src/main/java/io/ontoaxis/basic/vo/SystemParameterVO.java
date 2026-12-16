@@ -14,7 +14,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param maximum 最大值
  * @param defaultValue 默认值
  * @param value 当前生效的整数
- * @param version 当前参数版本
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -26,14 +25,13 @@ public record SystemParameterVO(@Schema(description = "参数标识", requiredMo
 		@Schema(description = "最小值", requiredMode = Schema.RequiredMode.REQUIRED) int minimum,
 		@Schema(description = "最大值", requiredMode = Schema.RequiredMode.REQUIRED) int maximum,
 		@Schema(description = "默认值", requiredMode = Schema.RequiredMode.REQUIRED) int defaultValue,
-		@Schema(description = "当前生效的整数", requiredMode = Schema.RequiredMode.REQUIRED) int value,
-		@Schema(description = "当前参数版本", requiredMode = Schema.RequiredMode.REQUIRED) int version) {
+		@Schema(description = "当前生效的整数", requiredMode = Schema.RequiredMode.REQUIRED) int value) {
 	/**
 	 * @param source 业务快照
 	 * @return 管理页面所需的字段
 	 */
 	public static SystemParameterVO fromDTO(SystemParameterDTO source) {
 		return new SystemParameterVO(source.id(), source.code(), source.name(), source.description(), source.minimum(),
-				source.maximum(), source.defaultValue(), source.value(), source.version());
+				source.maximum(), source.defaultValue(), source.value());
 	}
 }

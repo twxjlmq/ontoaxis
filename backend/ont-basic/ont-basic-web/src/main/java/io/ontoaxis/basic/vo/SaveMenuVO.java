@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import io.ontoaxis.core.enums.MenuType;
@@ -25,7 +24,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param sortOrder 同级显示顺序，范围0至100000，数值越小越靠前
  * @param enabled 是否启用当前节点；停用隐藏该节点及其子树，不自动撤销已授予的权限
  * @param entryCode 已废弃的保留入口编码，不参与路由或授权；新配置留空，应用和目录必须为空
- * @param version 更新时必填的当前菜单版本；创建时省略，过期版本返回409
  * @param routePath 页面必填的已实现前端绝对路径，例如/system/roles；应用和目录必须为空，不接受外部地址、查询参数或片段
  * @param accessPermissionCode 页面必填的已注册且启用的读取权限编码，例如system:role:read；应用和目录必须为空
  * @param operations 仅页面可配置的按钮操作；最多50项，同一操作类型不能重复；省略或空列表表示无操作，更新时整体替换
@@ -49,8 +47,6 @@ public record SaveMenuVO(
 				requiredMode = Schema.RequiredMode.REQUIRED) @NotNull Boolean enabled,
 		@Schema(deprecated = true, description = "已废弃的保留入口编码，不参与路由或授权；新配置留空，应用和目录必须为空",
 				requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) @Size(max = 120) String entryCode,
-		@Schema(description = "更新时必填的当前菜单版本；创建时省略，过期版本返回409", requiredMode = Schema.RequiredMode.NOT_REQUIRED,
-				nullable = true) @PositiveOrZero Integer version,
 		@Schema(description = "页面必填的已实现前端绝对路径，例如/system/roles；应用和目录必须为空，不接受外部地址、查询参数或片段",
 				requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true) @Size(max = 256) String routePath,
 		@Schema(description = "页面必填的已注册且启用的读取权限编码，例如system:role:read；应用和目录必须为空",
@@ -75,11 +71,10 @@ public record SaveMenuVO(
 	 * @param sortOrder 同级菜单显示顺序，数值越小越靠前
 	 * @param enabled 是否启用当前菜单节点
 	 * @param entryCode 已废弃的保留入口编码，新配置留空
-	 * @param version 更新时的当前菜单版本，创建时可省略
 	 */
 	public SaveMenuVO(String parentId, String menuType, String name, String icon, Integer sortOrder, Boolean enabled,
-			String entryCode, Integer version) {
-		this(parentId, menuType, name, icon, sortOrder, enabled, entryCode, version, null, null, List.of());
+			String entryCode) {
+		this(parentId, menuType, name, icon, sortOrder, enabled, entryCode, null, null, List.of());
 	}
 
 	/**
@@ -88,6 +83,6 @@ public record SaveMenuVO(
 	 */
 	public MenuCommandDTO toDTO() {
 		return new MenuCommandDTO(parentId, MenuType.valueOf(menuType), name, icon, sortOrder, enabled, entryCode,
-				version, routePath, accessPermissionCode, operations.stream().map(MenuOperationVO::toDTO).toList());
+				routePath, accessPermissionCode, operations.stream().map(MenuOperationVO::toDTO).toList());
 	}
 }

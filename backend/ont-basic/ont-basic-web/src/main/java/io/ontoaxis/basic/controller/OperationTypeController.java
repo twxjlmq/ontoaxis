@@ -101,12 +101,12 @@ public class OperationTypeController {
 	}
 
 	/**
-	 * 按版本修改操作类型。
+	 * 修改操作类型。
 	 * @param id 类型ID
-	 * @param command 完整定义及版本
-	 * @return 新版本
+	 * @param command 完整定义
+	 * @return 更新结果
 	 */
-	@Operation(operationId = "operationTypeUpdate", summary = "按版本修改操作类型。")
+	@Operation(operationId = "operationTypeUpdate", summary = "修改操作类型。")
 	@PostMapping("/{id}/update")
 	@RequiresPermission(value = OperationTypePermissions.UPDATE_PERMISSION, label = "修改操作类型")
 	public DataResponse<OperationTypeVO> update(

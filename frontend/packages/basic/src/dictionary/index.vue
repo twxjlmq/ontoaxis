@@ -2,9 +2,9 @@
     <ont-list-page
         v-model="query"
         title="字典管理"
-        description="管理字典及多层字典项，保存后立即生效。"
+        description="展开节点查看下级。停用节点后，整条分支不再可选。"
         search-label="搜索字典"
-        search-placeholder="输入字典编码或名称"
+        search-placeholder="输入根字典编码或名称"
         :loading="loading"
         :error="error"
         :page="page"
@@ -24,24 +24,40 @@
         </template>
         <ont-data-table
             :data="items"
+            row-key="id"
+            :expand-row-keys="expanded"
+            @expand-change="toggle"
             empty-text="暂无字典">
             <dictionary-column
                 prop="name"
                 label="字典名称"
-                min-width="150"
-                show-overflow-tooltip />
+                min-width="240">
+                <template #default="{ row }">
+                    <el-button
+                        v-if="row.hasChildren && !row.children?.length"
+                        :aria-label="'展开' + row.name"
+                        link
+                        type="primary"
+                        :loading="row.loading"
+                        @click="loadChildren(row)">
+                        <ont-icon name="lucide:chevron-right" />
+                    </el-button>
+                    {{ row.name }}
+                    <el-button
+                        v-if="row.more && expanded.includes(row.id)"
+                        link
+                        type="primary"
+                        :loading="row.loading"
+                        @click="loadChildren(row, true)">
+                        加载更多下级
+                    </el-button>
+                </template>
+            </dictionary-column>
             <dictionary-column
                 prop="code"
                 label="编码"
                 min-width="138"
                 show-overflow-tooltip />
-            <dictionary-column
-                label="字典项"
-                width="85">
-                <template #default="{ row }">
-                    {{ row.items.length }} 项
-                </template>
-            </dictionary-column>
             <dictionary-column
                 label="状态"
                 width="86">
@@ -60,6 +76,17 @@
                 <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
+                            v-if="canOperate(dictionaryPath, 'create')"
+                            link
+                            type="primary"
+                            :disabled="busy || row.loading"
+                            @click="openEditor(null, row)">
+                            <template #icon>
+                                <ont-icon name="lucide:plus" />
+                            </template>
+                            新增下级
+                        </el-button>
+                        <el-button
                             link
                             type="primary"
                             @click="viewing = row">
@@ -73,7 +100,9 @@
                             link
                             type="primary"
                             :disabled="busy"
-                            @click="openEditor(row)">
+                            @click="
+                                openEditor(row, nodes.get(row.parentId ?? ''))
+                            ">
                             <template #icon>
                                 <ont-icon name="lucide:square-pen" />
                             </template>
@@ -84,7 +113,12 @@
                             v-if="canOperate(dictionaryPath, 'delete')"
                             link
                             type="danger"
-                            :disabled="busy"
+                            :disabled="busy || !!row.hasChildren"
+                            :title="
+                                row.hasChildren
+                                    ? '请先移动或删除下级节点'
+                                    : undefined
+                            "
                             @click="pending = row">
                             <template #icon>
                                 <ont-icon name="lucide:trash" />
@@ -102,6 +136,8 @@
                     canOperate(dictionaryPath, editing ? 'update' : 'create')
                 "
                 :value="editing"
+                :parent="parent"
+                :parents="parents"
                 @close="showEditor = false"
                 @saved="handleSaved" />
             <dictionary-view
@@ -111,7 +147,7 @@
             <ont-confirm-dialog
                 v-if="pending"
                 title="删除字典"
-                :message="`确认删除字典“${pending.name}”及其全部选项？`"
+                :message="`确认删除字典“${pending.name}”？有下级的节点不能直接删除。`"
                 confirm-icon="lucide:trash"
                 confirm-text="确认删除"
                 @close="pending = null"
@@ -142,9 +178,45 @@ import DictionaryEditor from './edit.vue'
 import DictionaryView from './view.vue'
 
 defineOptions({ name: 'OntDictionariesPage' })
-const DictionaryColumn = ElTableColumn<Dictionary>
+type TreeNode = Dictionary & {
+    children?: TreeNode[]
+    request?: symbol
+    loading?: boolean
+    more?: boolean
+    page?: number
+}
+const DictionaryColumn = ElTableColumn<TreeNode>
+const expanded = ref<string[]>([])
+const parent = ref<TreeNode | null>(null)
+const nodes = computed(() => {
+    const index = new Map<string, TreeNode>()
+    const pending = [...items.value]
+    while (pending.length) {
+        const node = pending.pop()!
+        index.set(node.id, node)
+        if (node.children) pending.push(...node.children)
+    }
+    return index
+})
+const parents = computed(() => {
+    if (!parent.value || !editing.value) return []
+    let root = parent.value
+    while (root.parentId) root = nodes.value.get(root.parentId)!
+    const options: { id: string; label: string }[] = []
+    const pending = [{ node: root, prefix: '' }]
+    while (pending.length) {
+        const { node, prefix } = pending.pop()!
+        if (node.id === editing.value.id) continue
+        const label = prefix + node.name + ' (' + node.code + ')'
+        options.push({ id: node.id, label })
+        for (const child of node.children ?? []) {
+            pending.push({ node: child, prefix: label + ' / ' })
+        }
+    }
+    return options
+})
 const { canOperate } = usePermissions()
-const items = ref<Dictionary[]>([])
+const items = ref<TreeNode[]>([])
 const total = ref(0)
 const query = ref('')
 const page = ref(1)
@@ -158,6 +230,7 @@ const pending = ref<Dictionary | null>(null)
 const actionWidth = computed(
     () =>
         90 +
+        (canOperate(dictionaryPath, 'create') ? 100 : 0) +
         ['update', 'delete'].filter((action) =>
             canOperate(dictionaryPath, action)
         ).length *
@@ -172,6 +245,7 @@ async function load() {
     try {
         const result = await fetchDictionaries(filter, page.value)
         if (request !== sequence) return
+        expanded.value = []
         items.value = result.items
         total.value = result.total
     } catch (e) {
@@ -192,17 +266,49 @@ function changePage(next: number) {
     page.value = next
     void load()
 }
-function openEditor(value: Dictionary | null) {
+function toggle(row: TreeNode, open: boolean) {
+    expanded.value = expanded.value.filter((id) => id !== row.id)
+    if (open) expanded.value.push(row.id)
+}
+async function loadChildren(row: TreeNode, append = false) {
+    if (row.loading && append) return
+    const request = sequence
+    const token = Symbol()
+    row.request = token
+    row.loading = true
+    try {
+        const next = append ? (row.page ?? 0) + 1 : 1
+        const result = await fetchDictionaries('', next, row.id)
+        if (request !== sequence || row.request !== token) return
+        row.children = [
+            ...(append ? (row.children ?? []) : []),
+            ...result.items,
+        ]
+        row.page = next
+        row.more = row.children.length < result.total
+        row.hasChildren = result.total > 0
+        toggle(row, row.hasChildren)
+    } catch (e) {
+        if (request === sequence && row.request === token)
+            ElMessage.error(failureMessage(e))
+    } finally {
+        if (row.request === token) row.loading = false
+    }
+}
+function openEditor(value: Dictionary | null, upper?: TreeNode) {
+    parent.value = upper ?? null
     editing.value = value
     showEditor.value = true
 }
-function handleSaved() {
+async function handleSaved(saved: Dictionary) {
     showEditor.value = false
     ElMessage.success('字典已保存')
-    if (!editing.value) {
+    if (saved.parentId && saved.parentId === parent.value?.id) {
+        await loadChildren(parent.value)
+    } else if (!editing.value) {
         query.value = ''
         search()
-    } else void load()
+    } else await load()
 }
 async function confirmAction() {
     if (!pending.value || busy.value) return
@@ -212,9 +318,11 @@ async function confirmAction() {
     busy.value = true
     try {
         await deleteDictionary(row)
-        if (items.value.length === 1 && page.value > 1) page.value--
+        const upper = nodes.value.get(row.parentId ?? '')
+        if (!upper && items.value.length === 1 && page.value > 1) page.value--
         ElMessage.success('字典已删除')
-        await load()
+        if (upper) await loadChildren(upper)
+        else await load()
     } catch (e) {
         error.value = failureMessage(e)
     } finally {

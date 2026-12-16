@@ -18,7 +18,7 @@ public interface MenuService {
 
 	/**
 	 * @param resourceId 菜单主键
-	 * @return 菜单当前版本及绑定的权限事实，不执行权限判定
+	 * @return 菜单及绑定的权限事实，不执行权限判定
 	 */
 	PermissionResourceDTO getPermissionResource(String resourceId);
 
@@ -37,7 +37,7 @@ public interface MenuService {
 	/**
 	 * 新增菜单并审计。
 	 * @param command 配置
-	 * @param metadata 服务端审计身份及目标版本前置条件
+	 * @param metadata 服务端审计身份
 	 * @return 新菜单
 	 */
 	MenuDTO create(MenuCommandDTO command, WriteMetadataDTO metadata);
@@ -45,16 +45,16 @@ public interface MenuService {
 	/**
 	 * 更新菜单并审计。
 	 * @param id 标识
-	 * @param command 配置和版本
-	 * @param metadata 服务端审计身份及目标版本前置条件
-	 * @return 新版本菜单
+	 * @param command 菜单配置
+	 * @param metadata 服务端审计身份
+	 * @return 更新后的菜单
 	 */
 	MenuDTO update(String id, MenuCommandDTO command, WriteMetadataDTO metadata);
 
 	/**
 	 * 删除无子项菜单。
 	 * @param id 标识
-	 * @param metadata 服务端审计身份及目标版本前置条件
+	 * @param metadata 服务端审计身份
 	 */
 	void delete(String id, WriteMetadataDTO metadata);
 

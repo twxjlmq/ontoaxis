@@ -13,7 +13,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param builtin 内置类型不可删除
  * @param enabled 是否允许新增引用
  * @param sortOrder 排序值
- * @param version 编辑版本
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -24,8 +23,7 @@ public record OperationTypeVO(@Schema(description = "稳定类型标识", requir
 		@Schema(description = "非空说明，可为空字符串", requiredMode = Schema.RequiredMode.REQUIRED) String description,
 		@Schema(description = "内置类型不可删除", requiredMode = Schema.RequiredMode.REQUIRED) boolean builtin,
 		@Schema(description = "是否允许新增引用", requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
-		@Schema(description = "排序值", requiredMode = Schema.RequiredMode.REQUIRED) int sortOrder,
-		@Schema(description = "编辑版本", requiredMode = Schema.RequiredMode.REQUIRED) int version) {
+		@Schema(description = "排序值", requiredMode = Schema.RequiredMode.REQUIRED) int sortOrder) {
 
 	/**
 	 * 从持久化模型提取接口展示字段。
@@ -34,6 +32,6 @@ public record OperationTypeVO(@Schema(description = "稳定类型标识", requir
 	 */
 	public static OperationTypeVO fromDTO(OperationTypeDTO model) {
 		return new OperationTypeVO(model.id(), model.code(), model.name(), model.description(), model.builtin(),
-				model.enabled(), model.sortOrder(), model.version());
+				model.enabled(), model.sortOrder());
 	}
 }

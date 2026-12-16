@@ -27,7 +27,6 @@ function parseMenu(value: unknown): Menu {
         routePath: nullableString(data.routePath),
         accessPermissionCode: nullableString(data.accessPermissionCode),
         operations: list(data.operations, parseMenuOperation),
-        version: integer(data.version),
     }
 }
 export async function fetchMenus() {

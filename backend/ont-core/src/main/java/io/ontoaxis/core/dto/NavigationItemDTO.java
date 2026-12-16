@@ -16,7 +16,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param sortOrder 同级排序值
  * @param enabled 导航启用状态
  * @param entryCode 受控入口编码，目录为空
- * @param version 配置版本
  * @param routePath 站内绝对路由，目录或待重配旧页面为空
  * @param accessPermissionCode 页面读取权限，目录为空
  * @param operations 当前菜单操作绑定
@@ -33,7 +32,6 @@ public record NavigationItemDTO(@Schema(description = "稳定菜单标识", requ
 		@Schema(description = "导航启用状态", requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
 		@Schema(description = "受控入口编码，目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
 				nullable = true) String entryCode,
-		@Schema(description = "配置版本", requiredMode = Schema.RequiredMode.REQUIRED) int version,
 		@Schema(description = "站内绝对路由，目录或待重配旧页面为空", requiredMode = Schema.RequiredMode.REQUIRED,
 				nullable = true) String routePath,
 		@Schema(description = "页面读取权限，目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
@@ -46,7 +44,7 @@ public record NavigationItemDTO(@Schema(description = "稳定菜单标识", requ
 
 	/** 保留旧只读投影构造，缺路由及权限时不授予页面访问。 */
 	public NavigationItemDTO(String id, String parentId, MenuType menuType, String name, String icon, int sortOrder,
-			boolean enabled, String entryCode, int version) {
-		this(id, parentId, menuType, name, icon, sortOrder, enabled, entryCode, version, null, null, List.of());
+			boolean enabled, String entryCode) {
+		this(id, parentId, menuType, name, icon, sortOrder, enabled, entryCode, null, null, List.of());
 	}
 }

@@ -7,31 +7,8 @@
             <h3>{{ dictionary.code }}</h3>
             <ont-status-tag :enabled="dictionary.enabled" />
         </div>
-        <ont-data-table
-            :data="tree"
-            row-key="code"
-            default-expand-all
-            empty-text="暂无字典项">
-            <el-table-column
-                prop="name"
-                label="选项名称"
-                min-width="155" />
-            <el-table-column
-                prop="code"
-                label="选项编码"
-                min-width="110" />
-            <el-table-column
-                prop="sortOrder"
-                label="排序"
-                width="74" />
-            <el-table-column
-                label="状态"
-                width="86">
-                <template #default="{ row }">
-                    <ont-status-tag :enabled="row.enabled" />
-                </template>
-            </el-table-column>
-        </ont-data-table>
+        <p>排序 {{ dictionary.sortOrder }}</p>
+        <p class="remark">{{ dictionary.remark || '暂无备注' }}</p>
         <template #footer>
             <el-button @click="emit('close')">
                 <template #icon><ont-icon name="lucide:x" /></template>
@@ -41,17 +18,15 @@
     </ont-management-dialog>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
-import {
-    OntDataTable,
-    OntIcon,
-    OntManagementDialog,
-    OntStatusTag,
-} from '@ontoaxis/ui'
+import { ElButton } from 'element-plus'
+import { OntIcon, OntManagementDialog, OntStatusTag } from '@ontoaxis/ui'
 import type { Dictionary } from './api'
-import { itemTree } from './tree'
-const props = defineProps<{ dictionary: Dictionary }>()
+defineProps<{ dictionary: Dictionary }>()
 const emit = defineEmits<{ close: [] }>()
-const tree = computed(() => itemTree(props.dictionary.items))
 </script>
+<style scoped>
+.remark {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+</style>

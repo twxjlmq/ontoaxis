@@ -5,7 +5,6 @@ import io.ontoaxis.core.Auditable;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 
 /**
  * 映射 sys_operation_type 的JPA持久化状态，不直接作为HTTP响应或变更事件快照。
@@ -41,11 +40,6 @@ public class SysOperationType extends io.ontoaxis.core.entity.AbstractRecordEnti
 	/** 稳定列表排序值。 */
 	@Column(name = "sort_order", nullable = false, comment = "稳定列表排序值")
 	private Integer sortOrder;
-
-	/** 乐观锁版本。 */
-	@Version
-	@Column(name = "version", nullable = false, comment = "乐观锁版本")
-	private Integer version;
 
 	/** JPA实例化入口，业务使用仓储创建并映射不可变快照。 */
 	public SysOperationType() {
@@ -133,20 +127,6 @@ public class SysOperationType extends io.ontoaxis.core.entity.AbstractRecordEnti
 	 */
 	public void setSortOrder(Integer sortOrder) {
 		this.sortOrder = sortOrder;
-	}
-
-	/**
-	 * @return 乐观锁版本
-	 */
-	public Integer getVersion() {
-		return this.version;
-	}
-
-	/**
-	 * @param version 乐观锁版本
-	 */
-	public void setVersion(Integer version) {
-		this.version = version;
 	}
 
 }

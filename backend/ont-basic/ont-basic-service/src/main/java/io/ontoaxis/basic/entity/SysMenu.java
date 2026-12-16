@@ -6,7 +6,6 @@ import io.ontoaxis.core.Auditable;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 
 import org.hibernate.annotations.ColumnDefault;
 
@@ -63,13 +62,6 @@ public class SysMenu extends AbstractRecordEntity implements Auditable {
 	 */
 	@Column(name = "entry_code", length = 120, comment = "编码")
 	private String entryCode;
-
-	/**
-	 * 乐观锁版本，每次编辑递增。
-	 */
-	@Version
-	@Column(name = "version", nullable = false, comment = "锁版本")
-	private Integer version;
 
 	/**
 	 * @return 父目录标识，根节点为空
@@ -167,20 +159,6 @@ public class SysMenu extends AbstractRecordEntity implements Auditable {
 	 */
 	public void setEntryCode(String entryCode) {
 		this.entryCode = entryCode;
-	}
-
-	/**
-	 * @return 乐观锁版本，每次编辑递增
-	 */
-	public Integer getVersion() {
-		return this.version;
-	}
-
-	/**
-	 * @param version 乐观锁版本，每次编辑递增
-	 */
-	public void setVersion(Integer version) {
-		this.version = version;
 	}
 
 	/**

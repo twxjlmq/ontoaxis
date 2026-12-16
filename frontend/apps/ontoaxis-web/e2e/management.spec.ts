@@ -40,7 +40,6 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
         sortOrder: number
         enabled: boolean
         entryCode: null
-        version: number
     }[] = []
     const identity = {
         issuer: 'https://identity.example',
@@ -100,7 +99,7 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
                         subject: identity.subject,
                     })
                 if (
-                    path.endsWith('/update') ||
+                    (path.includes('/role/') && path.endsWith('/update')) ||
                     path.endsWith('/permission/replace')
                 )
                     expect(body.version).toEqual(expect.any(Number))
@@ -296,7 +295,7 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
             else if (path === '/api/system/menu/list') result = menus
             else if (path === '/api/system/menu/create') {
                 const body = request.postDataJSON()
-                const menu = { ...body, id: 'menu-1', version: 0 }
+                const menu = { ...body, id: 'menu-1' }
                 menus.push(menu)
                 result = menu
             } else if (path.endsWith('/menu-1/delete')) {

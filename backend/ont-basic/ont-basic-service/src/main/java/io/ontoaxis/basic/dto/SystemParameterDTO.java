@@ -11,10 +11,9 @@ package io.ontoaxis.basic.dto;
  * @param maximum 最大值
  * @param defaultValue 默认值
  * @param value 当前生效值
- * @param version 乐观锁版本
  * @author 乌草坡
  * @since 0.1.0
  */
 public record SystemParameterDTO(String id, String code, String name, String description, int minimum, int maximum,
-		int defaultValue, int value, int version) {
+		int defaultValue, int value) {
 }

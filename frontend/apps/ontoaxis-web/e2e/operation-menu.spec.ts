@@ -6,7 +6,7 @@ import {
     configuredMenus,
 } from './fixtures/workspace'
 
-test('操作类型CRUD：稳定编码、内置删除保护和版本保存', async ({ page }) => {
+test('操作类型CRUD：稳定编码、内置删除保护和直接保存', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ colorScheme: 'dark' })
     await mockWorkspace(page)
@@ -19,7 +19,6 @@ test('操作类型CRUD：稳定编码、内置删除保护和版本保存', asyn
             builtin: true,
             enabled: true,
             sortOrder: 0,
-            version: 0,
         },
     ]
     const writes: Record<string, unknown>[] = []
@@ -57,16 +56,14 @@ test('操作类型CRUD：稳定编码、内置删除保护和版本保存', asyn
         else if (path.endsWith('/create')) {
             const body = route.request().postDataJSON()
             writes.push(body)
-            const value = { ...body, id: 'custom', builtin: false, version: 0 }
+            const value = { ...body, id: 'custom', builtin: false }
             items.push(value)
             data = value
         } else if (path.endsWith('/update')) {
             const body = route.request().postDataJSON()
             writes.push(body)
             items = items.map((item) =>
-                item.id === 'custom'
-                    ? { ...item, ...body, version: item.version + 1 }
-                    : item
+                item.id === 'custom' ? { ...item, ...body } : item
             )
             data = items.find((item) => item.id === 'custom')
         } else if (path.endsWith('/delete')) {
@@ -114,7 +111,7 @@ test('操作类型CRUD：稳定编码、内置删除保护和版本保存', asyn
         .fill('下载资料')
     await dialog.getByRole('button', { name: '保存操作类型' }).click()
     await expect(dialog).not.toBeVisible()
-    expect(writes[1]?.version).toBe(0)
+    expect(writes[1]).not.toHaveProperty('version')
     await page.setViewportSize({ width: 1440, height: 960 })
     await page.screenshot({
         path: '../.local/operation-actions.png',
@@ -237,7 +234,6 @@ test('无操作绑定或绑定停用时，有功能权限也不显示按钮；�
         routePath: '/not-implemented',
         accessPermissionCode: 'system:role:read',
         operations: [],
-        version: 0,
     })
     await page.route('**/api/system/navigation/list', (route) =>
         route.fulfill({

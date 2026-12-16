@@ -17,7 +17,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Repository;
 
 /**
- * 读取系统参数并在乐观更新后发布非敏感整数值的变更记录。
+ * 读取系统参数并在更新后发布非敏感整数值的变更记录。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -84,8 +84,8 @@ public class ParameterStore {
 		metadata.applyRecordActor(row, false);
 		repository().saveAndFlush(row);
 		SystemAuditEvents.publish(this.applicationEventPublisher, SysParameter.class, before, value,
-				new DataChangeMetadataDTO("PARAMETER", row.getId(), "UPDATE", metadata.actor(), null,
-						row.getVersion().longValue(), Map.of("parameterCode", row.getCode())));
+				new DataChangeMetadataDTO("PARAMETER", row.getId(), "UPDATE", metadata.actor(), null, null,
+						Map.of("parameterCode", row.getCode())));
 	}
 
 }

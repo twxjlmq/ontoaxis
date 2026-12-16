@@ -14,7 +14,6 @@ function parseParameter(value: unknown): SystemParameter {
         maximum: integer(data.maximum),
         defaultValue: integer(data.defaultValue),
         value: integer(data.value),
-        version: integer(data.version),
     }
 }
 
@@ -28,7 +27,6 @@ export async function updateParameter(
 ) {
     const body: components['schemas']['UpdateSystemParameterVO'] = {
         value,
-        version: parameter.version,
     }
     return parseParameter(
         await requestJson(

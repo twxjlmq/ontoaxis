@@ -31,8 +31,8 @@ public class SystemNavigationDataProvider implements NavigationDataProvider {
 		return this.menuService.listMenus()
 			.stream()
 			.map(menu -> new NavigationItemDTO(menu.id(), menu.parentId(), menu.menuType(), menu.name(), menu.icon(),
-					menu.sortOrder(), menu.enabled(), menu.entryCode(), menu.version(), menu.routePath(),
-					menu.accessPermissionCode(), menu.operations()))
+					menu.sortOrder(), menu.enabled(), menu.entryCode(), menu.routePath(), menu.accessPermissionCode(),
+					menu.operations()))
 			.toList();
 	}
 

@@ -47,7 +47,6 @@ export async function configurationWorkspace(page: Page, readOnly = false) {
         enabled: true,
         entryCode: 'system.' + path,
         sortOrder: i,
-        version: 0,
         routePath: '/system/' + path,
         accessPermissionCode: 'system:' + resource + ':read',
         operations: actions.map((action, index) => ({

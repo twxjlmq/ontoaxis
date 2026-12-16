@@ -6,10 +6,8 @@ import io.ontoaxis.basic.capability.DictionaryPermissions;
 import io.ontoaxis.basic.dto.DictionaryDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.service.DictionaryService;
-import io.ontoaxis.basic.service.SystemParameterService;
-import io.ontoaxis.basic.vo.DictionaryItemVO;
+import io.ontoaxis.basic.vo.DictionaryTreeVO;
 import io.ontoaxis.basic.vo.DictionaryVO;
-import io.ontoaxis.basic.vo.DictionaryVersionVO;
 import io.ontoaxis.basic.vo.SaveDictionaryVO;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
@@ -45,35 +43,21 @@ public class DictionaryController {
 
 	private final DictionaryService dictionaryService;
 
-	private final SystemParameterService systemParameterService;
-
 	private final AuthorizationMetadataContext authorizationMetadataContext;
 
 	/**
 	 * @param dictionaryService 字典用例
-	 * @param systemParameterService 编辑选项的容量限制
 	 * @param authorizationMetadataContext 可信入口元数据
 	 */
-	public DictionaryController(DictionaryService dictionaryService, SystemParameterService systemParameterService,
+	public DictionaryController(DictionaryService dictionaryService,
 			AuthorizationMetadataContext authorizationMetadataContext) {
 		this.dictionaryService = dictionaryService;
-		this.systemParameterService = systemParameterService;
 		this.authorizationMetadataContext = authorizationMetadataContext;
 	}
 
 	/**
-	 * 向具备字典查看权限的用户提供选项数量上限。
-	 * @return 单个字典允许的选项数
-	 */
-	@Operation(operationId = "dictionaryItemLimit", summary = "读取字典项数量上限")
-	@GetMapping("/item-limit")
-	@RequiresPermission(value = DictionaryPermissions.READ, label = "查看字典")
-	public DataResponse<Integer> getItemLimit() {
-		return DataResponse.success(this.systemParameterService.getDictionaryItemLimit());
-	}
-
-	/**
 	 * 分页查询字典。
+	 * @param parentId 上级标识
 	 * @param query 编码或名称片段
 	 * @param pageRequest 统一分页
 	 * @return 查询结果
@@ -82,9 +66,41 @@ public class DictionaryController {
 	@GetMapping("/list")
 	@RequiresPermission(value = DictionaryPermissions.READ, label = "查看字典")
 	public PageResponse<DictionaryVO> list(
+			@Parameter(description = "上级标识，留空查询根字典") @RequestParam(required = false) String parentId,
 			@Parameter(description = "字典名称或编码") @RequestParam(defaultValue = "") String query,
 			@Valid @ModelAttribute PageRequest pageRequest) {
-		AccessPage<DictionaryDTO> result = this.dictionaryService.findDictionaries(query, pageRequest.getPage(),
+		AccessPage<DictionaryDTO> result = this.dictionaryService.findDictionaries(parentId, query,
+				pageRequest.getPage(), pageRequest.getPageSize());
+		return PageResponse.success(result.items().stream().map(DictionaryVO::fromDTO).toList(), result.total(),
+				pageRequest);
+	}
+
+	/**
+	 * @param code 根字典编码
+	 * @return 可选后代树
+	 */
+	@Operation(operationId = "dictionaryTree", summary = "按根编码获取启用的字典树")
+	@GetMapping("/tree")
+	@RequiresPermission(value = DictionaryPermissions.READ, label = "查看字典")
+	public ListResponse<DictionaryTreeVO> tree(
+			@Parameter(description = "根编码", required = true) @RequestParam String code) {
+		return ListResponse.success(DictionaryTreeVO.tree(this.dictionaryService.findTree(code)));
+	}
+
+	/**
+	 * @param code 根编码
+	 * @param parentId 上级标识
+	 * @param pageRequest 统一分页
+	 * @return 可供选择的直接下级
+	 */
+	@Operation(operationId = "dictionaryChildren", summary = "按根编码或上级标识分页查询可选下级")
+	@GetMapping("/children")
+	@RequiresPermission(value = DictionaryPermissions.READ, label = "查看字典")
+	public PageResponse<DictionaryVO> children(
+			@Parameter(description = "根编码，与上级标识二选一") @RequestParam(required = false) String code,
+			@Parameter(description = "上级标识") @RequestParam(required = false) String parentId,
+			@Valid @ModelAttribute PageRequest pageRequest) {
+		AccessPage<DictionaryDTO> result = this.dictionaryService.findChildren(code, parentId, pageRequest.getPage(),
 				pageRequest.getPageSize());
 		return PageResponse.success(result.items().stream().map(DictionaryVO::fromDTO).toList(), result.total(),
 				pageRequest);
@@ -98,18 +114,18 @@ public class DictionaryController {
 	@Operation(operationId = "dictionaryOptions", summary = "查询当前启用的字典项")
 	@GetMapping("/{id}/options")
 	@RequiresPermission(value = DictionaryPermissions.READ, label = "查看字典")
-	public ListResponse<DictionaryItemVO> options(
+	public ListResponse<DictionaryVO> options(
 			@Parameter(description = "字典标识", required = true) @PathVariable String id) {
 		return ListResponse
-			.success(this.dictionaryService.findOptions(id).stream().map(DictionaryItemVO::fromDTO).toList());
+			.success(this.dictionaryService.findOptions(id).stream().map(DictionaryVO::fromDTO).toList());
 	}
 
 	/**
-	 * 新增字典与选项。
-	 * @param command 新增字典与选项的输入
+	 * 新增字典节点。
+	 * @param command 新增字典节点的输入
 	 * @return 操作结果
 	 */
-	@Operation(operationId = "dictionaryCreate", summary = "新增字典与选项")
+	@Operation(operationId = "dictionaryCreate", summary = "新增字典节点")
 	@PostMapping("/create")
 	@RequiresPermission(value = DictionaryPermissions.CREATE, label = "新增字典")
 	public DataResponse<DictionaryVO> create(@Valid @RequestBody SaveDictionaryVO command) {
@@ -117,12 +133,12 @@ public class DictionaryController {
 	}
 
 	/**
-	 * 按版本更新字典与选项。
+	 * 更新字典节点。
 	 * @param id 字典标识
-	 * @param command 按版本更新字典与选项的输入
+	 * @param command 更新字典节点的输入
 	 * @return 操作结果
 	 */
-	@Operation(operationId = "dictionaryUpdate", summary = "按版本更新字典与选项")
+	@Operation(operationId = "dictionaryUpdate", summary = "更新字典节点")
 	@PostMapping("/{id}/update")
 	@RequiresPermission(value = DictionaryPermissions.UPDATE, label = "修改字典")
 	public DataResponse<DictionaryVO> update(@Parameter(description = "字典标识", required = true) @PathVariable String id,
@@ -132,17 +148,15 @@ public class DictionaryController {
 	}
 
 	/**
-	 * 按版本删除字典。
+	 * 删除字典。
 	 * @param id 字典标识
-	 * @param command 确认删除的版本
 	 * @return 操作结果
 	 */
 	@Operation(operationId = "dictionaryDelete", summary = "删除字典")
 	@PostMapping("/{id}/delete")
 	@RequiresPermission(value = DictionaryPermissions.DELETE, label = "删除字典")
-	public BaseResponse delete(@Parameter(description = "字典标识", required = true) @PathVariable String id,
-			@Valid @RequestBody DictionaryVersionVO command) {
-		this.dictionaryService.delete(id, command.version(), metadata());
+	public BaseResponse delete(@Parameter(description = "字典标识", required = true) @PathVariable String id) {
+		this.dictionaryService.delete(id, metadata());
 		return BaseResponse.success();
 	}
 

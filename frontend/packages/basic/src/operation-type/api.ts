@@ -19,7 +19,6 @@ function parseOperationType(value: unknown): OperationType {
         builtin: boolean(data.builtin),
         enabled: boolean(data.enabled),
         sortOrder: integer(data.sortOrder),
-        version: integer(data.version),
     }
 }
 export async function fetchOperationTypes(query: string, page: number) {

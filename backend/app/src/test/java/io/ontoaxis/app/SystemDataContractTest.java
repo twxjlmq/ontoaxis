@@ -36,8 +36,8 @@ class SystemDataContractTest {
 	void preservesResponseJsonWhenMappingModelsToViews() {
 		var role = new RoleDTO("role", "reader", "读取者", true, false, 3);
 		var identity = new IdentityDTO("issuer", "subject", "username", "姓名");
-		var menu = new MenuDTO("menu", null, MenuType.APPLICATION, "系统", "Menu", 1, true, null, 0);
-		var type = new OperationTypeDTO("type", "read", "读取", "说明", true, true, 1, 0);
+		var menu = new MenuDTO("menu", null, MenuType.APPLICATION, "系统", "Menu", 1, true, null);
+		var type = new OperationTypeDTO("type", "read", "读取", "说明", true, true, 1);
 		assertThat(this.jsonMapper.writeValueAsString(RoleVO.fromDTO(role)))
 			.isEqualTo(this.jsonMapper.writeValueAsString(role));
 		assertThat(this.jsonMapper.writeValueAsString(IdentityVO.fromDTO(identity)))
@@ -52,8 +52,8 @@ class SystemDataContractTest {
 	@Test
 	void convertsNestedMenuOperationsWithoutLosingFields() {
 		var operation = new MenuOperationVO("type-id", "删除", "system:menu:delete", true, 2);
-		var request = new SaveMenuVO("parent", "PAGE", "菜单", "Menu", 1, true, null, 4, "/system/menus",
-				"system:menu:read", List.of(operation));
+		var request = new SaveMenuVO("parent", "PAGE", "菜单", "Menu", 1, true, null, "/system/menus", "system:menu:read",
+				List.of(operation));
 		var dto = request.toDTO();
 		assertThat(this.jsonMapper.writeValueAsString(dto)).isEqualTo(this.jsonMapper.writeValueAsString(request));
 		assertThat(dto.operations())
@@ -65,8 +65,8 @@ class SystemDataContractTest {
 	/** 提取请求类型后仍执行嵌套 Bean Validation。 */
 	@Test
 	void validatesNestedHttpOperationAfterRequestExtraction() {
-		var request = new SaveMenuVO("parent", "PAGE", "菜单", "Menu", 1, true, null, 0, "/system/menus",
-				"system:menu:read", List.of(new MenuOperationVO("type", "", "", true, -1)));
+		var request = new SaveMenuVO("parent", "PAGE", "菜单", "Menu", 1, true, null, "/system/menus", "system:menu:read",
+				List.of(new MenuOperationVO("type", "", "", true, -1)));
 		try (var validatorFactory = Validation.buildDefaultValidatorFactory()) {
 			assertThat(validatorFactory.getValidator().validate(request))
 				.extracting(violation -> violation.getPropertyPath().toString())

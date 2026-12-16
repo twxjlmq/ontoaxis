@@ -32,7 +32,6 @@ export const operationTypes = [
     builtin: true,
     enabled: true,
     sortOrder: index,
-    version: 0,
 }))
 export function configuredMenus(value: unknown): unknown {
     if (!Array.isArray(value))
@@ -101,7 +100,6 @@ export const managementNavigation = configuredMenus([
         sortOrder: 0,
         enabled: true,
         entryCode: null,
-        version: 0,
     },
     ...['roles', 'menus', 'operation-types'].map((name, index) => ({
         id: name,
@@ -112,7 +110,6 @@ export const managementNavigation = configuredMenus([
         sortOrder: index,
         enabled: true,
         entryCode: `system.${name}`,
-        version: 0,
     })),
 ])
 
@@ -128,7 +125,6 @@ export async function mockWorkspace(page: Page) {
             sortOrder: 0,
             enabled: true,
             entryCode: null,
-            version: 0,
         },
         {
             id: 'roles',
@@ -139,7 +135,6 @@ export async function mockWorkspace(page: Page) {
             sortOrder: 0,
             enabled: true,
             entryCode: 'system.roles',
-            version: 0,
         },
         {
             id: 'menus',
@@ -150,7 +145,6 @@ export async function mockWorkspace(page: Page) {
             sortOrder: 1,
             enabled: true,
             entryCode: 'system.menus',
-            version: 0,
         },
         {
             id: 'business',
@@ -161,7 +155,6 @@ export async function mockWorkspace(page: Page) {
             sortOrder: 1,
             enabled: true,
             entryCode: null,
-            version: 0,
         },
         {
             id: 'business-settings',
@@ -172,7 +165,6 @@ export async function mockWorkspace(page: Page) {
             sortOrder: 0,
             enabled: true,
             entryCode: 'system.operation-types',
-            version: 0,
         },
     ]
     await page.route(
@@ -241,7 +233,6 @@ export async function mockWorkspace(page: Page) {
                 const created = {
                     ...body,
                     id: `created-${state.writes.length}`,
-                    version: 0,
                 }
                 menus.push(created)
                 data = created

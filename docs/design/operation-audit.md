@@ -34,7 +34,7 @@ Auditable 只控制审计消费者，不控制事件发布。业务仓储在构�
 
 当前 MenuDTO、OperationTypeDTO、RoleDTO、RoleDataScopeSnapshotDTO 已实现标识。SystemChangeAuditLogListener 仅处理这些明确支持的类型；未知类型即使带标识，也不自动反射或序列化整个对象。其他模块可以注册自己的消费者，不需要修改通用父类或添加全局资源枚举。
 
-角色白名单包含 roleId、code、name、enabled、builtin、version、permissionCodes；角色删除保留旧值。菜单记录 id、parentId、menuType、name、icon、sortOrder、enabled、entryCode、version、routePath、accessPermissionCode 和操作绑定。数据范围仅记录 issuer、mode、version、userIds、departmentIds，不复制身份平台完整资料。
+角色白名单包含 roleId、code、name、enabled、builtin、version、permissionCodes；角色删除保留旧值。菜单记录 id、parentId、menuType、name、icon、sortOrder、enabled、entryCode、routePath、accessPermissionCode 和操作绑定。数据范围仅记录 issuer、mode、version、userIds、departmentIds，不复制身份平台完整资料。
 
 每份 JSON 快照按 UTF-8 限制为131072字节。审计载荷只允许白名单字段，排除密码、令牌、密钥、完整 claims 和完整请求。超限等消费失败不回滚业务，不静默截断后冒充完整记录。
 

@@ -1,23 +1,19 @@
 package io.ontoaxis.basic.dto;
 
-import java.util.List;
-
 /**
- * 字典定义及同一版本的全部选项。
+ * 字典节点快照。
  *
  * @param id 字典标识
  * @param code 稳定编码
  * @param name 字典名称
  * @param enabled 是否启用
  * @param sortOrder 显示顺序
- * @param items 选项列表
- * @param version 字典版本
+ * @param parentId 上级标识，根节点为空
+ * @param remark 备注
+ * @param hasChildren 管理列表中是否有下级，其他场景为空
  * @author 乌草坡
  * @since 0.1.0
  */
-public record DictionaryDTO(String id, String code, String name, boolean enabled, int sortOrder,
-		List<DictionaryItemDTO> items, int version) {
-	public DictionaryDTO {
-		items = List.copyOf(items);
-	}
+public record DictionaryDTO(String id, String code, String name, boolean enabled, int sortOrder, String parentId,
+		String remark, Boolean hasChildren) {
 }
