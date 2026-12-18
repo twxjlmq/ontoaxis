@@ -130,10 +130,13 @@
     font-size: 19px;
     flex: none;
 }
+.ont-designer-content,
 .ont-workspace-content {
     flex: 1;
     min-width: 0;
     overflow: auto;
+}
+.ont-workspace-content {
     padding: clamp(22px, 2.5vw, 40px);
 }
 .ont-workspace-loading {

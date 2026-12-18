@@ -13,6 +13,8 @@ import io.ontoaxis.basic.entity.SysRoleGroup;
 import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.IdentityMappingRepository;
 import io.ontoaxis.basic.repository.RoleGroupRepository;
+import io.ontoaxis.core.audit.RecordAuditUtils;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
@@ -66,7 +68,8 @@ public class IdentityAccessStore {
 	 */
 	public void saveTimeZone(AuthenticatedIdentity identity, String timeZone) {
 		this.identityMappingRepository.orElseThrow(IdentityAccessStore::unavailable)
-			.updateTimeZone(identity.issuer(), identity.subject(), timeZone);
+			.updateTimeZone(identity.issuer(), identity.subject(), timeZone, RecordAuditUtils.actorId(identity),
+					identity.recordName());
 	}
 
 	/**
@@ -78,7 +81,8 @@ public class IdentityAccessStore {
 	 */
 	public void changeAccess(AuthenticatedIdentity target, boolean suspended, long version, WriteMetadataDTO metadata) {
 		if (this.identityMappingRepository.orElseThrow(IdentityAccessStore::unavailable)
-			.updateAccess(target.issuer(), target.subject(), suspended, version) != 1) {
+			.updateAccess(target.issuer(), target.subject(), suspended, version,
+					RecordAuditUtils.actorId(metadata.actor()), metadata.actor().recordName()) != 1) {
 			throw new BusinessException(409, "VERSION_CONFLICT", "访问状态已变更，请刷新后重试");
 		}
 		SysIdentity identity = findIdentity(target.issuer(), target.subject()).orElseThrow();
@@ -114,10 +118,7 @@ public class IdentityAccessStore {
 		link.setIssuer(issuer);
 		link.setGroupId(group.id());
 		link.setGroupPath(group.path());
-		// 创建人展示字段容量有限，完整身份由审计事件保留，不截断稳定标识。
-		String actorId = metadata.actor().subject();
-		if (actorId.length() <= 50)
-			link.setCreatorId(actorId);
+		RecordAuditUtils.created(link, metadata.actor());
 		SysRoleGroup saved = this.roleGroupRepository.orElseThrow(IdentityAccessStore::unavailable).save(link);
 		SystemAuditEvents.publish(this.applicationEventPublisher, SysRoleGroup.class, null, toDTO(saved),
 				new DataChangeMetadataDTO("ROLE", role.id(), "ROLE_GROUP_BOUND", metadata.actor(), null, role.version(),
@@ -148,7 +149,7 @@ public class IdentityAccessStore {
 	 */
 	private static RoleGroupDTO toDTO(SysRoleGroup link) {
 		return new RoleGroupDTO(link.getId(), link.getRoleId(), link.getIssuer(), link.getGroupId(),
-				link.getGroupPath());
+				link.getGroupPath(), RecordAuditDTO.from(link));
 	}
 
 	/**
@@ -164,10 +165,13 @@ public class IdentityAccessStore {
 	 * @param identity 当前身份
 	 * @param roles 接收角色变动
 	 * @param tokens 接收个人令牌变动
+	 * @param automation 接收自动化通知，为空时保留原值
 	 */
-	public void updateNotificationPreferences(AuthenticatedIdentity identity, boolean roles, boolean tokens) {
+	public void updateNotificationPreferences(AuthenticatedIdentity identity, boolean roles, boolean tokens,
+			Boolean automation) {
 		this.identityMappingRepository.orElseThrow(IdentityAccessStore::unavailable)
-			.updateNotificationPreferences(identity.issuer(), identity.subject(), roles, tokens);
+			.updateNotificationPreferences(identity.issuer(), identity.subject(), roles, tokens, automation,
+					RecordAuditUtils.actorId(identity), identity.recordName());
 	}
 
 }

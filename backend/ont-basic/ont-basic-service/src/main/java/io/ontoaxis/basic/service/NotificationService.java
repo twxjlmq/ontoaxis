@@ -14,6 +14,15 @@ import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 public interface NotificationService {
 
 	/**
+	 * 根据本人的通知偏好投递一次，重复提交返回首次结果。
+	 * @param owner 已验证的自动化负责人
+	 * @param runId 自动化运行标识
+	 * @param content 负责人直接配置的纯文本，不得插值事件参数
+	 * @return 已投递返回 true，偏好静默返回 false
+	 */
+	boolean notifyAutomationOwner(AuthenticatedIdentity owner, String runId, String content);
+
+	/**
 	 * @param identity 当前身份
 	 * @param unreadOnly 仅查询未读消息
 	 * @param page 页码

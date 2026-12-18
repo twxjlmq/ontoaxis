@@ -43,7 +43,7 @@ AI 工作方式参考 Claude Code、Cursor、Copilot 等官方实践，来源与
 |---|---|
 | Java/Vue/TS | 对应后端/前端规范；新能力或重构补设计原则 |
 | API、序列化、生成类型 | 公共契约与实际调用方、OpenAPI/Schema 生成来源 |
-| 接入/清洗/数据集 | [数据构建](requirements/data-build.md)，按需要补原模块需求 |
+| 接入/清洗/数据集/对象同步 | [定义发布与对象同步](requirements/data-build.md)，按需要补原模块需求 |
 | 资源、字典、引用/删除 | [资源生命周期](requirements/resource-lifecycle.md) |
 | 任务、审批、通知、导出/附件 | [运行与产物](requirements/runtime-artifacts.md)、对应业务需求 |
 | 登录、凭据、权限 | [身份详细设计](design/foundation-identity.md)、access、安全性能规范 |

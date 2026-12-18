@@ -1,10 +1,12 @@
 spring:
   config:
-    import:
-      - classpath:openapi.yaml
-      - optional:file:./.local/application-login.properties
+    # 共享包内接口分组。本机配置使用 Spring Boot 默认路径 ./config/application.properties。
+    import: classpath:openapi.yaml
   application:
     name: ontoaxis
+  output:
+    ansi:
+      enabled: detect
   datasource:
     url: ${ONTOAXIS_DB_URL:jdbc:postgresql://localhost:15432/ontoaxis}
     username: ${ONTOAXIS_DB_USER:ontoaxis}
@@ -51,6 +53,23 @@ management:
       exposure:
         include: health,info
 
+logging:
+  level:
+    root: INFO
+    # 模型请求携带 API Key 和业务行，不记录 HTTP 原文。
+    org.apache.hc.client5.http.wire: "OFF"
+    org.apache.hc.client5.http.headers: "OFF"
+    # 开发环境在本机配置中单独将此包调至 TRACE。
+    io.ontoaxis: INFO
+  pattern:
+    # 不限制 logger 宽度，文件输出保留纯文本。
+    console: >-
+      %clr(%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}){faint} %clr(%5p){} %clr(${PID:}){magenta}
+      %clr(--- %esb(){APPLICATION_NAME}%esb{APPLICATION_GROUP}[%thread] ${LOG_CORRELATION_PATTERN:}){faint}%clr(%logger){cyan}
+      %clr(:){faint} %m%n%wEx
+    file: >-
+      %d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p ${PID:} --- %esb(){APPLICATION_NAME}%esb{APPLICATION_GROUP}[%thread]
+      ${LOG_CORRELATION_PATTERN:}%logger : %m%n%wEx
 
 springdoc:
   api-docs:
@@ -60,3 +79,62 @@ springdoc:
 info:
   app:
     version: '@project.version@'
+
+ontoaxis:
+  # 对象及关联的单次分批读取预算。超限时终止，禁止按残缺批次推断删除。
+  data-read:
+    max-rows: ${ONTOAXIS_DATA_READ_MAX_ROWS:100000}
+    batch-size: ${ONTOAXIS_DATA_READ_BATCH_SIZE:250}
+    max-unique-values: ${ONTOAXIS_DATA_READ_MAX_UNIQUE_VALUES:200000}
+    max-batch-characters: ${ONTOAXIS_DATA_READ_MAX_BATCH_CHARACTERS:2000000}
+    max-pages: ${ONTOAXIS_DATA_READ_MAX_PAGES:80}
+    timeout-seconds: ${ONTOAXIS_DATA_READ_TIMEOUT_SECONDS:90}
+  # Neo4j 仅保存轻量投影。未启用或图查询不可用时使用 PostgreSQL。
+  graph:
+    enabled: ${ONTOAXIS_GRAPH_ENABLED:false}
+    uri: ${ONTOAXIS_NEO4J_URI:bolt://localhost:17687}
+    username: ${ONTOAXIS_NEO4J_USERNAME:neo4j}
+    password: ${ONTOAXIS_NEO4J_PASSWORD:}
+    database: ${ONTOAXIS_NEO4J_DATABASE:neo4j}
+    batch-size: ${ONTOAXIS_GRAPH_BATCH_SIZE:500}
+    max-paths: ${ONTOAXIS_GRAPH_MAX_PATHS:5000}
+    timeout-seconds: ${ONTOAXIS_GRAPH_TIMEOUT_SECONDS:5}
+  logging:
+    # 部署默认开启，开发机在 config/application.properties 中覆盖。
+    masking-enabled: ${ONTOAXIS_LOGGING_MASKING_ENABLED:true}
+    # 追加敏感日志字段名，逗号分隔。
+    sensitive-fields: ${ONTOAXIS_LOGGING_SENSITIVE_FIELDS:}
+  automation:
+    poll-ms: ${ONTOAXIS_AUTOMATION_POLL_MS:2000}
+    batch-size: ${ONTOAXIS_AUTOMATION_BATCH_SIZE:20}
+    lease-seconds: ${ONTOAXIS_AUTOMATION_LEASE_SECONDS:90}
+    max-attempts: ${ONTOAXIS_AUTOMATION_MAX_ATTEMPTS:3}
+    retry-seconds: ${ONTOAXIS_AUTOMATION_RETRY_SECONDS:30}
+  logic:
+    timeout-ms: ${ONTOAXIS_LOGIC_TIMEOUT_MS:2000}
+    max-depth: ${ONTOAXIS_LOGIC_MAX_DEPTH:16}
+    max-items: ${ONTOAXIS_LOGIC_MAX_ITEMS:1000}
+    max-characters: ${ONTOAXIS_LOGIC_MAX_CHARACTERS:100000}
+    max-concurrency: ${ONTOAXIS_LOGIC_MAX_CONCURRENCY:8}
+  tasks:
+    enabled: ${ONTOAXIS_TASKS_ENABLED:true}
+  aip:
+    presets:
+      openai:
+        name: OpenAI
+        endpoint: https://api.openai.com/v1
+      ollama:
+        name: Ollama
+        endpoint: http://127.0.0.1:11434/v1
+  sources:
+    # 仅允许可信的 HTTPS 主机，逗号分隔，不接受通配符。
+    allowed-hosts: ${ONTOAXIS_SOURCES_ALLOWED_HOSTS:}
+    feishu:
+      app-id: ${ONTOAXIS_FEISHU_APP_ID:}
+      app-secret: ${ONTOAXIS_FEISHU_APP_SECRET:}
+      redirect-uri: ${ONTOAXIS_FEISHU_REDIRECT_URI:}
+  files:
+    # 独立持久卷，未挂载时不接收上传。配额单位为字节。
+    root: ${ONTOAXIS_FILES_ROOT:}
+    max-bytes: ${ONTOAXIS_FILES_MAX_BYTES:52428800}
+    quota-bytes: ${ONTOAXIS_FILES_QUOTA_BYTES:1073741824}

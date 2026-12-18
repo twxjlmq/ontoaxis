@@ -111,7 +111,7 @@ public class NotificationController {
 	public DataResponse<NotificationPreferencesVO> preferences() {
 		NotificationPreferencesDTO value = this.notificationService
 			.preferences(this.currentIdentityProvider.getCurrentIdentity());
-		return DataResponse.success(new NotificationPreferencesVO(value.roles(), value.tokens()));
+		return DataResponse.success(new NotificationPreferencesVO(value.roles(), value.tokens(), value.automation()));
 	}
 
 	/**
@@ -122,7 +122,7 @@ public class NotificationController {
 	@Operation(operationId = "saveNotificationPreferences", summary = "更新本人站内消息偏好")
 	public BaseResponse updatePreferences(@Valid @RequestBody NotificationPreferencesVO request) {
 		this.notificationService.updatePreferences(this.currentIdentityProvider.getCurrentIdentity(),
-				new NotificationPreferencesDTO(request.roles(), request.tokens()));
+				new NotificationPreferencesDTO(request.roles(), request.tokens(), request.automation()));
 		return BaseResponse.success();
 	}
 

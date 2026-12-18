@@ -17,8 +17,7 @@ import io.ontoaxis.web.AdmittedOidcUserService;
 import io.ontoaxis.web.IdentityAdmissionFilter;
 import io.ontoaxis.web.config.LoginRedirectProperties;
 import io.ontoaxis.web.security.login.OidcLoginDiagnostics;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -57,7 +56,7 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 @EnableConfigurationProperties(LoginRedirectProperties.class)
 public class LoginSecurityConfiguration {
 
-	private static final Logger logger = LoggerFactory.getLogger(LoginSecurityConfiguration.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(LoginSecurityConfiguration.class);
 
 	/**
 	 * 为本应用登录链注册唯一诊断实例，不注册额外Servlet过滤器。
@@ -160,8 +159,10 @@ public class LoginSecurityConfiguration {
 				.requestMatchers("/", "/api/session/csrf", "/oauth2/authorization/keycloak",
 						"/login/oauth2/code/keycloak")
 				.permitAll()
-				.requestMatchers("/api/session/current", "/api/access/**", "/api/system/**", "/v3/api-docs",
-						"/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**")
+				.requestMatchers("/api/session/current", "/api/access/**", "/api/system/**", "/api/dataconnection/**",
+						"/api/pipeline/**", "/api/dataset/**", "/api/object/**", "/api/automation/**", "/api/logic/**",
+						"/api/workshop/**", "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html",
+						"/swagger-ui/**")
 				.authenticated()
 				.anyRequest()
 				.denyAll())

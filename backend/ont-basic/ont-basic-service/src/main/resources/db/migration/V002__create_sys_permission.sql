@@ -13,7 +13,7 @@ CREATE TABLE sys_permission (
 
 COMMENT ON TABLE sys_permission IS '本枢功能权限定义，不替代对象、字段、动作和数据范围校验';
 
-COMMENT ON COLUMN sys_permission.code IS '稳定功能权限编码，如 system:authorization:manage';
+COMMENT ON COLUMN sys_permission.code IS '稳定功能权限编码，如 system:role:read';
 
 COMMENT ON COLUMN sys_permission.name IS '权限中文显示名称';
 

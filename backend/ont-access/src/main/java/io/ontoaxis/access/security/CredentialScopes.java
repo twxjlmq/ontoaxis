@@ -24,6 +24,13 @@ public final class CredentialScopes {
 	}
 
 	/**
+	 * @return 外部接口支持的全部权限编码，仅用于读取候选角色
+	 */
+	public static Set<String> supportedCodes() {
+		return LABELS.keySet();
+	}
+
+	/**
 	 * 查询调用者可委派的受支持范围。
 	 * @param permissions 当前业务权限
 	 * @return 范围编码及名称

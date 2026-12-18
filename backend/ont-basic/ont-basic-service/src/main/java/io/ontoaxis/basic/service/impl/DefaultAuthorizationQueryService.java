@@ -96,7 +96,7 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 	public EffectiveAuthorizationDTO loadMachineAuthorization(AuthenticatedIdentity identity, String roleId) {
 		RoleDTO role = this.roleRepository.getRoleById(roleId);
 		if (!role.enabled() || role.builtin())
-			throw new BusinessException(403, "INVALID_MACHINE_ROLE", "机器应用只能使用已启用的普通角色");
+			throw new BusinessException(403, "INVALID_MACHINE_ROLE", "接入应用只能使用已启用的普通角色");
 		return snapshot(identity, Set.of(role.id()), Set.of(role.code()));
 	}
 

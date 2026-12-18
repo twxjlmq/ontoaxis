@@ -1,0 +1,183 @@
+.ont-preview {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+}
+.ont-sidebar {
+    box-sizing: border-box;
+    width: var(--ont-aside);
+    flex-shrink: 0;
+    border-right: 1px solid var(--ont-line);
+    padding: 8px 12px;
+    background: var(--el-bg-color);
+    overflow: auto;
+}
+.ont-summary,
+.ont-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.ont-summary {
+    padding-bottom: 10px;
+}
+.ont-summary b,
+.ont-table-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+}
+.ont-about {
+    overflow-wrap: anywhere;
+}
+.ont-about p {
+    line-height: 1.7;
+    white-space: pre-wrap;
+}
+dl {
+    border-top: 1px solid var(--ont-line);
+    padding-top: 14px;
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 16px 8px;
+}
+dt,
+small,
+em {
+    color: var(--el-text-color-secondary);
+    font-weight: 400;
+    font-size: 12px;
+}
+dd {
+    margin: 0;
+}
+.ont-fields {
+    margin-top: 10px;
+}
+.ont-fields button,
+.ont-column,
+.ont-cell {
+    cursor: pointer;
+    color: inherit;
+    background: none;
+    font: inherit;
+    text-align: left;
+    border: 0;
+    padding: 0;
+    width: 100%;
+}
+.ont-fields button {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: space-between;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--el-border-color-light);
+    overflow-wrap: anywhere;
+}
+.ont-fields button:hover,
+.ont-fields button.selected,
+.ont-cell:focus {
+    background: var(--el-color-primary-light-9);
+}
+.ont-fields small {
+    width: 100%;
+}
+.ont-grid {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+.ont-table {
+    flex: 1;
+    min-height: 100px;
+    overflow: hidden;
+    --el-font-size-base: 13px;
+}
+.ont-table p {
+    padding-inline: 12px;
+}
+.ont-column {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    line-height: 1.4;
+    color: var(--el-text-color-primary);
+}
+.ont-column span,
+.ont-column small,
+.ont-cell {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ont-cell {
+    display: block;
+    font:
+        13px/24px ui-monospace,
+        Consolas,
+        monospace;
+    min-height: 24px;
+    white-space: pre;
+}
+.ont-column:hover {
+    color: var(--el-color-primary);
+}
+.ont-bar {
+    flex-wrap: wrap;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--ont-line);
+    font-size: 12px;
+}
+.ont-bar:last-child {
+    border-top: 1px solid var(--ont-line);
+}
+.ont-bar span {
+    overflow-wrap: anywhere;
+}
+.ont-spacer {
+    margin-right: auto;
+}
+.ont-search {
+    width: min(180px, 38%);
+}
+.ont-limit {
+    width: 134px;
+}
+pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+    .ont-sidebar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: min(100%, 320px);
+        z-index: 4;
+        box-shadow: var(--el-box-shadow-light);
+    }
+}
+@media (max-width: 760px) {
+    .ont-table-name,
+    .ont-spacer {
+        display: none;
+    }
+    .ont-bar {
+        gap: 4px;
+        padding-inline: 4px;
+    }
+    .ont-bar small {
+        width: 100%;
+    }
+    .ont-search {
+        flex: 1;
+        min-width: 92px;
+    }
+    .ont-grid {
+        overflow: auto;
+    }
+}

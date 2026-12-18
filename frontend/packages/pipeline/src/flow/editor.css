@@ -1,0 +1,167 @@
+.ont-builder {
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    min-height: 420px;
+    height: 100%;
+    background: var(--el-bg-color);
+    overflow: auto;
+}
+.ont-top,
+.ont-tabs,
+.ont-actions,
+header,
+.ont-busy {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.ont-top,
+.ont-busy {
+    padding: 7px 10px;
+    flex: none;
+}
+.ont-top {
+    border-bottom: 1px solid var(--el-border-color);
+    flex-wrap: wrap;
+}
+.ont-name {
+    min-width: 105px;
+    flex: 1;
+    max-width: 236px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ont-tabs {
+    margin-inline-start: 10px;
+}
+.ont-tabs span {
+    color: var(--el-text-color-secondary);
+    font-size: 13px;
+}
+.ont-comparison {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+    gap: 14px;
+}
+.ont-comparison .ont-flow-canvas {
+    height: clamp(210px, 35dvh, 420px);
+    border: 1px solid var(--el-border-color);
+}
+.ont-comparison h4 {
+    overflow-wrap: anywhere;
+}
+.ont-actions {
+    margin-left: auto;
+    flex-wrap: wrap;
+}
+.ont-top button,
+header button {
+    margin: 0;
+    padding-inline: 10px;
+}
+.ont-workbench {
+    display: flex;
+    position: relative;
+    height: 100%;
+}
+.ont-flow-canvas {
+    flex: 1;
+}
+.ont-builder nav {
+    flex: none;
+}
+.ont-builder aside {
+    width: clamp(264px, 22vw, 340px);
+    overflow: auto;
+    border-left: 1px solid var(--el-border-color);
+    padding: 0 16px 14px;
+    box-sizing: border-box;
+}
+.ont-feedback,
+.ont-busy {
+    position: absolute;
+    z-index: 10;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 95%;
+    border-radius: 6px;
+    box-shadow: var(--el-box-shadow-light);
+}
+.ont-busy {
+    font-size: 13px;
+    background: var(--el-fill-color-lighter);
+}
+header {
+    background: var(--el-bg-color);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    justify-content: space-between;
+    padding-block: 4px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.ont-jump {
+    display: block;
+    padding: 9px 0;
+    color: var(--el-text-color-regular);
+    text-align: left;
+    border: 0;
+    font: inherit;
+    background: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.ont-jump:hover {
+    color: var(--el-color-primary);
+}
+p {
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 930px) {
+    .ont-builder aside {
+        position: absolute;
+        inset: 0 0 0 auto;
+        max-width: 85%;
+        background: var(--el-bg-color);
+        z-index: 6;
+    }
+    .ont-actions {
+        margin-left: 0;
+    }
+}
+@media (max-width: 600px) {
+    .ont-actions {
+        width: 100%;
+    }
+    .ont-tabs {
+        margin: 0;
+    }
+    .ont-top button {
+        padding-inline: 7px;
+    }
+}
+
+.ont-context {
+    display: grid;
+    gap: 2px;
+}
+.ont-context .el-button {
+    justify-content: flex-start;
+    margin: 0;
+    height: 30px;
+    padding: 5px 9px;
+}
+.ont-context .el-button :deep(.el-icon + span) {
+    margin-left: 8px;
+}
+.ont-builder:focus {
+    outline: none;
+}

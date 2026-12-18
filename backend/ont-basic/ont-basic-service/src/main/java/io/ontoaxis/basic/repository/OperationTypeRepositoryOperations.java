@@ -62,16 +62,17 @@ public interface OperationTypeRepositoryOperations {
 	 * 新增目录记录。
 	 * @param type 新目录项
 	 * @param metadata 可信写入元数据
+	 * @return 已持久化的快照
 	 */
-	void insert(OperationTypeDTO type, WriteMetadataDTO metadata);
+	OperationTypeDTO insert(OperationTypeDTO type, WriteMetadataDTO metadata);
 
 	/**
 	 * 修改操作类型。
 	 * @param type 新状态
 	 * @param metadata 可信写入元数据
-	 * @return 更新是否成功
+	 * @return 已持久化的快照，目标不存在时为空
 	 */
-	boolean update(OperationTypeDTO type, WriteMetadataDTO metadata);
+	Optional<OperationTypeDTO> update(OperationTypeDTO type, WriteMetadataDTO metadata);
 
 	/**
 	 * 检查菜单是否引用类型。

@@ -9,6 +9,10 @@
   <artifactId>ont-object</artifactId>
   <dependencies>
     <dependency>
+      <groupId>org.neo4j.driver</groupId>
+      <artifactId>neo4j-java-driver</artifactId>
+    </dependency>
+    <dependency>
       <groupId>io.ontoaxis</groupId>
       <artifactId>ont-core</artifactId>
     </dependency>
@@ -23,6 +27,11 @@
     <dependency>
       <groupId>io.ontoaxis</groupId>
       <artifactId>ont-dataset</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

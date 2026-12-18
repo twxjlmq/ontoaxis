@@ -148,6 +148,11 @@
                         v-model="preferences.tokens"
                         aria-label="个人令牌变动" />
                 </el-form-item>
+                <el-form-item label="自动化通知">
+                    <el-switch
+                        v-model="preferences.automation"
+                        aria-label="自动化通知" />
+                </el-form-item>
                 <el-button
                     type="primary"
                     :loading="busy"
@@ -202,7 +207,7 @@ const total = ref(0)
 const busy = ref(false)
 const error = ref('')
 const detail = ref<InboxMessage>()
-const preferences = ref({ roles: true, tokens: true })
+const preferences = ref({ roles: true, tokens: true, automation: true })
 const formatter = new Intl.DateTimeFormat('zh-CN', {
     dateStyle: 'medium',
     timeStyle: 'short',

@@ -1,5 +1,12 @@
 import type { components } from '@ontoaxis/contract/management'
-import { requestJson, record, string, integer, list } from '@ontoaxis/web'
+import {
+    parseRecordAudit,
+    requestJson,
+    record,
+    string,
+    integer,
+    list,
+} from '@ontoaxis/web'
 
 export type SystemParameter = components['schemas']['SystemParameterVO']
 export const parameterPath = '/system/parameters'
@@ -7,6 +14,7 @@ function parseParameter(value: unknown): SystemParameter {
     const data = record(value)
     return {
         id: string(data.id),
+        audit: parseRecordAudit(data.audit),
         code: string(data.code),
         name: string(data.name),
         description: string(data.description),

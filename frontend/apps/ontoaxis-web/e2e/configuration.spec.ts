@@ -21,6 +21,188 @@ const parameters = [
         value: 500,
     },
 ]
+test('记录修改后缺少更新人时不显示创建人', async ({ page }) => {
+    await configurationWorkspace(page)
+    const updateTime = '2026-12-06T08:00:00Z'
+    const item = {
+        ...dictionary,
+        audit: {
+            creator: '字典创建人',
+            createTime: '2026-12-01T08:00:00Z',
+            updater: null,
+            updateTime,
+        },
+    }
+    await page.route('**/api/system/dictionary/list**', (route) =>
+        route.fulfill({
+            json: {
+                code: 200,
+                msg: '成功',
+                data: { items: [item], total: 1, page: 1, pageSize: 20 },
+            },
+        })
+    )
+    await page.goto('/system/dictionaries')
+    const button = page.getByTitle('查看创建与更新信息')
+    await expect(button).toHaveText('—')
+    await button.click()
+    await expect(page.getByText('字典创建人')).toBeVisible()
+})
+
+test('按同级总数预填排序，搜索和子项分页不影响结果', async ({ page }) => {
+    await configurationWorkspace(page)
+    await page.route('**/api/system/dictionary/list**', (route) => {
+        const params = new URL(route.request().url()).searchParams
+        const child = params.has('parentId')
+        const total = child ? 25 : params.get('query') ? 1 : 10
+        const items = child
+            ? Array.from({ length: 20 }, (_, i) => ({
+                  ...dictionary,
+                  id: String(i),
+                  code: 'child' + i,
+                  parentId: dictionary.id,
+                  sortOrder: i + 1,
+              }))
+            : [
+                  {
+                      ...dictionary,
+                      hasChildren: true,
+                      sortOrder: 42,
+                      audit: {
+                          updater: '测试人员',
+                          updateTime: '2026-12-01T08:00:00Z',
+                      },
+                  },
+              ]
+        return route.fulfill({
+            json: {
+                code: 200,
+                msg: '成功',
+                data: { items, total, page: 1, pageSize: 20 },
+            },
+        })
+    })
+    await page.goto('/system/dictionaries')
+    await expect(
+        page.getByRole('columnheader', { name: '更新人' })
+    ).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: '更新时间' })
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: '测试人员' })).toBeVisible()
+    await expect(
+        page.getByRole('cell', { name: /2026年12月1日/ })
+    ).toBeVisible()
+    const button = (name: string) =>
+        page.getByRole('button', { name, exact: true })
+    const dialog = page.getByRole('dialog')
+    const order = dialog.getByRole('spinbutton', { name: '字典排序' })
+    const search = page.getByPlaceholder('输入根字典编码或名称')
+    await search.fill('优先级')
+    const filtered = page.waitForResponse(
+        (r) => new URL(r.url()).searchParams.get('query') === '优先级'
+    )
+    await search.press('Enter')
+    await filtered
+    await button('新增字典').click()
+    await expect(order).toHaveValue('11')
+    await button('取消').click()
+    await button('新增下级').click()
+    await expect(order).toHaveValue('26')
+    await button('取消').click()
+    await button('编辑').click()
+    await expect(order).toHaveValue('42')
+    await button('添加选项').click()
+    await expect(
+        dialog.getByRole('spinbutton', { name: '选项排序 1', exact: true })
+    ).toHaveValue('26')
+})
+
+test('新增和编辑时一次提交父项及多个子选项', async ({ page }) => {
+    await configurationWorkspace(page)
+    const writes: Record<string, unknown>[] = []
+    const children = [
+        {
+            ...dictionary,
+            id: 'a',
+            code: 'a',
+            name: '高',
+            parentId: dictionary.id,
+            hasChildren: true,
+        },
+        {
+            ...dictionary,
+            id: 'b',
+            code: 'b',
+            name: '低',
+            parentId: dictionary.id,
+        },
+    ]
+    await page.route('**/api/system/dictionary/**', async (route) => {
+        const url = new URL(route.request().url())
+        let data: unknown
+        if (url.pathname.endsWith('/list')) {
+            const items = url.searchParams.has('parentId')
+                ? children
+                : writes.length
+                  ? [{ ...dictionary, hasChildren: true }]
+                  : []
+            data = { items, total: items.length, page: 1, pageSize: 20 }
+        } else {
+            writes.push(route.request().postDataJSON())
+            data = dictionary
+        }
+        await route.fulfill({ json: { code: 200, msg: '成功', data } })
+    })
+    await page.goto('/system/dictionaries')
+    const button = (name: string) =>
+        page.getByRole('button', { name, exact: true })
+    const dialog = page.getByRole('dialog')
+    const field = (name: string) =>
+        dialog.getByRole('textbox', { name, exact: true })
+    await button('新增字典').click()
+    await field('字典名称').fill('优先级')
+    await field('字典编码').fill('priority')
+    for (const i of [1, 2]) {
+        await button('添加选项').click()
+        await field('选项名称 ' + i).fill(i === 1 ? '高' : '低')
+        await field('选项编码 ' + i).fill('a')
+    }
+    await button('保存字典').click()
+    await expect(dialog.getByRole('alert')).toContainText('重复')
+    expect(writes).toHaveLength(0)
+    await field('选项编码 2').fill('b')
+    await button('保存字典').click()
+    await expect(dialog).not.toBeVisible()
+    expect(writes[0]).toMatchObject({
+        code: 'priority',
+        sortOrder: 1,
+        children: [
+            { name: '高', code: 'a', sortOrder: 1 },
+            { name: '低', code: 'b', sortOrder: 2 },
+        ],
+    })
+    await button('编辑').click()
+    await expect(field('选项编码 1')).toBeDisabled()
+    await field('选项名称 1').fill('紧急')
+    await field('字典名称').fill('紧急程度')
+    await button('添加选项').click()
+    await field('选项名称 1').fill('普通')
+    await field('选项编码 1').fill('c')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390)
+    await button('保存字典').click()
+    await expect(dialog).not.toBeVisible()
+    expect(writes).toHaveLength(2)
+    expect(writes[1]).toMatchObject({
+        name: '紧急程度',
+        children: [
+            { name: '普通', code: 'c', sortOrder: 3 },
+            { id: 'a', name: '紧急', code: 'a' },
+        ],
+    })
+})
+
 test('逐级新增字典节点、展开与停用', async ({ page }) => {
     await configurationWorkspace(page)
     await page.setViewportSize({ width: 1440, height: 960 })

@@ -22,6 +22,8 @@ system的Controller入口使用中立RequiresPermission声明所需操作，业�
 
 ## 迁移与兼容边界
 
+> 首次发布前已将下述迁移合入[初始脚本](../design/database-scripts.md)。当前直接初始化细分权限和路由，以下保留原决策背景。
+
 历史SQL文件按原字节从access移动到system，不改已执行校验和、不重置数据库。新增迁移仅重命名access:sysRole:*细粒度编码为system:sysRole:*并保留原关联，以及入口access.roles改system.roles；旧笼统管理权限不得扩权为全部新操作。
 
 前端role目录从access迁system，app从system组合页面；管理API归/api/system，登录会话及本人有效权限查询保持运行时入口。操作类型目录和动态菜单配置作为后续独立功能，见[配置设计](../design/operation-type-menu-configuration.md)。

@@ -5,7 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
 import io.ontoaxis.core.Auditable;
-import io.ontoaxis.core.entity.AbstractRecordCreatorEntity;
+import io.ontoaxis.core.entity.AbstractRecordEntity;
 
 /**
  * 映射 sys_identity 的JPA持久化状态，不直接作为HTTP响应或变更事件快照。
@@ -16,7 +16,7 @@ import io.ontoaxis.core.entity.AbstractRecordCreatorEntity;
 @Entity
 @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
 @Table(name = "sys_identity", comment = "系统身份信息表")
-public class SysIdentity extends AbstractRecordCreatorEntity implements Auditable {
+public class SysIdentity extends AbstractRecordEntity implements Auditable {
 
 	/** 经过验证的可信身份签发者。 */
 	@Column(name = "issuer", length = 512, nullable = false, comment = "经过验证的可信身份签发者")
@@ -48,6 +48,16 @@ public class SysIdentity extends AbstractRecordCreatorEntity implements Auditabl
 
 	@Column(name = "token_notifications", nullable = false, comment = "接收个人令牌变动提醒")
 	private boolean tokenNotifications = true;
+
+	@Column(name = "automation_notifications", nullable = false, comment = "接收自动化通知")
+	private boolean automationNotifications = true;
+
+	/**
+	 * @return 是否接收本人的自动化通知
+	 */
+	public boolean isAutomationNotifications() {
+		return this.automationNotifications;
+	}
 
 	/**
 	 * @return 是否接收角色变动提醒

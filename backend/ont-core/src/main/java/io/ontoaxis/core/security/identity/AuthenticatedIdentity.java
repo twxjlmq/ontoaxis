@@ -15,6 +15,16 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 public record AuthenticatedIdentity(String issuer, String subject, String username, String displayName) {
 
 	/**
+	 * @return 可写入记录显示字段的操作人名称，优先使用姓名，其次用户名
+	 */
+	public String recordName() {
+		String name = displayName == null || displayName.isBlank() ? username : displayName;
+		if (name == null || name.isBlank())
+			return null;
+		return name.codePointCount(0, name.length()) > 25 ? name.substring(0, name.offsetByCodePoints(0, 25)) : name;
+	}
+
+	/**
 	 * 创建仅用于稳定身份引用或用户名匹配的身份，不提供显示名称。
 	 * @param issuer 可信身份签发者
 	 * @param subject 稳定主体标识

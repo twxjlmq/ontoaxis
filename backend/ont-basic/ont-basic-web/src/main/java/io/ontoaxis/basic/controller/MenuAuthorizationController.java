@@ -38,8 +38,7 @@ public class MenuAuthorizationController {
 		return ListResponse.success(this.menuAuthorizationService.findAuthorizationMenus()
 			.stream()
 			.map(menu -> new AuthorizationMenuVO(menu.id(), menu.parentId(), menu.name(), menu.menuType(), menu.icon(),
-					menu.entryCode(), menu.requiredPermissions(), menu.routePath(), menu.accessPermissionCode(),
-					menu.operations()))
+					menu.requiredPermissions(), menu.routePath(), menu.accessPermissionCode(), menu.operations()))
 			.toList());
 	}
 

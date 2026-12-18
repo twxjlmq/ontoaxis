@@ -2,6 +2,7 @@ package io.ontoaxis.app.config;
 
 import java.util.List;
 
+import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.controller.CsrfController;
 import io.ontoaxis.web.web.BaseResponse;
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import org.springdoc.core.customizers.GlobalOperationCustomizer;
+import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -34,6 +36,24 @@ import org.springframework.web.bind.annotation.PostMapping;
  */
 @Configuration(proxyBeanMethods = false)
 public class OpenApiConfiguration {
+
+	/** Java 的二维集合泛型不携带单元格可空性，显式保留数据库空值。 */
+	@Bean
+	GlobalOpenApiCustomizer nullableQueryCells() {
+		return api -> {
+			for (String name : List.of("DatasetPreviewVO", "FlowPreviewVO", "ObjectMappingPreviewVO")) {
+				Schema<?> schema = api.getComponents().getSchemas().get(name);
+				if (schema == null)
+					continue;
+				for (String field : List.of("rows", "beforeRows")) {
+					Schema<?> rows = schema.getProperties().get(field);
+					if (rows != null) {
+						rows.getItems().getItems().setTypes(new java.util.LinkedHashSet<>(List.of("string", "null")));
+					}
+				}
+			}
+		};
+	}
 
 	/**
 	 * 提供稳定的应用元数据和相对服务地址，避免快照包含运行端口。
@@ -90,6 +110,9 @@ public class OpenApiConfiguration {
 			RequiresPermission permission = method.getMethodAnnotation(RequiresPermission.class);
 			if (permission != null) {
 				operation.addExtension("x-permission-code", permission.value());
+				var dependencies = method.getMethodAnnotation(PermissionDependencies.class);
+				if (dependencies != null)
+					operation.addExtension("x-additional-permission-codes", dependencies.value());
 			}
 			if (method.hasMethodAnnotation(PostMapping.class)) {
 				operation

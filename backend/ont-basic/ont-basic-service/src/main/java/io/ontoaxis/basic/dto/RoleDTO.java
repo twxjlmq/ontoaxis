@@ -1,5 +1,6 @@
 package io.ontoaxis.basic.dto;
 
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 
 /**
@@ -11,10 +12,12 @@ import io.ontoaxis.core.exception.BusinessException;
  * @param enabled 角色是否启用
  * @param builtin 是否为受保护的内置角色
  * @param version 角色及其授权聚合的并发版本
+ * @param audit 创建和修改记录，缺失时为空
  * @author 乌草坡
  * @since 0.1.0
  */
-public record RoleDTO(String id, String code, String name, boolean enabled, boolean builtin, long version) {
+public record RoleDTO(String id, String code, String name, boolean enabled, boolean builtin, long version,
+		RecordAuditDTO audit) {
 
 	/**
 	 * 在加锁后的角色快照上校验显式修改或完整权限替换的前置条件。

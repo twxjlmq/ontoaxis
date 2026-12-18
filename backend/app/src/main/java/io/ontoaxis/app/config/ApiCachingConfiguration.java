@@ -7,7 +7,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.WebContentInterceptor;
 
 /**
- * 为会话、访问控制及系统管理API统一注册禁止缓存策略。
+ * 为会话、访问控制、系统管理、数据接入及集成API统一注册禁止缓存策略。
  * <p>
  * 静态资源、文档及未来其它业务API不由此配置覆盖；安全过滤器提前返回由安全链维护缓存头。
  * </p>
@@ -22,7 +22,8 @@ public class ApiCachingConfiguration implements WebMvcConfigurer {
 	public void addInterceptors(InterceptorRegistry registry) {
 		var interceptor = new WebContentInterceptor();
 		interceptor.addCacheMapping(CacheControl.noStore(), "/api/session/**", "/api/access/**", "/api/system/**",
-				"/api/integration/**");
+				"/api/dataconnection/**", "/api/pipeline/**", "/api/dataset/**", "/api/object/**", "/api/automation/**",
+				"/api/logic/**", "/api/workshop/**", "/api/integration/**");
 		registry.addInterceptor(interceptor);
 	}
 

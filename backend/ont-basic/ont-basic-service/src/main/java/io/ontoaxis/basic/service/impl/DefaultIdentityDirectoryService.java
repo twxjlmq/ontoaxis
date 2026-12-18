@@ -1,10 +1,15 @@
 package io.ontoaxis.basic.service.impl;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import io.ontoaxis.basic.dto.IdentityDTO;
+import io.ontoaxis.basic.entity.SysIdentity;
 import io.ontoaxis.basic.repository.IdentityMappingRepository;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
+import io.ontoaxis.core.audit.RecordAuditUtils;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
@@ -52,13 +57,44 @@ public class DefaultIdentityDirectoryService implements IdentityDirectoryService
 		AccessPage<DirectoryUser> result = this.identityPlatformDirectory.findUsers(q, page, size);
 		return new AccessPage<>(result.items()
 			.stream()
-			.map(user -> new IdentityDTO(issuer, user.id(), user.username(), user.displayName()))
+			.map(user -> new IdentityDTO(issuer, user.id(), user.username(), user.displayName(), null))
 			.toList(), result.total());
+	}
+
+	@Override
+	public List<DirectoryUser> withLocalRecordTimes(List<DirectoryUser> users) {
+		if (users.isEmpty() || this.identityMappingRepository.isEmpty()) {
+			return users;
+		}
+		var subjects = users.stream().map(DirectoryUser::id).toList();
+		var identities = this.identityMappingRepository.get()
+			.findByIssuerAndSubjectIn(this.identityPlatformDirectory.issuer(), subjects)
+			.stream()
+			.collect(Collectors.toMap(SysIdentity::getSubject, row -> row));
+		return users.stream().map(user -> {
+			var local = identities.get(user.id());
+			return local == null ? user : new DirectoryUser(user.id(), user.username(), user.displayName(),
+					user.enabled(), RecordAuditDTO.from(local));
+		}).toList();
 	}
 
 	@Override
 	@Transactional
 	public void syncVerifiedIdentity(AuthenticatedIdentity identity) {
+		storeVerifiedIdentity(identity, identity);
+	}
+
+	@Override
+	@Transactional
+	public void syncVerifiedIdentity(AuthenticatedIdentity identity, AuthenticatedIdentity actor) {
+		storeVerifiedIdentity(identity, actor);
+	}
+
+	/**
+	 * @param identity 目录或登录流程已验证的身份
+	 * @param actor 导致本地记录变更的真实操作人
+	 */
+	private void storeVerifiedIdentity(AuthenticatedIdentity identity, AuthenticatedIdentity actor) {
 		IdentityMappingRepository repository = this.identityMappingRepository.orElse(null);
 		if (repository == null) {
 			return;
@@ -70,7 +106,8 @@ public class DefaultIdentityDirectoryService implements IdentityDirectoryService
 		}
 		repository.upsertIdentity(identity.issuer(), identity.subject(),
 				identity.username() == null ? "" : identity.username(),
-				identity.displayName() == null ? "" : identity.displayName().strip());
+				identity.displayName() == null ? "" : identity.displayName().strip(), RecordAuditUtils.actorId(actor),
+				actor.recordName());
 	}
 
 }

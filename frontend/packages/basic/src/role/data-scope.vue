@@ -122,29 +122,18 @@
             </el-form-item>
         </template>
         <p v-if="!scope.editable || role.builtin">此角色的数据权限仅供查看。</p>
-        <el-button
-            type="primary"
-            :loading="busy"
-            :disabled="
-                !canOperate('/system/roles', 'authorize') ||
-                !scope.editable ||
-                role.builtin ||
-                failed ||
-                (mode === 'CUSTOM' && !!(userError || departmentError))
-            "
-            @click="save">
-            <template #icon><ont-icon name="lucide:save" /></template>
-            保存数据权限
-        </el-button>
         <p
             v-if="saved"
             role="status">
             数据权限已保存
         </p>
+        <ont-record-details
+            v-if="scope.audit"
+            :record="scope" />
     </el-form>
 </template>
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
     ElAlert,
     ElButton,
@@ -154,7 +143,12 @@ import {
     ElOption,
     ElTreeSelect,
 } from 'element-plus'
-import { usePermissions, OntIcon, OntFormLabel } from '@ontoaxis/ui'
+import {
+    OntRecordDetails,
+    usePermissions,
+    OntIcon,
+    OntFormLabel,
+} from '@ontoaxis/ui'
 import { failureMessage, getIdentityOptionLabel } from '@ontoaxis/web'
 import { useDepartmentTree } from './use-department-tree'
 import {
@@ -167,7 +161,6 @@ import {
 } from './api'
 const { canOperate } = usePermissions()
 const props = defineProps<{ role: Role }>()
-const emit = defineEmits<{ busy: [value: boolean] }>()
 const scope = ref<RoleDataScope>(),
     mode = ref<RoleDataScope['mode']>('SELF')
 const userIds = ref<string[]>([]),
@@ -219,6 +212,7 @@ const departmentCache = computed(() =>
 )
 async function load() {
     loading.value = true
+    saved.value = false
     failed.value = false
     error.value = ''
     try {
@@ -264,22 +258,23 @@ async function loadUsers(reset: boolean) {
         if (ticket === sequence) usersLoading.value = false
     }
 }
+const canSave = computed(
+    () =>
+        canOperate('/system/roles', 'authorize') &&
+        !!scope.value?.editable &&
+        !props.role.builtin &&
+        !loading.value &&
+        !busy.value &&
+        !failed.value &&
+        !(mode.value === 'CUSTOM' && (userError.value || departmentError.value))
+)
 async function save() {
-    if (
-        !canOperate('/system/roles', 'authorize') ||
-        !scope.value?.editable ||
-        props.role.builtin ||
-        busy.value ||
-        failed.value ||
-        (mode.value === 'CUSTOM' && (userError.value || departmentError.value))
-    )
-        return
+    if (!canSave.value || !scope.value) return
     if (userIds.value.length > 100 || departmentIds.value.length > 100) {
         error.value = '用户和部门各最多选择100项'
         return
     }
     busy.value = true
-    emit('busy', true)
     saved.value = false
     error.value = ''
     try {
@@ -294,9 +289,16 @@ async function save() {
         error.value = `${failureMessage(e)}；如数据已被其他人修改，请重新加载后再保存。`
     } finally {
         busy.value = false
-        emit('busy', false)
     }
 }
+watch(
+    [mode, userIds, departmentIds],
+    () => {
+        saved.value = false
+    },
+    { deep: true }
+)
+defineExpose({ busy, canSave, save })
 onMounted(load)
 </script>
 <style scoped>

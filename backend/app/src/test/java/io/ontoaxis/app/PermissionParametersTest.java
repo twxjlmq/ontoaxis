@@ -41,7 +41,7 @@ class PermissionParametersTest {
 	@Test
 	void resolvesRecordPropertiesAndBoundedCollectionPaths() throws Exception {
 		Method method = Parameters.class.getMethod("nested", SaveMenuVO.class);
-		var request = new SaveMenuVO("parent", "ENTRY", "页面", "Menu", 1, true, null, "/test/page", "test:page:read",
+		var request = new SaveMenuVO("parent", "PAGE", "页面", "Menu", 1, true, "/test/page", "test:page:read",
 				List.of(new MenuOperationVO("type", "删除", "test:page:delete", true, 1)));
 		assertThat(this.permissionParameterResolver.stringValue("#command.parentId", method, new Object[] { request }))
 			.isEqualTo("parent");
@@ -54,7 +54,7 @@ class PermissionParametersTest {
 	@Test
 	void rejectsExecutableExpressionsAndUnknownProperties() throws Exception {
 		Method method = Parameters.class.getMethod("nested", SaveMenuVO.class);
-		var request = new SaveMenuVO(null, "DIRECTORY", "目录", "Menu", 0, true, null);
+		var request = new SaveMenuVO(null, "DIRECTORY", "目录", "Menu", 0, true, null, null, List.of());
 		for (String expression : List.of("#command.toString()", "T(java.lang.Runtime)", "@bean.read()", "#missing",
 				"#command.class", "#command.missing")) {
 			assertThatThrownBy(

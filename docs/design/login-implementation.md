@@ -18,21 +18,23 @@ access 通过 OAuth2 ClientRegistrationRepository 的可信 issuer 与稳定 sub
 
 ## 本地运行
 
-项目提供可提交的[本地登录配置示例](../../backend/config/application-initialization.properties.example)。
-实际配置 `.local/application-login.properties` 被 Git 忽略，不会随仓库分发；不需要从其他人机器复制真实凭据。
+项目提供可提交的[本机配置示例](../../backend/config/application-initialization.properties.example)。
+实际配置 `config/application.properties` 被 Git 忽略，不会随仓库分发；不需要从其他人机器复制真实凭据。
 
 ### 1. 创建本机配置
+
+已有旧版分散配置时，先按[本机配置](../../README.md#本机配置)合并，保留本机密钥和现有覆盖项。
 
 从**仓库根目录**执行以下 PowerShell（不会覆盖已存在的配置）：
 
 ```powershell
-New-Item -ItemType Directory -Force .local | Out-Null
-if (-not (Test-Path .local/application-login.properties)) {
-    Copy-Item backend/config/application-initialization.properties.example .local/application-login.properties
+New-Item -ItemType Directory -Force config | Out-Null
+if (-not (Test-Path config/application.properties)) {
+    Copy-Item backend/config/application-initialization.properties.example config/application.properties
 }
 ```
 
-打开 `.local/application-login.properties`，填写数据库、OIDC 和首次管理员配置：
+打开 `config/application.properties`，填写数据库、OIDC 和首次管理员配置：
 
 | 配置 | 从哪里取得 | 注意 |
 |---|---|---|
@@ -64,7 +66,7 @@ HTTP localhost 的 Cookie Secure=false 只用于本地；生产必须 HTTPS/Secu
 ### 3. IDE 与排错
 
 IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当前 D:/idea_workspaces/ontoaxis），Active profiles 留空；清除旧的 --spring.profiles.active 参数或 SPRING_PROFILES_ACTIVE 中已移除的调试配置。
-`./.local/` 相对于启动工作目录，不是 application.yaml 所在目录；从 backend 启动又未改工作目录，就会找错位置。
+`./config/` 相对于启动工作目录，不是 application.yaml 所在目录；从 backend 启动又未改工作目录，就会找错位置。
 `optional:` 只允许文件缺失本身不报错，不会补齐 secret 或自动允许用户登录。
 `docker-compose/.env` 只为 Compose 提供变量，IDE 直接启动 Java 不会自动加载该文件。本地开发默认使用 ontoaxis 用户和密码 `123456789`；其他密码可通过 IDE 环境变量 `ONTOAXIS_DB_PASSWORD` 覆盖，也可显式配置本机 `spring.datasource.password`（该属性会覆盖 application.yaml 中的占位符）。仅在 `.env` 修改 APP_DB_PASSWORD 不会同步修改 Java 数据源；部署环境需显式提供实际密码。
 
@@ -117,7 +119,7 @@ IDE 运行 OntoAxisApplication：JDK25，Working directory 设为仓库根（当
 前后端分开开发时：
 
 1. 启动 Vite，开发地址固定为 `http://localhost:5175/`；strictPort=true使占用时直接启动失败，不自动递增到其它端口。
-2. 在被忽略的 `.local/application-login.properties` 中配置 `ontoaxis.security.login.success-url=http://localhost:5175/`，重启 IDE 后端。
+2. 在被忽略的 `config/application.properties` 中配置 `ontoaxis.security.login.success-url=http://localhost:5175/`，重启 IDE 后端。
 3. 从 Vite 地址打开页面并登录；认证经后端回调后返回 Vite，修改前端代码即可热更新。
 
 当前本机该配置支持 `${ONTOAXIS_LOGIN_SUCCESS_URL:http://localhost:5175/}`；IDE 环境变量可调整地址，或用程序参数 `--ontoaxis.security.login.success-url=http://localhost:5175/` 显式覆盖。

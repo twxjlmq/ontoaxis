@@ -23,7 +23,4 @@ public abstract class MenuPermissions {
 	/** 已实现功能的稳定权限编码。 */
 	public static final String DELETE_PERMISSION = "system:menu:delete";
 
-	/** 已实现功能的稳定权限编码。 */
-	public static final String MANAGE_PERMISSION = READ_PERMISSION;
-
 }

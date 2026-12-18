@@ -3,7 +3,7 @@
 > 当前菜单类型已改为显式menuType枚举：APPLICATION应用、DIRECTORY目录、PAGE页面；按钮仍归页面operations。原DIRECTORY/ENTRY及由父级推断应用的方案已替代，字段约束与开发库说明以[菜单枚举设计](menu-types-and-enum-validation.md)为准。
 
 - 日期：2026-12-08。
-- 当前实现基线：[操作类型目录与菜单动态配置](operation-type-menu-configuration.md)。此设计替代旧的entryCode页面选择方案。
+- 当前实现基线：[操作类型目录与菜单动态配置](operation-type-menu-configuration.md)。
 - 关联：[系统基础能力](../requirements/system.md)、[功能及数据权限](authorization.md)、[职责分工](access-system-boundary.md)。
 
 ## 1. 三个授权层次
@@ -44,7 +44,7 @@ GET /api/system/navigation/list由access执行，主体取自可信会话，不�
 
 ## 5. 前端路由与按钮
 
-实际页面在Vue Router中实现；路由守卫验证对应读取权限，手工URL不能获得未授权能力。动态导航按routePath解析，后端不把entryCode映射前端路径。旧entryCode仅在迁移保留，运行时不依赖。
+实际页面在Vue Router中实现；路由守卫验证对应读取权限，手工URL不能获得未授权能力。动态导航按routePath解析。
 
 统一canOperate(routePath,operationCode)从当前导航配置中查找启用绑定并与当前权限求交；缺失配置、停用操作或缺少授权时不显示。角色、菜单、操作类型管理的创建/修改/删除及角色授权/成员按钮均用同一方式。业务单行操作还须结合服务端返回的资源能力和数据范围，不能仅凭全局编码显示。
 
@@ -62,7 +62,7 @@ GET /api/system/navigation/list由access执行，主体取自可信会话，不�
 - 同菜单不同角色显示不同操作；已授权按钮可用，无配置/停用/撤权按钮隐藏，直接API仍独立拒绝。
 - 父级停用、空目录、循环与无效父项处理一致；不存在路由给出明确提示。
 - 角色按菜单及其操作授权，不再要求理解笼统的模块能力分组；数据权限独立保持。
-- 并发版本冲突、类型删除引用保护、停用保留旧引用、事务/审计回滚和迁移关联保留有测试。
+- 测试覆盖菜单树并发写入、操作类型引用保护、停用后保留已有引用、事务与审计回滚以及初始菜单绑定。
 - 明暗主题、窄屏、弹窗重开、错误重试、深链刷新可用；授权故障不返回全部菜单。
 
 普通管理变更通过通用 CRUD 模板或完整用例发布事件；审计消费者检查 Auditable 后按白名单写 sys_change_audit_log，按资源类型区分 ROLE、MENU、OPERATION_TYPE，不为每个表单建立审计表。审计失败不影响业务结果，详见 operation-audit.md。
@@ -71,6 +71,6 @@ GET /api/system/navigation/list由access执行，主体取自可信会话，不�
 
 ## 固定菜单配置恢复入口
 
-系统设置提供显式“恢复菜单配置”入口，要求当前真实权限包含菜单read及至少一项菜单写权限，不检查客户端administrator标志。进入`/system/menus?recovery=true`时显示恢复模式提示，菜单的创建、修改、删除分别只按实际`system:menu:create/update/delete`判断，后端仍执行同一RequiresPermission、委派约束、版本与审计。恢复模式不扩大角色持有的权限，也不应用到角色或其它业务页面。
+系统设置提供显式“恢复菜单配置”入口，要求当前真实权限包含菜单read及至少一项菜单写权限，不检查客户端administrator标志。进入`/system/menus?recovery=true`时显示恢复模式提示，菜单的创建、修改、删除分别只按实际`system:menu:create/update/delete`判断，后端仍执行同一RequiresPermission、委派约束与审计。恢复模式不扩大角色持有的权限，也不应用到角色或其它业务页面。
 
 此入口处理父目录停用、菜单被删除、菜单自身操作绑定误配置等情况。普通页面与普通菜单管理仍使用canOperate并对缺失/停用绑定拒绝；退出恢复模式后恢复普通配置控制。不能因为导航隐藏导致已经合法持有菜单维护权限的人无法修复配置。

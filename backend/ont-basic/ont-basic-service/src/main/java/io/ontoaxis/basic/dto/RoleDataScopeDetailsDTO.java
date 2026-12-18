@@ -2,6 +2,7 @@ package io.ontoaxis.basic.dto;
 
 import java.util.List;
 
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
 import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.policy.DataScopeMode;
@@ -14,5 +15,5 @@ import io.ontoaxis.core.security.policy.DataScopeMode;
  */
 public record RoleDataScopeDetailsDTO(String roleId, DataScopeMode mode, List<String> userIds,
 		List<String> departmentIds, List<DirectoryUser> users, List<DirectoryDepartment> departments, long version,
-		boolean editable) {
+		boolean editable, RecordAuditDTO audit) {
 }

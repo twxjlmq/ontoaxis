@@ -13,7 +13,8 @@ export const auditPages = [
         category: 'operation',
         title: '操作日志',
         icon: 'lucide:scroll-text',
-        description: '查看菜单、操作类型、字典与参数的变更记录。',
+        description:
+            '查看系统配置、数据接入、管道、数据集和对象类型的变更记录。',
     },
     {
         category: 'login',

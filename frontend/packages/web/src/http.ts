@@ -67,6 +67,18 @@ export async function requestJson(
     body?: unknown,
     options: RequestOptions = {}
 ): Promise<unknown> {
+    return requestData(path, body, options, false)
+}
+
+/** 使用与 JSON 请求一致的同源和 CSRF 限制上传原始字节。 */
+export function uploadFile(
+    path: string,
+    file: File,
+    options: RequestOptions = {}
+) {
+    return requestData(path, file, options, true)
+}
+function apiTarget(path: string) {
     if (!path.startsWith('/api/')) {
         throw new Error('Invalid API path')
     }
@@ -83,6 +95,33 @@ export async function requestJson(
     ) {
         throw new Error('Invalid API path')
     }
+    return target.href
+}
+/** 拒绝将重定向、错误页或登录 HTML 作为下载内容。 */
+export async function downloadFile(
+    path: string,
+    signal?: AbortSignal
+): Promise<Blob> {
+    const response = await httpClient.get<Blob>(apiTarget(path), {
+        responseType: 'blob',
+        headers: { Accept: 'application/octet-stream, application/json' },
+        signal,
+        timeout: 180000,
+    })
+    if (
+        !(response.data instanceof Blob) ||
+        response.data.type.split(';')[0] !== 'application/octet-stream'
+    )
+        throw new Error('Invalid file response')
+    return response.data
+}
+async function requestData(
+    path: string,
+    body: unknown,
+    options: RequestOptions,
+    binary: boolean
+): Promise<unknown> {
+    const url = apiTarget(path)
     const timeout = options.timeoutMs ?? 30_000
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 300_000) {
         throw new Error('Invalid request timeout')
@@ -90,14 +129,21 @@ export async function requestJson(
     // CSRF查询与业务请求均继承取消信号；每次写入重新取得当前会话token。
     const csrf = body === undefined ? null : await fetchCsrfToken(options)
     const response = await httpClient.request<unknown>({
-        url: target.href,
+        url,
         method: body === undefined ? 'GET' : 'POST',
-        data: body === undefined ? undefined : JSON.stringify(body),
+        data:
+            body === undefined
+                ? undefined
+                : binary
+                  ? body
+                  : JSON.stringify(body),
         timeout,
         signal: options.signal,
         headers: csrf
             ? {
-                  'Content-Type': 'application/json',
+                  'Content-Type': binary
+                      ? 'application/octet-stream'
+                      : 'application/json',
                   [csrf.headerName]: csrf.token,
               }
             : undefined,

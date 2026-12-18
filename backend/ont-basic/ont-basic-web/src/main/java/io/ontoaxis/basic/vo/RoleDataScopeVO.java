@@ -2,6 +2,7 @@ package io.ontoaxis.basic.vo;
 
 import java.util.List;
 
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
 import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.policy.DataScopeMode;
@@ -24,5 +25,6 @@ public record RoleDataScopeVO(
 		@Schema(description = "所选部门的只读展示信息",
 				requiredMode = Schema.RequiredMode.REQUIRED) List<DirectoryDepartment> departments,
 		@Schema(description = "数据范围配置的预期版本", requiredMode = Schema.RequiredMode.REQUIRED) long version,
-		@Schema(description = "当前配置是否允许编辑", requiredMode = Schema.RequiredMode.REQUIRED) boolean editable) {
+		@Schema(description = "当前配置是否允许编辑", requiredMode = Schema.RequiredMode.REQUIRED) boolean editable,
+		@Schema(description = "范围创建与修改信息，未配置时为空", nullable = true) RecordAuditDTO audit) {
 }

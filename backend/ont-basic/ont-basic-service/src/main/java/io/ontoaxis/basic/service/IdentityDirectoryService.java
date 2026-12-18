@@ -1,6 +1,10 @@
 package io.ontoaxis.basic.service;
 
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import java.util.List;
+
 import io.ontoaxis.basic.dto.IdentityDTO;
+import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.security.identity.IdentityMappingService;
 
@@ -23,5 +27,19 @@ public interface IdentityDirectoryService extends IdentityMappingService {
 	 * @return 匹配身份的分页结果
 	 */
 	AccessPage<IdentityDTO> findIdentities(String q, int page, int size);
+
+	/**
+	 * 由管理员分配角色或切换访问状态时，登记目标身份并保留实际操作人。
+	 * @param identity 已验证的目标身份
+	 * @param actor 可信管理员身份
+	 */
+	void syncVerifiedIdentity(AuthenticatedIdentity identity, AuthenticatedIdentity actor);
+
+	/**
+	 * 为当前实时目录页补充本地记录信息，不创建未登记的身份。
+	 * @param users 当前页用户
+	 * @return 保留实时目录顺序的用户列表
+	 */
+	List<DirectoryUser> withLocalRecordTimes(List<DirectoryUser> users);
 
 }

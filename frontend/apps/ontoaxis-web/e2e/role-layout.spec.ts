@@ -64,9 +64,9 @@ test('角色筛选控件对齐，侧栏无冗余标题，列表在窄屏内滚�
         await expect(create).toBeVisible()
         if (width === 390) {
             const searchBox = await search.boundingBox()
-            const createBox = await create.boundingBox()
-            if (!searchBox || !createBox) throw new Error('列表操作不可见')
-            expect(Math.abs(searchBox.y - createBox.y)).toBeLessThanOrEqual(1)
+            const inputBox = await input.boundingBox()
+            if (!searchBox || !inputBox) throw new Error('列表操作不可见')
+            expect(Math.abs(searchBox.y - inputBox.y)).toBeLessThanOrEqual(1)
         }
         await expect(page.locator('body')).toHaveJSProperty(
             'scrollWidth',

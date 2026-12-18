@@ -34,15 +34,18 @@ public interface MenuRepositoryOperations {
 	/**
 	 * 新增配置。
 	 * @param menu 菜单
+	 * @param metadata 可信写入元数据
+	 * @return 已持久化的快照
 	 */
-	void insert(MenuDTO menu, WriteMetadataDTO metadata);
+	MenuDTO insert(MenuDTO menu, WriteMetadataDTO metadata);
 
 	/**
 	 * 更新。
 	 * @param menu 菜单
-	 * @return 是否成功
+	 * @param metadata 可信写入元数据
+	 * @return 已持久化的快照，目标不存在时为空
 	 */
-	boolean update(MenuDTO menu, WriteMetadataDTO metadata);
+	java.util.Optional<MenuDTO> update(MenuDTO menu, WriteMetadataDTO metadata);
 
 	/**
 	 * 按标识删除。

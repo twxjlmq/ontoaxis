@@ -182,7 +182,7 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
         const member = await post(
             context.request,
             `/api/system/role/${createdRole!.id}/member/assign`,
-            { issuer: identity!.issuer, subject: identity!.subject }
+            { issuer: identity!.issuer, subjects: [identity!.subject] }
         )
         expect(member.status()).toBe(200)
         createdRole = await member.json().then((response) => response.data)
@@ -237,7 +237,6 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
                 icon: 'lucide:database',
                 sortOrder: 999,
                 enabled: true,
-                entryCode: null,
                 routePath: null,
                 accessPermissionCode: null,
                 operations: [],
@@ -259,7 +258,6 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
                 icon: 'User',
                 sortOrder: 1,
                 enabled: true,
-                entryCode: null,
                 routePath: `/e2e/${suffix}`,
                 accessPermissionCode: 'system:role:read',
                 operations: [
@@ -304,7 +302,6 @@ test('真实服务：登录后角色授权、成员、菜单及隐藏后的深�
                 icon: 'Menu',
                 sortOrder: 999,
                 enabled: true,
-                entryCode: null,
                 routePath: `/e2e/${suffix}/disabled`,
                 accessPermissionCode: 'system:role:read',
                 operations: [

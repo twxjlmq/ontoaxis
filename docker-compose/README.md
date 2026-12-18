@@ -2,6 +2,8 @@
 
 本目录部署 PostgreSQL、Keycloak、Trino、Neo4j Community。使用 Docker Engine（Linux 容器）与 Docker Compose v2+，建议分配至少 10 GiB Docker 内存，宿主机 16 GiB 起。四服务内存上限合计 7 GiB，实际容量需压测。
 
+当前 Compose 默认包含 Neo4j 并要求配置其密码。[ADR-0042](../docs/adr/0042-lightweight-graph-projection.md) 将轻量级图投影与固定三跳查询纳入首期，联调覆盖启用和关闭两种模式。容器健康只说明图库服务可连接，应用的投影和查询能力需单独验收。
+
 这是本地开发配置：Keycloak 使用官方快速开始的 `start-dev`，连接 PostgreSQL 持久化；Trino 未启用认证。所有发布端口只监听 127.0.0.1。正式部署须另行配置域名、TLS、认证与备份，不直接将监听地址改为公网。
 
 ## 启动
@@ -39,7 +41,15 @@ Neo4j 驱动地址为 bolt://localhost:17687。宿主端口可在 .env 修改，
 
 PostgreSQL 18 的数据卷挂载到 `/var/lib/postgresql`，保留镜像默认版本化 PGDATA 布局。数据库对象与用户权限不能替代正式数据库备份。
 
+## 对象同步和 Neo4j 图投影
+
+独立启动后端时，默认仅用 PostgreSQL 查询。设置 `ONTOAXIS_GRAPH_ENABLED=true` 和 `ONTOAXIS_NEO4J_PASSWORD` 即可连接本机 `bolt://localhost:17687`。合并 `compose.app.yaml` 启动应用时默认启用投影，使用容器内地址和现有 `NEO4J_PASSWORD`。自动投影还需要 `ontoaxis.tasks.enabled=true`。切勿将实际密码写入受版本控制的文件。
+
+修改 `ONTOAXIS_DATA_READ_MAX_ROWS` 和 `ONTOAXIS_DATA_READ_BATCH_SIZE` 调整同步规模。资源上限及联动关系见[分批读取配置](../docs/requirements/data-build.md#分批读取配置)。图投影每批事件数由 `ONTOAXIS_GRAPH_BATCH_SIZE` 单独控制。变更环境变量后重建后端容器使其生效。图库中断及重建操作见[图投影恢复说明](../docs/design/object-query-and-graph-projection.md#写入停用和恢复)。
+
 ## Trino 动态 catalog
+
+[数据源管理](../docs/design/data-sources.md)可直接填写源库地址和认证信息。程序动态创建的目录使用查询请求携带的凭据，下面的手工演示仅用于验证 Trino 部署。
 
 已启用 `catalog.management=dynamic`、`catalog.store=file`，catalog 目录以可写方式挂载到宿主机 `trino/catalog/`。可以通过 SQL 创建和删除 catalog，无需重启；新建文件会保留在宿主机，重建容器后仍会加载。动态生成文件已忽略，不提交到 Git；`ontoaxis.properties` 是受版本管理的初始配置，请勿删除 `ontoaxis` catalog，删除会同时移除该文件。
 
@@ -109,7 +119,7 @@ docker compose down
 | PostgreSQL 不可用 | 业务库和身份库同时不可用；检查磁盘、日志与备份恢复，不删除卷重试 |
 | Keycloak 不可用 | 登录与刷新失败；已有 token 的后续行为由应用验证契约决定 |
 | Trino 不可用 | 数据集刷新停止，已有物化结果保留；检查后重试刷新 |
-| Neo4j 不可用 | 图查询受影响；未来由 PG 事件重建投影，当前未实现重放能力 |
+| Neo4j 不可用 | 按目标设计仅暂停图加速。PG 核心查询与动作独立运行，启用图后需从 PG 追平或重建。当前未实现投影重放 |
 
 ## 镜像与兼容性记录
 

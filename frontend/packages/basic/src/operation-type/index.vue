@@ -61,6 +61,7 @@
                 prop="sortOrder"
                 label="排序"
                 width="80" />
+            <ont-record-columns />
             <operation-type-column
                 label="操作"
                 width="156">
@@ -118,6 +119,7 @@ import {
     OntConfirmDialog,
     OntListPage,
     OntDataTable,
+    OntRecordColumns,
     OntRowActions,
     OntStatusTag,
     usePermissions,

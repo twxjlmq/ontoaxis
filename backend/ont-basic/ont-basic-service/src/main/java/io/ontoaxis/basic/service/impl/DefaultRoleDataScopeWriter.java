@@ -1,5 +1,6 @@
 package io.ontoaxis.basic.service.impl;
 
+import io.ontoaxis.basic.dto.RoleDataScopeSnapshotDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
@@ -38,8 +39,8 @@ public class DefaultRoleDataScopeWriter implements RoleDataScopeWriter {
 
 	@Override
 	@Transactional
-	public RoleDataScopeDTO save(String roleId, String issuer, DataScopeMode mode, RoleDataScopeTargetsDTO targets,
-			long version, WriteMetadataDTO metadata) {
+	public RoleDataScopeSnapshotDTO save(String roleId, String issuer, DataScopeMode mode,
+			RoleDataScopeTargetsDTO targets, long version, WriteMetadataDTO metadata) {
 		var role = this.roleRepository.getRoleByIdForUpdate(roleId);
 		metadata.verifyVersion(role.version());
 		if (issuer == null || issuer.isBlank() || mode == null || version < 0 || version == Long.MAX_VALUE
@@ -48,8 +49,7 @@ public class DefaultRoleDataScopeWriter implements RoleDataScopeWriter {
 		if (role.builtin())
 			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色的数据权限由系统维护");
 		var next = new RoleDataScopeDTO(roleId, issuer, mode, version + 1);
-		this.roleDataScopeRepository.saveConfiguration(next, targets, version, metadata);
-		return next;
+		return this.roleDataScopeRepository.saveConfiguration(next, targets, version, metadata);
 	}
 
 }

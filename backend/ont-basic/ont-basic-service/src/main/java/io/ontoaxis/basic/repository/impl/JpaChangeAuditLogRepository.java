@@ -73,7 +73,9 @@ public class JpaChangeAuditLogRepository implements ChangeAuditLogRepository {
 			return new AccessPage<>(List.of(), 0);
 		}
 		String categoryFilter = switch (category) {
-			case OPERATION -> "l.resourceType in ('MENU','OPERATION_TYPE','PARAMETER','DICTIONARY')";
+			case OPERATION -> "l.resourceType in ('MENU','OPERATION_TYPE','PARAMETER','DICTIONARY',"
+					+ "'DATA_SOURCE','SOURCE_FILE','SOURCE_FOLDER','RAW_TABLE','API_ENDPOINT','SOURCE_SYNC_PLAN',"
+					+ "'ONLINE_DOCUMENT','SOURCE_VERSION','PIPELINE_FLOW','DATASET','OBJECT_TYPE')";
 			case LOGIN -> "l.resourceType='SESSION' and l.operation<>'ACCESS_DENIED'";
 			case SECURITY ->
 				"(l.resourceType in ('ROLE','ROLE_DATA_SCOPE','IDENTITY','PERSONAL_TOKEN','MACHINE_APPLICATION') or (l.resourceType='SESSION' and l.operation in ('LOGIN_FAILURE','AUTHORIZATION_FAILURE','IDENTITY_NOT_ADMITTED','ACCESS_DENIED','AUTHENTICATION_EXPIRED')))";

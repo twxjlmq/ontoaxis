@@ -123,7 +123,7 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 		String roleId = before.id();
 		grantPermissions(roleId, granted);
 		revokePermissions(roleId, revoked);
-		this.roleRepository.incrementRoleVersion(roleId, before.version());
+		this.roleRepository.incrementRoleVersion(roleId, before.version(), metadata);
 		RoleDTO after = this.roleRepository.getRoleById(roleId);
 		String operation = revoked.isEmpty() ? "ROLE_PERMISSIONS_GRANTED"
 				: granted.isEmpty() ? "ROLE_PERMISSIONS_REVOKED" : "ROLE_PERMISSIONS_CHANGED";
@@ -136,7 +136,7 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 		String roleId = before.id();
 		List<String> previousCodes = List.copyOf(findRolePermissionCodes(roleId));
 		replaceRolePermissions(roleId, codes);
-		this.roleRepository.incrementRoleVersion(roleId, before.version());
+		this.roleRepository.incrementRoleVersion(roleId, before.version(), metadata);
 		RoleDTO after = this.roleRepository.getRoleById(roleId);
 		notifyRole(before, after, "ROLE_PERMISSIONS_UPDATED", previousCodes, metadata);
 		return after;
@@ -161,22 +161,21 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
 
 	@Override
 	public List<MachineRoleDTO> findMachineRoles(Set<String> permissions) {
-		if (permissions.isEmpty())
-			return List.of();
 		List<Tuple> rows = requireEntityManager().createQuery("""
-				select r.id as roleId, r.name as roleName, p.code as permission
-				from SysRole r join SysRolePermission rp on rp.roleId=r.id
-				join SysPermission p on p.id=rp.permissionId
-				where r.enabled=true and r.builtin=false and p.enabled=true and p.code in :permissions
+				select distinct r.id as roleId, r.name as roleName, p.code as permission
+				from SysRole r left join SysRolePermission rp on rp.roleId=r.id
+				left join SysPermission p on p.id=rp.permissionId and p.enabled=true and p.code in :permissions
+				where r.enabled=true and r.builtin=false
 				order by r.name,r.id
 				""", Tuple.class).setParameter("permissions", permissions).getResultList();
 		Map<String, MachineRoleDTO> roles = new LinkedHashMap<>();
 		for (Tuple row : rows) {
 			String id = row.get("roleId", String.class);
-			roles
-				.computeIfAbsent(id, key -> new MachineRoleDTO(key, row.get("roleName", String.class), new HashSet<>()))
-				.permissions()
-				.add(row.get("permission", String.class));
+			MachineRoleDTO role = roles.computeIfAbsent(id,
+					key -> new MachineRoleDTO(key, row.get("roleName", String.class), new HashSet<>()));
+			String code = row.get("permission", String.class);
+			if (code != null)
+				role.permissions().add(code);
 		}
 		return roles.values()
 			.stream()

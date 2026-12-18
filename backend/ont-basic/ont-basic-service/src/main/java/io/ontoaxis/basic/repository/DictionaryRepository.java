@@ -36,7 +36,8 @@ public interface DictionaryRepository extends BaseRepository<SysDictionary> {
 	 */
 	@Query("""
 			select new io.ontoaxis.basic.dto.DictionaryDTO(d.id, d.code, d.name, d.enabled, d.sortOrder,
-			d.parentId, d.remark, exists (select c.id from SysDictionary c where c.parentId = d.id))
+			d.parentId, d.remark, exists (select c.id from SysDictionary c where c.parentId = d.id),
+			new io.ontoaxis.core.dto.RecordAuditDTO(d.creatorId,d.creator,d.createTime,d.updaterId,d.updater,d.updateTime))
 			from SysDictionary d where
 			((:parentId is null and d.parentId is null) or d.parentId = :parentId)
 			and (locate(lower(:query), lower(d.code)) > 0
@@ -62,6 +63,13 @@ public interface DictionaryRepository extends BaseRepository<SysDictionary> {
 	 * @return 是否存在下级
 	 */
 	boolean existsByParentId(String parentId);
+
+	/**
+	 * @param parentId 直接上级
+	 * @param codes 本批选项编码
+	 * @return 已存在的同级节点
+	 */
+	List<SysDictionary> findByParentIdAndCodeIn(String parentId, java.util.Set<String> codes);
 
 	/**
 	 * 串行化同一棵树的结构修改，防止并发移动形成环。

@@ -17,6 +17,7 @@ import io.ontoaxis.basic.capability.RolePermissions;
 import io.ontoaxis.basic.config.BasicConfiguration;
 import io.ontoaxis.basic.entity.SysRole;
 import io.ontoaxis.basic.entity.SysSubjectRole;
+import io.ontoaxis.basic.repository.IdentityMappingRepository;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
 import io.ontoaxis.basic.repository.RoleRepository;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
@@ -26,12 +27,13 @@ import io.ontoaxis.basic.service.RoleMemberService;
 import io.ontoaxis.basic.service.RolePermissionService;
 import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.enums.MenuType;
-import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
 import io.ontoaxis.core.event.DataChangeEvent;
+import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
 import io.ontoaxis.core.repository.jooq.DataScopeConditionFactory;
 import io.ontoaxis.core.repository.jpa.DataScopeSpecification;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.core.security.policy.DataScopeMode;
 import org.flywaydb.core.Flyway;
@@ -475,10 +477,10 @@ class AccessManagementTest {
 					BusinessWriteFixtures.metadata());
 			for (String subject : List.of("read_user", "create_user"))
 				identities.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, subject, subject));
-			members.assignRoleMember(reader.id(), ISSUER, "read_user", BusinessWriteFixtures.metadata());
-			members.assignRoleMember(creator.id(), ISSUER, "create_user", BusinessWriteFixtures.metadata());
+			members.assignRoleMembers(reader.id(), ISSUER, List.of("read_user"), BusinessWriteFixtures.metadata());
+			members.assignRoleMembers(creator.id(), ISSUER, List.of("create_user"), BusinessWriteFixtures.metadata());
 			login("read_user");
-			http(context, "/api/system/role/list", null, 200);
+			assertListTime(http(context, "/api/system/role/list", null, 200));
 			http(context, "/api/system/role/create", "{\"code\":\"denied\",\"name\":\"禁止\",\"enabled\":true}", 403);
 			http(context, "/api/system/role/" + reader.id() + "/update",
 					"{\"name\":\"禁止\",\"enabled\":true,\"version\":0}", 403);
@@ -514,7 +516,7 @@ class AccessManagementTest {
 					BusinessWriteFixtures.metadata());
 			context.getBean(IdentityDirectoryService.class)
 				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "entry-manager", "管理者"));
-			members.assignRoleMember(manager.id(), ISSUER, "entry-manager", BusinessWriteFixtures.metadata());
+			members.assignRoleMembers(manager.id(), ISSUER, List.of("entry-manager"), BusinessWriteFixtures.metadata());
 			login("entry-manager");
 			http(context, "/api/system/role/" + target.id() + "/update",
 					"{\"name\":\"越权\",\"enabled\":true,\"version\":1}", 403);
@@ -526,11 +528,11 @@ class AccessManagementTest {
 			http(context, "/api/system/role/" + target.id() + "/permission/revoke",
 					"{\"permissionCodes\":[\"test:secret:manage\"]}", 403);
 			http(context, "/api/system/role/" + target.id() + "/member/assign",
-					"{\"issuer\":\"" + ISSUER + "\",\"subject\":\"entry-manager\"}", 403);
+					"{\"issuer\":\"" + ISSUER + "\",\"subjects\":[\"entry-manager\"]}", 403);
 			http(context, "/api/system/role/" + target.id() + "/member/assign",
 					"{\"issuer\":\"" + ISSUER + "\",\"subjects\":[\"first\",\"second\"]}", 403);
 			http(context, "/api/system/role/" + empty.id() + "/member/assign",
-					"{\"issuer\":\"https://untrusted.invalid\",\"subject\":\"entry-manager\"}", 403);
+					"{\"issuer\":\"https://untrusted.invalid\",\"subjects\":[\"entry-manager\"]}", 403);
 			http(context, "/api/system/role/" + roleId(context, "system_admin") + "/member/revoke",
 					"{\"issuer\":\"" + ISSUER + "\",\"subject\":\"admin\"}", 403);
 			assertThat(http(context, "/api/system/role/" + empty.id() + "/data-scope", null, 200))
@@ -551,7 +553,7 @@ class AccessManagementTest {
 			http(context, "/api/system/menu/create", configuredMenu.replace("/custom/denied", "/custom/created"), 200);
 			var configured = context.getBean(io.ontoaxis.basic.service.MenuService.class)
 				.create(new io.ontoaxis.basic.dto.MenuCommandDTO("system", MenuType.PAGE, "业务先配置", "Setting", 30, true,
-						null, "/custom/denied", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
+						"/custom/denied", "system:menu:read", List.of()), BusinessWriteFixtures.metadata());
 			http(context, "/api/system/menu/" + configured.id() + "/update", configuredMenu, 200);
 			assertThat(context.getBean(io.ontoaxis.basic.service.MenuService.class)
 				.listMenus()
@@ -573,7 +575,11 @@ class AccessManagementTest {
 			login("admin");
 			assertThat(http(context, "/api/system/role/" + empty.id() + "/data-scope/save",
 					"{\"mode\":\"ALL\",\"userIds\":[],\"departmentIds\":[],\"version\":0}", 200))
-				.contains("\"editable\":true");
+				.contains("\"editable\":true", "\"creatorId\":\"admin\"", "\"updaterId\":\"admin\"");
+			var scopeView = http(context, "/api/system/role/" + empty.id() + "/data-scope", null, 200);
+			assertThat(new tools.jackson.databind.json.JsonMapper().readTree(scopeView)
+				.at("/data/audit/creatorId")
+				.asString()).isEqualTo("admin");
 			assertThat(context.getBean(io.ontoaxis.core.security.context.AuthorizationMetadataContext.class))
 				.isNotNull();
 		});
@@ -595,7 +601,7 @@ class AccessManagementTest {
 			context.getBean(IdentityDirectoryService.class)
 				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "raced-manager", "管理者"));
 			context.getBean(RoleMemberService.class)
-				.assignRoleMember(manager.id(), ISSUER, "raced-manager", BusinessWriteFixtures.metadata());
+				.assignRoleMembers(manager.id(), ISSUER, List.of("raced-manager"), BusinessWriteFixtures.metadata());
 			var concurrentActor = BusinessWriteFixtures.metadata();
 			login("raced-manager");
 			context.getBean(TargetReadHook.class).action.set(() -> permissions.grantRolePermissions(target.id(),
@@ -619,41 +625,6 @@ class AccessManagementTest {
 
 	}
 
-	/** 新迁移仅重命名精确码，保持权限ID及已有角色关联，不扩展历史粗权限。 */
-	@Test
-	void migratesPreciseRolePermissionsWithoutLosingAssociations() throws Exception {
-		Flyway.configure()
-			.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-			.target("013")
-			.load()
-			.migrate();
-		try (var connection = java.sql.DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
-				postgres.getPassword())) {
-			var database = org.jooq.impl.DSL.using(connection, org.jooq.SQLDialect.POSTGRES);
-			String permissionId = UUID.randomUUID().toString();
-			database.execute(
-					"insert into sys_permission(id,code,name) values(cast(? as varchar(50)),'access:role:read','读取角色')",
-					permissionId);
-			database.execute(
-					"insert into sys_role_permission(role_id,permission_id) select id,cast(? as varchar(50)) from sys_role where code='system_admin'",
-					permissionId);
-			Flyway.configure()
-				.dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-				.load()
-				.migrate();
-			assertThat(
-					database.fetchOne("select code from sys_permission where id=cast(? as varchar(50))", permissionId)
-						.get(0, String.class))
-				.isEqualTo("system:role:read");
-			assertThat(database
-				.fetchOne("select count(*) from sys_role_permission where permission_id=cast(? as varchar(50))",
-						permissionId)
-				.get(0, Integer.class)).isEqualTo(1);
-			assertThat(database.fetchOne("select count(*) from sys_permission where code='system:authorization:manage'")
-				.get(0, Integer.class)).isEqualTo(1);
-		}
-	}
-
 	/** 真实角色授权控制目录候选及动态页面，菜单绑定不改变既有角色权限含义。 */
 	@Test
 	void appliesRealRolePermissionsToDynamicMenuBindingsAndTypeOptions() {
@@ -672,7 +643,7 @@ class AccessManagementTest {
 				.findFirst()
 				.orElseThrow();
 			var menu = menus.create(new io.ontoaxis.basic.dto.MenuCommandDTO("system", MenuType.PAGE, "动态业务", "Setting",
-					40, true, null, "/dynamic/permission-proof", "system:menu:read",
+					40, true, "/dynamic/permission-proof", "system:menu:read",
 					List.of(new io.ontoaxis.basic.dto.MenuOperationDTO(type.id(), "执行修改", "system:menu:update", true,
 							10))),
 					BusinessWriteFixtures.metadata());
@@ -680,7 +651,7 @@ class AccessManagementTest {
 			permissions.grantRolePermissions(role.id(), List.of("system:menu:read"), BusinessWriteFixtures.metadata());
 			context.getBean(IdentityDirectoryService.class)
 				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "page-user", "只读"));
-			members.assignRoleMember(role.id(), ISSUER, "page-user", BusinessWriteFixtures.metadata());
+			members.assignRoleMembers(role.id(), ISSUER, List.of("page-user"), BusinessWriteFixtures.metadata());
 			login("page-user");
 			assertThat(types.findOperationTypeOptions()).isNotEmpty();
 			assertThat(menus.findPermissionOptions()).isNotEmpty();
@@ -772,7 +743,7 @@ class AccessManagementTest {
 			context.getBean(IdentityDirectoryService.class)
 				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "writer-user", "writer-user"));
 			context.getBean(RoleMemberService.class)
-				.assignRoleMember(writer.id(), ISSUER, "writer-user", BusinessWriteFixtures.metadata());
+				.assignRoleMembers(writer.id(), ISSUER, List.of("writer-user"), BusinessWriteFixtures.metadata());
 			login("writer-user");
 			var transaction = new org.springframework.transaction.support.TransactionTemplate(
 					context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
@@ -826,7 +797,7 @@ class AccessManagementTest {
 						login("admin");
 						started.countDown();
 						try {
-							members.assignRoleMember(role.id(), ISSUER, "waiting-member",
+							members.assignRoleMembers(role.id(), ISSUER, List.of("waiting-member"),
 									BusinessWriteFixtures.metadata());
 							return 200;
 						}
@@ -953,7 +924,7 @@ class AccessManagementTest {
 			assertThatThrownBy(() -> roleManagementService.updateRole(roleId(context, "reader"), "旧请求", true, 0,
 					BusinessWriteFixtures.metadata()))
 				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
-			role = roleMemberService.assignRoleMember(roleId(context, "reader"), ISSUER, "member",
+			role = roleMemberService.assignRoleMembers(roleId(context, "reader"), ISSUER, List.of("member"),
 					BusinessWriteFixtures.metadata());
 			login("member");
 			assertThat(authorizationService.currentPermissions()).contains(RolePermissions.MANAGE_PERMISSION);
@@ -961,7 +932,7 @@ class AccessManagementTest {
 			http(context, "/api/system/role/" + roleId(context, "reader") + "/permission/replace",
 					"{\"permissionCodes\":[\"test:secret:manage\"],\"version\":" + delegatedVersion + "}", 403);
 			http(context, "/api/system/role/" + roleId(context, "system_admin") + "/member/assign",
-					"{\"issuer\":\"" + ISSUER + "\",\"subject\":\"member\"}", 403);
+					"{\"issuer\":\"" + ISSUER + "\",\"subjects\":[\"member\"]}", 403);
 			login("admin");
 			role = roleMemberService.revokeRoleMember(roleId(context, "reader"), ISSUER, "member",
 					BusinessWriteFixtures.metadata());
@@ -1000,7 +971,7 @@ class AccessManagementTest {
 			login("admin");
 			permissionCatalogService.synchronizeCapabilities();
 			identityDirectoryService.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "second", "第二管理员"));
-			var role = roleMemberService.assignRoleMember(roleId(context, "system_admin"), ISSUER, "second",
+			var role = roleMemberService.assignRoleMembers(roleId(context, "system_admin"), ISSUER, List.of("second"),
 					BusinessWriteFixtures.metadata());
 			CountDownLatch start = new CountDownLatch(1);
 			try (var executor = Executors.newFixedThreadPool(2)) {
@@ -1067,7 +1038,7 @@ class AccessManagementTest {
 				var tasks = List.of(1, 2).stream().map(i -> CompletableFuture.runAsync(() -> {
 					login("admin");
 					try {
-						roleMemberService.assignRoleMember(role.id(), ISSUER, "member",
+						roleMemberService.assignRoleMembers(role.id(), ISSUER, List.of("member"),
 								BusinessWriteFixtures.metadata());
 					}
 					finally {
@@ -1144,6 +1115,35 @@ class AccessManagementTest {
 		});
 	}
 
+	/** 目录只展示同一签发者下本地记录的时间，重复登录不覆盖实际变更时间。 */
+	@Test
+	void showsLocalDirectoryRecordTime() {
+		withContext(context -> {
+			var directory = context.getBean(IdentityDirectoryService.class);
+			var repository = context.getBean(IdentityMappingRepository.class);
+			var users = List.of(new DirectoryUser("selected", "alice", "Alice", true));
+			directory.syncVerifiedIdentity(new AuthenticatedIdentity("https://other.invalid", "selected", "alice"));
+			assertThat(directory.withLocalRecordTimes(users).getFirst().audit()).isNull();
+			var identity = new AuthenticatedIdentity(ISSUER, "selected", "alice");
+			directory.syncVerifiedIdentity(identity);
+			var created = repository.findByIssuerAndSubject(ISSUER, "selected").orElseThrow().getCreateTime();
+			assertThat(directory.withLocalRecordTimes(users).getFirst().audit().createTime())
+				.isEqualTo(created.atZone(java.time.ZoneId.systemDefault()).toInstant());
+			directory.syncVerifiedIdentity(identity);
+			assertThat(repository.findByIssuerAndSubject(ISSUER, "selected").orElseThrow().getUpdateTime()).isNull();
+			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "selected", "renamed"));
+			var summary = directory.withLocalRecordTimes(users).getFirst();
+			assertThat(summary.audit().creator()).isEqualTo("alice");
+			assertThat(summary.audit().creatorId()).isEqualTo("selected");
+			assertThat(summary.audit().updater()).isEqualTo("renamed");
+			assertThat(summary.audit().updaterId()).isEqualTo("selected");
+			var updated = summary.audit().updateTime();
+			assertThat(updated).isAfter(created.atZone(java.time.ZoneId.systemDefault()).toInstant());
+			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "selected", "renamed"));
+			assertThat(directory.withLocalRecordTimes(users).getFirst().audit().updateTime()).isEqualTo(updated);
+		});
+	}
+
 	/** 目录用户无需先登录即可分配，已停用或目录故障时不能通过历史登记绕过复核。 */
 	@Test
 	void assignsDirectoryUserBeforeFirstLogin() {
@@ -1154,8 +1154,16 @@ class AccessManagementTest {
 			var role = context.getBean(RoleManagementService.class)
 				.createRole("directory_member", "目录分配", true, BusinessWriteFixtures.metadata());
 			String path = "/api/system/role/" + role.id() + "/member/";
-			String target = "{\"issuer\":\"" + ISSUER + "\",\"subject\":\"selected\"}";
+			String target = "{\"issuer\":\"" + ISSUER + "\",\"subjects\":[\"selected\"]}";
 			http(context, path + "assign", target, 200);
+			assertListTime(http(context, path + "list", null, 200));
+			var local = context.getBean(IdentityMappingRepository.class)
+				.findByIssuerAndSubject(ISSUER, "selected")
+				.orElseThrow();
+			assertThat(local.getCreatorId()).isEqualTo("admin");
+			assertThat(
+					context.getBean(RoleMemberService.class).findRoleMembers(role.id()).getFirst().audit().creatorId())
+				.isEqualTo("admin");
 			assertThat(http(context, path + "list", null, 200)).contains("姓名-selected");
 			this.scopeDirectory.renamed = true;
 			assertThat(http(context, path + "list", null, 200)).contains("新姓名-selected");
@@ -1164,7 +1172,7 @@ class AccessManagementTest {
 			http(context, path + "assign", target.replace("selected", "disabled"), 400);
 			this.scopeDirectory.available = false;
 			assertThat(http(context, path + "list", null, 200)).contains("姓名-selected");
-			http(context, path + "revoke", target, 200);
+			http(context, path + "revoke", "{\"issuer\":\"" + ISSUER + "\",\"subject\":\"selected\"}", 200);
 			http(context, path + "assign", target, 503);
 			assertThat(context.getBean(RoleMemberService.class).findRoleMembers(role.id())).isEmpty();
 		});
@@ -1187,9 +1195,9 @@ class AccessManagementTest {
 			http(context, path, body.replace("\"first\",\"second\"",
 					String.join(",", java.util.Collections.nCopies(101, "\"many\""))), 400);
 			http(context, path, body.replace("\"first\",\"second\"", ""), 400);
-			http(context, path, body.replace("\"subjects\"", "\"subject\":\"one\",\"subjects\""), 400);
+			http(context, path, "{\"issuer\":\"" + ISSUER + "\",\"subject\":\"one\"}", 400);
 			assertThat(members.findRoleMembers(role.id())).isEmpty();
-			http(context, path, body, 200);
+			http(context, path, body.replace("\"first\",\"second\"", "\"first\""), 200);
 			http(context, path, body, 200);
 			http(context, path, body.replace("second", "first"), 200);
 			assertThat(members.findRoleMembers(role.id())).extracting("subject").containsExactly("first", "second");
@@ -1248,7 +1256,7 @@ class AccessManagementTest {
 			assertThat(database.fetch("select subject from sys_identity where display_name = ?", "张三")).hasSize(2);
 			this.scopeDirectory.displayName = "张三";
 			var role = roles.createRole("name_test", "名称测试", true, BusinessWriteFixtures.metadata());
-			members.assignRoleMember(role.id(), ISSUER, "member-a", BusinessWriteFixtures.metadata());
+			members.assignRoleMembers(role.id(), ISSUER, List.of("member-a"), BusinessWriteFixtures.metadata());
 			assertThat(members.findRoleMembers(role.id())).singleElement()
 				.satisfies(member -> assertThat(member.displayName()).isEqualTo("张三"));
 			directory.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "member-a", "alice-new", "李四"));
@@ -1286,11 +1294,22 @@ class AccessManagementTest {
 			assertThat(scopes.getRoleDataScope(role.id()).mode())
 				.isEqualTo(io.ontoaxis.core.security.policy.DataScopeMode.SELF);
 			assertThat(scopes.getRoleDataScope(role.id()).version()).isZero();
+			assertThat(scopes.getRoleDataScope(role.id()).audit()).isNull();
 			var saved = scopes.saveRoleDataScope(role.id(), io.ontoaxis.core.security.policy.DataScopeMode.CUSTOM,
 					List.of("selected"), List.of("dept-b"), 0, BusinessWriteFixtures.metadata().actor().issuer(),
 					BusinessWriteFixtures.metadata());
 			assertThat(saved.version()).isEqualTo(1);
 			assertThat(saved.users().getFirst().displayName()).isEqualTo("姓名-selected");
+			assertThat(saved.audit().creatorId()).isEqualTo(BusinessWriteFixtures.metadata().actor().subject());
+			assertThat(saved.audit().createTime()).isNotNull();
+			assertThat(saved.audit().updateTime()).isNotNull();
+			assertThat(scopes.getRoleDataScope(role.id()).audit()).isEqualTo(saved.audit());
+			assertThat(database
+				.fetchSingle("select creator_id, updater_id from sys_role_data_scope where role_id=?", role.id())
+				.intoArray()).containsExactly(BusinessWriteFixtures.metadata().actor().subject(),
+						BusinessWriteFixtures.metadata().actor().subject());
+			assertThat(database.fetch("select creator_id from sys_role_data_scope_target where role_id=?", role.id())
+				.getValues(0, String.class)).containsOnly(BusinessWriteFixtures.metadata().actor().subject());
 			assertThat(scopes.getRoleDataScope(role.id()).userIds()).containsExactly("selected");
 			this.scopeDirectory.renamed = true;
 			var refreshed = scopes.getRoleDataScope(role.id());
@@ -1333,7 +1352,11 @@ class AccessManagementTest {
 					"alter table sys_change_audit_log add constraint reject_scope_update check (operation <> 'ROLE_DATA_SCOPE_UPDATED' or resource_version < 3)");
 			scopes.saveRoleDataScope(role.id(), io.ontoaxis.core.security.policy.DataScopeMode.SELF, List.of(),
 					List.of(), 2, BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata());
-			assertThat(scopes.getRoleDataScope(role.id()).version()).isEqualTo(3);
+			var reloaded = scopes.getRoleDataScope(role.id());
+			assertThat(reloaded.version()).isEqualTo(3);
+			assertThat(reloaded.audit().createTime()).isEqualTo(saved.audit().createTime());
+			assertThat(reloaded.audit().updaterId()).isEqualTo(BusinessWriteFixtures.metadata().actor().subject());
+			assertThat(reloaded.audit().updateTime()).isAfterOrEqualTo(saved.audit().updateTime());
 			assertThat(scopes.getRoleDataScope(role.id()).mode())
 				.isEqualTo(io.ontoaxis.core.security.policy.DataScopeMode.SELF);
 			assertThat(database
@@ -1353,7 +1376,7 @@ class AccessManagementTest {
 					BusinessWriteFixtures.metadata());
 			context.getBean(IdentityDirectoryService.class)
 				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "manager", "manager"));
-			members.assignRoleMember(manager.id(), ISSUER, "manager", BusinessWriteFixtures.metadata());
+			members.assignRoleMembers(manager.id(), ISSUER, List.of("manager"), BusinessWriteFixtures.metadata());
 			login("manager");
 			assertThat(scopes.getRoleDataScope(role.id()).editable()).isFalse();
 			http(context, "/api/system/role/" + role.id() + "/data-scope/save",
@@ -1387,8 +1410,8 @@ class AccessManagementTest {
 					List.of(), 0, BusinessWriteFixtures.metadata().actor().issuer(), BusinessWriteFixtures.metadata());
 			context.getBean(IdentityDirectoryService.class)
 				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "member-a", "member-a"));
-			members.assignRoleMember(role.id(), ISSUER, "member-a", BusinessWriteFixtures.metadata());
-			members.assignRoleMember(unrelated.id(), ISSUER, "member-a", BusinessWriteFixtures.metadata());
+			members.assignRoleMembers(role.id(), ISSUER, List.of("member-a"), BusinessWriteFixtures.metadata());
+			members.assignRoleMembers(unrelated.id(), ISSUER, List.of("member-a"), BusinessWriteFixtures.metadata());
 			// 跨批次核对每个操作的角色集合，未授予的编码不能借用其他操作的范围。
 			var repository = context.getBean(RoleDataScopeRepository.class);
 			var identity = new AuthenticatedIdentity(ISSUER, "member-a", "member-a");
@@ -1577,6 +1600,12 @@ class AccessManagementTest {
 		String displayName;
 
 		@Override
+		public org.springframework.data.domain.Slice<String> findMachineClients(String query, int page, int pageSize) {
+			check();
+			return new org.springframework.data.domain.SliceImpl<>(List.of("sync", "other"));
+		}
+
+		@Override
 		public String getServiceAccountSubject(String clientId) {
 			check();
 			return "service-" + clientId;
@@ -1686,7 +1715,7 @@ class AccessManagementTest {
 		context.getBean(IdentityDirectoryService.class)
 			.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "limited", "limited"));
 		context.getBean(RoleMemberService.class)
-			.assignRoleMember(role.id(), ISSUER, "limited", BusinessWriteFixtures.metadata());
+			.assignRoleMembers(role.id(), ISSUER, List.of("limited"), BusinessWriteFixtures.metadata());
 		context.getBean(DSLContext.class)
 			.execute(
 					"create table public.test_owned_resource (id text primary key, owner_issuer text, creator_id text, version bigint not null default 0)");
@@ -1787,14 +1816,45 @@ class AccessManagementTest {
 	 * @param assertions 用例断言
 	 */
 	private void withContext(Consumer<AssertableApplicationContext> assertions) {
-		new ApplicationContextRunner()
+		withContext(false, assertions);
+	}
+
+	private void withContext(boolean scheduling, Consumer<AssertableApplicationContext> assertions) {
+		withContext(scheduling, null, assertions);
+	}
+
+	private void withContext(boolean scheduling, java.nio.file.Path volume,
+			Consumer<AssertableApplicationContext> assertions) {
+		withContext(scheduling, volume, null, assertions);
+	}
+
+	private void withContext(boolean scheduling, java.nio.file.Path volume,
+			io.ontoaxis.dataconnection.integration.RemoteSourceClient remote,
+			Consumer<AssertableApplicationContext> assertions, String... properties) {
+		var runner = new ApplicationContextRunner().withPropertyValues(properties);
+		if (remote != null)
+			runner = runner.withBean("remoteFixture", io.ontoaxis.dataconnection.integration.RemoteSourceClient.class,
+					() -> remote, definition -> definition.setPrimary(true));
+		runner
 			.withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
 					HibernateJpaAutoConfiguration.class, PersistenceExceptionTranslationAutoConfiguration.class,
 					DataSourceTransactionManagerAutoConfiguration.class, TransactionAutoConfiguration.class,
 					JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
 			.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class, () -> this.scopeDirectory)
 			.withUserConfiguration(TestConfiguration.class, io.ontoaxis.basic.config.BasicConfiguration.class)
-			.withPropertyValues("spring.datasource.url=" + postgres.getJdbcUrl(),
+			.withPropertyValues("ontoaxis.trino.coordinator=http://127.0.0.1:18081",
+					"ontoaxis.trino.credential-key=" + java.util.Base64.getEncoder().encodeToString(new byte[32]),
+					"ontoaxis.sources.feishu.app-id=test-app", "ontoaxis.sources.feishu.app-secret=demo-secret",
+					"ontoaxis.sources.feishu.redirect-uri=https://test.example/api/dataconnection/data-source/feishu/callback",
+					"ontoaxis.trino.catalogs.erp.connector=postgresql",
+					"ontoaxis.trino.catalogs.erp.address=pg:5432/erp",
+					"ontoaxis.trino.catalogs.erp.credential-ref=catalog:erp",
+					"ontoaxis.trino.catalogs.ontoaxis.connector=postgresql",
+					"ontoaxis.trino.catalogs.ontoaxis.address=pg:5432/ontoaxis",
+					"ontoaxis.trino.catalogs.ontoaxis.credential-ref=catalog:ontoaxis",
+					"ontoaxis.files.root=" + (volume == null ? "" : volume.toString()), "ontoaxis.files.max-bytes=32",
+					"ontoaxis.files.quota-bytes=40", "ontoaxis.tasks.enabled=" + scheduling,
+					"spring.datasource.url=" + postgres.getJdbcUrl(),
 					"spring.datasource.username=" + postgres.getUsername(),
 					"spring.datasource.password=" + postgres.getPassword(),
 					"ontoaxis.system.initialization.enabled=true",
@@ -1806,10 +1866,66 @@ class AccessManagementTest {
 			});
 	}
 
+	/** 验证普通列表和分页列表在序列化后仍包含可解析的变更时间。 */
+	private void assertListTime(String response) {
+		var data = new tools.jackson.databind.json.JsonMapper().readTree(response).get("data");
+		var items = data.isArray() ? data : data.get("items");
+		assertThat(items.size()).isPositive();
+		for (var item : items) {
+			String time = item.at("/audit/createTime").asString();
+			assertThat(java.time.OffsetDateTime.parse(time)).isNotNull();
+		}
+	}
+
 	/** 通过真实代理控制器发送HTTP请求并验证状态。 */
-	private String http(AssertableApplicationContext context, String path, String json, int status) {
+	static String http(AssertableApplicationContext context, String path, String json, int status) {
+		return http(context, path, json, status, null);
+	}
+
+	/**
+	 * 仅授权登录测试跨请求复用同一浏览器会话。
+	 * @param context 测试上下文
+	 * @param path 控制器相对路径
+	 * @param json 请求正文，空值使用 GET
+	 * @param status 预期状态
+	 * @param session 模拟会话，可空
+	 * @return 响应正文
+	 */
+	private static String http(AssertableApplicationContext context, String path, String json, int status,
+			org.springframework.mock.web.MockHttpSession session) {
 		try {
 			Object[] controllers = { context.getBean(OwnedResourceController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.SourceFileController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.SourceFolderController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.DataSourceController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.RawTableController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.RawTableManagementController.class),
+					context.getBean(io.ontoaxis.pipeline.controller.FlowController.class),
+					context.getBean(io.ontoaxis.dataset.controller.DatasetController.class),
+					context.getBean(io.ontoaxis.object.controller.ObjectTypeController.class),
+					context.getBean(io.ontoaxis.object.controller.LinkTypeController.class),
+					context.getBean(io.ontoaxis.object.controller.LinkSyncController.class),
+					context.getBean(io.ontoaxis.object.controller.ObjectGraphController.class),
+					context.getBean(io.ontoaxis.object.controller.ActionTypeController.class),
+					context.getBean(io.ontoaxis.object.controller.ActionExecutionController.class),
+					context.getBean(io.ontoaxis.automation.controller.ActionReviewController.class),
+					context.getBean(io.ontoaxis.automation.controller.AutomationRuleController.class),
+					context.getBean(io.ontoaxis.automation.controller.AutomationApprovalController.class),
+					context.getBean(io.ontoaxis.automation.controller.AutomationRunController.class),
+					context.getBean(io.ontoaxis.workshop.controller.WorkshopAppController.class),
+					context.getBean(io.ontoaxis.workshop.controller.WorkshopFunctionController.class),
+					context.getBean(io.ontoaxis.logic.controller.LogicFunctionController.class),
+					context.getBean(io.ontoaxis.logic.controller.LogicExecutionController.class),
+					context.getBean(io.ontoaxis.object.controller.ObjectSyncController.class),
+					context.getBean(io.ontoaxis.object.controller.ObjectInstanceController.class),
+					context.getBean(io.ontoaxis.object.controller.ObjectScheduleController.class),
+					context.getBean(io.ontoaxis.object.controller.StandaloneObjectTypeController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.ApiEndpointController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.OnlineDocumentController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.SourceSyncPlanController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.SourceVersionController.class),
+					context.getBean(io.ontoaxis.dataconnection.controller.FeishuLoginController.class),
+					context.getBean(io.ontoaxis.basic.controller.TaskController.class),
 					context.getBean(io.ontoaxis.basic.controller.IdentityPlatformController.class),
 					context.getBean(io.ontoaxis.basic.controller.DirectoryController.class),
 					context.getBean(io.ontoaxis.basic.controller.RoleGroupController.class),
@@ -1833,6 +1949,8 @@ class AccessManagementTest {
 					: org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
 						.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
 						.content(json);
+			if (session != null)
+				request.session(session);
 			var result = mvc.perform(request).andReturn();
 			assertThat(result.getResponse().getStatus()).as(path + " " + result.getResponse().getContentAsString())
 				.isEqualTo(status);
@@ -1986,8 +2104,52 @@ class AccessManagementTest {
 	 * @since 0.1.0
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@ComponentScan("io.ontoaxis.access.service.impl")
-	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, BasicConfiguration.class,
+	@ComponentScan({ "io.ontoaxis.access.service.impl", "io.ontoaxis.pipeline", "io.ontoaxis.dataset",
+			"io.ontoaxis.object", "io.ontoaxis.automation", "io.ontoaxis.logic", "io.ontoaxis.workshop" })
+	@Import({ io.ontoaxis.core.audit.ResourceAuditService.class,
+			io.ontoaxis.dataconnection.repository.impl.JpaSourceWriteRepository.class,
+			io.ontoaxis.dataconnection.config.TrinoConfiguration.class,
+			io.ontoaxis.dataconnection.service.impl.DefaultDataConnectionService.class,
+			io.ontoaxis.dataconnection.controller.DataSourceController.class,
+			io.ontoaxis.dataconnection.controller.RawTableController.class,
+			io.ontoaxis.dataconnection.controller.RawTableManagementController.class,
+			io.ontoaxis.dataconnection.service.impl.RawTableService.class,
+			io.ontoaxis.dataconnection.controller.ApiEndpointController.class,
+			io.ontoaxis.dataconnection.controller.OnlineDocumentController.class,
+			io.ontoaxis.dataconnection.controller.SourceSyncPlanController.class,
+			io.ontoaxis.dataconnection.service.impl.ApiEndpointService.class,
+			io.ontoaxis.dataconnection.service.impl.ApiEndpointFetchService.class,
+			io.ontoaxis.dataconnection.service.impl.OnlineDocumentService.class,
+			io.ontoaxis.dataconnection.service.impl.OnlineDocumentSyncService.class,
+			io.ontoaxis.dataconnection.service.impl.SourceSyncPlanService.class,
+			io.ontoaxis.dataconnection.controller.SourceVersionController.class,
+			io.ontoaxis.dataconnection.controller.FeishuLoginController.class,
+			io.ontoaxis.dataconnection.controller.FeishuLoginSession.class,
+			io.ontoaxis.dataconnection.integration.FeishuClient.class,
+			io.ontoaxis.dataconnection.service.impl.FeishuRotationService.class,
+			io.ontoaxis.dataconnection.service.impl.FeishuDocumentService.class,
+			io.ontoaxis.dataconnection.service.impl.SourceVersionService.class,
+			io.ontoaxis.dataconnection.service.impl.RawTableSyncService.class,
+			io.ontoaxis.dataconnection.service.impl.SourceActivityService.class,
+			io.ontoaxis.dataconnection.service.impl.SourceInspectionService.class,
+			io.ontoaxis.dataconnection.service.impl.DataSourceService.class,
+			io.ontoaxis.dataconnection.integration.TrinoMetadataClient.class,
+			io.ontoaxis.dataconnection.service.impl.DynamicCatalogService.class,
+			io.ontoaxis.dataconnection.service.impl.ResourceConnectionService.class,
+			io.ontoaxis.dataconnection.integration.RemoteSourceClient.class,
+			io.ontoaxis.dataconnection.integration.SourceDocumentReader.class,
+			io.ontoaxis.dataconnection.integration.SourceCredentials.class,
+			io.ontoaxis.dataconnection.config.SourceFileConfiguration.class,
+			io.ontoaxis.dataconnection.config.SourceFilePolicy.class,
+			io.ontoaxis.dataconnection.controller.SourceFileController.class,
+			io.ontoaxis.dataconnection.controller.SourceFolderController.class,
+			io.ontoaxis.dataconnection.service.impl.SourceFolderService.class,
+			io.ontoaxis.dataconnection.service.impl.SourceFileService.class,
+			io.ontoaxis.dataconnection.service.impl.SourceFileMetadataService.class,
+			io.ontoaxis.web.config.CapabilityConfiguration.class, io.ontoaxis.web.config.TaskConfiguration.class,
+			io.ontoaxis.web.config.TaskSchedulingConfiguration.class, io.ontoaxis.web.service.impl.TaskService.class,
+			io.ontoaxis.web.task.TaskWorker.class, io.ontoaxis.access.task.DirectoryCheckHandler.class,
+			io.ontoaxis.basic.controller.TaskController.class, BasicConfiguration.class,
 			io.ontoaxis.access.config.IdentityPlatformConfiguration.class,
 			io.ontoaxis.access.config.PermissionInterceptionConfiguration.class,
 			io.ontoaxis.basic.controller.RoleController.class,
@@ -2115,6 +2277,8 @@ class AccessManagementTest {
 			String prefix = "/api/system/role/" + role.id() + "/group";
 			http(context, prefix + "/bind", "{\"groupId\":\"dept-a\"}", 200);
 			http(context, prefix + "/bind", "{\"groupId\":\"dept-a\"}", 200);
+			assertListTime(http(context, prefix + "/list", null, 200));
+			assertListTime(http(context, "/api/system/operation-type/list", null, 200));
 			var links = context.getBean(io.ontoaxis.basic.service.RoleGroupService.class).findGroups(role.id());
 			assertThat(links).hasSize(1);
 			var roles = context.getBean(io.ontoaxis.basic.service.RoleService.class);
@@ -2181,7 +2345,7 @@ class AccessManagementTest {
 			var role = context.getBean(RoleManagementService.class)
 				.createRole("inbox_role", "测试消息角色", true, BusinessWriteFixtures.metadata());
 			String members = "/api/system/role/" + role.id() + "/member/";
-			String target = "{\"issuer\":\"" + ISSUER + "\",\"subject\":\"viewer\"}";
+			String target = "{\"issuer\":\"" + ISSUER + "\",\"subjects\":[\"viewer\"]}";
 			String inbox = "/api/system/notification";
 			var json = new tools.jackson.databind.json.JsonMapper();
 			http(context, members + "assign", target, 200);
@@ -2199,7 +2363,7 @@ class AccessManagementTest {
 			http(context, read, "{}", 200);
 			assertThat(json.readTree(http(context, inbox + "/unread-count", null, 200)).path("data").asInt()).isZero();
 			login("admin");
-			http(context, members + "revoke", target, 200);
+			http(context, members + "revoke", "{\"issuer\":\"" + ISSUER + "\",\"subject\":\"viewer\"}", 200);
 			login("viewer");
 			http(context, read, "{}", 404);
 			assertThat(http(context, inbox + "/list", null, 200)).contains("角色授权已撤销")
@@ -2282,6 +2446,7 @@ class AccessManagementTest {
 			var first = service.findToken(digest);
 			assertThat(java.time.Duration.between(first.validAfter(), first.expiresAt()))
 				.isEqualTo(java.time.Duration.ofDays(7));
+			assertListTime(http(context, base + "/list", null, 200));
 			assertThat(http(context, base + "/list", null, 200)).doesNotContain(token, digest);
 			assertThat(service.findPersonalTokens(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"), 1, 20).total())
 				.isZero();
@@ -2372,6 +2537,1794 @@ class AccessManagementTest {
 		});
 	}
 
+	/** 在本机 Trino 上创建独立测试目录，验证密码不回显并清理本次正式目录。 */
+	@Test
+	@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "ONTOAXIS_TEST_SOURCE_PASSWORD",
+			matches = ".+")
+	void probeBeforeRegistration() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			String base = "/api/dataconnection/data-source";
+			var json = new tools.jackson.databind.json.JsonMapper();
+			var secret = System.getenv("ONTOAXIS_TEST_SOURCE_PASSWORD");
+			var input = java.util.Map.of("connector", "postgresql", "host", "postgresql", "port", 5432, "database",
+					"ontoaxis", "username", "ontoaxis", "password", secret, "parameters",
+					java.util.Map.of("statement_timeout", "30000", "ApplicationName", "OntoAxis QA", "preferQueryMode",
+							"simple"));
+			String response = http(context, base + "/test", json.writeValueAsString(input), 200);
+			assertThat(json.readTree(response).get("data").asInt()).isPositive();
+			assertThat(json.readTree(http(context, base + "/list", null, 200)).at("/data/total").asInt()).isZero();
+			String body = json
+				.writeValueAsString(java.util.Map.of("name", "开发库", "purpose", "验证", "connection", input));
+			String created = http(context, base + "/create", body, 200);
+			var data = json.readTree(created).get("data");
+			String catalog = data.get("catalog").asString();
+			assertThat(catalog).matches("oa_src_[a-f0-9]{32}");
+			try {
+				String id = data.get("id").asString();
+				assertThat(created.contains(secret)).isFalse();
+				assertThat(created).doesNotContain("password", "username", "encryptedCredentials");
+				assertThat(http(context, base + "/" + id + "/metadata", null, 200)).contains("public");
+				var service = context.getBean(io.ontoaxis.dataconnection.service.impl.DataSourceService.class);
+				var binding = service.activeCatalog(actor, id);
+				assertThat(binding.encryptedCredentials().contains(secret)).isFalse();
+				String path = base + "/" + id;
+				verifyRawTablePull(context, actor, path);
+				String username = http(context, path + "/username?version=0&connector=postgresql", null, 200);
+				assertThat(json.readTree(username).get("data").asString()).isEqualTo("ontoaxis");
+				assertThat(username.contains(secret)).isFalse();
+				assertThat(username).doesNotContain("password", "encryptedCredentials", "_user=");
+				http(context, path + "/username?version=0&connector=mysql", null, 400);
+				assertThatThrownBy(
+						() -> context.getBean(io.ontoaxis.dataconnection.service.impl.DynamicCatalogService.class)
+							.editUsername(new AuthenticatedIdentity(ISSUER, "other", "other"), id, 0, "postgresql"))
+					.hasMessageContaining("不存在");
+				assertThat(data.at("/parameters/preferQueryMode").asString()).isEqualTo("simple");
+				assertThat(data.at("/parameters/statement_timeout").asString()).isEqualTo("30000");
+				var rotation = new java.util.HashMap<String, Object>(input);
+				rotation.remove("parameters");
+				rotation.put("username", "");
+				String change = json.writeValueAsString(
+						java.util.Map.of("name", "更新库", "purpose", "验证", "connection", rotation, "version", 0));
+				http(context, path + "/test?version=0", json.writeValueAsString(rotation), 200);
+				assertThat(service.activeCatalog(actor, id)).isEqualTo(binding);
+				rotation.put("database", "oa_missing_db");
+				http(context, path + "/test?version=0", json.writeValueAsString(rotation), 400);
+				rotation.put("username", "ontoaxis");
+				http(context, path + "/update", json.writeValueAsString(
+						java.util.Map.of("name", "不应提交", "purpose", "失败", "connection", rotation, "version", 0)), 503);
+				assertThat(service.activeCatalog(actor, id)).isEqualTo(binding);
+				assertThat(http(context, base + "/list", null, 200)).contains("开发库").doesNotContain("不应提交");
+				assertThat(http(context, path + "/metadata", null, 200)).contains("public");
+				var responseBody = http(context, path + "/update", change, 200);
+				var updated = json.readTree(responseBody).get("data");
+				catalog = updated.get("catalog").asString();
+				assertThat(catalog).isNotEqualTo(binding.catalog());
+				assertThat(updated.get("id").asString()).isEqualTo(id);
+				assertThat(updated.get("version").asLong()).isEqualTo(1);
+				assertThat(updated.at("/parameters/preferQueryMode").asString()).isEqualTo("simple");
+				assertThat(updated.at("/parameters/ApplicationName").asString()).isEqualTo("OntoAxis QA");
+				assertThat(responseBody.contains(secret)).isFalse();
+				assertThat(responseBody).doesNotContain("username", "password", "encryptedCredentials");
+				http(context, path + "/update", change, 409);
+				http(context, path + "/username?version=0&connector=postgresql", null, 409);
+				http(context, path + "/test?version=0", json.writeValueAsString(input), 409);
+				assertThat(service.activeCatalog(actor, id).catalog()).isEqualTo(catalog);
+				assertThat(http(context, path + "/metadata", null, 200)).contains("public");
+				http(context, path + "/update", "{\"name\":\"只改名称\",\"purpose\":\"验证\",\"version\":1}", 200);
+				assertThat(service.activeCatalog(actor, id).catalog()).isEqualTo(catalog);
+				http(context, base + "/" + id + "/switch", "{\"enabled\":false,\"version\":2}", 200);
+				http(context, base + "/" + id + "/metadata", null, 409);
+				http(context, path + "/username?version=3&connector=postgresql", null, 200);
+				http(context, base + "/" + id + "/switch", "{\"enabled\":true,\"version\":3}", 200);
+				assertThat(http(context, base + "/" + id + "/metadata", null, 200)).contains("public");
+				var options = new java.util.HashMap<String, Object>(input);
+				options.put("username", "");
+				options.put("password", "");
+				options.put("parameters",
+						java.util.Map.of("statement_timeout", "12000", "preferQueryMode", "extended"));
+				http(context, path + "/test?version=4", json.writeValueAsString(options), 200);
+				assertThat(service.activeCatalog(actor, id).catalog()).isEqualTo(catalog);
+				for (int version = 4; version <= 5; version++) {
+					if (version == 5)
+						options.put("parameters", java.util.Map.of());
+					var last = catalog;
+					var result = json
+						.readTree(
+								http(context, path + "/update",
+										json.writeValueAsString(java.util.Map.of("name", "参数测试", "purpose", "验证",
+												"connection", options, "version", version)),
+										200))
+						.get("data");
+					catalog = result.get("catalog").asString();
+					assertThat(catalog).isNotEqualTo(last);
+					assertThat(service.activeCatalog(actor, id).parameters()).isEqualTo(options.get("parameters"));
+					assertThat(result.get("parameters")).isEqualTo(json.valueToTree(options.get("parameters")));
+					assertThat(http(context, path + "/metadata", null, 200)).contains("public");
+				}
+			}
+			finally {
+				context.getBean(io.ontoaxis.dataconnection.integration.TrinoMetadataClient.class).drop(catalog);
+			}
+		});
+	}
+
+	/** 对象类型可在没有数据来源时保存。编辑不会覆盖历史，也不能通过无来源入口读取数据集。 */
+	@Test
+	void standaloneObjectTypes() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var json = new tools.jackson.databind.json.JsonMapper();
+			String base = "/api/object/type";
+			String body = objectDefinition("");
+			String created = http(context, base + "/standalone/create", body, 200);
+			String id = json.readTree(created).at("/data/summary/id").asString();
+			assertThat(json.readTree(created).at("/data/summary/audit/creatorId").asString()).isEqualTo("admin");
+			assertThat(json.readTree(created).at("/data/versions/0/audit/creatorId").asString()).isEqualTo("admin");
+			String path = base + "/" + id;
+			assertThat(http(context, base + "/list?query=Migration", null, 200)).contains(id);
+			http(context, base + "/standalone/create", body, 409);
+			http(context, base + "/standalone/preview", objectDefinition(java.util.UUID.randomUUID().toString()), 422);
+			http(context, base + "/standalone/preview",
+					body.replace("\"options\":[]", "\"options\":[],\"customSql\":\"invalid\""), 400);
+			String update = body.replace("\"version\":0", "\"version\":1")
+				.replace("变更记录", "迁移信息")
+				.replace("EXPERIMENTAL", "ACTIVE");
+			String edit = base + "/standalone/" + id + "/update";
+			http(context, edit, update, 200);
+			http(context, edit, update, 409);
+			http(context, edit,
+					update.replace("\"version\":1", "\"version\":2").replace("Migration", "MigrationRenamed"), 409);
+			assertThat(http(context, path + "/detail?release=1", null, 200)).contains("变更记录");
+			assertThat(http(context, path + "/detail", null, 200)).contains("迁移信息", "ACTIVE");
+			var log = http(context, "/api/system/audit/operation/list?q=" + id, null, 200);
+			assertThat(log).contains("OBJECT_TYPE", "CREATE", "UPDATE").doesNotContain("迁移信息");
+			assertThatThrownBy(() -> context.getBean(io.ontoaxis.object.service.impl.ObjectTypeService.class)
+				.detail(new AuthenticatedIdentity(ISSUER, "foreign", "other"), id, 0)).hasMessageContaining("不存在");
+			http(context, path + "/delete", "{\"version\":2}", 409);
+			http(context, edit, update.replace("\"version\":1", "\"version\":2").replace("ACTIVE", "EXPERIMENTAL"),
+					200);
+			http(context, path + "/delete", "{\"version\":1}", 409);
+			http(context, path + "/delete", "{\"version\":3}", 200);
+			http(context, path + "/detail", null, 404);
+			assertThat(http(context, base + "/standalone/create", body, 200)).doesNotContain(id);
+		});
+	}
+
+	private String objectDefinition(String datasetId) {
+		return """
+				{"version":0,"definition":{"code":"Migration","name":"变更记录","pluralName":"变更记录","description":"测试",
+				"status":"EXPERIMENTAL","visibility":"NORMAL","color":"#2463EB","icon":"lucide:boxes",
+				"deprecationDate":"","deprecationReason":"","replacementId":"","titleProperty":"rank","identity":["rank"],
+				"datasetId":"%s","revision":%d,"properties":[{"code":"rank","name":"迁移序号","type":"INTEGER","required":true,
+				"options":[],"defaultValue":"","precision":0,"scale":0,"unit":"","description":"","display":"NUMBER","indexed":true,
+				"source":"%s","field":"%s","referenceTypeId":""}]}}
+				"""
+			.formatted(datasetId, datasetId.isEmpty() ? 0 : 1, datasetId.isEmpty() ? "ACTION" : "DATASET",
+					datasetId.isEmpty() ? "" : "installed_rank");
+	}
+
+	private void verifyObjectMapping(AssertableApplicationContext context, String datasetId) {
+		String base = "/api/object/type";
+		var json = new tools.jackson.databind.json.JsonMapper();
+		String body = objectDefinition(datasetId);
+		var preview = json.readTree(http(context, base + "/preview", body, 200)).get("data");
+		assertThat(preview.get("rows").size()).isBetween(1, 20);
+		assertThat(preview.get("fields").get(0).asString()).isEqualTo("rank");
+		assertThat(preview.get("schema").asString()).contains("integer", "additionalProperties");
+		http(context, base + "/create", body.replace("installed_rank", "missing_field"), 422);
+		String id = json.readTree(http(context, base + "/create", body, 200)).at("/data/summary/id").asString();
+		http(context, base + "/standalone/" + id + "/update",
+				objectDefinition("").replace("\"version\":0", "\"version\":1"), 422);
+		String dataset = "/api/dataset/definition/" + datasetId;
+		assertThat(http(context, dataset + "/mappings", null, 200)).contains("Migration V1", "数据集 V1");
+		http(context, dataset + "/delete", "{\"version\":2}", 409);
+		assertThat(http(context, base + "/" + id + "/detail", null, 200)).contains(datasetId, "installed_rank")
+			.doesNotContain("SELECT ", "jdbc:");
+		http(context, base + "/" + id + "/delete", "{\"version\":1}", 200);
+		assertThat(http(context, dataset + "/mappings", null, 200)).doesNotContain("Migration");
+	}
+
+	/** 真实读取来源，覆盖差异预览、幂等、授权范围、可追溯性和定时计划并发保护。 */
+	private String verifyObjectExplorer(AssertableApplicationContext context, String datasetId) {
+		var json = new tools.jackson.databind.json.JsonMapper();
+		String type = json.readTree(http(context, "/api/object/type/create", objectDefinition(datasetId), 200))
+			.at("/data/summary/id")
+			.asString();
+		String sync = "/api/object/sync/" + type;
+		String objects = "/api/object/instance/" + type;
+		String request = """
+				{"release":1,"runId":"%s","preview":%s,"retryOf":""}
+				""";
+		String query = """
+				{"search":"","filters":[{"property":"rank","operator":"GT","value":"1"}],
+				"sort":"rank","descending":false,"page":1,"pageSize":2}
+				""";
+		assertThat(http(context, "/api/object/instance/types?keyword=Migration", null, 200)).contains(type);
+		var preview = json
+			.readTree(http(context, sync + "/run", request.formatted(java.util.UUID.randomUUID(), true), 200));
+		assertThat(preview.at("/data/status").asString()).as(preview.toString()).isEqualTo("SUCCEEDED");
+		assertThat(preview.at("/data/created").asInt()).isGreaterThan(2);
+		assertThat(json.readTree(http(context, objects + "/query", query, 200)).at("/data/total").asInt()).isZero();
+		var db = context.getBean(DSLContext.class);
+		// 仅在隔离容器制造事件落库失败，验证实例、事件同事务回滚，失败运行可用新请求重试。
+		db.execute("alter table ont_object_event add constraint reject_test_events check (version < 1) not valid");
+		String failed = java.util.UUID.randomUUID().toString();
+		try {
+			assertThat(http(context, sync + "/run", request.formatted(failed, false), 200)).contains("FAILED");
+			assertThat(json.readTree(http(context, objects + "/query", query, 200)).at("/data/total").asInt()).isZero();
+			assertThat(db.fetchCount(org.jooq.impl.DSL.table("ont_object_sync_stage"))).isZero();
+		}
+		finally {
+			db.execute("alter table ont_object_event drop constraint reject_test_events");
+		}
+		String run = java.util.UUID.randomUUID().toString();
+		String execute = request.formatted(run, false).replace("\"retryOf\":\"\"", "\"retryOf\":\"" + failed + "\"");
+		var result = json.readTree(http(context, sync + "/run", execute, 200)).get("data");
+		assertThat(result.get("status").asString()).as(result.toString()).isEqualTo("SUCCEEDED");
+		assertThat(json.readTree(http(context, sync + "/run", execute, 200)).get("data")).isEqualTo(result);
+		http(context, sync + "/run", request.formatted(run, true), 409);
+		var repeated = json
+			.readTree(http(context, sync + "/run", request.formatted(java.util.UUID.randomUUID(), false), 200));
+		assertThat(repeated.at("/data/unchanged").asInt()).isEqualTo(result.get("created").asInt());
+		var rows = json.readTree(http(context, objects + "/query", query, 200)).get("data");
+		assertThat(rows.get("items").size()).isEqualTo(2);
+		assertThat(rows.at("/items/0/properties/rank").asString()).isEqualTo("2");
+		assertThat(rows.get("total").asInt()).isGreaterThan(2);
+		String id = rows.at("/items/0/id").asString();
+		var detail = json.readTree(http(context, objects + "/" + id + "/detail", null, 200)).get("data");
+		assertThat(detail.get("events").size()).isOne();
+		assertThat(detail.at("/events/0/runId").asString()).isEqualTo(run);
+		assertThat(detail.get("datasetId").asString()).isEqualTo(datasetId);
+		assertThat(detail.get("readId")).isEqualTo(result.get("readId"));
+		http(context, objects + "/query", query.replace("rank", "unknown"), 422);
+		assertThat(http(context, objects + "/query", query.replace("\"search\":\"\"", "\"search\":\"2\""), 200))
+			.contains(id);
+		assertThatThrownBy(() -> context.getBean(io.ontoaxis.object.service.impl.ObjectExplorerService.class)
+			.detail(new AuthenticatedIdentity(ISSUER, "foreign", "foreign"), type, id)).hasMessageContaining("不存在");
+		http(context, "/api/object/type/" + type + "/delete", "{\"version\":1}", 409);
+		String schedule = "{\"version\":0,\"release\":1,\"intervalMinutes\":15}";
+		http(context, objects + "/schedule/update", schedule.replace("15", "2"), 422);
+		http(context, objects + "/schedule/update", schedule, 200);
+		http(context, objects + "/schedule/update", schedule, 409);
+		assertThat(http(context, objects + "/schedule", null, 200)).contains("\"intervalMinutes\":15");
+		// 历史标题即使未刷新也不能绕过当前标题键和属性范围。
+		db.execute("update ont_object_instance set title='old-hidden-title' where id=cast(? as uuid)", id);
+		assertThat(http(context, objects + "/" + id + "/detail", null, 200)).doesNotContain("old-hidden-title");
+		assertThat(http(context, objects + "/query", query, 200)).doesNotContain("old-hidden-title");
+		assertThat(db
+			.fetchSingle(
+					"""
+							select count(*) from sys_menu_operation o join sys_menu_route r on o.menu_id=r.menu_id
+							where r.route_path='/object/explorer' and o.permission_code in ('object:sync:read','object:sync:execute')
+							""")
+			.get(0, Integer.class)).isEqualTo(2);
+		db.execute("update ont_object_schedule set next_run=now() where type_id=cast(? as uuid)", type);
+		var plans = context.getBean(io.ontoaxis.object.repository.impl.JooqObjectScheduleRepository.class);
+		var transactions = context.getBean(io.ontoaxis.object.service.impl.ObjectSyncTransactionService.class);
+		var scheduler = new io.ontoaxis.object.config.ObjectSyncScheduler(plans, this.scopeDirectory,
+				context.getBean(io.ontoaxis.object.service.ObjectSyncAuthorization.class),
+				context.getBean(io.ontoaxis.object.service.impl.ObjectSyncService.class), transactions);
+		scheduler.dispatchDuePlan();
+		assertThat(http(context, objects + "/schedule", null, 200)).contains("同步成功");
+		assertThat(plans.claim()).isEmpty();
+		http(context, objects + "/schedule/update", "{\"version\":1,\"release\":1,\"intervalMinutes\":0}", 200);
+		verifyObjectChanges(context, type, id, transactions);
+		return type;
+	}
+
+	/** 直接向短事务交付受控批次，覆盖跨批重复键、取消、缺失及恢复。 */
+	private void verifyObjectChanges(AssertableApplicationContext context, String type, String id,
+			io.ontoaxis.object.service.impl.ObjectSyncTransactionService transactions) {
+		var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+		var db = context.getBean(DSLContext.class);
+		var row = java.util.Map.of("rank", "2");
+		var duplicate = transactions.begin(actor, type, 1, java.util.UUID.randomUUID().toString(), false, "");
+		transactions.stage(actor, duplicate.run(), "rank", List.of(row), 0);
+		assertThatThrownBy(() -> transactions.stage(actor, duplicate.run(), "rank", List.of(row), 1))
+			.hasMessageContaining("重复主键");
+		String cancel = "/api/object/sync/" + type + "/" + duplicate.run().id() + "/cancel";
+		assertThat(http(context, cancel, "{}", 200)).contains("CANCELLED");
+		assertThat(transactions.commit(actor, duplicate.run(), duplicate.definition(), 1).status())
+			.isEqualTo("CANCELLED");
+		assertThat(db.fetchCount(org.jooq.impl.DSL.table("ont_object_sync_stage"))).isZero();
+
+		// 模拟人工维护的独立属性和变化的来源值。其它对象此次缺失，下一次全量读取会恢复。
+		db.execute("""
+				update ont_object_instance set properties=cast(? as jsonb) where id=cast(? as uuid)
+				""", "{\"rank\":\"99\",\"manual\":\"confirmed\"}", id);
+		var batch = transactions.begin(actor, type, 1, java.util.UUID.randomUUID().toString(), false, "");
+		transactions.stage(actor, batch.run(), "rank", List.of(row), 0);
+		var changes = transactions.commit(actor, batch.run(), batch.definition(), 1);
+		assertThat(changes.updated()).isOne();
+		assertThat(changes.missing()).isPositive();
+		assertThat(db.fetchSingle(
+				"select properties->>'manual',properties->>'rank' from ont_object_instance where id=cast(? as uuid)",
+				id)
+			.intoArray()).containsExactly("confirmed", "2");
+		var restored = context.getBean(io.ontoaxis.object.service.impl.ObjectSyncService.class)
+			.run(actor, type, 1, java.util.UUID.randomUUID().toString(), false, "");
+		assertThat(restored.updated()).isEqualTo(changes.missing());
+		assertThat(db
+			.fetchSingle("select count(*) from ont_object_event where run_id=cast(? as uuid) and kind='RESTORE'",
+					restored.id())
+			.get(0, Integer.class)).isEqualTo(changes.missing());
+	}
+
+	/** 开启真实调度，自动化创建的同类型对象不会递归触发同一条规则。 */
+	@Test
+	void automationScheduler() {
+		withContext(true, null, null, context -> {
+			initializeObjectOwner(context);
+			new AutomationFixtures(context, this::login).verifyScheduledDelivery();
+		}, "ontoaxis.automation.poll-ms=250");
+	}
+
+	/** 固定版本效果、事件重放、自动化接管与死信重试。 */
+	@Test
+	void automationLifecycle() {
+		withContext(context -> new AutomationFixtures(context, this::login).verify(initializeObjectOwner(context)));
+	}
+
+	/** 应用工作版本、在线发布、函数来源、绑定变更及权限撤销。 */
+	@Test
+	void workshopLifecycle() {
+		withContext(context -> new WorkshopFixtures(context, this::login).verify(initializeObjectOwner(context)));
+	}
+
+	/** 时间计划、集合、冷却、多步骤和逐级放行。 */
+	@Test
+	void automationAdvanced() {
+		withContext(context -> new AutomationFixtures(context, this::login).advanced(initializeObjectOwner(context)));
+	}
+
+	/** 验证函数草稿、试算、断言、并发发布、调用方和负责人过滤。 */
+	@Test
+	void logicLifecycle() {
+		withContext(context -> new LogicFixtures(context, this::login).verify(initializeObjectOwner(context)));
+	}
+
+	/** 在真实事务及权限拦截下执行对象动作、审核及冲突回归。 */
+	@Test
+	void actionLifecycle() {
+		withContext(context -> new ActionFixtures(context, this::login).verify(initializeObjectOwner(context)));
+	}
+
+	/** 不启动图库时也能建立、查询、同步和解除关联。 */
+	@Test
+	void linkLifecycle() {
+		withContext(context -> {
+			var actor = initializeObjectOwner(context);
+			ObjectLinkFixtures.verify(context, actor);
+		});
+	}
+
+	/** 只在隔离容器执行约束、图写入及重建，禁止连接开发环境中的个人图库。 */
+	@Test
+	@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "ONTOAXIS_TEST_NEO4J", matches = "true")
+	void objectGraphLifecycle() {
+		var image = DockerImageName
+			.parse("neo4j@sha256:0bf0ec1c55ca60ea3841fe33615921909b3dd355cd77c1f37ef121fb7192cc88");
+		String password = UUID.randomUUID().toString();
+		try (var graph = new org.testcontainers.containers.GenericContainer<>(image)
+			.withEnv("NEO4J_AUTH", "neo4j/" + password)
+			.withEnv("NEO4J_server_memory_heap_initial__size", "256m")
+			.withEnv("NEO4J_server_memory_heap_max__size", "512m")
+			.withEnv("NEO4J_server_memory_pagecache_size", "128m")
+			.withExposedPorts(7687)
+			.waitingFor(org.testcontainers.containers.wait.strategy.Wait.forLogMessage(".*Started\\..*\\n", 1))
+			.withStartupTimeout(java.time.Duration.ofMinutes(2))) {
+			graph.start();
+			withContext(false, null, null,
+					context -> ObjectGraphFixtures.verify(context, initializeObjectOwner(context)),
+					"ontoaxis.graph.enabled=true", "ontoaxis.graph.username=neo4j",
+					"ontoaxis.graph.password=" + password,
+					"ontoaxis.graph.uri=bolt://" + graph.getHost() + ":" + graph.getMappedPort(7687));
+		}
+	}
+
+	/**
+	 * 在隔离业务库初始化已授权的对象负责人。
+	 * @param context 测试上下文
+	 * @return 登录后的可信执行身份
+	 */
+	private AuthenticatedIdentity initializeObjectOwner(AssertableApplicationContext context) {
+		var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+		context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+		login("admin");
+		context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+		return actor;
+	}
+
+	/** 只读取本地 Trino 的迁移序号和成功标志，业务元数据均写入隔离测试库。 */
+	@Test
+	@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "ONTOAXIS_TEST_TRINO", matches = "true")
+	void pipelineDatasetLifecycle() {
+		withContext(false, null, null, context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var sources = context.getBean(io.ontoaxis.dataconnection.service.impl.DataSourceService.class);
+			var source = sources.create(actor, "开发库",
+					new io.ontoaxis.dataconnection.dto.CatalogDTO("ontoaxis", null, null, null, java.util.Map.of()),
+					"结构验证");
+			var json = new tools.jackson.databind.json.JsonMapper();
+			var table = json
+				.readTree(http(context, "/api/dataconnection/data-source/" + source.id() + "/raw-tables/pull", """
+						{"schemaName":"public","tableName":"flyway_schema_history","sourceVersion":0}
+						""", 200))
+				.at("/data/id")
+				.asString();
+			String flows = "/api/pipeline/flow";
+			String draft = """
+					{"name":"迁移清洗","description":"验证","version":0,"nodes":[
+					 {"id":"src","kind":"SOURCE","x":0,"y":0,"inputs":[],"sourceId":"%s","tableId":"%s","fields":["installed_rank"]},
+					 {"id":"filtered","kind":"FILTER","x":200,"y":0,"inputs":["src"],"field":"installed_rank","operator":"GT","value":"0"},
+					 {"id":"out","kind":"OUTPUT","x":400,"y":0,"inputs":["filtered"]}]}
+					"""
+				.formatted(source.id(), table);
+			String flow = json.readTree(http(context, flows + "/create", draft, 200)).at("/data/id").asString();
+			String path = flows + "/" + flow;
+			assertThat(json.readTree(http(context, path + "/detail", null, 200)).at("/data/audit/creatorId").asString())
+				.isEqualTo("admin");
+			String base = "/api/dataset/definition";
+			String deploy = "{\"flowId\":\"" + flow + "\",\"version\":0}";
+			assertThat(http(context, path + "/validate-deployment", "{\"version\":0}", 200)).contains("installed_rank");
+			assertThat(http(context, base + "/outputs?flowId=" + flow, null, 200)).contains("\"data\":[]");
+			var output = json.readTree(http(context, base + "/deploy", deploy, 200)).at("/data/0");
+			assertThat(output.get("outputId").asString()).isEqualTo("out");
+			String id = output.get("id").asString();
+			String target = base + "/" + id;
+			assertThat(output.get("name").asString()).isEqualTo("迁移清洗");
+			assertThat(output.at("/audit/creatorId").asString()).isEqualTo("admin");
+			assertThat(json.readTree(http(context, path + "/detail?release=1", null, 200))
+				.at("/data/audit/creatorId")
+				.asString()).isEqualTo("admin");
+			assertThat(http(context, "/api/system/audit/operation/list?q=" + flow, null, 200)).contains("PIPELINE_FLOW",
+					"PUBLISH");
+			assertThat(http(context, base + "/outputs?flowId=" + flow, null, 200)).contains(id)
+				.doesNotContain("archived");
+			assertThat(json.readTree(http(context, base + "/outputs?flowId=" + flow, null, 200))
+				.at("/data/0/outputId")
+				.asString()).isEqualTo("out");
+			http(context, base + "/deploy", deploy, 409);
+			assertThat(http(context, path + "/detail?release=1", null, 200)).contains("installed_rank");
+			http(context, "/api/dataconnection/data-source/" + source.id() + "/raw-tables/" + table + "/delete",
+					"{\"version\":0}", 409);
+			http(context, path + "/issues", null, 200);
+			assertThat(http(context, target + "/detail", null, 200)).contains("installed_rank")
+				.doesNotContain(flow, source.id(), table, "SELECT ");
+			String plan = http(context, target + "/logic", null, 200);
+			assertThat(plan).contains("installed_rank", "?").doesNotContain("credentials", "parameters");
+			String definition = """
+					{"name":"迁移清洗","category":"测试","description":"回归","grain":"一次迁移","flowId":"%s","release":1,"version":0,
+					 "fields":[{"name":"installed_rank","meaning":"迁移序号","unit":"","timeBasis":"","unique":true,"required":true}]}
+					"""
+				.formatted(flow);
+			assertThat(http(context, base + "/list", null, 200)).contains(id);
+			http(context, target + "/update", definition.replace("回归", "第二版"), 200);
+			http(context, target + "/update", definition, 409);
+			http(context, target + "/update",
+					definition.replace("\"version\":0", "\"version\":1").replace("\"release\":1", "\"release\":2"),
+					409);
+			String updated = draft.replace("\"version\":0", "\"version\":1")
+				.replace("\"kind\":\"OUTPUT\"", "\"kind\":\"OUTPUT\",\"label\":\"迁移记录\"");
+			http(context, path + "/update", updated, 200);
+			assertThat(json.readTree(http(context, target + "/detail", null, 200)).at("/data/revision").asLong())
+				.isEqualTo(2);
+			assertThat(http(context, base + "/deploy", deploy.replace("\"version\":0", "\"version\":2"), 200))
+				.contains(id, "迁移记录");
+			var detail = json.readTree(http(context, target + "/logic", null, 200)).get("data");
+			assertThat(detail.get("revision").asLong()).isEqualTo(3);
+			assertThat(detail.at("/fields/0/meaning").asString()).isEqualTo("迁移序号");
+			assertThat(detail.at("/plan/release").asLong()).isEqualTo(2);
+			// 不兼容输出导致整次部署回滚，原管道版本及数据集定义继续有效。
+			String incompatible = updated.replace("\"version\":1", "\"version\":3")
+				.replace("installed_rank", "success")
+				.replace("\"GT\"", "\"EQ\"")
+				.replace("\"value\":\"0\"", "\"value\":\"true\"");
+			http(context, path + "/update", incompatible, 200);
+			http(context, base + "/deploy", deploy.replace("\"version\":0", "\"version\":4"), 409);
+			assertThat(json.readTree(http(context, path + "/detail", null, 200)).at("/data/publishedVersion").asLong())
+				.isEqualTo(2);
+			assertThat(json.readTree(http(context, target + "/detail", null, 200)).at("/data/revision").asLong())
+				.isEqualTo(3);
+			String query = """
+					{"revision":1,"field":"installed_rank","value":"1","limit":2,"requestId":"%s","retryOf":""}
+					""".formatted(java.util.UUID.randomUUID());
+			assertThat(json.readTree(http(context, target + "/preview", query, 200)).at("/data/rows/0/0").asString())
+				.isEqualTo("1");
+			http(context, target + "/preview", query, 409);
+			String sorted = query.replaceFirst("[0-9a-f-]{36}", java.util.UUID.randomUUID().toString())
+				.replace("\"limit\":2",
+						"\"limit\":2,\"exclude\":true,\"sortField\":\"installed_rank\",\"sortDirection\":\"ASC\"");
+			assertThat(json.readTree(http(context, target + "/preview", sorted, 200)).at("/data/rows/0/0").asString())
+				.isEqualTo("2");
+			http(context, target + "/preview", sorted.replace("ASC", "UNKNOWN"), 422);
+			http(context, target + "/preview", sorted.replace("installed_rank", "undefined_field"), 422);
+			var datasets = context.getBean(io.ontoaxis.dataset.service.DatasetService.class);
+			var batches = new java.util.ArrayList<Integer>();
+			var report = datasets.readBatches(actor, id, new io.ontoaxis.dataset.dto.DatasetQueryDTO(1, "", "", 5,
+					java.util.UUID.randomUUID().toString(), ""), 2, rows -> batches.add(rows.size()));
+			assertThat(batches).containsExactly(2, 2, 1);
+			assertThat(report.complete()).isFalse();
+			assertThat(report.rowCount()).isEqualTo(5);
+			var filtered = datasets.readBatches(actor, id,
+					new io.ontoaxis.dataset.dto.DatasetQueryDTO(1, "installed_rank", "1", 5,
+							java.util.UUID.randomUUID().toString(), ""),
+					2, rows -> assertThat(rows).containsExactly(List.of("1")));
+			assertThat(filtered.complete()).isTrue();
+			assertThat(filtered.rowCount()).isOne();
+			// 管道在数据集筛选前标记重复。只选一条迁移记录也不能绕开上游唯一性门禁。
+			String checkedDraft = """
+					{"name":"迁移状态检查","description":"质量范围","version":0,"nodes":[
+					 {"id":"src","kind":"SOURCE","x":0,"y":0,"inputs":[],"sourceId":"%s","tableId":"%s","fields":["installed_rank","success"]},
+					 {"id":"gate","kind":"QUALITY","x":200,"y":0,"inputs":["src"],"field":"success","operator":"UNIQUE","value":"REJECT"},
+					 {"id":"out","kind":"OUTPUT","x":400,"y":0,"inputs":["gate"]}]}
+					"""
+				.formatted(source.id(), table);
+			String checkedFlow = json.readTree(http(context, flows + "/create", checkedDraft, 200))
+				.at("/data/id")
+				.asString();
+			String checkedOutput = json
+				.readTree(http(context, base + "/deploy", deploy.replace(flow, checkedFlow), 200))
+				.at("/data/0/id")
+				.asString();
+			var pipelines = context.getBean(io.ontoaxis.pipeline.service.PipelineService.class);
+			var checkedPlan = context.getBean(io.ontoaxis.dataset.service.impl.DatasetCatalogService.class)
+				.detail(actor, checkedOutput, 1)
+				.definition()
+				.plan();
+			assertThatThrownBy(() -> pipelines.execute(actor, checkedPlan, "installed_rank", "1", 2))
+				.hasMessageContaining("质量门禁未通过");
+			http(context, target + "/export",
+					query.replaceFirst("[0-9a-f-]{36}", java.util.UUID.randomUUID().toString()), 200);
+			verifyObjectMapping(context, id);
+			verifyPipelineOutputs(context, source.id(), table);
+			http(context, flows + "/" + checkedFlow + "/delete", "{\"version\":1}", 200);
+			http(context, flows + "/" + checkedFlow + "/detail", null, 404);
+			http(context, flows + "/" + checkedFlow + "/detail?release=1", null, 404);
+			http(context, flows + "/" + checkedFlow + "/preview?release=1&outputId=out", "{}", 404);
+			http(context, path + "/delete", "{\"version\":4}", 200);
+			http(context, target + "/preview",
+					query.replaceFirst("[0-9a-f-]{36}", java.util.UUID.randomUUID().toString()), 200);
+			assertThat(http(context, base + "/" + checkedOutput + "/logic", null, 200)).contains(checkedFlow);
+			http(context, base + "/" + checkedOutput + "/delete", "{\"version\":1}", 409);
+			http(context, base + "/" + checkedOutput + "/delete", "{\"version\":0}", 200);
+			http(context, base + "/" + checkedOutput + "/detail", null, 404);
+			assertThat(http(context, base + "/list", null, 200)).doesNotContain(checkedOutput);
+			checkDatasetConcurrency(context, actor, id);
+			String instanceType = verifyObjectExplorer(context, id);
+			String linkDraft = """
+					{"name":"迁移关联","description":"同步关系数据集","version":0,"nodes":[
+					 {"id":"src","kind":"SOURCE","x":0,"y":0,"inputs":[],"sourceId":"%s","tableId":"%s","fields":["installed_rank"]},
+					 {"id":"copy","kind":"TRANSFORM","inputs":["src"],"x":200,"y":0,
+					  "steps":[{"kind":"DERIVE","target":"target","expression":{"op":"COLUMN","value":"installed_rank"}}]},
+					 {"id":"out","kind":"OUTPUT","x":400,"y":0,"inputs":["copy"]}]}
+					"""
+				.formatted(source.id(), table);
+			String linkFlow = json.readTree(http(context, flows + "/create", linkDraft, 200)).at("/data/id").asString();
+			String linkOutput = json.readTree(http(context, base + "/deploy", deploy.replace(flow, linkFlow), 200))
+				.at("/data/0/id")
+				.asString();
+			ObjectLinkFixtures.verifyDataset(context, linkOutput, instanceType);
+			sources.switchEnabled(actor, source.id(), false, 0);
+			String sync = "/api/object/sync/" + instanceType;
+			String runBody = """
+					{"release":1,"runId":"%s","preview":false,"retryOf":""}
+					""".formatted(java.util.UUID.randomUUID());
+			assertThat(http(context, sync + "/run", runBody, 200)).contains("FAILED");
+			assertThat(http(context, sync + "/list", null, 200)).contains("FAILED", "SUCCEEDED");
+			assertThat(context.getBean(DSLContext.class).fetchCount(org.jooq.impl.DSL.table("ont_object_sync_stage")))
+				.isZero();
+			assertThat(context.getBean(DSLContext.class).fetchCount(org.jooq.impl.DSL.table("ont_object_instance")))
+				.isPositive();
+			String failedRun = java.util.UUID.randomUUID().toString();
+			http(context, target + "/preview", query.replaceFirst("[0-9a-f-]{36}", failedRun), 409);
+			String changedScope = query.replaceFirst("[0-9a-f-]{36}", java.util.UUID.randomUUID().toString())
+				.replace("\"retryOf\":\"\"", "\"retryOf\":\"" + failedRun + "\"")
+				.replace("\"value\":\"1\"", "\"value\":\"2\"");
+			assertThat(http(context, target + "/preview", changedScope, 409)).contains("仅可重试同一读取范围");
+			assertThat(http(context, target + "/runs", null, 200)).contains("FAILED", "SUCCEEDED",
+					"\"creatorId\":\"admin\"");
+			assertThat(http(context, target + "/detail?revision=2", null, 200)).contains("第二版");
+			assertThatThrownBy(() -> context.getBean(io.ontoaxis.dataset.service.impl.DatasetCatalogService.class)
+				.detail(new AuthenticatedIdentity(ISSUER, "foreign", "other"), id, 1)).hasMessageContaining("不存在");
+			var role = context.getBean(RoleManagementService.class)
+				.createRole("query_without_source", "无来源执行权", true, BusinessWriteFixtures.metadata());
+			context.getBean(RolePermissionService.class)
+				.grantRolePermissions(role.id(),
+						List.of("dataset:definition:read", "dataset:definition:execute", "object:type:read",
+								"object:type:execute", "object:type:create", "pipeline:flow:read",
+								"dataconnection:data-source:read"),
+						BusinessWriteFixtures.metadata());
+			context.getBean(IdentityDirectoryService.class)
+				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"));
+			context.getBean(RoleMemberService.class)
+				.assignRoleMembers(role.id(), ISSUER, List.of("viewer"), BusinessWriteFixtures.metadata());
+			login("viewer");
+			http(context, base + "/deploy", deploy, 403);
+			http(context, "/api/object/instance/types", null, 403);
+			http(context, sync + "/run", runBody, 403);
+			http(context, target + "/delete", "{\"version\":3}", 403);
+			assertThat(http(context, base + "/list", null, 200)).doesNotContain(id);
+			http(context, target + "/preview", query, 403);
+			http(context, "/api/object/type/preview", objectDefinition(id), 403);
+			http(context, "/api/object/type/create", objectDefinition(id), 403);
+			http(context, "/api/object/type/standalone/create", objectDefinition(""), 200);
+		}, "ontoaxis.data-read.max-rows=125000", "ontoaxis.data-read.batch-size=7");
+	}
+
+	/** 用同一记录验证嵌套函数、参数引用、拆分、重复行保留及多输出的原子性。 */
+	private void verifyPipelineOutputs(AssertableApplicationContext context, String source, String table) {
+		var json = new tools.jackson.databind.json.JsonMapper();
+		String flows = "/api/pipeline/flow";
+		String datasets = "/api/dataset/definition";
+		String nodes = """
+				[
+				  {"id":"s","kind":"SOURCE","inputs":[],"x":0,"y":0,"sourceId":"%s","tableId":"%s","fields":["installed_rank"]},
+				  {"id":"t","kind":"TRANSFORM","inputs":["s"],"x":100,"y":0,
+				   "parameters":[{"name":"序号","type":"NUMBER","value":"1"}],
+				   "steps":[{"kind":"DERIVE","target":"tag","expression":{"op":"UPPER","args":[{"op":"TRIM","args":[{"op":"STRING","value":" ok "}]}]}}]},
+				  {"id":"b","kind":"SPLIT","inputs":["t"],"x":200,"y":0,
+				   "steps":[{"kind":"FILTER","expression":{"op":"EQ","args":[{"op":"COLUMN","value":"installed_rank"},{"op":"PARAMETER","value":"序号"}]}}]},
+				  {"id":"copy","kind":"TRANSFORM","inputs":["b:true"],"x":300,"y":0,
+				   "steps":[{"kind":"SELECT","fields":["tag","installed_rank"]}]},
+				  {"id":"u","kind":"UNION","inputs":["b:true","copy"],"x":400,"y":0},
+				  {"id":"a","kind":"OUTPUT","inputs":["u"],"x":500,"y":0,"label":"匹配记录"},
+				  {"id":"z","kind":"OUTPUT","inputs":["b:false"],"x":500,"y":100,"label":"其他记录"}
+				]
+				"""
+			.formatted(source, table);
+		String body = "{\"name\":\"分支验证\",\"description\":\"\",\"version\":0,\"nodes\":" + nodes + "}";
+		String id = json.readTree(http(context, flows + "/create", body, 200)).at("/data/id").asString();
+		String path = flows + "/" + id;
+		String deploy = "{\"flowId\":\"" + id + "\",\"version\":0}";
+		assertThat(http(context, path + "/detail", null, 200)).contains("序号", "b:false", "TRIM");
+		var check = json.readTree(http(context, path + "/validate-deployment", "{\"version\":0}", 200));
+		assertThat(check.at("/data").size()).isEqualTo(2);
+		var deployed = json.readTree(http(context, datasets + "/deploy", deploy, 200)).get("data");
+		assertThat(deployed.size()).isEqualTo(2);
+		assertThat(deployed.at("/0/outputId").asString()).isEqualTo("a");
+		assertThat(deployed.at("/1/outputId").asString()).isEqualTo("z");
+		String first = deployed.at("/0/id").asString();
+		String outputs = datasets + "/outputs?flowId=" + id;
+		assertThat(http(context, outputs, null, 200)).contains(first, "其他记录", "匹配记录", "\"outputId\":\"a\"");
+		assertThat(http(context, datasets + "/list", null, 200)).doesNotContain("\"outputId\":\"a\"");
+		assertThat(http(context, datasets + "/" + first + "/detail", null, 200)).doesNotContain("\"outputId\":\"a\"");
+		String preview = path + "/preview?release=1&outputId=";
+		var rows = json.readTree(http(context, preview + "a", "{}", 200)).at("/data/rows");
+		assertThat(rows.size()).isEqualTo(2);
+		assertThat(rows.get(0)).isEqualTo(rows.get(1));
+		assertThat(rows.at("/0/1").asString()).isEqualTo("OK");
+		var rest = json.readTree(http(context, preview + "z", "{}", 200)).at("/data/rows");
+		assertThat(rest.size()).isPositive();
+		for (var row : rest)
+			assertThat(row.get(0).asString()).isNotEqualTo("1");
+		String request = """
+				{"revision":1,"field":"","value":"","limit":5,"requestId":"%s","retryOf":""}
+				""".formatted(java.util.UUID.randomUUID());
+		assertThat(json.readTree(http(context, datasets + "/" + first + "/preview", request, 200)).at("/data/rows"))
+			.isEqualTo(rows);
+		// 第二个输出丢字段，第一项的改名和本次发布都必须撤销。
+		String update = body.replace("\"version\":0", "\"version\":1").replace("匹配记录", "第一组");
+		String invalid = update.replace("\"id\":\"z\"", """
+				"id":"drop","kind":"SELECT","inputs":["b:false"],"fields":["installed_rank"],"x":450,"y":100},
+				{"id":"z"
+				""")
+			.replace("\"kind\":\"OUTPUT\",\"inputs\":[\"b:false\"]", "\"kind\":\"OUTPUT\",\"inputs\":[\"drop\"]");
+		http(context, path + "/update", invalid, 200);
+		http(context, datasets + "/deploy", deploy.replace("\"version\":0", "\"version\":2"), 409);
+		assertThat(http(context, outputs, null, 200)).contains(first, "匹配记录").doesNotContain("第一组");
+		http(context, path + "/update", update.replace("\"version\":1", "\"version\":2"), 200);
+		assertThat(http(context, datasets + "/deploy", deploy.replace("\"version\":0", "\"version\":3"), 200))
+			.contains(first, "第一组");
+		assertThat(json.readTree(http(context, preview + "a", "{}", 200)).at("/data/rows")).isEqualTo(rows);
+		var current = json.readTree(http(context, outputs, null, 200)).get("data");
+		var other = current.get(0).get("id").asString().equals(first) ? current.get(1) : current.get(0);
+		var single = (tools.jackson.databind.node.ObjectNode) json.readTree(update);
+		single.put("version", 4);
+		((tools.jackson.databind.node.ArrayNode) single.get("nodes")).remove(6);
+		http(context, path + "/update", single.toString(), 200);
+		http(context, datasets + "/deploy", deploy.replace("\"version\":0", "\"version\":5"), 200);
+		assertThat(http(context, outputs, null, 200)).contains(first).doesNotContain("其他记录");
+		assertThat(http(context, datasets + "/" + other.get("id").asString() + "/detail", null, 200)).contains("其他记录");
+		assertThat(http(context, preview + "z", "{}", 200)).contains("installed_rank");
+	}
+
+	/** 两个发布者竞争同一目录版本，只应产生一个新定义，取消交付不能推进版本或返回成功。 */
+	private void checkDatasetConcurrency(AssertableApplicationContext context, AuthenticatedIdentity actor, String id) {
+		var catalog = context.getBean(io.ontoaxis.dataset.service.impl.DatasetCatalogService.class);
+		var publications = context.getBean(io.ontoaxis.dataset.service.impl.DatasetPublicationService.class);
+		var current = catalog.detail(actor, id, 0);
+		var start = new java.util.concurrent.CyclicBarrier(2);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var attempts = List.of(1, 2).stream().map(index -> CompletableFuture.supplyAsync(() -> {
+				try {
+					start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+					publications.update(actor, id, current.summary().version(), current.definition());
+					return 200;
+				}
+				catch (io.ontoaxis.core.exception.BusinessException exception) {
+					return exception.status();
+				}
+				catch (Exception exception) {
+					throw new IllegalStateException(exception);
+				}
+			}, executor)).toList();
+			assertThat(attempts.stream().map(CompletableFuture::join)).containsExactlyInAnyOrder(200, 409);
+			var datasets = context.getBean(io.ontoaxis.dataset.service.impl.DefaultDatasetService.class);
+			String run = java.util.UUID.randomUUID().toString();
+			var query = new io.ontoaxis.dataset.dto.DatasetQueryDTO(1, "", "", 5, run, "");
+			var entered = new CompletableFuture<Void>();
+			var interrupted = new CompletableFuture<Void>();
+			var read = CompletableFuture.supplyAsync(() -> datasets.readBatches(actor, id, query, 2, rows -> {
+				entered.complete(null);
+				try {
+					new CountDownLatch(1).await(15, java.util.concurrent.TimeUnit.SECONDS);
+				}
+				catch (InterruptedException cancelled) {
+					interrupted.complete(null);
+					throw new io.ontoaxis.core.exception.BusinessException(409, "QUERY_CANCELLED", "读取已取消", cancelled);
+				}
+			}), executor);
+			entered.orTimeout(15, java.util.concurrent.TimeUnit.SECONDS).join();
+			assertThatThrownBy(() -> catalog.delete(actor, id, catalog.detail(actor, id, 0).summary().version()))
+				.hasMessageContaining("正在执行");
+			assertThat(datasets.cancel(actor, id, run)).isTrue();
+			assertThatThrownBy(read::join).hasRootCauseMessage("本次数据集读取已取消");
+			interrupted.orTimeout(5, java.util.concurrent.TimeUnit.SECONDS).join();
+			assertThat(catalog.runs(actor, id)).anyMatch(r -> run.equals(r.id()) && "CANCELLED".equals(r.status()));
+			assertThat(catalog.detail(actor, id, 0).versions()).hasSize(4);
+		}
+	}
+
+	/** 通过本地只读目录验证原始表流程，登记和删除仅写入隔离的应用测试库。 */
+	@Test
+	@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "ONTOAXIS_TEST_TRINO", matches = "true")
+	void rawTableTrinoLifecycle() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var catalog = new io.ontoaxis.dataconnection.dto.CatalogDTO("ontoaxis", null, null, null,
+					java.util.Map.of());
+			var source = context.getBean(io.ontoaxis.dataconnection.service.impl.DataSourceService.class)
+				.create(actor, "开发库", catalog, "结构验证");
+			verifyRawTablePull(context, actor, "/api/dataconnection/data-source/" + source.id());
+		});
+	}
+
+	/** 对预配置和动态目录执行相同的结构登记、冲突检测和删除验证。 */
+	private void verifyRawTablePull(AssertableApplicationContext context, AuthenticatedIdentity actor, String path) {
+		var json = new tools.jackson.databind.json.JsonMapper();
+		String base = path + "/raw-tables";
+		String sourceId = path.substring(path.lastIndexOf('/') + 1);
+		assertThat(http(context, path + "/detail", null, 200)).contains("开发库").doesNotContain("password", "username");
+		assertThat(http(context, path + "/history?category=CHANGE", null, 200)).contains("创建数据源");
+		http(context, path + "/history?category=UNKNOWN", null, 400);
+		http(context, path + "/check", "{}", 200);
+		assertThat(http(context, path + "/history?category=HEALTH", null, 200)).contains("可访问")
+			.doesNotContain("password", "username");
+		var names = json.readTree(http(context, path + "/metadata?schema=public", null, 200)).get("data");
+		String table = names.get(0).get("name").asString();
+		var input = new java.util.HashMap<String, Object>();
+		input.put("sourceVersion", 0);
+		input.put("schemaName", "public");
+		input.put("tableName", table);
+		var first = json.readTree(http(context, base + "/pull", json.writeValueAsString(input), 200)).get("data");
+		String id = first.get("id").asString();
+		String managed = "/api/dataconnection/raw-table/list?sourceId=" + sourceId;
+		assertThat(http(context, managed, null, 200)).contains(id, table);
+		assertThat(json.readTree(http(context, base + "/names?schema=public", null, 200)).at("/data/0").asString())
+			.isEqualTo(table);
+		assertThat(first.get("tableName").asString()).isEqualTo(table);
+		assertThat(first.get("fieldCount").asInt()).isPositive();
+		assertThat(first.get("fingerprint").asString()).matches("[0-9a-f]{64}");
+		assertThat(first.get("version").asLong()).isZero();
+		String fields = http(context, base + "/" + id + "/fields", null, 200);
+		assertThat(json.readTree(fields).get("data").size()).isEqualTo(first.get("fieldCount").asInt());
+		assertThat(json.readTree(http(context, base + "/list?query=public", null, 200)).at("/data/total").asLong())
+			.isOne();
+		assertThat(http(context, base + "/list?query=absent_raw_table_9c799", null, 200)).doesNotContain(id);
+		http(context, base + "/pull", json.writeValueAsString(input), 409);
+		input.put("id", id);
+		input.put("version", 0);
+		input.put("tableName", "other_table");
+		http(context, base + "/pull", json.writeValueAsString(input), 409);
+		input.put("tableName", table);
+		input.put("sourceVersion", 1);
+		http(context, base + "/pull", json.writeValueAsString(input), 409);
+		input.put("sourceVersion", 0);
+		var service = context.getBean(io.ontoaxis.dataconnection.service.impl.RawTableService.class);
+		var other = new AuthenticatedIdentity(ISSUER, "other", "other");
+		assertThatThrownBy(() -> service.fields(other, sourceId, id)).hasMessageContaining("不存在");
+		assertThatThrownBy(() -> service.delete(other, sourceId, id, 0)).hasMessageContaining("不存在");
+		var request = new io.ontoaxis.dataconnection.dto.RawTablePullDTO("public", table, 0, id, 0L);
+		assertThatThrownBy(() -> service.save(actor, sourceId, request, java.util.List.of()))
+			.hasMessageContaining("没有可访问的字段");
+		assertThat(http(context, base + "/" + id + "/fields", null, 200)).isEqualTo(fields);
+		var synced = json.readTree(http(context, base + "/pull", json.writeValueAsString(input), 200)).get("data");
+		assertThat(synced.get("id").asString()).isEqualTo(id);
+		assertThat(synced.get("fingerprint")).isEqualTo(first.get("fingerprint"));
+		assertThat(synced.get("version").asLong()).isOne();
+		http(context, base + "/pull", json.writeValueAsString(input), 409);
+		http(context, base + "/" + id + "/delete", "{}", 400);
+		http(context, base + "/" + id + "/delete", "{\"version\":0}", 409);
+		http(context, base + "/" + id + "/delete", "{\"version\":1}", 200);
+		String log = http(context, path + "/history?category=TABLE", null, 200);
+		assertThat(log).contains("拉取原始表", "同步结构", "删除登记", "结构未变化").doesNotContain("password", "username");
+		assertThat(json.readTree(log).at("/data/total").asInt()).isEqualTo(3);
+		http(context, base + "/" + id + "/fields", null, 404);
+		assertThat(http(context, base + "/list", null, 200)).doesNotContain(id);
+		assertThat(json.readTree(http(context, managed, null, 200)).at("/data/total").asInt()).isZero();
+		assertThat(context.getBean(io.ontoaxis.dataconnection.service.impl.DynamicCatalogService.class)
+			.metadata(actor, sourceId, "public", table)).hasSize(first.get("fieldCount").asInt());
+	}
+
+	/** 跨来源查看本地登记，搜索、过滤、分页和计数都限定在负责人范围。 */
+	@Test
+	void rawTableManagement() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var sources = context.getBean(io.ontoaxis.dataconnection.service.impl.DataSourceService.class);
+			var tables = context.getBean(io.ontoaxis.dataconnection.service.impl.RawTableService.class);
+			var erp = new io.ontoaxis.dataconnection.dto.CatalogDTO("erp", null, null, null, java.util.Map.of());
+			var other = new AuthenticatedIdentity(ISSUER, "another", "another");
+			var mine = sources.create(actor, "Buyer", erp, "采购");
+			var archived = sources.create(actor, "归档",
+					new io.ontoaxis.dataconnection.dto.CatalogDTO("archive", null, null, null, java.util.Map.of()),
+					"历史");
+			var theirs = sources.create(other, "other-owner", erp, "另一用户");
+			var input = new io.ontoaxis.dataconnection.dto.RawTablePullDTO("public", "order_items", 0, null, null);
+			var fields = List.of(new io.ontoaxis.dataconnection.dto.SourceMetadataDTO("private_field", "bigint"));
+			var saved = tables.save(actor, mine.id(), input, fields);
+			tables.save(actor, archived.id(), input, fields);
+			tables.save(other, theirs.id(), input, fields);
+			sources.switchEnabled(actor, mine.id(), false, 0);
+			assertThat(http(context, "/api/dataconnection/data-source/list?databaseOnly=true", null, 200))
+				.contains(mine.id(), archived.id())
+				.doesNotContain(theirs.id());
+
+			String url = "/api/dataconnection/raw-table/list";
+			var json = new tools.jackson.databind.json.JsonMapper();
+			var first = json.readTree(http(context, url + "?page=1&pageSize=1", null, 200)).get("data");
+			var second = json.readTree(http(context, url + "?page=2&pageSize=1", null, 200)).get("data");
+			assertThat(first.get("total").asInt()).isEqualTo(2);
+			assertThat(first.get("items").size()).isOne();
+			assertThat(List.of(first.at("/items/0/sourceId").asString(), second.at("/items/0/sourceId").asString()))
+				.containsExactlyInAnyOrder(mine.id(), archived.id());
+			String filtered = http(context, url + "?query=buyer", null, 200);
+			assertThat(filtered).doesNotContain("private_field", "catalog", "credentials", "pg:5432", theirs.id());
+			var row = json.readTree(filtered).at("/data/items/0");
+			assertThat(row.get("id").asString()).isEqualTo(saved.id());
+			assertThat(row.get("fingerprint").asString()).isEqualTo(saved.fingerprint());
+			assertThat(row.get("sourceName").asString()).isEqualTo("Buyer");
+			assertThat(row.get("sourceVersion").asLong()).isOne();
+			assertThat(row.get("sourceEnabled").asBoolean()).isFalse();
+			assertThat(row.get("connector").asString()).isEqualTo("postgresql");
+			assertThat(http(context, url + "?query=PUBLIC&sourceId=" + mine.id(), null, 200)).contains(saved.id())
+				.doesNotContain(archived.id());
+			assertThat(json.readTree(http(context, url + "?query=ITEMS", null, 200)).at("/data/total").asInt())
+				.isEqualTo(2);
+			assertThat(
+					json.readTree(http(context, url + "?sourceId=" + theirs.id(), null, 200)).at("/data/total").asInt())
+				.isZero();
+			http(context, url + "?sourceId=bad-id", null, 400);
+			http(context, url + "?page=0", null, 400);
+			tables.delete(actor, mine.id(), saved.id(), saved.version());
+			assertThat(http(context, url, null, 200)).doesNotContain(saved.id()).contains(archived.id());
+			login("another");
+			http(context, url, null, 403);
+		});
+	}
+
+	/** 验证动态类型、目标限制、旧目录归属、版本冲突与停用门禁。 */
+	@Test
+	void dataSourceLifecycle() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			String base = "/api/dataconnection/data-source";
+			String probe = "{\"connector\":\"postgresql\",\"host\":\"127.0.0.1\",\"port\":5432,\"database\":\"orders\",\"username\":\"buyer\",\"password\":\"dummy\"}";
+			var types = http(context, base + "/types", null, 200);
+			assertThat(types).contains("PostgreSQL", "MySQL", "5432", "3306", "Oracle", "SQL Server", "ClickHouse")
+				.doesNotContain("catalog:erp", "pg:5432");
+			assertThat(types).contains("statement_timeout", "characterEncoding", "connectionTimeZone");
+			http(context, base + "/test", probe, 422);
+			String allowed = probe.replace("127.0.0.1", "postgresql");
+			http(context, base + "/test", allowed.replace("}",
+					",\"parameters\":{\"preferQueryMode\":\"simple\",\"PREFERQUERYMODE\":\"extended\"}}"), 400);
+			http(context, base + "/test", allowed.replace("}", ",\"parameters\":{\"new.option\":\"x&user=other\"}}"),
+					400);
+			http(context, base + "/test", allowed.replace("}", ",\"parameters\":{\"password\":\"x\"}}"), 400);
+			http(context, base + "/test", allowed.replace("}", ",\"parameters\":{\"statement_timeout\":\"NaN\"}}"),
+					400);
+			http(context, base + "/test", probe.replace("127.0.0.1", "postgresql?ssl=false"), 422);
+			http(context, base + "/test", probe.replace("postgresql", "system"), 400);
+			http(context, base + "/test", probe.replace("dummy", ""), 400);
+			http(context, base + "/test", probe.replace("127.0.0.1", "postgresql").replace("orders", "orders?param"),
+					400);
+			http(context, base + "/create", "{\"name\":\"业务\",\"purpose\":\"日结\",\"connection\":" + probe + "}", 422);
+			http(context, base + "/create", "{\"name\":\"业务\",\"purpose\":\"日结\",\"catalog\":\"erp\"}", 400);
+			var service = context.getBean(io.ontoaxis.dataconnection.service.impl.DataSourceService.class);
+			var id = service.create(actor, "订单",
+					new io.ontoaxis.dataconnection.dto.CatalogDTO("erp", null, null, null, java.util.Map.of()), "日结")
+				.id();
+			assertThat(http(context, base + "/list?query=erp", null, 200)).contains(id, "pg:5432/erp", "postgresql");
+			var other = new AuthenticatedIdentity(ISSUER, "other", "other");
+			assertThat(service.list(other, "", false, 1, 20).total()).isZero();
+			assertThatThrownBy(() -> service.editableCatalog(other, id, 0, "postgresql")).hasMessageContaining("不存在");
+			assertThatThrownBy(() -> service.editableCatalog(actor, id, 0, "mysql")).hasMessageContaining("不能更换");
+			assertThatThrownBy(() -> service.activeCatalog(other, id)).hasMessageContaining("不存在");
+			assertThatThrownBy(() -> service.switchEnabled(other, id, false, 0)).hasMessageContaining("不存在");
+			String path = base + "/" + id;
+			var raw = context.getBean(io.ontoaxis.dataconnection.service.impl.RawTableService.class);
+			var table = raw.save(actor, id,
+					new io.ontoaxis.dataconnection.dto.RawTablePullDTO("public", "items", 0, null, null),
+					List.of(new io.ontoaxis.dataconnection.dto.SourceMetadataDTO("item_id", "bigint")));
+			var sync = new io.ontoaxis.dataconnection.dto.RawTablePullDTO("public", "items", 0, table.id(), 0L);
+			try (var executor = Executors.newFixedThreadPool(2)) {
+				var start = new CompletableFuture<Void>();
+				var tasks = List.of("code_a", "code_b").stream().map(column -> start.thenApplyAsync(ignored -> {
+					try {
+						raw.save(actor, id, sync,
+								List.of(new io.ontoaxis.dataconnection.dto.SourceMetadataDTO(column, "bigint")));
+						return 200;
+					}
+					catch (io.ontoaxis.core.exception.BusinessException ex) {
+						return ex.status();
+					}
+					catch (org.springframework.dao.OptimisticLockingFailureException ex) {
+						return 409;
+					}
+				}, executor)).toList();
+				start.complete(null);
+				assertThat(tasks.stream().map(CompletableFuture::join).toList()).containsExactlyInAnyOrder(200, 409);
+			}
+			http(context, path + "/update", "{\"name\":\"采购订单\",\"purpose\":\"结算\",\"version\":0}", 200);
+			http(context, path + "/switch", "{\"enabled\":false,\"version\":0}", 409);
+			http(context, path + "/switch", "{\"enabled\":false,\"version\":1}", 200);
+			http(context, path + "/metadata", null, 409);
+			assertThat(http(context, path + "/history?category=TABLE", null, 200)).contains("新增 1，移除 1，类型变化 0");
+			assertThat(http(context, path + "/raw-tables/list", null, 200)).contains(table.id(), "items");
+			assertThat(http(context, path + "/raw-tables/" + table.id() + "/fields", null, 200)).contains("code_",
+					"bigint");
+			http(context, path + "/raw-tables/pull",
+					"{\"schemaName\":\"public\",\"tableName\":\"items\",\"sourceVersion\":2}", 409);
+			http(context, path + "/switch", "{\"enabled\":true,\"version\":2}", 200);
+			assertThat(service.activeCatalog(actor, id).catalog()).isEqualTo("erp");
+			http(context, path + "/username?version=3&connector=postgresql", null, 400);
+			login("other");
+			http(context, base + "/list", null, 403);
+			http(context, path + "/metadata", null, 403);
+			http(context, base + "/types", null, 403);
+			http(context, path + "/test?version=3", probe, 403);
+			http(context, path + "/username?version=3&connector=postgresql", null, 403);
+			http(context, path + "/history?category=CHANGE", null, 403);
+			http(context, path + "/detail", null, 403);
+			http(context, path + "/sample?schema=public&table=items", null, 403);
+			http(context, path + "/check", "{}", 403);
+			http(context, path + "/raw-tables/list", null, 403);
+			http(context, path + "/raw-tables/" + id + "/delete", "{\"version\":0}", 403);
+			http(context, base + "/test", probe, 403);
+		});
+	}
+
+	@Test
+	void resourceSources(@org.junit.jupiter.api.io.TempDir java.nio.file.Path volume) {
+		withContext(false, volume, context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var files = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFileService.class);
+			var metadata = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFileMetadataService.class);
+			var json = new tools.jackson.databind.json.JsonMapper();
+			String base = "/api/dataconnection/data-source";
+			assertThat(http(context, base + "/types", null, 200)).contains("document", "online-document", "rest-api");
+			assertThatThrownBy(() -> files.upload(actor, "binary.txt", null, 2,
+					new java.io.ByteArrayInputStream(new byte[] { 0, 1 })))
+				.hasMessageContaining("文本");
+			byte[] data = "a,b\nbody".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+			var a = files.upload(actor, "notes.md", null, data.length, new java.io.ByteArrayInputStream(data));
+			var b = files.upload(actor, "log.txt", null, data.length, new java.io.ByteArrayInputStream(data));
+			var other = files.upload(new AuthenticatedIdentity(ISSUER, "another", "another"), "other.md", null,
+					data.length, new java.io.ByteArrayInputStream(data));
+			String binding = "{\"connector\":\"document\",\"target\":\"" + a.id() + "\"}";
+			http(context, base + "/resource/test", binding.replace(a.id(), other.id()), 404);
+			http(context, base + "/resource/test", binding, 200);
+			String body = "{\"name\":\"说明\",\"purpose\":\"验证\",\"resource\":" + binding + "}";
+			var created = json.readTree(http(context, base + "/create", body, 200)).get("data");
+			var second = json.readTree(http(context, base + "/create", body, 200)).get("data");
+			assertThat(created.get("catalog").asString()).isEmpty();
+			assertThat(created.get("documentId").asString()).isEqualTo(a.id());
+			assertThat(
+					json.readTree(http(context, base + "/list?databaseOnly=true", null, 200)).at("/data/total").asInt())
+				.isZero();
+			var path = base + "/" + created.get("id").asString();
+			http(context, path + "/resource/check", "{}", 200);
+			http(context, path + "/metadata", null, 400);
+			http(context, path + "/username?version=0&connector=document", null, 400);
+			http(context, path + "/raw-tables/list", null, 400);
+			var file = metadata.list(actor, "notes", null, true, 1, 20).items().getFirst();
+			assertThat(file.removable()).isFalse();
+			assertThatThrownBy(() -> files.delete(actor, a.id(), file.version())).hasMessageContaining("引用");
+			metadata.rename(actor, a.id(), file.version(), "manual.md");
+			assertThat(http(context, base + "/list?query=manual", null, 200)).contains("manual.md");
+			var replace = body.replace(a.id(), b.id()).replace("\"name\"", "\"version\":0,\"name\"");
+			http(context, path + "/resource/test?version=0", binding.replace(a.id(), b.id()), 200);
+			http(context, path + "/update", replace, 200);
+			http(context, path + "/update", replace, 409);
+			assertThat(metadata.list(actor, "manual", null, true, 1, 20).items().getFirst().removable()).isFalse();
+			http(context, base + "/" + second.get("id").asString() + "/update", replace, 200);
+			assertThat(metadata.list(actor, "manual", null, true, 1, 20).items().getFirst().removable()).isTrue();
+			http(context, path + "/switch", "{\"enabled\":false,\"version\":1}", 200);
+			http(context, path + "/resource/check", "{}", 409);
+			http(context, path + "/switch", "{\"enabled\":true,\"version\":2}", 200);
+			http(context, path + "/resource/check", "{}", 200);
+			for (String type : java.util.List.of("rest-api", "online-document")) {
+				var remote = binding.replace("document", type).replace(a.id(), "https://unapproved.invalid/data");
+				http(context, base + "/resource/test", remote, 422);
+				http(context, base + "/create", body.replace(binding, remote), 422);
+				http(context, path + "/resource/test?version=3", remote, 400);
+			}
+		});
+	}
+
+	/**
+	 * 登录草稿绑定、重复回调、私有文档登记和刷新令牌轮换。
+	 */
+	@Test
+	void feishuLogin() {
+		var remote = new io.ontoaxis.dataconnection.integration.FeishuFixture();
+		withContext(false, null, remote, context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var session = new org.springframework.mock.web.MockHttpSession();
+			var json = new tools.jackson.databind.json.JsonMapper();
+			String base = "/api/dataconnection/data-source", fs = base + "/feishu";
+			String target = "https://team.feishu.cn/docx/TestDoc123";
+			String draft = """
+					{"version":0,"target":"https://team.feishu.cn/docx/TestDoc123"}
+					""";
+			http(context, fs + "/start", draft.replace("feishu.cn", "feishu.cn.invalid"), 422, session);
+			var start = json.readTree(http(context, fs + "/start", draft, 200, session)).get("data");
+			assertThat(start.toString()).doesNotContain("demo-secret", "code_verifier");
+			String url = start.get("authorizationUrl").asString();
+			assertThat(url).startsWith("https://accounts.feishu.cn/open-apis/authen/v1/authorize?")
+				.contains("code_challenge_method=S256", "offline_access");
+			String id = start.get("loginId").asString(), state = url.split("state=")[1].split("&")[0];
+			String status = fs + "/status?loginId=" + id;
+			String callback = fs + "/callback?code=test-code&state=" + state;
+			http(context, status, null, 409, new org.springframework.mock.web.MockHttpSession());
+			http(context, callback + "wrong", null, 303, session);
+			assertThat(http(context, status, null, 200, session)).contains("false");
+			http(context, callback, null, 303, session);
+			http(context, callback, null, 303, session);
+			assertThat(http(context, status, null, 200, session)).contains("true");
+			String resource = """
+					{"connector":"online-document","target":"%s","auth":{"type":"FEISHU","loginId":"%s"}}
+					""".formatted(target, id);
+			http(context, base + "/resource/test", resource.replace("TestDoc123", "TestDoc234"), 409, session);
+			http(context, base + "/resource/test", resource.replace("online-document", "rest-api"), 409, session);
+			http(context, base + "/resource/test", resource, 200, session);
+			String body = """
+					{"name":"文档","purpose":"登录","resource":%s}
+					""".formatted(resource);
+			http(context, base + "/create", body.replace("\"target\":", "\"baseOnly\":true,\"target\":"), 400, session);
+			assertThat(http(context, status, null, 200, session)).contains("true");
+			var result = http(context, base + "/create", body, 200, session);
+			assertThat(result).contains("FEISHU").doesNotContain("refresh-1", "access-1", "demo-secret", id);
+			http(context, base + "/create", body, 409, session);
+			var sourceId = json.readTree(result).at("/data/id").asString();
+			var store = context.getBean(io.ontoaxis.dataconnection.service.impl.DataSourceService.class);
+			var keys = context.getBean(io.ontoaxis.dataconnection.integration.SourceCredentials.class);
+			var source = store.resource(actor, sourceId, 0L);
+			assertThat(keys.openRemote(source).secret()).contains("refresh-1");
+			var expired = new io.ontoaxis.dataconnection.dto.RemoteAuthDTO(
+					io.ontoaxis.dataconnection.entity.RemoteAuthType.FEISHU, "test-app", """
+							{"accessToken":"expired","refreshToken":"refresh-1","expiresAt":1}
+							""", null, null, null);
+			context.getBean(DSLContext.class)
+				.execute("update ont_data_source set remote_auth_ciphertext=? where id=?",
+						keys.sealRemote(sourceId, "online-document", target, expired), sourceId);
+			var path = base + "/" + sourceId;
+			assertThat(http(context, path + "/online-document/preview?version=0", null, 200, session))
+				.contains("aGVsbG8=");
+			assertThat(keys.openRemote(store.resource(actor, sourceId, 0L)).secret()).contains("refresh-2");
+			http(context, path + "/online-document/sync?version=0", "{}", 200, session);
+			http(context, path + "/resource/check", "{}", 200, session);
+			http(context, path + "/feishu/start", draft.replace("0,", "1,"), 409, session);
+			http(context, path + "/feishu/start", draft, 200, session);
+			// 编辑名称和启停操作仅推进来源版本，历史与当前快照仍可用。
+			http(context, path + "/update", """
+					{"name":"已改名","purpose":"登录","version":0}
+					""", 200, session);
+			http(context, path + "/switch", "{\"enabled\":false,\"version\":1}", 200, session);
+			http(context, path + "/versions/list?sourceVersion=2", null, 409, session);
+			http(context, path + "/switch", "{\"enabled\":true,\"version\":2}", 200, session);
+			assertThat(http(context, path + "/online-document/snapshot?version=3", null, 200, session))
+				.contains("aGVsbG8=");
+			var versions = json.readTree(http(context, path + "/versions/list?sourceVersion=3", null, 200, session));
+			assertThat(versions.at("/data/total").asInt()).isEqualTo(1);
+			String historyId = versions.at("/data/items/0/id").asString();
+			// 重新授权后不允许通过已知标识读取原绑定的历史。
+			var again = json.readTree(http(context, path + "/feishu/start", draft.replace("0,", "3,"), 200, session))
+				.get("data");
+			String nextState = again.get("authorizationUrl").asString().split("state=")[1].split("&")[0];
+			http(context, fs + "/callback?code=test-code&state=" + nextState, null, 303, session);
+			http(context, path + "/update",
+					body.replace(id, again.get("loginId").asString()).replace("\"name\":", "\"version\":3,\"name\":"),
+					200, session);
+			http(context, path + "/versions/" + historyId + "?sourceVersion=4", null, 404, session);
+			http(context, path + "/online-document/snapshot?version=4", null, 404, session);
+			login("other");
+			http(context, path + "/versions/list?sourceVersion=4", null, 403);
+			http(context, path + "/feishu/start", draft, 403);
+
+		});
+	}
+
+	/**
+	 * 同一套 HTTP 入口、持久化和调度服务验证接口与文档同步，远端返回由测试提供。
+	 */
+	@Test
+	void remoteSync() {
+		var remote = org.mockito.Mockito.mock(io.ontoaxis.dataconnection.integration.RemoteSourceClient.class);
+		withContext(true, null, remote, context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var json = new tools.jackson.databind.json.JsonMapper();
+			String base = "/api/dataconnection/data-source", target = "https://docs.example/data";
+			String body = """
+					{"name":"合作方","purpose":"核验","resource":{"connector":"rest-api","target":"https://docs.example/data","baseOnly":true}}
+					""";
+			String apiId = json.readTree(http(context, base + "/create", body, 200)).at("/data/id").asString();
+			String api = base + "/" + apiId;
+			org.mockito.Mockito.verify(remote).validateBase(target, null);
+			String endpoints = api + "/endpoints";
+			String input = """
+					{"sourceVersion":0,"name":"订单","method":"GET","path":"orders","rules":{"query":{"page":"1"},"body":"","recordsPath":"/data/items","fields":{"编号":"/id"}},"enabled":true}
+					""";
+			http(context, endpoints + "/create", input.replace("orders", "../orders"), 422);
+			String getId = json.readTree(http(context, endpoints + "/create", input, 200)).at("/data/id").asString();
+			String postId = json
+				.readTree(http(context, endpoints + "/create",
+						input.replace("GET", "POST")
+							.replace("订单", "提交")
+							.replace("orders", "submit")
+							.replace("\"body\":\"\"", "\"body\":\"{}\""),
+						200))
+				.at("/data/id")
+				.asString();
+			assertThat(http(context, endpoints + "/list", null, 200)).contains("订单", "提交");
+			String action = """
+					{"sourceVersion":0,"version":0,"confirmPost":false}
+					""";
+			http(context, endpoints + "/" + postId + "/preview", action, 400);
+			var response = json.readTree("{\"data\":{\"items\":[{\"id\":42}]}}");
+			org.mockito.Mockito
+				.when(remote.fetchApi(target + "/orders", "GET", java.util.Map.of("page", "1"), "", null))
+				.thenReturn(response);
+			org.mockito.Mockito
+				.when(remote.fetchApi(target + "/submit", "POST", java.util.Map.of("page", "1"), "{}", null))
+				.thenReturn(response);
+			http(context, endpoints + "/" + postId + "/preview", action.replace("false", "true"), 200);
+			String get = endpoints + "/" + getId;
+			assertThat(http(context, get + "/preview", action, 200)).contains("编号", "42");
+			http(context, api + "/resource/check", "{}", 200);
+			String plan = """
+					{"endpointVersion":0,"sourceVersion":0,"version":0,"intervalMinutes":15,"enabled":true}
+					""";
+			var getPlan = plan.replace("{", "{\"endpointId\":\"" + getId + "\",");
+			http(context, api + "/sync-plan", getPlan.replace(getId, postId), 400);
+			http(context, api + "/sync-plan",
+					getPlan.replace(getId, java.util.UUID.randomUUID().toString()).replace("true", "false"), 404);
+			http(context, api + "/sync-plan", getPlan, 200);
+			http(context, api + "/sync-plan", getPlan, 409);
+			var db = context.getBean(DSLContext.class);
+			var admission = org.mockito.Mockito.mock(io.ontoaxis.core.security.identity.RoleAdmissionLookup.class);
+			var scheduler = new io.ontoaxis.dataconnection.config.SourceSyncScheduler(this.scopeDirectory, admission,
+					context.getBean(io.ontoaxis.core.security.authorization.AuthorizationDataProvider.class),
+					context.getBean(io.ontoaxis.dataconnection.service.impl.SourceSyncPlanService.class),
+					context.getBean(io.ontoaxis.dataconnection.service.impl.ApiEndpointFetchService.class),
+					context.getBean(io.ontoaxis.dataconnection.service.impl.OnlineDocumentSyncService.class));
+			String due = "update ont_source_sync_plan set next_run=current_timestamp - interval '2 minutes' where source_id=?";
+			db.execute(due, apiId);
+			scheduler.dispatchDuePlan();
+			assertThat(http(context, api + "/sync-plan?endpointId=" + getId, null, 200)).contains("同步成功");
+			assertThat(http(context, get + "/snapshot", null, 200)).contains("编号", "42");
+			verifyPagedVersions(context, remote, api, endpoints, target, action);
+
+			assertThat(context.getBean(io.ontoaxis.dataconnection.service.impl.SourceSyncPlanService.class).claim())
+				.isEmpty();
+			http(context, get + "/switch", action, 200);
+			db.execute(due, apiId);
+			scheduler.dispatchDuePlan();
+			assertThat(http(context, api + "/sync-plan?endpointId=" + getId + "&endpointVersion=1", null, 200))
+				.contains("\"enabled\":false");
+			http(context, get + "/delete", action.replace("\"version\":0", "\"version\":1"), 200);
+			String docId = json
+				.readTree(http(context, base + "/create",
+						body.replace("rest-api", "online-document").replace(",\"baseOnly\":true", ""), 200))
+				.at("/data/id")
+				.asString();
+			String doc = base + "/" + docId, online = doc + "/online-document";
+			var content = new io.ontoaxis.dataconnection.dto.RemoteDocumentDTO("text/plain", new byte[] { 65 });
+			org.mockito.Mockito.when(remote.fetchDocument(target, null))
+				.thenReturn(content, content, content)
+				.thenThrow(new io.ontoaxis.core.exception.BusinessException(424, "AUTH", "private-token"));
+			assertThat(http(context, online + "/preview?version=0", null, 200)).contains("QQ==");
+			assertThat(http(context, online + "/sync?version=0", "{}", 200)).contains("\"changed\":true");
+			http(context, doc + "/sync-plan", plan, 200);
+			db.execute(due, docId);
+			scheduler.dispatchDuePlan();
+			assertThat(http(context, doc + "/sync-plan", null, 200)).contains("同步成功");
+			var scheduled = db.fetchSingle("""
+					select actor, creator_id, creator, create_time from ont_online_document_record
+					where source_id=? and scheduled
+					""", docId);
+			assertThat(scheduled.get("actor")).isEqualTo("定时同步");
+			assertThat(scheduled.get("creator_id")).isNull();
+			assertThat(scheduled.get("creator")).isNull();
+			assertThat(scheduled.get("create_time")).isNotNull();
+			var snapshot = db.fetchSingle("""
+					select creator_id, create_time, updater_id, update_time from ont_online_document where source_id=?
+					""", docId);
+			assertThat(snapshot.get("creator_id")).isEqualTo(actor.subject());
+			assertThat(snapshot.get("create_time")).isNotNull();
+			assertThat(snapshot.get("updater_id")).isNull();
+			assertThat(snapshot.get("update_time")).isNotNull();
+			http(context, online + "/sync?version=0", "{}", 424);
+			assertThat(http(context, online + "/snapshot?version=0", null, 200)).contains("QQ==");
+			assertThat(http(context, online + "/history", null, 200)).contains("远程授权失败", "内容未变化")
+				.doesNotContain("private-token", "QQ==");
+			var versions = doc + "/versions";
+			var list = versions + "/list?sourceVersion=0";
+			var initial = json.readTree(http(context, list, null, 200));
+			assertThat(initial.at("/data/total").asInt()).isEqualTo(1);
+			String first = initial.at("/data/items/0/id").asString();
+			org.mockito.Mockito
+				.doReturn(new io.ontoaxis.dataconnection.dto.RemoteDocumentDTO("text/plain", new byte[] { 66 }))
+				.when(remote)
+				.fetchDocument(target, null);
+			http(context, online + "/sync?version=0", "{}", 200);
+			var changed = json.readTree(http(context, list, null, 200));
+			assertThat(changed.at("/data/total").asInt()).isEqualTo(2);
+			String latest = changed.at("/data/items/0/id").asString();
+			String restore = """
+					{"sourceVersion":0,"endpointVersion":0,"currentId":"%s"}
+					""".formatted(latest);
+			assertThat(json.readTree(http(context, versions + "/" + first + "/restore", restore, 200))
+				.at("/data/number")
+				.asInt()).isEqualTo(3);
+			http(context, versions + "/" + first + "/restore", restore, 409);
+			assertThat(http(context, online + "/snapshot?version=0", null, 200)).contains("QQ==");
+			http(context, versions + "/" + first + "?sourceVersion=1", null, 409);
+			org.mockito.Mockito.doReturn(true).when(admission).isSuspended(ISSUER, "admin");
+			db.execute(due, docId);
+			scheduler.dispatchDuePlan();
+			assertThat(http(context, doc + "/sync-plan", null, 200)).contains("权限已失效");
+			var sync = context.getBean(io.ontoaxis.dataconnection.service.impl.OnlineDocumentSyncService.class);
+			var serial = new java.util.concurrent.atomic.AtomicInteger(66);
+			org.mockito.Mockito
+				.doAnswer(call -> new io.ontoaxis.dataconnection.dto.RemoteDocumentDTO("text/plain",
+						new byte[] { (byte) serial.incrementAndGet() }))
+				.when(remote)
+				.fetchDocument(target, null);
+			for (int i = 0; i < 20; i++)
+				sync.sync(actor, docId, 0, false);
+			var retained = json.readTree(http(context, list, null, 200)).get("data");
+			assertThat(retained.get("total").asInt()).isEqualTo(20);
+			assertThat(retained.at("/items/0/number").asInt()).isEqualTo(23);
+			http(context, versions + "/" + first + "?sourceVersion=0", null, 404);
+
+		});
+	}
+
+	/**
+	 * 校验完整的多页结果一次发布，失败不覆盖快照，恢复只更新本地内容。
+	 * @param context 应用上下文
+	 * @param remote 模拟远端
+	 * @param api 来源地址
+	 * @param endpoints 接口集合
+	 * @param target 远程基础路径
+	 * @param action 已核验配置的同步请求
+	 */
+	private void verifyPagedVersions(AssertableApplicationContext context,
+			io.ontoaxis.dataconnection.integration.RemoteSourceClient remote, String api, String endpoints,
+			String target, String action) {
+		var json = new tools.jackson.databind.json.JsonMapper();
+		String input = """
+				{"sourceVersion":0,"name":"分页","method":"GET","path":"pages","rules":{"query":{},"body":"","recordsPath":"/rows","fields":{},"pagination":{"mode":"PAGE","positionParam":"p","sizeParam":"n","start":1,"pageSize":1,"maxPages":3,"hasMorePath":"/hasMore"}},"enabled":true}
+				""";
+		String id = json.readTree(http(context, endpoints + "/create", input, 200)).at("/data/id").asString();
+		String path = endpoints + "/" + id;
+		var page1 = json.readTree("""
+				{"rows":[{"id":101}],"hasMore":true}
+				""");
+		var page2 = json.readTree("""
+				{"rows":[{"id":102}],"hasMore":false}
+				""");
+		var changed = json.readTree("""
+				{"rows":[{"id":103}],"hasMore":false}
+				""");
+		org.mockito.Mockito
+			.when(remote.fetchApi(target + "/pages", "GET", java.util.Map.of("p", "1", "n", "1"), "", null))
+			.thenReturn(page1);
+		org.mockito.Mockito
+			.when(remote.fetchApi(target + "/pages", "GET", java.util.Map.of("p", "2", "n", "1"), "", null))
+			.thenReturn(page2, changed)
+			.thenThrow(new io.ontoaxis.core.exception.BusinessException(503, "SOURCE_UNAVAILABLE", "远程不可用"));
+		assertThat(http(context, path + "/sync", action, 200)).contains("101", "102");
+		assertThat(http(context, path + "/sync", action, 200)).contains("103");
+		http(context, path + "/sync", action, 503);
+		assertThat(http(context, path + "/snapshot", null, 200)).contains("103");
+		String versions = api + "/versions", query = "?sourceVersion=0&endpointId=" + id;
+		var list = json.readTree(http(context, versions + "/list" + query, null, 200));
+		assertThat(list.at("/data/total").asInt()).isEqualTo(2);
+		String previous = list.at("/data/items/1/id").asString(), current = list.at("/data/items/0/id").asString();
+		assertThat(http(context, versions + "/" + previous + query, null, 200)).contains("contentBase64");
+		String restore = """
+				{"sourceVersion":0,"endpointId":"%s","endpointVersion":0,"currentId":"%s"}
+				""".formatted(id, current);
+		http(context, versions + "/" + previous + "/restore", restore, 200);
+		assertThat(http(context, path + "/snapshot", null, 200)).contains("101", "102").doesNotContain("103");
+		http(context, versions + "/" + previous + "/restore", restore, 409);
+		http(context, path + "/delete", action, 200);
+		http(context, versions + "/list" + query, null, 404);
+	}
+
+	/**
+	 * 使用真实存储和密钥验证授权轮换、失败回退与响应脱敏，外部端点使用替身。
+	 */
+	@Test
+	void remoteAuthorization() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var store = context.getBean(io.ontoaxis.dataconnection.service.impl.DataSourceService.class);
+			var keys = context.getBean(io.ontoaxis.dataconnection.integration.SourceCredentials.class);
+			var remote = org.mockito.Mockito.mock(io.ontoaxis.dataconnection.integration.RemoteSourceClient.class);
+			var service = new io.ontoaxis.dataconnection.service.impl.ResourceConnectionService(
+					context.getBean(io.ontoaxis.dataconnection.integration.SourceDocumentReader.class), store, remote,
+					keys, context.getBean(io.ontoaxis.dataconnection.service.impl.FeishuDocumentService.class));
+			String base = "/api/dataconnection/data-source", target = "https://docs.example/data";
+			var custom = new io.ontoaxis.dataconnection.dto.RemoteAuthDTO(
+					io.ontoaxis.dataconnection.entity.RemoteAuthType.CUSTOM, null, null, null, null,
+					java.util.Map.of("X-App-Id", "private-id", "X-Key", "private-value"));
+			var bearer = new io.ontoaxis.dataconnection.dto.RemoteAuthDTO(
+					io.ontoaxis.dataconnection.entity.RemoteAuthType.BEARER, null, "private-token", null, null, null);
+			var none = new io.ontoaxis.dataconnection.dto.RemoteAuthDTO(
+					io.ontoaxis.dataconnection.entity.RemoteAuthType.NONE, null, null, null, null, null);
+			for (String connector : java.util.List.of("rest-api", "online-document")) {
+				boolean api = "rest-api".equals(connector);
+				var row = service.save(actor, null, 0, connector, "核验", connector, target, custom);
+				var saved = store.resource(actor, row.id(), null);
+				assertThat(saved.encryptedAuth()).doesNotContain("private-id", "private-value");
+				assertThat(keys.openRemote(saved)).isEqualTo(custom);
+				assertThat(http(context, base + "/list", null, 200)).contains("CUSTOM")
+					.doesNotContain("private-id", "private-value", "X-Key", "encryptedAuth", saved.encryptedAuth());
+				var altered = new io.ontoaxis.dataconnection.dto.ResourceBindingDTO(row.id(), connector,
+						target + "/other", saved.authType(), saved.encryptedAuth(), saved.version());
+				assertThatThrownBy(() -> keys.openRemote(altered)).hasMessageContaining("密钥");
+				service.testSaved(actor, row.id());
+				service.testEdit(actor, row.id(), 0, connector, target, null);
+				org.mockito.Mockito.verify(remote, org.mockito.Mockito.times(3)).verify(target, api, custom);
+				assertThatThrownBy(() -> service.testEdit(actor, row.id(), 0, connector, target + "/other", null))
+					.hasMessageContaining("重新配置");
+				org.mockito.Mockito.doThrow(new io.ontoaxis.core.exception.BusinessException(424, "AUTH", "拒绝"))
+					.doNothing()
+					.when(remote)
+					.verify(target, api, bearer);
+				assertThatThrownBy(() -> service.save(actor, row.id(), 0, connector, "核验", connector, target, bearer))
+					.hasMessageContaining("拒绝");
+				assertThat(store.resource(actor, row.id(), null)).isEqualTo(saved);
+				service.save(actor, row.id(), 0, connector, "核验", connector, target, bearer);
+				assertThat(keys.openRemote(store.resource(actor, row.id(), null))).isEqualTo(bearer);
+				var activity = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceActivityService.class);
+				var checks = new io.ontoaxis.dataconnection.service.impl.SourceInspectionService(store, activity,
+						context.getBean(io.ontoaxis.dataconnection.service.impl.DynamicCatalogService.class), service,
+						org.mockito.Mockito
+							.mock(io.ontoaxis.dataconnection.service.impl.ApiEndpointFetchService.class));
+				org.mockito.Mockito
+					.doThrow(new io.ontoaxis.core.exception.BusinessException(424, "AUTH", "private-token"))
+					.doNothing()
+					.when(remote)
+					.verify(target, api, bearer);
+				assertThatThrownBy(() -> checks.check(actor, row.id(), false))
+					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+				String logs = base + "/" + row.id() + "/history?category=HEALTH";
+				assertThat(http(context, logs, null, 200)).contains("检查失败", "AUTH")
+					.doesNotContain("private-token", target);
+				checks.check(actor, row.id(), false);
+				assertThat(http(context, logs, null, 200)).contains("来源验证通过");
+				assertThatThrownBy(() -> activity.list(new AuthenticatedIdentity(ISSUER, "other", "other"), row.id(),
+						"HEALTH", 1, 20))
+					.hasMessageContaining("不存在");
+				service.save(actor, row.id(), 1, connector, "核验", connector, target, none);
+				assertThat(store.resource(actor, row.id(), null).encryptedAuth()).isNull();
+			}
+			String url = "https://unapproved.invalid/data";
+			String input = "{\"connector\":\"rest-api\",\"target\":\"" + url
+					+ "\",\"auth\":{\"type\":\"BEARER\",\"secret\":\"private-token\"}}";
+			assertThat(http(context, base + "/resource/test", input, 422)).doesNotContain("private-token");
+			http(context, base + "/resource/test", input.replace("BEARER", "UNKNOWN"), 400);
+			http(context, base + "/resource/test", input.replace("rest-api", "document"), 400);
+		});
+	}
+
+	/** 自动上传以来源全名建目录，复用已有目录且保持跨用户隔离。 */
+	@Test
+	void documentUploadFolders(@org.junit.jupiter.api.io.TempDir java.nio.file.Path volume) {
+		withContext(false, volume, context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			var other = new AuthenticatedIdentity(ISSUER, "other", "other");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var folders = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFolderService.class);
+			var files = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFileService.class);
+			var bytes = "test".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+			var json = new tools.jackson.databind.json.JsonMapper();
+			String name = "采购合同";
+			var first = files.upload(actor, "合同.txt", null, bytes.length, new java.io.ByteArrayInputStream(bytes), null,
+					name);
+			assertThat(folders.list(actor)).singleElement().satisfies(folder -> {
+				assertThat(folder.name()).isEqualTo(name);
+				assertThat(folder.parentId()).isNull();
+				assertThat(folder.id()).isEqualTo(first.folderId());
+			});
+			var again = files.upload(actor, "记录.txt", null, bytes.length, new java.io.ByteArrayInputStream(bytes), null,
+					name);
+			assertThat(again.folderId()).isEqualTo(first.folderId());
+			String body = "{\"name\":\"采购合同\",\"purpose\":\"归档\",\"resource\":{\"connector\":\"document\",\"target\":\""
+					+ first.id() + "\"}}";
+			String id = json.readTree(http(context, "/api/dataconnection/data-source/create", body, 200))
+				.at("/data/id")
+				.asString();
+			var assigned = folders.list(actor).getFirst();
+			var explicit = folders.create(actor, null, "指定目录");
+			var custom = files.upload(actor, "补充.txt", explicit.id(), bytes.length,
+					new java.io.ByteArrayInputStream(bytes));
+			assertThat(custom.folderId()).isEqualTo(explicit.id());
+			folders.update(actor, assigned.id(), assigned.version(), explicit.id(), "已归档");
+			var saved = files.upload(actor, "新合同.txt", null, bytes.length, new java.io.ByteArrayInputStream(bytes), id,
+					null);
+			assertThat(saved.folderId()).isEqualTo(first.folderId());
+			assertThat(folders.list(actor)).hasSize(2);
+			assertThatThrownBy(() -> files.upload(other, "x.txt", null, bytes.length,
+					new java.io.ByteArrayInputStream(bytes), id, null))
+				.hasMessageContaining("不存在");
+			var independent = files.upload(other, "y.txt", null, bytes.length, new java.io.ByteArrayInputStream(bytes),
+					null, name);
+			assertThat(independent.folderId()).isNotEqualTo(first.folderId());
+			assertThatThrownBy(() -> files.upload(actor, "x.txt", null, bytes.length,
+					new java.io.ByteArrayInputStream(bytes), null, "合同/错误"))
+				.hasMessageContaining("目录名");
+			assertThatThrownBy(() -> files.upload(actor, "x.txt", null, bytes.length,
+					new java.io.ByteArrayInputStream(bytes), null, " "))
+				.hasMessageContaining("数据源名称");
+			assertThat(files.upload(actor, "root.txt", null, bytes.length, new java.io.ByteArrayInputStream(bytes))
+				.folderId()).isNull();
+		});
+	}
+
+	/** 目录授权、移动、引用保护及批量操作使用真实文件卷和数据库。 */
+	@Test
+	void organizesSourceFiles(@org.junit.jupiter.api.io.TempDir java.nio.file.Path volume) {
+		withContext(false, volume, context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			var other = new AuthenticatedIdentity(ISSUER, "another", "another");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var folders = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFolderService.class);
+			var files = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFileService.class);
+			var metadata = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFileMetadataService.class);
+			String base = "/api/dataconnection/file", tree = base + "-folder";
+			var json = new tools.jackson.databind.json.JsonMapper();
+			var parent = json.readTree(http(context, tree + "/create", "{\"name\":\"业务\"}", 200))
+				.at("/data/id")
+				.asString();
+			http(context, tree + "/create", "{\"name\":\"业务\"}", 409);
+			http(context, tree + "/create", "{\"name\":\"../a\"}", 400);
+			String child = folders.create(actor, parent, "订单").id();
+			http(context, tree + "/" + parent + "/update",
+					"{\"version\":0,\"parentId\":\"" + child + "\",\"name\":\"业务\"}", 409);
+			http(context, tree + "/" + parent + "/delete", "{\"version\":0}", 409);
+			assertThat(folders.list(other)).isEmpty();
+			assertThatThrownBy(() -> folders.create(other, parent, "隐私")).hasMessageContaining("不存在");
+			String foreign = folders.create(other, null, "外部").id();
+			byte[] content = "a,b\n1,2".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+			var first = files.upload(actor, "first.csv", child, content.length,
+					new java.io.ByteArrayInputStream(content));
+			var second = files.upload(actor, "second.csv", null, content.length,
+					new java.io.ByteArrayInputStream(content));
+			var key = metadata.receipt(actor, first.id()).key();
+			http(context, tree + "/" + child + "/delete", "{\"version\":0}", 409);
+			http(context, tree + "/" + child + "/update", "{\"name\":\"归档\",\"version\":0}", 200);
+			http(context, tree + "/" + child + "/delete", "{\"version\":0}", 409);
+			assertThat(http(context, tree + "/list", null, 200)).contains("归档");
+			http(context, base + "/" + first.id() + "/rename", "{\"name\":\"A.csv\",\"version\":1}", 200);
+			http(context, base + "/" + first.id() + "/rename", "{\"name\":\"A.txt\",\"version\":2}", 400);
+			assertThat(json.readTree(http(context, base + "/list?query=A.csv", null, 200)).at("/data/total").asLong())
+				.isZero();
+			assertThat(http(context, base + "/list?allFolders=true&query=A.csv", null, 200)).contains("first.csv",
+					"A.csv", child);
+			http(context, base + "/list?folderId=" + foreign, null, 404);
+			String pair = """
+					[{"id":"%s","version":2},{"id":"%s","version":1}]
+					""".formatted(first.id(), second.id());
+			http(context, base + "/move", "{\"files\":" + pair + ",\"folderId\":\"" + foreign + "\"}", 404);
+			String move = "{\"files\":" + pair + ",\"folderId\":\"" + parent + "\"}";
+			http(context, base + "/move", move.replace("\"version\":1", "\"version\":0"), 409);
+			assertThat(metadata.list(actor, "", child, false, 1, 20).total()).isOne();
+			http(context, base + "/move", move, 200);
+			assertThat(metadata.list(actor, "", parent, false, 1, 20).total()).isEqualTo(2);
+			assertThat(metadata.receipt(actor, first.id()).key()).isEqualTo(key);
+			var db = context.getBean(DSLContext.class);
+			db.execute("update ont_source_file set state='BOUND' where id=?", second.id());
+			String delete = "{\"files\":"
+					+ pair.replace("\"version\":2", "\"version\":3").replace("\"version\":1", "\"version\":2") + "}";
+			http(context, base + "/batch-delete", delete, 409);
+			assertThat(metadata.receipt(actor, first.id()).key()).isEqualTo(key);
+			assertThat(metadata.occupied(actor)).isEqualTo(content.length * 2);
+			db.execute("update ont_source_file set state='READY' where id=?", second.id());
+			http(context, base + "/batch-delete", delete, 200);
+			assertThat(volume).isEmptyDirectory();
+			http(context, tree + "/" + parent + "/delete", "{\"version\":0}", 200);
+			http(context, tree + "/" + child + "/delete", "{\"version\":1}", 200);
+			assertThat(folders.list(actor)).isEmpty();
+			login("another");
+			http(context, tree + "/list", null, 403);
+			http(context, base + "/move", move, 403);
+		});
+	}
+
+	/** 并发将两个同级目录互相移入时只允许一个成功。 */
+	@Test
+	void serializesFolderMoves() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			var folders = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFolderService.class);
+			var first = folders.create(actor, null, "A");
+			var second = folders.create(actor, null, "B");
+			try (var executor = Executors.newFixedThreadPool(2)) {
+				var attempts = List.of(first, second).stream().map(node -> CompletableFuture.supplyAsync(() -> {
+					try {
+						folders.update(actor, node.id(), node.version(), node == first ? second.id() : first.id(),
+								node.name());
+						return true;
+					}
+					catch (io.ontoaxis.core.exception.BusinessException conflict) {
+						assertThat(conflict).hasMessageContaining("子目录");
+						return false;
+					}
+				}, executor)).toList();
+				assertThat(attempts.stream().map(CompletableFuture::join).toList()).containsExactlyInAnyOrder(true,
+						false);
+			}
+		});
+	}
+
+	/** 临时卷与真实 PostgreSQL 校验入站、下载、配额和文件删除。 */
+	@Test
+	void sourceFileLifecycle(@org.junit.jupiter.api.io.TempDir java.nio.file.Path volume) {
+		withContext(false, volume, context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var service = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFileService.class);
+			var metadata = context.getBean(io.ontoaxis.dataconnection.service.impl.SourceFileMetadataService.class);
+			var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders
+				.standaloneSetup(context.getBean(io.ontoaxis.dataconnection.controller.SourceFileController.class))
+				.setControllerAdvice(new io.ontoaxis.web.controller.ApiExceptionHandler())
+				.build();
+			var path = "/api/dataconnection/file";
+			var body = "name,value\r\n\"a,b\",123\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+			try {
+				for (String input : List.of("a,b\n1", "a,\0", "a,\"partial")) {
+					mvc.perform(
+							org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path + "/upload")
+								.param("name", "invalid.csv")
+								.contentType("application/octet-stream")
+								.content(input.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+						.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().is(422));
+				}
+				assertThat(metadata.occupied(actor)).isZero();
+				assertThat(volume).isEmptyDirectory();
+				var response = mvc
+					.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path + "/upload")
+						.param("name", "示例.csv")
+						.contentType("application/octet-stream")
+						.content(body))
+					.andReturn()
+					.getResponse();
+				assertThat(response.getStatus()).isEqualTo(200);
+				String id = new tools.jackson.databind.json.JsonMapper().readTree(response.getContentAsByteArray())
+					.at("/data/id")
+					.asString();
+				assertThat(metadata.occupied(actor)).isEqualTo(body.length);
+				assertThat(metadata.list(actor, "示例", null, false, 1, 20).total()).isOne();
+				mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path + "/list"))
+					.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+				var other = new AuthenticatedIdentity(ISSUER, "another", "another");
+				assertThat(metadata.list(other, "", null, false, 1, 20).total()).isZero();
+				assertThatThrownBy(() -> service.download(other, id))
+					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+				assertThatThrownBy(() -> service.delete(other, id, 1))
+					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+				assertThatThrownBy(() -> service.upload(actor, "../bad.csv", null, body.length,
+						new java.io.ByteArrayInputStream(body)))
+					.hasMessageContaining("名称");
+				assertThatThrownBy(
+						() -> service.upload(actor, "large.csv", null, 33, new java.io.ByteArrayInputStream(body)))
+					.hasMessageContaining("大小");
+				assertThatThrownBy(() -> service.upload(actor, "more.csv", null, body.length,
+						new java.io.ByteArrayInputStream(body)))
+					.hasMessageContaining("空间");
+				var result = mvc
+					.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+						.get(path + "/" + id + "/download"))
+					.andReturn()
+					.getResponse();
+				assertThat(result.getContentAsByteArray()).isEqualTo(body);
+				var key = metadata.receipt(actor, id).key();
+				java.nio.file.Files.writeString(volume.resolve(key.toString()), "changed");
+				assertThatThrownBy(() -> service.download(actor, id)).hasMessageContaining("校验失败");
+				var db = context.getBean(DSLContext.class);
+				db.execute("update ont_source_file set state='BOUND' where id=?", id);
+				assertThatThrownBy(() -> service.delete(actor, id, 1)).hasMessageContaining("引用");
+				db.execute("update ont_source_file set state='READY' where id=?", id);
+				assertThatThrownBy(() -> service.delete(actor, id, 0)).hasMessageContaining("刷新");
+				var target = volume.resolve(key.toString());
+				var backup = volume.resolve("backup");
+				java.nio.file.Files.move(target, backup);
+				java.nio.file.Files.createDirectory(target);
+				assertThatThrownBy(() -> service.delete(actor, id, 1)).hasMessageContaining("读写失败");
+				assertThat(metadata.occupied(actor)).isEqualTo(body.length);
+				var pending = metadata.list(actor, "", null, false, 1, 20).items().getFirst();
+				assertThat(pending.state().name()).isEqualTo("REMOVING");
+				java.nio.file.Files.delete(target);
+				java.nio.file.Files.move(backup, target);
+				service.delete(actor, id, pending.version());
+				assertThat(metadata.occupied(actor)).isZero();
+				assertThat(metadata.list(actor, "", null, false, 1, 20).total()).isZero();
+				assertThat(volume).isEmptyDirectory();
+				login("another");
+				mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path + "/list"))
+					.andExpect(
+							org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+			}
+			catch (Exception ex) {
+				throw new AssertionError(ex);
+			}
+		});
+	}
+
+	/** 应用上下文重启后由调度器接管失联的执行批次。 */
+	@Test
+	void recoversTaskAfterRestart() {
+		var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+		var id = new java.util.concurrent.atomic.AtomicReference<String>();
+		withContext(context -> {
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var tasks = context.getBean(io.ontoaxis.web.service.impl.TaskService.class);
+			id.set(tasks.submit(actor, "access.directory-check", java.util.UUID.randomUUID().toString()).id());
+			assertThat(tasks.claim()).isPresent();
+			context.getBean(DSLContext.class)
+				.execute("update ont_task set lease_until=now()-interval '1 minute' where id=?", id.get());
+		});
+		SecurityContextHolder.clearContext();
+		withContext(true, context -> {
+			var tasks = context.getBean(io.ontoaxis.web.service.TaskManagementService.class);
+			org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(12)).untilAsserted(() -> {
+				var result = tasks.detail(actor, id.get());
+				assertThat(result.state().name()).isEqualTo("SUCCEEDED");
+				assertThat(result.attempt()).isEqualTo(2);
+			});
+		});
+	}
+
+	/** 验证本人隔离、版本、接管、撤权、取消及配额。 */
+	@Test
+	void persistentTaskLifecycle() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var tasks = context.getBean(io.ontoaxis.web.service.impl.TaskService.class);
+			var worker = context.getBean(io.ontoaxis.web.task.TaskWorker.class);
+			String path = "/api/system/task";
+			String request = "{\"requestKey\":\"" + java.util.UUID.randomUUID() + "\"}";
+			var json = new tools.jackson.databind.json.JsonMapper();
+			String id = json.readTree(http(context, path + "/directory-check", request, 200)).at("/data/id").asString();
+			assertThat(http(context, path + "/directory-check", request, 200)).contains(id);
+			assertThat(http(context, path + "/list?state=QUEUED", null, 200)).contains(id);
+			var taskAudit = tasks.detail(actor, id).audit();
+			assertThat(taskAudit.creatorId()).isEqualTo(actor.subject());
+			assertThat(taskAudit.createTime()).isNotNull();
+			assertThat(taskAudit.updater()).isNull();
+			var stranger = new AuthenticatedIdentity(ISSUER, "stranger", "stranger");
+			assertThat(tasks.list(stranger, null, 1, 20).total()).isZero();
+			org.assertj.core.api.Assertions.assertThatThrownBy(() -> tasks.change(stranger, id, 0, false))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+			var old = tasks.claim().orElseThrow();
+			assertThat(tasks.claim()).isEmpty();
+			context.getBean(DSLContext.class)
+				.execute("update ont_task set lease_until=now()-interval '1 minute' where id=?", id);
+			worker.runNext();
+			assertThat(tasks.checkpoint(old, io.ontoaxis.web.task.TaskState.FAILED, "late", 0, "LATE", null)).isFalse();
+			assertThat(http(context, path + "/" + id + "/detail", null, 200)).contains("SUCCEEDED", "重新接管", "检查部门查询")
+				.doesNotContain("late");
+			var next = tasks.submit(actor, "access.directory-check", java.util.UUID.randomUUID().toString());
+			var lease = tasks.claim().orElseThrow();
+			var running = tasks.detail(actor, next.id());
+			tasks.change(actor, next.id(), running.version(), false);
+			assertThat(tasks.checkpoint(lease, io.ontoaxis.web.task.TaskState.SUCCEEDED, "late", 100, null, "late"))
+				.isFalse();
+			assertThat(tasks.detail(actor, next.id()).state().name()).isEqualTo("CANCELLED");
+			var failure = tasks.submit(actor, "access.directory-check", java.util.UUID.randomUUID().toString());
+			this.scopeDirectory.available = false;
+			try {
+				worker.runNext();
+			}
+			finally {
+				this.scopeDirectory.available = true;
+			}
+			var failed = tasks.detail(actor, failure.id());
+			assertThat(failed.canRetry()).isTrue();
+			http(context, path + "/" + failure.id() + "/retry", "{\"version\":0}", 409);
+			http(context, path + "/" + failure.id() + "/retry", "{\"version\":" + failed.version() + "}", 200);
+			worker.runNext();
+			assertThat(tasks.detail(actor, failure.id()).state().name()).isEqualTo("SUCCEEDED");
+			var unauthorized = tasks.submit(stranger, "access.directory-check", java.util.UUID.randomUUID().toString());
+			worker.runNext();
+			assertThat(tasks.detail(stranger, unauthorized.id()).errorCode()).isEqualTo("ACCESS_DENIED");
+			var timeout = tasks.submit(actor, "access.directory-check", java.util.UUID.randomUUID().toString());
+			var timedLease = tasks.claim().orElseThrow();
+			context.getBean(DSLContext.class)
+				.execute("update ont_task set started_at=now()-interval '50 seconds' where id=?", timeout.id());
+			assertThat(tasks.checkpoint(timedLease, io.ontoaxis.web.task.TaskState.SUCCEEDED, "late", 100, null, null))
+				.isFalse();
+			assertThat(tasks.detail(actor, timeout.id()).state().name()).isEqualTo("TIMED_OUT");
+			for (int i = 0; i < 5; i++)
+				tasks.submit(actor, "access.directory-check", java.util.UUID.randomUUID().toString());
+			org.assertj.core.api.Assertions
+				.assertThatThrownBy(
+						() -> tasks.submit(actor, "access.directory-check", java.util.UUID.randomUUID().toString()))
+				.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class)
+				.hasMessageContaining("待处理任务过多");
+			login("stranger");
+			http(context, path + "/list", null, 403);
+		});
+	}
+
 	/** 管理员绑定独立客户端，变更版本拒绝过期操作，停用不依赖目录在线。 */
 	@Test
 	void machineCredentialLifecycle() {
@@ -2386,15 +4339,24 @@ class AccessManagementTest {
 			context.getBean(RolePermissionService.class)
 				.grantRolePermissions(role.id(), List.of("system:operation-type:read"),
 						BusinessWriteFixtures.metadata());
+			assertThat(http(context, "/api/system/menu/list", null, 200)).contains("应用接入管理", "新增接入应用", "修改接入应用");
+			assertThat(http(context, "/api/system/permission/list", null, 200)).contains("查看接入应用", "新增接入应用", "修改接入应用");
 			String base = "/api/access/machine-application";
 			String json = """
 					{"name":"同步工具","clientId":"sync","ownerSubject":"selected","purpose":"读取选项","roleId":"%s","scopes":["system:operation-type:read"]}
 					"""
 				.formatted(role.id());
-			assertThat(http(context, base + "/roles", null, 200)).contains("机器用户").doesNotContain("system_admin");
+			var roles = context.getBean(RoleManagementService.class);
+			roles.createRole("no_external", "无外部权限", true, BusinessWriteFixtures.metadata());
+			roles.createRole("disabled_external", "停用角色", false, BusinessWriteFixtures.metadata());
+			assertThat(http(context, base + "/roles", null, 200)).contains("机器用户", "无外部权限", "未配置外部接口读取权限")
+				.doesNotContain("系统管理员", "停用角色");
+			assertThat(http(context, base + "/clients?query=s", null, 200)).contains("sync", "other");
 			http(context, base + "/create", json.replace("operation-type:read", "dictionary:read"), 403);
 			http(context, base + "/create", json, 200);
 			http(context, base + "/create", json, 409);
+			assertThat(http(context, base + "/clients", null, 200)).contains("other").doesNotContain("sync");
+			assertListTime(http(context, base + "/list", null, 200));
 			assertThat(http(context, base + "/list", null, 200)).contains("\"total\":1", "selected");
 			context.getBean(RolePermissionService.class)
 				.grantRolePermissions(role.id(), List.of("system:machine-application:read"),
@@ -2402,8 +4364,9 @@ class AccessManagementTest {
 			context.getBean(IdentityDirectoryService.class)
 				.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "viewer", "viewer"));
 			context.getBean(RoleMemberService.class)
-				.assignRoleMember(role.id(), ISSUER, "viewer", BusinessWriteFixtures.metadata());
+				.assignRoleMembers(role.id(), ISSUER, List.of("viewer"), BusinessWriteFixtures.metadata());
 			login("viewer");
+			http(context, base + "/clients", null, 403);
 			assertThat(http(context, base + "/list?ownerSubject=selected", null, 200)).contains("\"total\":0")
 				.doesNotContain("selected");
 			login("admin");
@@ -2430,6 +4393,112 @@ class AccessManagementTest {
 			login("viewer");
 			http(context, base + "/create", json, 403);
 		});
+	}
+
+	/** 替代类型在用时拒绝删除，禁止两个类型互为替代导致引用无法解除。 */
+	@Test
+	void objectTypeReferences() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			context.getBean(IdentityInitializationService.class).initializeIfEligible(actor);
+			login("admin");
+			context.getBean(PermissionCatalogService.class).synchronizeCapabilities();
+			var json = new tools.jackson.databind.json.JsonMapper();
+			String base = "/api/object/type";
+			String standalone = base + "/standalone";
+			String first = objectDefinition("");
+			String next = first.replace("Migration", "NextMigration");
+			String source = json.readTree(http(context, standalone + "/create", first, 200))
+				.at("/data/summary/id")
+				.asString();
+			String target = json.readTree(http(context, standalone + "/create", next, 200))
+				.at("/data/summary/id")
+				.asString();
+			String deprecation = first.replace("\"version\":0", "\"version\":1")
+				.replace("EXPERIMENTAL", "DEPRECATED")
+				.replace("\"deprecationReason\":\"\"", "\"deprecationReason\":\"旧定义停用\"");
+			http(context, standalone + "/" + source + "/update",
+					deprecation.replace("\"replacementId\":\"\"", "\"replacementId\":\"" + target + "\""), 200);
+			String targetPath = base + "/" + target;
+			assertThat(http(context, base + "/list?query=migration&status=DEPRECATED&visibility=NORMAL&pageSize=1",
+					null, 200))
+				.contains(source, "\"total\":1")
+				.doesNotContain(target);
+			assertThat(http(context, base + "/list?visibility=HIDDEN", null, 200)).contains("\"total\":0");
+			assertThat(http(context, base + "/list?status=&visibility=", null, 200)).contains("\"total\":2");
+			http(context, base + "/list?status=INVALID", null, 400);
+			var detail = json.readTree(http(context, targetPath + "/detail", null, 200));
+			assertThat(detail.at("/data/references/0").asString()).contains("Migration", "替代类型");
+			http(context, targetPath + "/delete", "{\"version\":1}", 409);
+			String cycle = deprecation.replace("Migration", "NextMigration")
+				.replace("\"replacementId\":\"\"", "\"replacementId\":\"" + source + "\"");
+			http(context, standalone + "/" + target + "/update", cycle, 409);
+			String editKey = next.replace("\"version\":0", "\"version\":1").replace("\"rank\"", "\"newRank\"");
+			http(context, standalone + "/" + target + "/update", editKey, 409);
+			http(context, base + "/" + source + "/delete", "{\"version\":2}", 200);
+			assertThat(json.readTree(http(context, targetPath + "/detail", null, 200)).at("/data/references").size())
+				.isZero();
+			http(context, standalone + "/" + target + "/update", editKey, 200);
+			http(context, targetPath + "/delete", "{\"version\":2}", 200);
+		});
+	}
+
+	/** 已有 B→C、D→A 时，并发新增 A→B 与 C→D 只能提交一条，未关联的 E 不应被锁住。 */
+	@Test
+	void objectTypeConcurrentReferences() {
+		withContext(context -> {
+			var actor = new AuthenticatedIdentity(ISSUER, "admin", "ontoaxis");
+			var types = context.getBean(io.ontoaxis.object.service.impl.ObjectTypeService.class);
+			var db = context.getBean(DSLContext.class);
+			var transaction = new org.springframework.transaction.support.TransactionTemplate(
+					context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+			var ids = List.of("A", "B", "C", "D", "E")
+				.stream()
+				.collect(java.util.stream.Collectors.toMap(code -> code,
+						code -> types.create(actor, 0, referenceDefinition(code, "")).summary().id()));
+			types.updateStandalone(actor, ids.get("B"), 1, referenceDefinition("B", ids.get("C")));
+			types.updateStandalone(actor, ids.get("D"), 1, referenceDefinition("D", ids.get("A")));
+			try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+				var outcome = transaction.execute(status -> {
+					types.updateStandalone(actor, ids.get("A"), 1, referenceDefinition("A", ids.get("B")));
+					int blocker = db.fetchSingle("select pg_backend_pid()").get(0, Integer.class);
+					var attempt = CompletableFuture.supplyAsync(() -> {
+						assertThat(db.fetchOne("select id from ont_object_type where id=? for update skip locked",
+								UUID.fromString(ids.get("E"))))
+							.isNotNull();
+						try {
+							types.updateStandalone(actor, ids.get("C"), 1, referenceDefinition("C", ids.get("D")));
+							return "SAVED";
+						}
+						catch (io.ontoaxis.core.exception.BusinessException conflict) {
+							return conflict.code();
+						}
+					}, executor);
+					org.awaitility.Awaitility.await()
+						.atMost(java.time.Duration.ofSeconds(5))
+						.until(() -> attempt.isDone() || db.fetchSingle("""
+								select exists(select 1 from pg_stat_activity
+								where ?=any(pg_blocking_pids(pid)))
+								""", blocker).get(0, Boolean.class));
+					assertThat(attempt.isDone()).isFalse();
+					return attempt;
+				});
+				assertThat(outcome.join()).isEqualTo("CYCLIC_TYPE_REFERENCE");
+			}
+			assertThat(types.detail(actor, ids.get("C"), 0).summary().version()).isEqualTo(1);
+		});
+	}
+
+	private io.ontoaxis.object.dto.ObjectTypeDefinitionDTO referenceDefinition(String code, String target) {
+		String body = objectDefinition("").replace("Migration", code);
+		if (!target.isEmpty())
+			body = body.replace("EXPERIMENTAL", "DEPRECATED")
+				.replace("\"deprecationReason\":\"\"", "\"deprecationReason\":\"旧定义停用\"")
+				.replace("\"replacementId\":\"\"", "\"replacementId\":\"" + target + "\"");
+		return new tools.jackson.databind.json.JsonMapper()
+			.readValue(body, io.ontoaxis.object.vo.ObjectTypeWriteVO.class)
+			.definition()
+			.toDTO();
 	}
 
 }

@@ -84,8 +84,8 @@ public class RoleMemberController {
 			@Valid @RequestBody AssignRoleMembersVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationMetadataContext.requireMatchingTarget(roleId));
-		return DataResponse.success(RoleVO.fromDTO(this.roleMemberService.assignRoleMembers(roleId, request.issuer(),
-				request.selectedSubjects(), metadata)));
+		return DataResponse.success(RoleVO
+			.fromDTO(this.roleMemberService.assignRoleMembers(roleId, request.issuer(), request.subjects(), metadata)));
 	}
 
 	/**

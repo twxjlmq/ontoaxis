@@ -1,3 +1,5 @@
+import type { components } from '@ontoaxis/contract/management'
+
 /** unknown JSON 边界校验，失败时不回显原始数据。 */
 export function record(value: unknown): Record<string, unknown> {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -19,6 +21,20 @@ export function integer(value: unknown): number {
 }
 export function nullableString(value: unknown): string | null {
     return value === null ? null : string(value)
+}
+export function parseRecordAudit(
+    value: unknown
+): components['schemas']['RecordAuditDTO'] | undefined {
+    if (value == null) return undefined
+    const data = record(value)
+    return {
+        creatorId: nullableString(data.creatorId ?? null),
+        creator: nullableString(data.creator ?? null),
+        createTime: nullableString(data.createTime ?? null),
+        updaterId: nullableString(data.updaterId ?? null),
+        updater: nullableString(data.updater ?? null),
+        updateTime: nullableString(data.updateTime ?? null),
+    }
 }
 export function list<T>(value: unknown, parse: (value: unknown) => T): T[] {
     if (!Array.isArray(value)) throw new Error('Invalid list')

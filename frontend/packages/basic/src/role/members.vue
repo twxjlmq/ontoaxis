@@ -58,6 +58,7 @@
                     label="身份标识"
                     show-overflow-tooltip
                     min-width="180" />
+                <ont-record-columns action="授权" />
                 <identity-column
                     label="操作"
                     width="80">
@@ -172,6 +173,7 @@ import {
     usePermissions,
     OntIcon,
     OntDataTable,
+    OntRecordColumns,
     OntRowActions,
     OntConfirmDialog,
     OntManagementDialog,

@@ -12,8 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
@@ -33,7 +32,7 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequ
  */
 public final class OidcLoginDiagnostics implements AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
-	private static final Logger logger = LoggerFactory.getLogger(OidcLoginDiagnostics.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(OidcLoginDiagnostics.class);
 
 	private static final String SESSION_ATTRIBUTE = OidcLoginDiagnostics.class.getName() + ".attempt";
 
@@ -133,13 +132,13 @@ public final class OidcLoginDiagnostics implements AuthorizationRequestRepositor
 						+ "errorCode={} origin={} startOrigin={} sessionPresent={} requestedSessionPresent={} "
 						+ "requestedSessionValid={} sessionIdFromCookie={} statePresent={} codePresent={} "
 						+ "providerErrorPresent={} elapsedMs={}",
-				this.instanceId, attemptId(lookup.attempt()), lookup.result(), exception.getClass().getSimpleName(),
-				exception.getCause() == null ? "none" : exception.getCause().getClass().getSimpleName(),
-				safeErrorCode(errorCode), requestOrigin(request), startOrigin(lookup.attempt()),
-				request.getSession(false) != null, request.getRequestedSessionId() != null,
-				request.isRequestedSessionIdValid(), request.isRequestedSessionIdFromCookie(),
-				request.getParameter("state") != null, request.getParameter("code") != null,
-				request.getParameter("error") != null, elapsedMillis(lookup.attempt()));
+				this.instanceId, attemptId(lookup.attempt()), lookup.result(), exception,
+				exception.getCause() == null ? "none" : exception.getCause(), safeErrorCode(errorCode),
+				requestOrigin(request), startOrigin(lookup.attempt()), request.getSession(false) != null,
+				request.getRequestedSessionId() != null, request.isRequestedSessionIdValid(),
+				request.isRequestedSessionIdFromCookie(), request.getParameter("state") != null,
+				request.getParameter("code") != null, request.getParameter("error") != null,
+				elapsedMillis(lookup.attempt()));
 	}
 
 	/**
@@ -215,7 +214,7 @@ public final class OidcLoginDiagnostics implements AuthorizationRequestRepositor
 	 * @return 无路径、查询参数和用户信息的来源
 	 */
 	private String requestOrigin(HttpServletRequest request) {
-		return safeOrigin(request.getScheme(), request.getServerName(), request.getServerPort());
+		return SafeLogger.origin(request.getScheme(), request.getServerName(), request.getServerPort());
 	}
 
 	/**
@@ -226,24 +225,11 @@ public final class OidcLoginDiagnostics implements AuthorizationRequestRepositor
 	private String callbackOrigin(OAuth2AuthorizationRequest authorizationRequest) {
 		try {
 			URI uri = URI.create(authorizationRequest.getRedirectUri());
-			return safeOrigin(uri.getScheme(), uri.getHost(), uri.getPort());
+			return SafeLogger.origin(uri.getScheme(), uri.getHost(), uri.getPort());
 		}
 		catch (IllegalArgumentException | NullPointerException exception) {
 			return "unknown";
 		}
-	}
-
-	/**
-	 * 将来源限制为无控制字符的有界描述，来源只用于日志，不参与跳转。
-	 * @param scheme 协议
-	 * @param host 主机
-	 * @param port 端口，未指定时为-1
-	 * @return 安全来源文本
-	 */
-	private String safeOrigin(String scheme, String host, int port) {
-		String safeScheme = "https".equals(scheme) ? "https" : "http".equals(scheme) ? "http" : "unknown";
-		String safeHost = host != null && host.matches("[-a-zA-Z0-9.:\\[\\]]{1,253}") ? host : "invalid-host";
-		return safeScheme + "://" + safeHost + (port >= 0 && port <= 65535 ? ":" + port : "");
 	}
 
 	/**

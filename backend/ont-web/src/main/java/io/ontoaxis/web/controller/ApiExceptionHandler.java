@@ -4,8 +4,7 @@ import jakarta.validation.ConstraintViolationException;
 
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.core.exception.BusinessException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,7 +22,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * 将业务校验、授权与持久层故障转换为安全 JSON 错误。
  * <p>
- * 不回显框架原始异常信息或 SQL，数据库日志只记录异常分类。
+ * 响应不回显框架异常或 SQL，持久层故障由统一日志入口记录分类与安全堆栈。
  * </p>
  *
  * @author 乌草坡
@@ -32,7 +31,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
-	private static final Logger logger = LoggerFactory.getLogger(ApiExceptionHandler.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(ApiExceptionHandler.class);
 
 	/**
 	 * 构造不可缓存的最小错误响应。 返回已校验的业务错误。
@@ -115,7 +114,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	 */
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<BaseResponse> handleConstraint(DataIntegrityViolationException exception) {
-		logger.debug("管理写入约束冲突，分类={}", exception.getClass().getSimpleName());
+		logger.debug("管理写入约束冲突，分类={}", exception);
 		return error(409, "CONFLICT", "数据存在重复或引用冲突，请刷新后重试。");
 	}
 
@@ -126,7 +125,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	 */
 	@ExceptionHandler({ DataAccessException.class, org.jooq.exception.DataAccessException.class })
 	public ResponseEntity<BaseResponse> handleStorage(Exception exception) {
-		logger.error("管理持久化操作失败，分类={}", exception.getClass().getSimpleName());
+		logger.error("管理持久化操作失败，分类={}", exception);
 		return error(503, "STORAGE_UNAVAILABLE", "暂时无法访问存储服务，请稍后重试。");
 	}
 
@@ -137,7 +136,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	 */
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<BaseResponse> handleUnexpected(Exception exception) {
-		logger.error("API处理失败，分类={}", exception.getClass().getSimpleName());
+		logger.error("API处理失败，分类={}", exception);
 		return error(500, "INTERNAL_ERROR", "服务暂时无法完成请求，请稍后重试。");
 	}
 

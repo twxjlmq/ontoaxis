@@ -234,7 +234,7 @@ class ChangeAuditLogIntegrationTest {
 			var dsl = context.getBean(DSLContext.class);
 			var crud = new ChangeFixture(context);
 			String id = UUID.randomUUID().toString();
-			var before = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "修改前", true, false, 0);
+			var before = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "修改前", true, false, 0, null);
 			transaction(context).executeWithoutResult(status -> {
 				crud.create(before,
 						() -> dsl.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id,
@@ -242,7 +242,7 @@ class ChangeAuditLogIntegrationTest {
 				assertThat(auditCount(dsl)).isZero();
 			});
 			assertThat(auditCount(dsl)).isEqualTo(1);
-			var after = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "修改后", true, false, 1);
+			var after = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "修改后", true, false, 1, null);
 			transaction(context).executeWithoutResult(status -> crud.modify(before, after, () -> dsl
 				.execute("update public.ont_audit_test_resource set name=? where id=?::uuid", after.name(), id)));
 			assertThat(dsl.fetchOne(
@@ -274,7 +274,7 @@ class ChangeAuditLogIntegrationTest {
 			org.springframework.context.ApplicationEventPublisher publisher = context;
 			var crud = new ChangeFixture(publisher);
 			var unmarked = new io.ontoaxis.basic.dto.RoleDTO(UUID.randomUUID().toString(), "fixture", "未标记实体的同形快照",
-					true, false, 0);
+					true, false, 0, null);
 			SystemAuditEvents.publish(publisher, io.ontoaxis.basic.entity.SysPermission.class, null, unmarked,
 					ChangeFixture.metadata("CREATE", unmarked));
 			SystemAuditEvents.publish(publisher, io.ontoaxis.basic.entity.SysIdentity.class, null, unmarked,
@@ -283,7 +283,7 @@ class ChangeAuditLogIntegrationTest {
 			assertThat(auditCount(dsl)).isZero();
 			dsl.execute("alter table sys_change_audit_log add constraint reject_consumer check(operation <> 'CREATE')");
 			String id = UUID.randomUUID().toString();
-			var model = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "业务保存成功", true, false, 0);
+			var model = new io.ontoaxis.basic.dto.RoleDTO(id, "fixture", "业务保存成功", true, false, 0, null);
 			transaction(context).executeWithoutResult(status -> crud.create(model, () -> dsl
 				.execute("insert into public.ont_audit_test_resource(id,name) values (?::uuid,?)", id, model.name())));
 			assertThat(businessCount(dsl)).isEqualTo(1);

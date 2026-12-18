@@ -45,6 +45,9 @@
                 <span v-if="!sources.length">无</span>
             </el-descriptions-item>
         </el-descriptions>
+        <ont-record-details
+            v-if="detail?.user.audit"
+            :record="detail.user" />
         <template #footer>
             <el-button
                 :loading="busy"
@@ -95,6 +98,7 @@ import {
     ElTag,
 } from 'element-plus'
 import {
+    OntRecordDetails,
     OntConfirmDialog,
     OntManagementDialog,
     OntIcon,
@@ -103,7 +107,7 @@ import {
 import { failureMessage, getIdentityOptionLabel } from '@ontoaxis/web'
 import { fetchDetail, changeAccess, type Detail } from './api'
 const props = defineProps<{ subject: string; administrator: boolean }>()
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
 const { canOperate } = usePermissions()
 const detail = ref<Detail>(),
     busy = ref(false),
@@ -146,6 +150,7 @@ async function save() {
     busy.value = true
     try {
         await changeAccess(detail.value)
+        emit('changed')
         ElMessage.success('本地访问状态已更新')
         await load()
     } catch (e) {

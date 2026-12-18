@@ -3,6 +3,8 @@ package io.ontoaxis.access.dto;
 import java.time.OffsetDateTime;
 import java.util.Set;
 
+import io.ontoaxis.core.dto.RecordAuditDTO;
+
 /**
  * 访问凭据的安全元数据。
  *
@@ -19,11 +21,12 @@ import java.util.Set;
  * @param revokedAt 个人令牌撤销或应用停用时间，生效时为空
  * @param lastUsedAt 最后一次通过身份及授权校验的时刻
  * @param version 管理变更版本
+ * @param audit 创建和修改记录，缺失时为空
  * @author 乌草坡
  * @since 0.1.0
  */
 public record CredentialDTO(String id, String ownerSubject, String ownerName, String name, Set<String> scopes,
 		String clientId, String roleId, String purpose, OffsetDateTime validAfter, OffsetDateTime expiresAt,
-		OffsetDateTime revokedAt, OffsetDateTime lastUsedAt, long version) {
+		OffsetDateTime revokedAt, OffsetDateTime lastUsedAt, long version, RecordAuditDTO audit) {
 
 }

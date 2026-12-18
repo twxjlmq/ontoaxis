@@ -59,6 +59,7 @@
                     label="群组路径"
                     prop="path"
                     min-width="180" />
+                <ont-record-columns action="绑定" />
                 <group-column
                     label="操作"
                     width="110">
@@ -99,7 +100,12 @@ import {
     ElTreeSelect,
     ElMessage,
 } from 'element-plus'
-import { OntDataTable, OntIcon, OntConfirmDialog } from '@ontoaxis/ui'
+import {
+    OntDataTable,
+    OntRecordColumns,
+    OntIcon,
+    OntConfirmDialog,
+} from '@ontoaxis/ui'
 import { failureMessage } from '@ontoaxis/web'
 import {
     type Role,

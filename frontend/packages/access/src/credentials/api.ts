@@ -1,9 +1,11 @@
 import type { components } from '@ontoaxis/contract/management'
 import {
+    parseRecordAudit,
     requestJson,
     record,
     string,
     integer,
+    boolean,
     nullableString,
     list,
     parseDirectoryUser,
@@ -24,6 +26,7 @@ function parseCredential(value: unknown): Credential {
     const data = record(value)
     return {
         id: string(data.id),
+        audit: parseRecordAudit(data.audit),
         name: string(data.name),
         ownerName: string(data.ownerName),
         ownerSubject: string(data.ownerSubject),
@@ -65,9 +68,25 @@ export async function fetchRoles(): Promise<MachineRole[]> {
         return {
             id: string(data.id),
             name: string(data.name),
+            disabledReason: nullableString(data.disabledReason ?? null),
             scopes: list(data.scopes, parseScope),
         }
     })
+}
+export async function fetchMachineClients(
+    query: string,
+    page: number
+): Promise<Schemas['MachineClientOptionsVO']> {
+    const params = new URLSearchParams({
+        query,
+        page: String(page),
+        pageSize: '50',
+    })
+    const data = record(await requestJson(machines + '/clients?' + params))
+    return {
+        clientIds: list(data.clientIds, string),
+        hasMore: boolean(data.hasMore),
+    }
 }
 export async function fetchOwners(query: string) {
     const result = record(

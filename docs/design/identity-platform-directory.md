@@ -27,7 +27,7 @@ Keycloak Admin REST 读取 GET /users、/users/count、/users/{id}、/users/{id}
 - 成员管理权限保护 `/api/system/identity-platform/member/user/list` 和 `/member/department/list`。用户候选按关键词全域搜索，或按 departmentId 浏览所选部门及其全部下级部门的成员。两个条件互斥，使用 page、pageSize 翻页，返回 issuer、users 和 hasMore。选部门只筛选用户，分配对象是勾选的一名或多名用户。
 - 叶子部门直接分页。选择上级部门时，按层级顺序读取各群组成员，每批 100 人，按 Keycloak 用户 ID 去重后分页，多取一人判断是否还有下一页。单次查询最多读取 10000 批，沿用部门展开上限和总时间预算。
 - 原 `/api/system/identity/list` 保持分页格式，改为实时查询 Keycloak。数据范围候选继续使用 `/api/system/identity-platform/user/list` 和 `/department/list`，要求角色授权权限。所有响应禁止 HTTP 缓存。
-- `/api/system/role/{roleId}/member/assign` 接收 `issuer` 和 `subjects`（1 到 100 人）。旧版可用 `subject` 分配单人，两个字段不能同时传入。用户无需预先登录。搜索、浏览部门不写入本地账号。
+- `/api/system/role/{roleId}/member/assign` 接收 `issuer` 和 `subjects`（1 到 100 人）。单人分配也使用数组。用户无需预先登录。搜索、浏览部门不写入本地账号。
 - 分配前在事务外核对签发者，按用户 ID 去重并逐一核验启用状态，整批共用 10 秒目录核验时间预算。事务内锁定角色，复核版本和状态，仅将新增成员计入角色 1000 人上限。展示缓存和成员关联一并保存，任一用户核验或写入失败则整批不生效。
 - 已有成员和指定范围回显时按稳定 ID 读取最新名称。目录暂不可用或超过请求时间预算时，使用已有展示缓存，仍允许撤销。指定范围内已失效的用户和部门保留内部标识以供清理，下拉框展示缓存的名称或部门路径并标注“已失效”。缓存不能用于新增授权或扩大数据范围。
 
@@ -37,12 +37,12 @@ Keycloak Admin REST 读取 GET /users、/users/count、/users/{id}、/users/{id}
 
 自动化契约测试使用本地 HTTP 模拟服务。真实目录只读验证与隔离数据库写入测试见[角色成员与部门目录复查](../reviews/2026-12-15-role-member-directory.md)。
 
-### 机器应用需要的额外权限
+### 应用接入管理需要的额外权限
 
-仅在使用机器应用时为独立目录客户端增加相关客户端的查看权限。可使用 `realm-management` 的 `view-clients` 或等效的细粒度授权，同时配置服务账号的角色和作用域映射。业务机器客户端无需目录管理权限。目录读取精确匹配的 Client ID，再以返回的客户端 UUID 调用[服务账号只读接口](https://www.keycloak.org/docs-api/26.8.2/rest-api/index.html)。[Keycloak 26.8.2 的实现](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/services/resources/admin/ClientResource.java#L488-L499)通过客户端查找专属服务账号。核验启用状态及稳定用户 ID，响应若包含 `serviceAccountClientId` 则必须匹配。接入步骤见[外部访问凭据](foundation-identity.md#外部访问凭据)。
+仅在使用应用接入管理时为独立目录客户端增加相关客户端的查看权限。可使用 `realm-management` 的 `view-clients` 或等效的细粒度授权，同时配置服务账号的角色和作用域映射。业务机器客户端无需目录管理权限。登记时按 Client ID [分页搜索客户端](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/services/resources/admin/ClientsResource.java#L119-L156)，只展示符合接入条件且尚未登记的客户端标识，排除登录客户端与目录客户端。过滤后当前页可能为空，可继续加载下一页。保存时目录重新读取精确匹配的 Client ID，再以返回的客户端 UUID 调用[服务账号只读接口](https://www.keycloak.org/docs-api/26.8.2/rest-api/index.html)。[Keycloak 26.8.2 的实现](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/services/resources/admin/ClientResource.java#L488-L499)通过客户端查找专属服务账号。核验启用状态及稳定用户 ID，响应若包含 `serviceAccountClientId` 则必须匹配。接入步骤见[外部访问凭据](foundation-identity.md#外部访问凭据)。
 
 ## Keycloak 26.8.2 部署补充
 
 独立Admin REST客户端必须分配内置 `kc-admin-api` client scope（本地配置为默认scope），否则即使角色正确也会返回401。关闭Full scope allowed，并显式配置所需只读角色的 client scope mapping。此scope用于管理API令牌受众与用途校验，不新增用户/群组写权限。依据：[26.8.2官方升级说明](https://www.keycloak.org/docs/26.8.2/upgrading/)。
 
-本地配置追加在自动导入的 .local/application-login.properties 中，重启后端即可绑定 keycloak-directory 注册。此后的部门层级及人员归属变化由管理员在 Keycloak 维护，重新查询即可看到变化。
+本地配置追加在自动导入的 config/application.properties 中，重启后端即可绑定 keycloak-directory 注册。此后的部门层级及人员归属变化由管理员在 Keycloak 维护，重新查询即可看到变化。

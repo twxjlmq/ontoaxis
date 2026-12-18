@@ -1,0 +1,202 @@
+.ont-builder {
+    --line: var(--el-border-color-lighter);
+    --surface: var(--el-bg-color);
+    --accent: var(--el-color-primary);
+    display: flex;
+    height: 100%;
+    position: relative;
+    background: var(--surface);
+    overflow: hidden;
+}
+nav,
+aside {
+    border-right: 1px solid var(--line);
+    background: var(--surface);
+    overflow: auto;
+}
+nav {
+    width: 44px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+}
+nav .el-button {
+    width: 34px;
+    margin: 0;
+    padding: 0;
+    font-size: 18px;
+}
+nav .el-button:last-child {
+    margin-top: auto;
+}
+aside {
+    width: 210px;
+    flex: none;
+    padding: 6px 10px;
+    box-sizing: border-box;
+}
+.ont-right {
+    border-left: 1px solid var(--line);
+    border-right: none;
+    width: 292px;
+    padding: 6px 14px 24px;
+}
+.ont-right header {
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 16px;
+}
+header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 42px;
+}
+b,
+button span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+button:not(.el-button) {
+    border: 0;
+    color: inherit;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 7px;
+    font: inherit;
+    cursor: pointer;
+    padding: 7px;
+    border-radius: var(--el-border-radius-base);
+    min-width: 0;
+}
+button:not(.el-button):hover {
+    background: var(--el-fill-color);
+}
+.ont-left button:not(.el-button) {
+    width: 100%;
+    margin: 3px 0;
+}
+.ont-left button.is-active {
+    background: var(--el-color-primary-light-9);
+    color: var(--accent);
+}
+.ont-left .el-button + .el-button {
+    margin: 0;
+}
+.ont-left > .el-button {
+    padding: 6px;
+}
+.ont-blocked {
+    color: var(--el-text-color-secondary);
+    margin: 0;
+    font-size: var(--el-font-size-small);
+}
+.ont-left p,
+small {
+    color: var(--el-text-color-secondary);
+    font-size: var(--el-font-size-small);
+    display: block;
+}
+main {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    background: var(--el-fill-color-lighter);
+}
+.ont-pages {
+    flex: none;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 0 12px;
+    justify-content: flex-start;
+    overflow: auto;
+}
+.ont-pages .el-button {
+    margin: 0;
+}
+.ont-canvas {
+    padding: 14px;
+    overflow: auto;
+    container-type: inline-size;
+    flex: 1;
+}
+article {
+    border: 1px solid var(--line);
+    border-radius: var(--el-border-radius-base);
+    background: var(--surface);
+    min-width: 0;
+}
+.ont-canvas > section {
+    margin-bottom: 12px;
+}
+article:hover {
+    border-color: var(--el-color-primary-light-5);
+}
+article.is-selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+}
+article.is-hovered {
+    border-style: dashed;
+    border-color: var(--accent);
+    background: var(--el-color-primary-light-9);
+}
+article {
+    overflow: auto;
+    padding: 0 10px 10px;
+}
+article header {
+    justify-content: flex-start;
+    gap: 0;
+}
+article .ont-grip {
+    cursor: grab;
+    color: var(--el-text-color-secondary);
+}
+article .ont-widget-title {
+    font-weight: 600;
+    flex: 1;
+}
+.ont-add {
+    border: 1px dashed var(--el-border-color);
+    color: var(--el-text-color-secondary);
+    background: transparent;
+    width: 100%;
+    min-height: 40px;
+}
+footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+}
+footer .el-button {
+    margin: 0;
+    padding: 6px 9px;
+}
+@media (max-width: 1120px) {
+    .ont-left,
+    .ont-right {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        z-index: 1;
+        box-shadow: var(--el-box-shadow-light);
+    }
+    .ont-left {
+        left: 45px;
+    }
+    .ont-right {
+        right: 0;
+        width: min(292px, calc(100% - 46px));
+    }
+}

@@ -65,13 +65,21 @@
             :title="error"
             type="error"
             :closable="false" />
+        <ont-record-details
+            v-if="role?.audit"
+            :record="role" />
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
 import { ref } from 'vue'
 import { ElForm, ElFormItem, ElInput, ElSwitch, ElAlert } from 'element-plus'
 import { failureMessage } from '@ontoaxis/web'
-import { usePermissions, OntManagementDialog, OntFormLabel } from '@ontoaxis/ui'
+import {
+    OntRecordDetails,
+    usePermissions,
+    OntManagementDialog,
+    OntFormLabel,
+} from '@ontoaxis/ui'
 import { createRole, updateRole, type Role } from './api'
 
 defineOptions({ name: 'OntRoleEditor' })

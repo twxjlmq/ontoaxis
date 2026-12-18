@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 机器应用配置。
+ * 应用接入配置。
  *
  * @param name 应用名称
  * @param clientId 独立的 Keycloak client ID
@@ -23,7 +23,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @author 乌草坡
  * @since 0.1.0
  */
-@Schema(description = "机器应用配置")
+@Schema(description = "应用接入配置")
 public record MachineApplicationVO(
 		@Schema(description = "应用名称",
 				requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank @Size(max = 80) String name,

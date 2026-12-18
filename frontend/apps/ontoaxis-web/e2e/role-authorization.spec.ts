@@ -78,10 +78,9 @@ async function setup(
                     {
                         id: 'root',
                         parentId: null,
-                        name: '管理',
-                        menuType: 'DIRECTORY',
+                        name: '系统管理',
+                        menuType: 'APPLICATION',
                         icon: '',
-                        entryCode: null,
                         requiredPermissions: [],
                         routePath: null,
                         accessPermissionCode: null,
@@ -93,7 +92,6 @@ async function setup(
                         name,
                         menuType: 'PAGE',
                         icon: '',
-                        entryCode: `entry${i}`,
                         requiredPermissions: ['system:role:read'],
                         routePath: '/system/roles',
                         accessPermissionCode: 'system:role:read',
@@ -113,6 +111,12 @@ async function setup(
                 data = {
                     roleId: role.id,
                     mode: builtin ? 'ALL' : 'SELF',
+                    audit: builtin
+                        ? null
+                        : {
+                              creator: '范围创建者',
+                              createTime: '2026-12-01T08:00:00Z',
+                          },
                     userIds: [],
                     departmentIds: [],
                     users: [],
@@ -129,6 +133,12 @@ async function setup(
                     users: [],
                     departments: [],
                     version: saves.length,
+                    audit: {
+                        creator: '范围创建者',
+                        createTime: '2026-12-01T08:00:00Z',
+                        updater: '范围修改者',
+                        updateTime: '2026-12-03T08:00:00Z',
+                    },
                     editable: true,
                 }
             } else if (path.endsWith('/permission/change')) {
@@ -192,11 +202,71 @@ async function setup(
     }
 }
 
+test('应用折叠与搜索仅改变显示，共用页脚只保存当前标签', async ({ page }) => {
+    const { saves } = await setup(page)
+    const dialog = page.getByRole('dialog', { name: /角色授权/ })
+    const footer = dialog.locator('.ont-dialog-actions')
+    const save = footer.getByRole('button', { name: '保存', exact: true })
+    await expect(
+        footer.getByRole('button', { name: '关闭', exact: true })
+    ).toBeVisible()
+    await expect(
+        dialog.getByRole('button', { name: '保存', exact: true })
+    ).toHaveCount(1)
+    const query = dialog.getByRole('textbox', { name: '搜索菜单与操作' })
+    const search = async (value: string) => {
+        await query.fill(value)
+        await query.press('Enter')
+    }
+    const shared = dialog.getByRole('checkbox', { name: '共享页面' })
+    await dialog.getByRole('button', { name: '折叠系统管理' }).click()
+    await expect(shared).toHaveCount(0)
+    await search('共享页面')
+    await expect(dialog.getByText('共享页面', { exact: true })).toBeVisible()
+    await expect(
+        dialog.getByRole('checkbox', { name: '角色页面' })
+    ).toHaveCount(0)
+    await dialog.getByText('共享页面', { exact: true }).click()
+    await search('')
+    await expect(
+        dialog.getByRole('button', { name: '展开系统管理' })
+    ).toBeVisible()
+    await expect(shared).toHaveCount(0)
+    await query.fill('SYSTEM:ROLE:CREATE')
+    await dialog.getByRole('button', { name: '搜索', exact: true }).click()
+    await expect(
+        dialog.getByRole('checkbox', { name: '新增角色' })
+    ).toHaveCount(2)
+    await dialog.getByText('新增角色', { exact: true }).first().click()
+    await search('没有这样的权限')
+    await expect(dialog.getByText('没有匹配的菜单或操作')).toBeVisible()
+    await dialog.getByRole('tab', { name: '数据权限' }).click()
+    await save.click()
+    await expect(dialog.getByText('数据权限已保存')).toBeVisible()
+    expect(saves).toHaveLength(1)
+    expect(saves[0]).toMatchObject({ mode: 'SELF', version: 0 })
+    await dialog.getByRole('tab', { name: '菜单与操作' }).click()
+    await expect(query).toHaveValue('没有这样的权限')
+    await search('新增角色')
+    await expect(shared).toBeChecked()
+    await expect(
+        dialog.getByRole('checkbox', { name: '新增角色' }).last()
+    ).toBeChecked()
+    await search('角色页面')
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+    expect(saves[1]).toEqual({
+        grantedPermissionCodes: ['system:role:read', 'system:role:create'],
+        revokedPermissionCodes: [],
+    })
+})
+
 test('五种范围独立保存并递增版本，CUSTOM远程用户与部门选择', async ({
     page,
 }) => {
     const { saves } = await setup(page)
     await page.getByRole('tab', { name: '数据权限' }).click()
+    await expect(page.getByText('范围创建者')).toBeVisible()
     for (const [index, label] of [
         '个人',
         '部门',
@@ -236,14 +306,14 @@ test('五种范围独立保存并递增版本，CUSTOM远程用户与部门选�
             await page.getByText('研发部门', { exact: true }).click()
             await page.getByRole('heading', { name: /角色授权/ }).click()
         }
-        await page
-            .getByRole('button', { name: '保存数据权限', exact: true })
-            .click()
+        await page.getByRole('button', { name: '保存', exact: true }).click()
         await expect(
             page.getByText('数据权限已保存', { exact: true })
         ).toBeVisible()
         expect(saves[index]?.version).toBe(index)
     }
+    await expect(page.getByText('范围修改者')).toBeVisible()
+    for (const request of saves) expect(request).not.toHaveProperty('audit')
     expect(saves.map((item) => item.mode)).toEqual([
         'SELF',
         'DEPARTMENT',
@@ -271,7 +341,7 @@ test('菜单与功能同步且共享权限联动', async ({ page }) => {
         path: '../.local/role-authorization-operations.png',
         fullPage: true,
     })
-    await page.getByRole('button', { name: '保存授权', exact: true }).click()
+    await page.getByRole('button', { name: '保存', exact: true }).click()
     await expect
         .poll(() => saves[0])
         .toEqual({
@@ -295,7 +365,7 @@ test('目录失败明确提示且禁用CUSTOM保存，内置角色只读', async
         .fill('alice')
     await expect(page.getByText(/用户目录不可用/)).toBeVisible()
     await expect(
-        page.getByRole('button', { name: '保存数据权限', exact: true })
+        page.getByRole('button', { name: '保存', exact: true })
     ).toBeDisabled()
 })
 
@@ -309,7 +379,7 @@ test('内置管理员全部范围和菜单功能均只读', async ({ page }) => 
         page.getByRole('combobox', { name: '数据范围', exact: true })
     ).toBeDisabled()
     await expect(
-        page.getByRole('button', { name: '保存数据权限', exact: true })
+        page.getByRole('button', { name: '保存', exact: true })
     ).toBeDisabled()
 })
 
@@ -350,7 +420,7 @@ test('停用绑定和已删除绑定的已有授权仍可手动撤销', async ({
         'system:role:create',
         'system:role:delete',
     ])
-    await page.getByRole('button', { name: '取消', exact: true }).click()
+    await page.getByRole('button', { name: '关闭', exact: true }).click()
     await page.route('**/api/system/authorization-menu/list', (route) =>
         route.fulfill({
             json: {
@@ -363,7 +433,6 @@ test('停用绑定和已删除绑定的已有授权仍可手动撤销', async ({
                         menuType: 'PAGE',
                         name: '角色页面',
                         icon: 'Menu',
-                        entryCode: null,
                         routePath: '/system/roles',
                         accessPermissionCode: 'system:role:read',
                         requiredPermissions: ['system:role:read'],
@@ -387,6 +456,17 @@ test('停用绑定和已删除绑定的已有授权仍可手动撤销', async ({
     await expect(
         dialog.getByRole('heading', { name: '未绑定到当前菜单的已有授权' })
     ).toBeVisible()
+    const query = dialog.getByRole('textbox', { name: '搜索菜单与操作' })
+    await query.fill('删除角色')
+    await query.press('Enter')
+    await expect(
+        dialog.getByText('删除角色（system:role:delete）', { exact: true })
+    ).toBeVisible()
+    await expect(
+        dialog.getByRole('checkbox', { name: /新增角色/ })
+    ).toHaveCount(0)
+    await query.fill('')
+    await query.press('Enter')
     await dialog.getByText('新增角色', { exact: false }).last().click()
     await expect(
         dialog.getByRole('checkbox', { name: /新增角色/ })
@@ -394,7 +474,7 @@ test('停用绑定和已删除绑定的已有授权仍可手动撤销', async ({
     await dialog
         .getByText('删除角色（system:role:delete）', { exact: true })
         .click()
-    await dialog.getByRole('button', { name: '保存授权', exact: true }).click()
+    await dialog.getByRole('button', { name: '保存', exact: true }).click()
     await expect
         .poll(() => saves[0])
         .toEqual({

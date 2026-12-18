@@ -6,6 +6,13 @@ test('目录按部门浏览、查看授权来源与暂停本地访问', async ({
     const user = {
         id: 'who',
         username: 'alice',
+        get audit() {
+            return {
+                updateTime: suspended
+                    ? '2026-12-02T08:00:00Z'
+                    : '2026-12-01T08:00:00Z',
+            }
+        },
         displayName: '测试成员',
         enabled: true,
     }
@@ -57,11 +64,24 @@ test('目录按部门浏览、查看授权来源与暂停本地访问', async ({
     await page.goto('/system/directory')
     await page.getByRole('combobox', { name: '筛选部门' }).press('Enter')
     await page.getByText('研发', { exact: true }).click()
+    await page.getByRole('button', { name: '搜索', exact: true }).click()
+    await expect(
+        page.getByRole('columnheader', { name: '更新时间' })
+    ).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: '更新人' })
+    ).toHaveCount(0)
+    await expect(page.getByText(/2026年12月1日/)).toBeVisible()
     await page.getByRole('button', { name: '详情' }).click()
     await expect(page.getByText('观察员 · /研发')).toBeVisible()
     await page.getByRole('button', { name: '暂停访问' }).click()
     await page.getByRole('button', { name: '暂停访问' }).last().click()
     await expect(page.getByRole('button', { name: '恢复访问' })).toBeVisible()
+    await expect(
+        page
+            .getByRole('dialog', { name: '用户详情' })
+            .getByText(/2026年12月2日/)
+    ).toBeVisible()
 })
 test('窄屏模式的日志查询可在失败后重试', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -98,7 +118,54 @@ test('窄屏模式的日志查询可在失败后重试', async ({ page }) => {
     await page.goto('/system/login-logs')
     await page.getByRole('button', { name: '重试' }).click()
     await expect(page.getByText('暂无匹配的日志')).toBeVisible()
-    await expect(page.getByPlaceholder('起始时间（设备时间）')).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: /创建时间/ })
+    ).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: '操作人' })
+    ).toBeVisible()
+    const more = page.getByRole('button', { name: '更多搜索' })
+    const keyword = page.getByPlaceholder('用户名、资源名称或操作编码')
+    await expect(page.getByPlaceholder('起始时间（设备时间）')).toHaveCount(0)
+    await keyword.fill('原条件')
+    await more.click()
+    const advanced = page.getByRole('dialog', { name: '更多搜索' })
+    const advancedKeyword =
+        advanced.getByPlaceholder('用户名、资源名称或操作编码')
+    await expect(advancedKeyword).toHaveValue('原条件')
+    await expect(
+        advanced.getByPlaceholder('起始时间（设备时间）')
+    ).toBeVisible()
+    await expect(advanced.getByPlaceholder('结束时间（不含）')).toBeVisible()
+    await advancedKeyword.fill('取消修改')
+    await advanced.getByRole('button', { name: '取消' }).click()
+    await expect(keyword).toHaveValue('原条件')
+    await more.click()
+    await advancedKeyword.fill('登录')
+    const request = page.waitForRequest((r) =>
+        r.url().includes('/api/system/audit/login/list')
+    )
+    await advanced.getByRole('button', { name: '搜索', exact: true }).click()
+    expect(new URL((await request).url()).searchParams.get('q')).toBe('登录')
+    await expect(keyword).toHaveValue('登录')
+    await expect(advanced).toHaveCount(0)
+    expect(attempts).toBe(3)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(more).toBeHidden()
+    await expect(page.getByPlaceholder('结束时间（不含）')).toBeVisible()
+    // 同一视口中模拟侧栏压缩搜索区，验证按实际容器宽度逐项收起。
+    const bar = page.locator('.ont-list-search')
+    await bar.evaluate((el) => (el.style.maxWidth = '650px'))
+    await expect(more).toBeVisible()
+    await expect(bar.getByPlaceholder('起始时间（设备时间）')).toBeVisible()
+    await expect(bar.getByPlaceholder('结束时间（不含）')).toHaveCount(0)
+    await more.click()
+    await expect(advancedKeyword).toHaveValue('登录')
+    await expect(advanced.getByPlaceholder('结束时间（不含）')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(advanced).toHaveCount(0)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(more).toBeVisible()
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth)
     ).toBeLessThanOrEqual(390)
@@ -163,7 +230,18 @@ test('群组按稳定标识绑定，解绑前需要确认', async ({ page }) => 
         if (path.endsWith('/role/list')) data = { items: [role], total: 1 }
         else if (path.endsWith('/member/list')) data = []
         else if (path.endsWith('/group/list'))
-            data = bound ? [{ id: 'link', path: '/技术部' }] : []
+            data = bound
+                ? [
+                      {
+                          id: 'link',
+                          path: '/技术部',
+                          audit: {
+                              creator: '授权管理员',
+                              createTime: '2026-12-01T08:00:00Z',
+                          },
+                      },
+                  ]
+                : []
         else if (path.endsWith('/group/bind')) {
             expect(route.request().postDataJSON()).toEqual({ groupId: 'dept' })
             bound = true
@@ -201,6 +279,10 @@ test('群组按稳定标识绑定，解绑前需要确认', async ({ page }) => 
     await expect(page.getByRole('dialog')).toBeHidden()
     await open()
     await expect(page.getByText('/技术部', { exact: true })).toBeVisible()
+    await expect(page.getByRole('cell', { name: '授权管理员' })).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: '绑定人' })
+    ).toBeVisible()
     await page.getByRole('button', { name: '解绑', exact: true }).click()
     expect(bound).toBe(true)
     await page.getByRole('button', { name: '确认解绑' }).click()
@@ -230,8 +312,9 @@ test('三类日志切换、关键词检索、时间偏好与权限隔离', async
             actorIssuer: null,
             actorSubject: null,
             actor: '未认证',
-            resourceType: 'SESSION',
-            resourceId: 'keycloak',
+            resourceType:
+                category === 'operation' ? 'PIPELINE_FLOW' : 'SESSION',
+            resourceId: category === 'operation' ? 'pipeline-42' : 'keycloak',
             target: null,
             resourceName: null,
             operation:
@@ -261,9 +344,19 @@ test('三类日志切换、关键词检索、时间偏好与权限隔离', async
     await page.getByPlaceholder('用户名、资源名称或操作编码').fill('missing')
     await page.getByRole('button', { name: '搜索', exact: true }).click()
     await expect(page.getByText('暂无匹配的日志')).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: /创建时间/ })
+    ).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: '操作人' })
+    ).toBeVisible()
     await page.goto('/system/security-logs')
     await expect(page.getByText('访问被拒绝', { exact: true })).toBeVisible()
     await page.goto('/system/operation-logs')
+    await expect(
+        page.getByRole('cell', { name: '管道', exact: true })
+    ).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'pipeline-42' })).toBeVisible()
     await expect(page.getByText('修改', { exact: true })).toBeVisible()
     await page.route('**/api/access/current-permission/list', (route) =>
         route.fulfill({

@@ -17,6 +17,8 @@ import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.RolePermissionRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.repository.SubjectRoleRepository;
+import io.ontoaxis.core.audit.RecordAuditUtils;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
 import io.ontoaxis.core.event.DataChangeEvent;
 import io.ontoaxis.core.exception.BusinessException;
@@ -76,9 +78,13 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 
 	@Override
 	public List<IdentityDTO> findRoleMembers(String roleId) {
-		var rows = requireEntityManager().createQuery(
-				"select s.issuer,s.subject,i.username,i.displayName from SysSubjectRole s left join SysIdentity i on i.issuer=s.issuer and i.subject=s.subject where s.roleId=:roleId order by s.issuer,s.subject",
-				Object[].class)
+		var rows = requireEntityManager().createQuery("""
+				select s.issuer,s.subject,i.username,i.displayName,s.creator,s.grantedAt,s.creatorId
+				from SysSubjectRole s
+				left join SysIdentity i
+				on i.issuer=s.issuer and i.subject=s.subject
+				where s.roleId=:roleId order by s.issuer,s.subject
+				""", Object[].class)
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
 			.setMaxResults(1001)
 			.getResultList();
@@ -86,23 +92,31 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 			throw new BusinessException(409, "MEMBER_LIMIT", "角色成员超过首期管理上限");
 		return rows.stream()
 			.map(row -> new IdentityDTO((String) row[0], (String) row[1], row[2] == null ? "" : (String) row[2],
-					row[3] == null ? "" : (String) row[3]))
+					row[3] == null ? "" : (String) row[3],
+					new RecordAuditDTO((String) row[6], (String) row[4], ((OffsetDateTime) row[5]).toInstant(), null,
+							null, null)))
 			.toList();
 	}
 
 	/**
 	 * @param member 待写入的成员关联主键
+	 * @param actor 授权操作人，初始化时为空
 	 * @return 新建关联，已存在时为空
 	 */
-	private Optional<SysSubjectRole> insertMember(SysSubjectRole.Key member) {
+	private Optional<SysSubjectRole> insertMember(SysSubjectRole.Key member, AuthenticatedIdentity actor) {
 		requireEntityManager().flush();
-		var inserted = requireEntityManager().createNativeQuery(
-				"insert into sys_subject_role(role_id,issuer,subject,granted_at) values (:roleId,:issuer,:subject,:grantedAt) on conflict do nothing returning *",
-				SysSubjectRole.class)
+		var inserted = requireEntityManager().createNativeQuery("""
+				insert into sys_subject_role(role_id,issuer,subject,granted_at,creator,creator_id)
+				values (:roleId,:issuer,:subject,:grantedAt,:creator,:creatorId)
+				on conflict do nothing
+				returning *
+				""", SysSubjectRole.class)
 			.setParameter("roleId", member.roleId())
 			.setParameter("issuer", member.issuer())
 			.setParameter("subject", member.subject())
 			.setParameter("grantedAt", OffsetDateTime.now())
+			.setParameter("creator", actor == null ? null : actor.recordName())
+			.setParameter("creatorId", RecordAuditUtils.actorId(actor))
 			.getResultList();
 		requireEntityManager().clear();
 		return inserted.stream().findFirst().map(SysSubjectRole.class::cast);
@@ -160,7 +174,8 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 
 	@Override
 	public boolean insertRoleMember(String roleId, String issuer, String subject, WriteMetadataDTO metadata) {
-		var changed = insertMember(new SysSubjectRole.Key(issuer, subject, UuidIdentifier.normalize(roleId)));
+		var changed = insertMember(new SysSubjectRole.Key(issuer, subject, UuidIdentifier.normalize(roleId)),
+				metadata == null ? null : metadata.actor());
 		changed.ifPresent(member -> notifyMember(member, ChangeType.CREATE, "ROLE_MEMBER_ASSIGNED",
 				metadata == null ? null : metadata.actor()));
 		return changed.isPresent();
@@ -176,7 +191,7 @@ public class JpaSubjectRoleRepository implements SubjectRoleRepository {
 
 	@Override
 	public boolean insertInitialRoleMember(String roleId, String issuer, String subject) {
-		var changed = insertMember(new SysSubjectRole.Key(issuer, subject, UuidIdentifier.normalize(roleId)));
+		var changed = insertMember(new SysSubjectRole.Key(issuer, subject, UuidIdentifier.normalize(roleId)), null);
 		changed.ifPresent(member -> notifyMember(member, ChangeType.CREATE, "ROLE_ASSIGNED",
 				new AuthenticatedIdentity(issuer, subject, null)));
 		return changed.isPresent();

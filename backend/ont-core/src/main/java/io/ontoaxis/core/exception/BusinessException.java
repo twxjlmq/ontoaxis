@@ -28,6 +28,18 @@ public class BusinessException extends RuntimeException {
 	}
 
 	/**
+	 * 转换失败时保留内部原因，对外仍只返回受控提示。
+	 * @param status 对外 HTTP 错误状态
+	 * @param code 稳定错误编码
+	 * @param message 可公开的中文提示
+	 * @param cause 原始异常，无底层异常时为 null
+	 */
+	public BusinessException(int status, String code, String message, Throwable cause) {
+		this(status, code, message);
+		initCause(cause);
+	}
+
+	/**
 	 * @return HTTP 错误状态
 	 */
 	public int status() {

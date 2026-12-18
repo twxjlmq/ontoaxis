@@ -13,7 +13,7 @@ ont-access保存issuer/sub的管理员授权，并经platform公共审计接口�
 
 ## 首次部署配置
 
-参考 [application-initialization.properties.example](../../backend/config/application-initialization.properties.example)，首次创建 `.local/application-login.properties`；已有文件仅合并必要项，不覆盖真实 secret。
+参考 [application-initialization.properties.example](../../backend/config/application-initialization.properties.example)，首次创建 `config/application.properties`；已有文件仅合并必要项，不覆盖真实 secret。
 正常启动需要业务 PG 连接、OIDC client secret；首次初始化还需管理员用户名，无需指定 Spring profile。
 
 ```properties
@@ -60,7 +60,7 @@ pnpm --dir frontend build
 
 ## 通用角色模型
 
-管理员是 sys_role 中 code=system_admin 的内置角色，初始脚本预置该角色及明确的 system:authorization:manage 权限关联，不授予隐式通配权限。
+管理员是 sys_role 中 code=system_admin 的内置角色，V020 预置该角色。启动时按已声明且启用的权限目录同步授权。
 首次用户名匹配后，由 AdministratorService 委托 RoleService 建立 sys_subject_role 关联，审计ROLE_ASSIGNED以ROLE为资源类型、角色ID为资源ID，快照记录角色code与权限集合，随后提交初始化状态。
 管理员与普通角色共用 RoleRepository；新增角色只增加定义和关联数据，不增加专用表或专用 Repository。
 准入要求至少一个有效本枢角色或明确的旧调试白名单；功能权限通过有效角色、有效权限及两级关联查询。

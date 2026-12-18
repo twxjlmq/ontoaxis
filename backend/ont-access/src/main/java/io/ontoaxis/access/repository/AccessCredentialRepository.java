@@ -1,6 +1,8 @@
 package io.ontoaxis.access.repository;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -71,6 +73,15 @@ public interface AccessCredentialRepository extends Repository<OntAccessCredenti
 	 * @return 匹配记录
 	 */
 	Optional<OntAccessCredential> findByDigest(String digest);
+
+	/**
+	 * 批量排除已登记的客户端，停用的应用也保留绑定。
+	 * @param issuer 当前签发者
+	 * @param ids 当前页的客户端标识
+	 * @return 已绑定的客户端标识
+	 */
+	@Query("select c.clientId from OntAccessCredential c where c.issuer=:issuer and c.clientId in :ids")
+	Set<String> registeredClientIds(String issuer, List<String> ids);
 
 	/**
 	 * 查找服务账号映射。

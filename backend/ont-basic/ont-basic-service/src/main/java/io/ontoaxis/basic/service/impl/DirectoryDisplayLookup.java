@@ -45,8 +45,9 @@ final class DirectoryDisplayLookup {
 	IdentityDTO member(IdentityDTO cached) {
 		return resolve(cached.issuer(), cached, () -> {
 			DirectoryUser user = this.identityPlatformDirectory.getUser(cached.subject());
-			return new IdentityDTO(cached.issuer(), cached.subject(), user.username(), user.displayName());
-		}, () -> new IdentityDTO(cached.issuer(), cached.subject(), "", "用户已失效"));
+			return new IdentityDTO(cached.issuer(), cached.subject(), user.username(), user.displayName(),
+					cached.audit());
+		}, () -> new IdentityDTO(cached.issuer(), cached.subject(), "", "用户已失效", cached.audit()));
 	}
 
 	/**
@@ -111,7 +112,7 @@ final class DirectoryDisplayLookup {
 		String path = resolve(cached.issuer(), cached.path() + "（缓存）",
 				() -> this.identityPlatformDirectory.getDepartment(cached.groupId()).path(),
 				() -> cached.path() + "（已失效）");
-		return new RoleGroupDTO(cached.id(), cached.roleId(), cached.issuer(), cached.groupId(), path);
+		return new RoleGroupDTO(cached.id(), cached.roleId(), cached.issuer(), cached.groupId(), path, cached.audit());
 	}
 
 }

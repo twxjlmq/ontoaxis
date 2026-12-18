@@ -10,6 +10,7 @@ import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.entity.SysDictionary;
 import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.DictionaryRepository;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.repository.UuidIdentifier;
@@ -142,12 +143,23 @@ public class DictionaryStore {
 	}
 
 	/**
+	 * @param parentId 上级节点
+	 * @param codes 本次变更的编码
+	 * @return 按编码索引的直接下级
+	 */
+	public Map<String, SysDictionary> children(String parentId, java.util.Set<String> codes) {
+		return repository().findByParentIdAndCodeIn(parentId, codes)
+			.stream()
+			.collect(java.util.stream.Collectors.toMap(SysDictionary::getCode, row -> row));
+	}
+
+	/**
 	 * @param row 当前字典
 	 * @return 变更前后可独立使用的快照
 	 */
 	public DictionaryDTO snapshot(SysDictionary row) {
 		return new DictionaryDTO(row.getId(), row.getCode(), row.getName(), row.getEnabled(), row.getSortOrder(),
-				row.getParentId(), row.getRemark(), null);
+				row.getParentId(), row.getRemark(), null, RecordAuditDTO.from(row));
 	}
 
 	/**

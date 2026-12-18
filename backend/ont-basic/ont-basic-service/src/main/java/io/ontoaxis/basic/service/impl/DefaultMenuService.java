@@ -111,8 +111,7 @@ public class DefaultMenuService implements MenuService {
 		List<MenuDTO> menus = new ArrayList<>(this.menuRepository.findMenus());
 		menus.add(menu);
 		validateTree(menus);
-		this.menuRepository.insert(menu, metadata);
-		return menu;
+		return this.menuRepository.insert(menu, metadata);
 	}
 
 	/**
@@ -132,10 +131,7 @@ public class DefaultMenuService implements MenuService {
 		menus.remove(before);
 		menus.add(after);
 		validateTree(menus);
-		if (!this.menuRepository.update(after, metadata)) {
-			throw conflict("菜单已被其他操作修改");
-		}
-		return after;
+		return this.menuRepository.update(after, metadata).orElseThrow(() -> conflict("菜单已被其他操作修改"));
 	}
 
 	/**
@@ -174,9 +170,6 @@ public class DefaultMenuService implements MenuService {
 		if (command.parentId() != null && (command.parentId().isBlank() || command.parentId().length() > 36)) {
 			throw invalid("父目录标识无效");
 		}
-		if (command.menuType().canContainChildren() && command.entryCode() != null) {
-			throw invalid("目录不能绑定入口");
-		}
 
 		if (command.menuType().canContainChildren() && (command.routePath() != null
 				|| command.accessPermissionCode() != null || !command.operations().isEmpty())) {
@@ -202,7 +195,6 @@ public class DefaultMenuService implements MenuService {
 			throw invalid("菜单绑定必须选择已注册且启用的权限");
 		}
 
-		// 约束当前命令，允许旧版本的多个根页面逐个归入应用，不因其他旧记录阻塞整理。
 		if (command.menuType() == MenuType.APPLICATION && command.parentId() != null) {
 			throw invalid("应用必须作为根节点，不能设置父菜单");
 		}
@@ -210,8 +202,8 @@ public class DefaultMenuService implements MenuService {
 			throw invalid("目录和页面必须放在应用或目录内");
 		}
 		return new MenuDTO(id, command.parentId(), command.menuType(), command.name().strip(), command.icon(),
-				command.sortOrder(), command.enabled(), command.entryCode(), command.routePath(),
-				command.accessPermissionCode(), operations);
+				command.sortOrder(), command.enabled(), command.routePath(), command.accessPermissionCode(), operations,
+				null);
 	}
 
 	/**

@@ -10,6 +10,7 @@ import io.ontoaxis.core.capability.PermissionDefinition;
 import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.permission.PermissionEvaluator;
+import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import org.aopalliance.intercept.MethodInvocation;
 
@@ -84,6 +85,18 @@ public final class RequiresPermissionAuthorizationManager implements Authorizati
 		}
 		try {
 			this.permissionEvaluator.checkPermission(permission.value());
+			var dependencies = AnnotatedElementUtils.findMergedAnnotation(entryMethod, PermissionDependencies.class);
+			if (dependencies == null)
+				dependencies = AnnotatedElementUtils.findMergedAnnotation(invocation.getMethod(),
+						PermissionDependencies.class);
+			if (dependencies != null) {
+				for (String required : dependencies.value()) {
+					if (!PermissionDefinition.isValidCode(required)) {
+						throw new IllegalStateException("关联权限编码不合法");
+					}
+					this.permissionEvaluator.checkPermission(required);
+				}
+			}
 			AuthorizationMetadataDTO checked = this.resourcePermissionChecker.check(permission, entryMethod,
 					invocation.getArguments());
 			if (authentication.get() instanceof ExternalAuthentication external) {

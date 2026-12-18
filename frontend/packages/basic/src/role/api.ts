@@ -3,6 +3,7 @@ import { parseMenuOperation, parseMenuType } from '../menu/api'
 import type { components } from '@ontoaxis/contract/management'
 import {
     parseDirectoryUser,
+    parseRecordAudit,
     requestJson,
     record,
     string,
@@ -24,6 +25,7 @@ function parseRole(value: unknown): Role {
         throw new Error('角色标识无效')
     return {
         id,
+        audit: parseRecordAudit(data.audit),
         code: string(data.code),
         name: string(data.name),
         enabled: boolean(data.enabled),
@@ -40,6 +42,7 @@ export async function fetchGroups(roleId: string) {
         const value = record(item)
         return {
             id: string(value.id),
+            audit: parseRecordAudit(value.audit),
             path: string(value.path),
         } satisfies Group
     })
@@ -58,6 +61,7 @@ function parseIdentity(value: unknown): Identity {
     const data = record(value)
     return {
         issuer: string(data.issuer),
+        audit: parseRecordAudit(data.audit),
         subject: string(data.subject),
         username: string(data.username),
         displayName: string(data.displayName),
@@ -233,6 +237,7 @@ function parseDataScope(value: unknown): RoleDataScope {
     if (version < 0) throw new Error('数据范围版本无效')
     return {
         roleId: string(data.roleId),
+        audit: parseRecordAudit(data.audit),
         mode,
         userIds: list(data.userIds, string),
         departmentIds: list(data.departmentIds, string),
@@ -299,7 +304,6 @@ export async function fetchAuthorizationMenus(): Promise<AuthorizationMenu[]> {
                 name: string(data.name),
                 menuType,
                 icon: string(data.icon),
-                entryCode: nullableString(data.entryCode),
                 requiredPermissions,
                 routePath: nullableString(data.routePath),
                 accessPermissionCode: nullableString(data.accessPermissionCode),

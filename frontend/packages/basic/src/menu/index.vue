@@ -92,6 +92,7 @@
                     <ont-status-tag :enabled="row.enabled" />
                 </template>
             </menu-column>
+            <ont-record-columns />
             <menu-column
                 label="操作"
                 width="156">
@@ -164,6 +165,7 @@ import {
     OntConfirmDialog,
     OntListPage,
     OntDataTable,
+    OntRecordColumns,
     OntRowActions,
     OntStatusTag,
 } from '@ontoaxis/ui'

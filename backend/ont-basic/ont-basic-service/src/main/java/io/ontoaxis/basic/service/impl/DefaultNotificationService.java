@@ -14,6 +14,7 @@ import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.repository.UuidIdentifier;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class DefaultNotificationService implements NotificationService {
+
+	private static final SafeLogger LOG = SafeLogger.getLogger(DefaultNotificationService.class);
 
 	private final Optional<NotificationRepository> notificationRepository;
 
@@ -82,15 +85,34 @@ public class DefaultNotificationService implements NotificationService {
 	@Transactional(readOnly = true)
 	public NotificationPreferencesDTO preferences(AuthenticatedIdentity identity) {
 		return this.identityAccessStore.findIdentity(identity.issuer(), identity.subject())
-			.map(value -> new NotificationPreferencesDTO(value.isRoleNotifications(), value.isTokenNotifications()))
-			.orElseGet(() -> new NotificationPreferencesDTO(true, true));
+			.map(value -> new NotificationPreferencesDTO(value.isRoleNotifications(), value.isTokenNotifications(),
+					value.isAutomationNotifications()))
+			.orElseGet(() -> new NotificationPreferencesDTO(true, true, true));
 	}
 
 	@Override
 	@Transactional
 	public void updatePreferences(AuthenticatedIdentity identity, NotificationPreferencesDTO preferences) {
 		this.identityDirectoryService.syncVerifiedIdentity(identity);
-		this.identityAccessStore.updateNotificationPreferences(identity, preferences.roles(), preferences.tokens());
+		this.identityAccessStore.updateNotificationPreferences(identity, preferences.roles(), preferences.tokens(),
+				preferences.automation());
+	}
+
+	@Override
+	@Transactional
+	public boolean notifyAutomationOwner(AuthenticatedIdentity owner, String runId, String content) {
+		String id = UuidIdentifier.normalize(runId);
+		if (content == null || content.isBlank() || content.length() > 300 || content.indexOf(0) >= 0)
+			throw new BusinessException(422, "INVALID_AUTOMATION_NOTICE", "请填写不超过 300 字的通知正文");
+		NotificationRepository repository = requireRepository();
+		repository.insertAutomationNotice(owner.issuer(), owner.subject(), id, content);
+		String status = repository.getAutomationDeliveryStatus(owner.issuer(), owner.subject(), id);
+		LOG.debug("自动化通知投递 runId={} status={}", id, status);
+		if ("MUTED".equals(status))
+			return false;
+		if (!"DELIVERED".equals(status))
+			throw new BusinessException(503, "AUTOMATION_NOTICE_UNAVAILABLE", "暂时无法确认通知投递结果");
+		return true;
 	}
 
 	/**

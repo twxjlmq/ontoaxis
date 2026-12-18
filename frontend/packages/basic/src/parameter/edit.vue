@@ -48,6 +48,9 @@
                 show-icon
                 :closable="false" />
         </el-form>
+        <ont-record-details
+            v-if="parameter?.audit"
+            :record="parameter" />
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
@@ -60,7 +63,12 @@ import {
     ElInputNumber,
     ElSpace,
 } from 'element-plus'
-import { OntManagementDialog, OntIcon, usePermissions } from '@ontoaxis/ui'
+import {
+    OntRecordDetails,
+    OntManagementDialog,
+    OntIcon,
+    usePermissions,
+} from '@ontoaxis/ui'
 import { failureMessage, HttpError } from '@ontoaxis/web'
 import { updateParameter, parameterPath, type SystemParameter } from './api'
 defineOptions({ name: 'OntSystemParameterEditor' })

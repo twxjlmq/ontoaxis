@@ -1,5 +1,6 @@
 """检查声明依赖、源码分层和框架装配边界，不替代真实代理及数据库测试。"""
 import json
+import runpy
 import re
 import xml.etree.ElementTree as ET
 from functools import cache
@@ -57,6 +58,27 @@ for src in sorted(BACKEND.rglob("src")):
                 f"非Web层不得依赖HTTP设施: {source}"
             )
 print("PASS: 手写Java源码的@since不含-SNAPSHOT构建后缀")
+
+# 业务日志在进入 SLF4J 前过滤，避免通过其他日志入口或动态模板绕过。
+safe_logger = BACKEND / "ont-core/src/main/java/io/ontoaxis/core/util/SafeLogger.java"
+direct_logging = re.compile(
+    r"\borg\.slf4j\.(?:Logger(?:Factory)?\b|[*])|org\.apache\.(?:logging\.log4j|commons\.logging)\."
+    r"|\bjava\.util\.logging\.Logger\b|@(?:lombok\.extern\.\w+\.)?(?:Slf4j|Log4j2?|CommonsLog)\b"
+    r"|\bSystem\.(?:out|err|getLogger)\b|\.printStackTrace\s*\("
+)
+for source in production:
+    if source == safe_logger:
+        continue
+    text = read_text(source)
+    assert not direct_logging.search(text), f"生产日志须通过 SafeLogger 过滤: {source}"
+    for field in re.findall(r"\bSafeLogger\s+(\w+)\s*=", text):
+        calls = rf'\b{field}\.(?:(?:trace|debug|info|warn|error)\s*\(|log\s*\([^,]+,)\s*'
+        for call in re.finditer(calls, text):
+            assert re.match(r'"(?:[^"\\]|\\.)*"(?:\s*\+\s*"(?:[^"\\]|\\.)*")*\s*[,)]', text[call.end():]), (
+                f"日志模板须为固定字符串，动态值通过命名占位符提交: {source}"
+            )
+print("PASS: 后端生产日志统一使用 SafeLogger 和固定模板")
+
 
 shared_packages = {"contract", "web", "ui", "renderer"}
 packages = {package: json.loads(read_text(package / "package.json"))
@@ -133,7 +155,7 @@ for module, forbidden_artifact, forbidden_package in (
 access_root = BACKEND / "ont-access/src/main"
 # ADR-0040：仅凭据属于 access，角色、权限和业务身份始终归 basic。
 for migration in (access_root / "resources/db/migration").glob("*.sql"):
-    assert migration.name == "V028__create_ont_access_credential.sql", f"未批准的凭据迁移: {migration}"
+    assert migration.name.partition("__")[2] == "create_ont_access_credential.sql", f"未批准的凭据迁移: {migration}"
     assert not re.search(r"\bsys_\w+", read_text(migration), re.I), f"access不得访问业务授权表: {migration}"
 for source, module in production.items():
     if module.name != "ont-access":
@@ -224,7 +246,7 @@ for source, module in production.items():
             )
     if module.name in {"ont-access", "ont-web", "ont-core", "app"}:
         continue
-    assert not re.search(r"@RequiresPermission\b|import .*\.(?:RequiresPermission|AuthorizationService|PermissionEvaluator|CurrentIdentityProvider|AuthorizationMetadataContext|SecurityContextHolder|HttpSession);", content), (
+    assert not re.search(r"@(?:RequiresPermission|PermissionDependencies)\b|import .*\.(?:RequiresPermission|PermissionDependencies|AuthorizationService|PermissionEvaluator|CurrentIdentityProvider|AuthorizationMetadataContext|SecurityContextHolder|HttpSession);", content), (
         f"业务Service不得声明权限或读取调用者安全上下文: {source}"
     )
     assert not re.search(r"String\s+\w*PERMISSION\s*=", content), (
@@ -294,7 +316,7 @@ for source in production:
 assert (core_java / "dto/PermissionResourceDTO.java").exists(), "共享资源事实应为扁平DTO"
 assert (core_java / "security/authorization/PermissionResourceDataProvider.java").exists(), "资源拥有模块通过只读契约提供数据"
 annotation = read_text(core_java / "security/permission/RequiresPermission.java")
-assert set(re.findall(r"String\s+(\w+)\(\)", annotation)) == {"value", "label", "resourceId", "dataProvider"}, "权限注解仅保留四个必要参数"
+assert set(re.findall(r"^\s*[\w.]+(?:\[\])?\s+(\w+)\(\)", annotation, re.M)) == {"value", "label", "resourceId", "dataProvider"}, "权限注解仅保留四个必要参数"
 assert "resourceTypes()" in read_text(core_java / "security/authorization/PermissionResourceDataProvider.java"), "提供者声明自动匹配资源范围"
 access_permission = ROOT / "backend/ont-access/src/main/java/io/ontoaxis/access/security/permission"
 checker = read_text(access_permission / "ResourcePermissionChecker.java")
@@ -401,3 +423,9 @@ for source in production:
         assert source.parent.parts[-2:] == ("service", "impl"), f"事务只允许声明在Service实现方法: {source}"
         assert public_method.match(code, declaration.end()), f"事务必须声明在公开方法上: {source}"
 print("PASS: 生产事务声明仅归属公开Service实现方法")
+
+# 从同一入口检查新表分类、Flyway 最终列以及持久化实体基类。
+runpy.run_path(str(ROOT / "scripts/check-migrations.py"))
+for service in BACKEND.glob("**/src/main/java/**/service/**/*.java"):
+    assert "ResourceAuditService" not in read_text(service), f"业务服务不得绕过仓储发布审计事件: {service}"
+print("PASS: 普通资源操作审计从持久化边界发布")

@@ -26,23 +26,21 @@ system拥有ont_operation_type，字段id、code、name、description、builtin�
 
 ## 验收
 
-统一目录CRUD、稳定code、内置/引用/停用边界；菜单手填路由、操作类型下拉、已注册权限选择、重复操作拒绝；角色按动态配置授权、前端按钮对标识、接口写权限独立；无配置不能默认放行；原数据保留及迁移校验和一致。
+统一目录CRUD、稳定code、内置/引用/停用边界；菜单手填路由、操作类型下拉、已注册权限选择、重复操作拒绝；角色按动态配置授权、前端按钮对标识、接口写权限独立；无配置不能默认放行；空库初始化后复核菜单路由、读取权限和操作绑定。
 
 ## 已固定的接口契约
 
 操作类型管理使用`/api/system/operation-type`，包含分页list、菜单编辑选项options、create、`/{id}/update`及`/{id}/delete`。类型使用 String id，编辑按标识保存。编码格式为小写字母开头、字母数字下划线或短横线，最多64字符；名称80字、描述500字，排序0至100000。修改不改变稳定编码。
 
-MenuModel及NavigationItemDTO包含routePath、accessPermissionCode、operations；目录的路由和访问编码为空，operations为空。页面操作包含operationTypeId、operationCode、name、permissionCode、enabled、sortOrder；写入请求不接受operationCode，由服务端从目录派生。旧entryCode仅为历史数据过渡，不再作为路由或鉴权依据。授权树提供相同配置，requiredPermissions仅包含页面访问权限。
+MenuModel及NavigationItemDTO包含routePath、accessPermissionCode、operations；目录的路由和访问编码为空，operations为空。页面操作包含operationTypeId、operationCode、name、permissionCode、enabled、sortOrder；写入请求不接受operationCode，由服务端从目录派生。授权树提供相同配置，requiredPermissions仅包含页面访问权限。
 
 新增操作类型管理页面`/system/operation-types`，使用`system:operation-type:read/create/update/delete`权限。管理列表与选项分开授权：列表要求类型read，菜单选项要求菜单read；停用项仍返回用于旧引用回显，禁止新增引用由后端执行。OpenAPI为跨端契约来源，生成TS类型后使用。
 
-数据库新增V015操作类型、V016菜单路由及旧约束调整、V017菜单操作及V018种子。既有13份历史迁移保持字节不变，已存在菜单及角色关联保留。
+V012 至 V014 创建操作类型、菜单路由和菜单操作表。V020 预置操作类型，V021 直接写入系统菜单、路由、权限及操作绑定。
 
 实现容量边界：最多500项菜单、500种操作类型，每页面最多50个操作；路径最多256字符且全局唯一，授权编码最多128字符。批量查询与批量写入操作绑定，超限明确拒绝。
 
 授权维护须保留撤销通道：停用操作仍已被角色授予时允许取消；菜单或操作绑定被删除后，已有真实权限不会自动撤销，角色授权页单独列出未绑定的已有授权，允许管理员撤销但不在该区新增授权。不能因隐藏菜单配置而使仍有效的权限无法管理。
-
-旧菜单迁移的唯一拥有者选择及重复目标处理见[ADR-0027](../adr/0027-configurable-menu-operation-types.md)。不删除旧菜单或角色授权，未完成路由的ENTRY在管理页明确提示待配置。
 
 菜单编辑的已注册授权编码选项由`/api/system/menu/permission-options`提供，仅要求菜单read，不能强制菜单管理员同时拥有角色管理或授权权限。角色管理目录查询仍使用独立受保护入口。
 

@@ -39,7 +39,6 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
         icon: string
         sortOrder: number
         enabled: boolean
-        entryCode: null
     }[] = []
     const identity = {
         issuer: 'https://identity.example',
@@ -166,7 +165,6 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
                         menuType: 'PAGE',
                         name: '角色页面',
                         icon: 'Menu',
-                        entryCode: null,
                         routePath: '/system/roles',
                         accessPermissionCode: null,
                         requiredPermissions: [],
@@ -281,16 +279,7 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
             } else if (path.endsWith('/member/revoke')) {
                 members = [bob]
                 result = roles[0]
-            } else if (path === '/api/system/entry/list')
-                result = [
-                    {
-                        entryCode: 'system.roles',
-                        name: '角色管理',
-                        icon: 'User',
-                        requiredPermissions: [permissions[0]],
-                    },
-                ]
-            else if (path === '/api/system/operation-type/options')
+            } else if (path === '/api/system/operation-type/options')
                 result = operationTypes
             else if (path === '/api/system/menu/list') result = menus
             else if (path === '/api/system/menu/create') {
@@ -356,40 +345,38 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
     await dialog.locator('label:not(.is-disabled)').first().click()
     await expect(dialog.getByRole('checkbox').nth(1)).toBeChecked()
     await dialog.getByRole('tab', { name: '菜单与操作' }).click()
-    await dialog.getByRole('button', { name: '保存授权' }).click()
+    await dialog.getByRole('button', { name: '保存' }).click()
     await expect(dialog).not.toBeVisible()
     await page
         .getByRole('button', { name: '成员', exact: true })
         .first()
         .click()
     const users = dialog.getByRole('combobox', { name: '选择用户' })
-    const department = dialog.getByRole('combobox', { name: '筛选部门' })
     const query = dialog.getByPlaceholder('输入姓名或用户名')
-    const search = dialog.getByRole('button', { name: '搜索用户' })
+    const search = dialog.getByRole('button', { name: '搜索', exact: true })
+    const more = dialog.getByRole('button', { name: '更多搜索' })
     await expect(query).toBeVisible()
     await expect(search).toBeEnabled()
-    await expect(dialog.locator('.el-input-group__append')).toContainText(
-        '搜索'
-    )
-    await expectActionIcons(dialog, [
-        '刷新成员',
-        '搜索用户',
-        '关闭',
-        '分配成员',
-    ])
-    const filterCenters = () =>
-        dialog
-            .locator('.ont-form-grid .ont-field-control, button[type="submit"]')
-            .evaluateAll((controls) =>
-                controls.map((control) => {
-                    const { top, height } = control.getBoundingClientRect()
-                    return top + height / 2
-                })
-            )
-    const [departmentY, queryY] = await filterCenters()
-    expect(queryY).toBeGreaterThan(departmentY)
+    await expect(more).toBeVisible()
+    await expect(
+        dialog.getByRole('combobox', { name: '筛选部门' })
+    ).toHaveCount(0)
+    await expect(dialog.locator('.el-input-group__append')).toHaveCount(0)
     await page.setViewportSize({ width: 1440, height: 1000 })
-    const centers = await filterCenters()
+    await expect(more).toBeHidden()
+    await expectActionIcons(dialog, ['刷新成员', '搜索', '关闭', '分配成员'])
+    const department = dialog.getByRole('combobox', { name: '筛选部门' })
+    await expect(department).toBeVisible()
+    const centers = await dialog
+        .locator(
+            '.ont-list-search > .ont-search-field, .ont-list-search button[type="submit"]'
+        )
+        .evaluateAll((controls) =>
+            controls.map((control) => {
+                const { top, height } = control.getBoundingClientRect()
+                return top + height / 2
+            })
+        )
     expect(centers).toHaveLength(3)
     expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1)
     await expectButtonContentCentered(search)
@@ -413,9 +400,13 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
     await users.press('Escape')
     await expect(dialog.getByText('鲍勃（bob）', { exact: true })).toBeVisible()
     await expect(dialog).not.toContainText('search-user')
-    await department.press('Enter')
+    await more.click()
+    const advanced = page.getByRole('dialog', { name: '更多搜索' })
+    await advanced.getByRole('combobox', { name: '筛选部门' }).press('Enter')
     await expect(page.getByText('Departments', { exact: true })).toBeVisible()
     await page.getByText('本体', { exact: true }).click()
+    await advanced.getByRole('button', { name: '搜索', exact: true }).click()
+    await expect(advanced).toHaveCount(0)
     await dialog.getByRole('button', { name: '下一页', exact: true }).click()
     await expect(dialog.getByText('第 2 页')).toBeVisible()
     await users.press('Enter')
@@ -425,6 +416,7 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
     await expect(
         dialog.getByText('艾丽丝（alice）', { exact: true })
     ).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 1000 })
     await department.press('Enter')
     await page
         .getByRole('treeitem', { name: '本体' })
@@ -432,6 +424,8 @@ test('模拟接口：角色CRUD、授权、按部门选择目录成员与菜单�
         .first()
         .click()
     await page.getByText('研发部门', { exact: true }).click()
+    await search.click()
+    await page.setViewportSize({ width: 390, height: 844 })
     await expect(dialog.getByText('第 2 页')).toHaveCount(0)
     await users.press('Enter')
     await expect(alice).toHaveAttribute('aria-selected', 'true')
@@ -859,7 +853,6 @@ test('模拟接口：授权快照差量、无变更保存、取消重开与并�
                         menuType: 'APPLICATION',
                         name: '目录',
                         icon: 'Menu',
-                        entryCode: null,
                         routePath: null,
                         accessPermissionCode: null,
                         requiredPermissions: [],
@@ -871,7 +864,6 @@ test('模拟接口：授权快照差量、无变更保存、取消重开与并�
                         menuType: 'PAGE',
                         name: '业务页面',
                         icon: 'Menu',
-                        entryCode: null,
                         routePath: '/features',
                         accessPermissionCode: null,
                         requiredPermissions: [],
@@ -938,12 +930,12 @@ test('模拟接口：授权快照差量、无变更保存、取消重开与并�
     }
     await open()
     await dialog.getByRole('tab', { name: '菜单与操作' }).click()
-    await dialog.getByRole('button', { name: '保存授权' }).click()
+    await dialog.getByRole('button', { name: '保存' }).click()
     await expect(dialog).not.toBeVisible()
     expect(writes).toEqual([])
     await open()
     await dialog.locator('label:not(.is-disabled)').nth(1).click()
-    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await expect(dialog).not.toBeVisible()
     await open()
     await expect(
@@ -954,7 +946,7 @@ test('模拟接口：授权快照差量、无变更保存、取消重开与并�
     // 读取快照之后，另一位管理员新增未在此次页面修改的第三项权限。
     currentCodes.add(codes[2])
     await dialog.getByRole('tab', { name: '菜单与操作' }).click()
-    await dialog.getByRole('button', { name: '保存授权' }).click()
+    await dialog.getByRole('button', { name: '保存' }).click()
     await expect(dialog).not.toBeVisible()
     expect(writes).toHaveLength(1)
     expect([...currentCodes].sort()).toEqual([codes[1], codes[2]])
@@ -1027,7 +1019,6 @@ test('模拟接口：动态菜单按入口名称跳转，撤权刷新隐藏菜�
                               icon: 'Setting',
                               sortOrder: 0,
                               enabled: true,
-                              entryCode: null,
                               version: 0,
                           },
                           {
@@ -1038,16 +1029,12 @@ test('模拟接口：动态菜单按入口名称跳转，撤权刷新隐藏菜�
                               icon: 'Setting',
                               sortOrder: 0,
                               enabled: true,
-                              entryCode: 'system.menus',
+                              routePath: '/system/menus',
                               version: 0,
                           },
                       ]
                     : []
-            else if (
-                path === '/api/system/menu/list' ||
-                path === '/api/system/entry/list'
-            )
-                data = []
+            else if (path === '/api/system/menu/list') data = []
             else {
                 await route.fulfill({
                     status: 404,

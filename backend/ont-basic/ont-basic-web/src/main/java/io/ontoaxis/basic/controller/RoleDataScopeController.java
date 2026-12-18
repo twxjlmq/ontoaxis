@@ -91,7 +91,7 @@ public class RoleDataScopeController {
 	private RoleDataScopeVO visible(RoleDataScopeDetailsDTO view) {
 		return new RoleDataScopeVO(view.roleId(), view.mode(), view.userIds(), view.departmentIds(), view.users(),
 				view.departments(), view.version(),
-				this.authorizationContext.requireMatchingTarget(view.roleId()).scopeEditable());
+				this.authorizationContext.requireMatchingTarget(view.roleId()).scopeEditable(), view.audit());
 	}
 
 }

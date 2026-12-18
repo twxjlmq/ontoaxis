@@ -58,12 +58,6 @@ public class SysMenu extends AbstractRecordEntity implements Auditable {
 	private Boolean enabled;
 
 	/**
-	 * 受控入口编码，目录必须为空。
-	 */
-	@Column(name = "entry_code", length = 120, comment = "编码")
-	private String entryCode;
-
-	/**
 	 * @return 父目录标识，根节点为空
 	 */
 	public String getParentId() {
@@ -145,20 +139,6 @@ public class SysMenu extends AbstractRecordEntity implements Auditable {
 	 */
 	public void setEnabled(Boolean enabled) {
 		this.enabled = enabled;
-	}
-
-	/**
-	 * @return 受控入口编码，目录必须为空
-	 */
-	public String getEntryCode() {
-		return this.entryCode;
-	}
-
-	/**
-	 * @param entryCode 受控入口编码，目录必须为空
-	 */
-	public void setEntryCode(String entryCode) {
-		this.entryCode = entryCode;
 	}
 
 	/**

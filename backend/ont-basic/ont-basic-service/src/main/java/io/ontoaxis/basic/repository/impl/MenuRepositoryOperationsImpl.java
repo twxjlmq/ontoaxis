@@ -1,5 +1,6 @@
 package io.ontoaxis.basic.repository.impl;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.MenuRepository;
 import io.ontoaxis.basic.repository.MenuRepositoryOperations;
 import io.ontoaxis.core.dto.MenuOperationBindingDTO;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.ResourceLockOperations;
@@ -128,36 +130,42 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 		return menus.stream().map(menu -> {
 			var route = routes.get(menu.id());
 			return new MenuDTO(menu.id(), menu.parentId(), MenuType.valueOf(menu.menuType().name()), menu.name(),
-					menu.icon(), menu.sortOrder(), menu.enabled(), menu.entryCode(),
-					route == null ? null : route.getRoutePath(), route == null ? null : route.getAccessPermissionCode(),
-					operations.getOrDefault(menu.id(), List.of()));
+					menu.icon(), menu.sortOrder(), menu.enabled(), route == null ? null : route.getRoutePath(),
+					route == null ? null : route.getAccessPermissionCode(),
+					operations.getOrDefault(menu.id(), List.of()), menu.audit());
 		}).toList();
 	}
 
 	@Override
-	public void insert(MenuDTO menu, WriteMetadataDTO metadata) {
-		var row = entity(menu);
+	public MenuDTO insert(MenuDTO menu, WriteMetadataDTO metadata) {
+		SysMenu row = new SysMenu();
+		row.setId(menu.id());
+		apply(row, menu);
 		metadata.applyRecordActor(row, true);
-		requireRepository().saveAndFlush(row);
-		var after = snapshot(row);
+		SysMenu saved = requireRepository().saveAndFlush(row);
+		MenuDTO after = snapshot(saved, menu);
 		replaceBindings(after);
 		SystemAuditEvents.publish(this.eventPublisher, SysMenu.class, null, after,
 				changeMetadata(after, "CREATE", metadata));
+		return after;
 	}
 
 	@Override
-	public boolean update(MenuDTO menu, WriteMetadataDTO metadata) {
-		var before = findMenuById(menu.id()).orElse(null);
-		if (before == null)
-			return false;
-		var row = entity(menu);
+	public Optional<MenuDTO> update(MenuDTO menu, WriteMetadataDTO metadata) {
+		SysMenu row = requireRepository().findById(validateMenuId(menu.id())).orElse(null);
+		if (row == null)
+			return Optional.empty();
+		MenuDTO before = loadMenuBindings(List.of(snapshot(row))).getFirst();
+		apply(row, menu);
+		// 路由或操作绑定单独变更时，菜单主表也必须记录本次修改。
+		row.setUpdateTime(LocalDateTime.now());
 		metadata.applyRecordActor(row, false);
-		requireRepository().saveAndFlush(row);
-		var after = snapshot(row);
+		SysMenu saved = requireRepository().saveAndFlush(row);
+		MenuDTO after = snapshot(saved, menu);
 		replaceBindings(after);
 		SystemAuditEvents.publish(this.eventPublisher, SysMenu.class, before, after,
 				changeMetadata(after, "UPDATE", metadata));
-		return true;
+		return Optional.of(after);
 	}
 
 	@Override
@@ -187,28 +195,33 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	 */
 	private MenuDTO snapshot(SysMenu row) {
 		return new MenuDTO(row.getId(), row.getParentId(), MenuType.valueOf(row.getMenuType()), row.getName(),
-				row.getIcon(), row.getSortOrder(), row.getEnabled(), row.getEntryCode(), row.getRoutePath(),
-				row.getAccessPermissionCode(), row.getOperations());
+				row.getIcon(), row.getSortOrder(), row.getEnabled(), row.getRoutePath(), row.getAccessPermissionCode(),
+				row.getOperations(), RecordAuditDTO.from(row));
 	}
 
 	/**
+	 * @param row 待保存菜单
 	 * @param menu 完整业务快照
-	 * @return 独立实体
 	 */
-	private SysMenu entity(MenuDTO menu) {
-		var row = new SysMenu();
-		row.setId(menu.id());
+	private void apply(SysMenu row, MenuDTO menu) {
 		row.setParentId(menu.parentId());
 		row.setMenuType(menu.menuType().name());
 		row.setName(menu.name());
 		row.setIcon(menu.icon());
 		row.setSortOrder(menu.sortOrder());
 		row.setEnabled(menu.enabled());
-		row.setEntryCode(menu.entryCode());
+	}
+
+	/**
+	 * @param row 持久化后的主表
+	 * @param menu 菜单绑定由其他表维护，不能从合并后的临时属性恢复
+	 * @return 含最新审计信息和完整绑定的业务快照
+	 */
+	private MenuDTO snapshot(SysMenu row, MenuDTO menu) {
 		row.setRoutePath(menu.routePath());
 		row.setAccessPermissionCode(menu.accessPermissionCode());
 		row.setOperations(menu.operations());
-		return row;
+		return snapshot(row);
 	}
 
 	/**

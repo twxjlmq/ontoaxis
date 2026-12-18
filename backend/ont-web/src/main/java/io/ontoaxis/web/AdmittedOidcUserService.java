@@ -6,8 +6,7 @@ import io.ontoaxis.core.IdentityAdmissionService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.core.security.identity.IdentityMappingService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
@@ -27,7 +26,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
  */
 public class AdmittedOidcUserService extends OidcUserService {
 
-	private static final Logger logger = LoggerFactory.getLogger(AdmittedOidcUserService.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(AdmittedOidcUserService.class);
 
 	private final IdentityAdmissionService identityAdmissionService;
 
@@ -58,7 +57,7 @@ public class AdmittedOidcUserService extends OidcUserService {
 			this.identityMappingService.ifPresent(service -> service.syncVerifiedIdentity(identity));
 		}
 		catch (RuntimeException exception) {
-			logger.error("可信身份登记失败，登录拒绝，异常类型={}", exception.getClass().getSimpleName());
+			logger.error("可信身份登记失败，登录拒绝，异常类型={}", exception);
 			throw new OAuth2AuthenticationException(new OAuth2Error("identity_observation_unavailable"), "无法完成登录身份登记",
 					exception);
 		}
@@ -66,7 +65,7 @@ public class AdmittedOidcUserService extends OidcUserService {
 			this.identityInitializationService.ifPresent(service -> service.initializeIfEligible(identity));
 		}
 		catch (RuntimeException exception) {
-			logger.error("系统初始化未完成，登录拒绝，异常类型={}", exception.getClass().getSimpleName());
+			logger.error("系统初始化未完成，登录拒绝，异常类型={}", exception);
 			throw new OAuth2AuthenticationException(new OAuth2Error("initialization_unavailable"), "无法完成系统初始化",
 					exception);
 		}

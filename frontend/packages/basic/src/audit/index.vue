@@ -7,38 +7,37 @@
         :page="page"
         :total="total"
         @retry="load(page)"
-        @search="load(1)"
         @page-change="load">
         <template #filters>
-            <el-input
-                class="audit-search"
-                v-model="query"
-                maxlength="128"
-                clearable
-                placeholder="用户名、资源名称或操作编码"
-                aria-label="日志关键词"
-                @clear="load(1)">
-                <template #append>
-                    <el-button
-                        native-type="submit"
-                        :loading="loading">
-                        <template #icon>
-                            <ont-icon name="lucide:search" />
-                        </template>
-                        搜索
-                    </el-button>
-                </template>
-            </el-input>
-            <el-date-picker
-                v-model="start"
-                type="datetime"
-                placeholder="起始时间（设备时间）"
-                @change="load(1)" />
-            <el-date-picker
-                v-model="end"
-                type="datetime"
-                placeholder="结束时间（不含）"
-                @change="load(1)" />
+            <ont-list-search
+                :key="view.category"
+                v-model="filters"
+                :fields="fields"
+                :loading="loading"
+                @search="search"
+                v-slot="{ field, filters: values }">
+                <el-input
+                    v-if="field === 'query'"
+                    v-model="values.query"
+                    maxlength="128"
+                    clearable
+                    placeholder="用户名、资源名称或操作编码"
+                    aria-label="日志关键词" />
+                <el-date-picker
+                    v-else-if="field === 'start'"
+                    v-model="values.start"
+                    type="datetime"
+                    style="width: 100%"
+                    placeholder="起始时间（设备时间）"
+                    aria-label="起始时间（设备时间）" />
+                <el-date-picker
+                    v-else
+                    v-model="values.end"
+                    type="datetime"
+                    style="width: 100%"
+                    placeholder="结束时间（不含）"
+                    aria-label="结束时间（不含）" />
+            </ont-list-search>
         </template>
         <template #actions>
             <el-button
@@ -52,7 +51,7 @@
             :data="rows"
             empty-text="暂无匹配的日志">
             <audit-column
-                :label="`发生时间 · ${zone || '设备时区'}`"
+                :label="`创建时间 · ${zone || '设备时区'}`"
                 min-width="218">
                 <template #default="{ row }">
                     {{ formatter.format(new Date(row.occurredAt)) }}
@@ -90,7 +89,9 @@
                     {{
                         [row.resourceName, row.target]
                             .filter(Boolean)
-                            .join(' · ') || '—'
+                            .join(' · ') ||
+                        row.resourceId ||
+                        '—'
                     }}
                 </template>
             </audit-column>
@@ -121,7 +122,7 @@
                 <el-descriptions
                     :column="1"
                     border>
-                    <el-descriptions-item label="发生时间">
+                    <el-descriptions-item label="创建时间">
                         {{ formatter.format(new Date(selected.occurredAt)) }} ·
                         {{ formatter.resolvedOptions().timeZone }}
                     </el-descriptions-item>
@@ -182,6 +183,7 @@ import {
 import {
     OntDataTable,
     OntListPage,
+    OntListSearch,
     OntIcon,
     OntManagementDialog,
 } from '@ontoaxis/ui'
@@ -195,6 +197,10 @@ const operations: Record<string, string> = {
     UPDATE: '修改',
     DELETE: '删除',
     PUBLISH: '发布',
+    DISABLE: '停用',
+    RESTORE: '恢复',
+    SYNC: '同步',
+    DETACH: '解除关联',
     ROLE_CREATED: '新增角色',
     ROLE_UPDATED: '修改角色',
     ROLE_DELETED: '删除角色',
@@ -236,6 +242,19 @@ const abnormal = new Set([
     'ACCESS_SUSPENDED',
 ])
 const resources: Record<string, string> = {
+    LOGIC_FUNCTION: 'Logic 函数',
+    AUTOMATION_RULE: '自动化',
+    PIPELINE_FLOW: '管道',
+    DATASET: '数据集',
+    OBJECT_TYPE: '对象类型',
+    DATA_SOURCE: '数据源',
+    SOURCE_FILE: '文件',
+    SOURCE_FOLDER: '文件目录',
+    RAW_TABLE: '原始表',
+    API_ENDPOINT: 'API 接口',
+    SOURCE_SYNC_PLAN: '同步计划',
+    ONLINE_DOCUMENT: '在线文档',
+    SOURCE_VERSION: '来源版本',
     MENU: '菜单',
     OPERATION_TYPE: '操作类型',
     DICTIONARY: '字典',
@@ -245,15 +264,13 @@ const resources: Record<string, string> = {
     IDENTITY: '用户',
     SESSION: '会话',
     PERSONAL_TOKEN: '个人令牌',
-    MACHINE_APPLICATION: '机器应用',
+    MACHINE_APPLICATION: '接入应用',
 }
 const rows = ref<AuditEntry[]>([]),
     selected = ref<AuditEntry>(),
     page = ref(1),
     total = ref(0),
-    query = ref(''),
-    start = ref<Date | null>(null),
-    end = ref<Date | null>(null),
+    filters = ref(emptyFilters()),
     zone = ref(''),
     error = ref(''),
     loading = ref(false)
@@ -270,6 +287,19 @@ const formatter = computed(
             hour12: false,
         })
 )
+function emptyFilters() {
+    return { query: '', start: null as Date | null, end: null as Date | null }
+}
+const fields = [
+    { key: 'query', label: '日志关键词' },
+    { key: 'start', label: '起始时间（设备时间）' },
+    { key: 'end', label: '结束时间（不含）' },
+] as const
+let applied = emptyFilters()
+function search() {
+    applied = { ...filters.value }
+    void load(1)
+}
 let sequence = 0
 async function load(requested: number) {
     const current = ++sequence
@@ -280,10 +310,10 @@ async function load(requested: number) {
     try {
         const result = await fetchEntries(
             props.view.category,
-            query.value,
+            applied.query,
             requested,
-            start.value,
-            end.value
+            applied.start,
+            applied.end
         )
         if (sequence !== current) return
         rows.value = result.items
@@ -301,9 +331,8 @@ watch(
     () => props.view.category,
     () => {
         selected.value = undefined
-        query.value = ''
-        start.value = null
-        end.value = null
+        filters.value = emptyFilters()
+        applied = emptyFilters()
         total.value = 0
         void load(1)
     },
@@ -321,8 +350,3 @@ onMounted(async () => {
     }
 })
 </script>
-<style scoped>
-.audit-search {
-    width: min(350px, 100%);
-}
-</style>

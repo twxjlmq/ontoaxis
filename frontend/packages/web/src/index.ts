@@ -4,7 +4,14 @@ export interface OntModule {
 }
 
 export { parseDirectoryUser, type DirectoryUser } from './directory-user'
-export { HttpError, requestJson, navigateToLogin, submitLogout } from './http'
+export {
+    HttpError,
+    requestJson,
+    uploadFile,
+    downloadFile,
+    navigateToLogin,
+    submitLogout,
+} from './http'
 
 export {
     record,
@@ -12,11 +19,13 @@ export {
     boolean,
     integer,
     nullableString,
+    parseRecordAudit,
     list,
     failureMessage,
 } from './validation'
 
 export type { RequestOptions } from './http'
+export { requestKey } from './request-key'
 
 export {
     getIdentityDisplayName,

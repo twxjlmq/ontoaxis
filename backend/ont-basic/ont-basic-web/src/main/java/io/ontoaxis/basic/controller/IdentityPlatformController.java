@@ -3,6 +3,7 @@ package io.ontoaxis.basic.controller;
 import jakarta.validation.Valid;
 
 import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.basic.service.IdentityDirectoryService;
 import io.ontoaxis.basic.vo.RoleMemberCandidatesVO;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
@@ -37,11 +38,16 @@ public class IdentityPlatformController {
 
 	private final IdentityPlatformDirectory identityPlatformDirectory;
 
+	private final IdentityDirectoryService identityDirectoryService;
+
 	/**
 	 * 创建身份目录管理能力。
 	 * @param identityPlatformDirectory 身份平台公开的只读目录
+	 * @param identityDirectoryService 本地身份目录
 	 */
-	public IdentityPlatformController(IdentityPlatformDirectory identityPlatformDirectory) {
+	public IdentityPlatformController(IdentityPlatformDirectory identityPlatformDirectory,
+			IdentityDirectoryService identityDirectoryService) {
+		this.identityDirectoryService = identityDirectoryService;
 		this.identityPlatformDirectory = identityPlatformDirectory;
 	}
 
@@ -76,7 +82,10 @@ public class IdentityPlatformController {
 			@Parameter(description = "全域搜索词，按部门浏览时留空") @RequestParam(defaultValue = "") String q,
 			@Parameter(description = "部门标识，含全部下级部门") @RequestParam(required = false) String departmentId,
 			@Valid @ModelAttribute PageRequest pageRequest) {
-		return candidates(q, departmentId, pageRequest);
+		Slice<DirectoryUser> users = this.identityPlatformDirectory.findMemberCandidates(q, departmentId,
+				pageRequest.getPage(), pageRequest.getPageSize());
+		return DataResponse.success(new RoleMemberCandidatesVO(this.identityPlatformDirectory.issuer(),
+				users.getContent(), users.hasNext()));
 	}
 
 	/**
@@ -93,7 +102,10 @@ public class IdentityPlatformController {
 			@Parameter(description = "全域搜索词") @RequestParam(defaultValue = "") String q,
 			@Parameter(description = "部门标识") @RequestParam(required = false) String departmentId,
 			@Valid @ModelAttribute PageRequest pageRequest) {
-		return candidates(q, departmentId, pageRequest);
+		Slice<DirectoryUser> users = this.identityPlatformDirectory.findMemberCandidates(q, departmentId,
+				pageRequest.getPage(), pageRequest.getPageSize());
+		return DataResponse.success(new RoleMemberCandidatesVO(this.identityPlatformDirectory.issuer(),
+				this.identityDirectoryService.withLocalRecordTimes(users.getContent()), users.hasNext()));
 	}
 
 	/**
@@ -107,20 +119,6 @@ public class IdentityPlatformController {
 	public ListResponse<DirectoryDepartment> directoryDepartments(
 			@Parameter(description = "父部门标识") @RequestParam(required = false) String parentId) {
 		return ListResponse.success(this.identityPlatformDirectory.findDepartments(parentId));
-	}
-
-	/**
-	 * 执行实时用户查询。
-	 * @param q 搜索词
-	 * @param departmentId 部门
-	 * @param pageRequest 分页
-	 * @return 用户页
-	 */
-	private DataResponse<RoleMemberCandidatesVO> candidates(String q, String departmentId, PageRequest pageRequest) {
-		Slice<DirectoryUser> users = this.identityPlatformDirectory.findMemberCandidates(q, departmentId,
-				pageRequest.getPage(), pageRequest.getPageSize());
-		return DataResponse.success(new RoleMemberCandidatesVO(this.identityPlatformDirectory.issuer(),
-				users.getContent(), users.hasNext()));
 	}
 
 	/**

@@ -1,9 +1,9 @@
 <template>
     <ont-list-page
-        :title="machine ? '机器应用' : '个人访问令牌'"
+        :title="machine ? '应用接入管理' : '个人访问令牌'"
         :description="
             machine
-                ? '每个应用使用独立的 Keycloak 服务账号。密钥在 Keycloak 轮换，机器 JWT 最长有效 5 分钟。'
+                ? '登记需要调用本枢接口的外部应用，为每个应用配置独立的 Keycloak 服务账号、业务角色和访问范围。密钥在 Keycloak 轮换，访问令牌最长有效 5 分钟。'
                 : '用于脚本调用外部只读接口，权限随本人当前授权变化。令牌仅在创建或轮换时显示一次。'
         "
         :loading="loading"
@@ -34,7 +34,7 @@
         </template>
         <ont-data-table
             :data="rows"
-            :empty-text="machine ? '尚未登记机器应用' : '尚未创建个人令牌'">
+            :empty-text="machine ? '尚未登记外部应用' : '尚未创建个人令牌'">
             <credential-column
                 label="名称"
                 prop="name"
@@ -97,6 +97,7 @@
                     {{ time(row.lastUsedAt) }}
                 </template>
             </credential-column>
+            <ont-record-columns />
             <credential-column
                 v-if="!machine || canManage('update')"
                 label="操作"
@@ -194,6 +195,7 @@ import {
     OntIcon,
     OntListPage,
     OntDataTable,
+    OntRecordColumns,
     OntConfirmDialog,
     OntManagementDialog,
     usePermissions,
@@ -302,7 +304,7 @@ async function load(target: number) {
 function saved(value: string) {
     editor.value = undefined
     token.value = value
-    if (!value) ElMessage.success('已保存机器应用')
+    if (!value) ElMessage.success('已保存应用接入配置')
     void load(1)
 }
 async function apply() {

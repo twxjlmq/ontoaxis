@@ -37,7 +37,6 @@ public class DefaultMenuAuthorizationService implements MenuAuthorizationService
 
 		return menus.stream()
 			.map(menu -> new AuthorizationMenuDTO(menu.id(), menu.parentId(), menu.name(), menu.menuType(), menu.icon(),
-					menu.entryCode(),
 					menu.accessPermissionCode() == null ? List.of() : List.of(menu.accessPermissionCode()),
 					menu.routePath(), menu.accessPermissionCode(), menu.operations()))
 			.toList();

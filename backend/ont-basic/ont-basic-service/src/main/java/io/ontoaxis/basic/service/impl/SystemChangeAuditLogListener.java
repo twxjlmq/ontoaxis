@@ -2,8 +2,7 @@ package io.ontoaxis.basic.service.impl;
 
 import io.ontoaxis.core.audit.ChangeAuditLogService;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -17,7 +16,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Component
 public final class SystemChangeAuditLogListener {
 
-	private static final Logger logger = LoggerFactory.getLogger(SystemChangeAuditLogListener.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(SystemChangeAuditLogListener.class);
 
 	private final ChangeAuditLogService changeAuditLogService;
 
@@ -37,7 +36,7 @@ public final class SystemChangeAuditLogListener {
 			this.changeAuditLogService.recordChange(change);
 		}
 		catch (RuntimeException exception) {
-			logger.warn("系统变更审计失败，分类={}", exception.getClass().getSimpleName());
+			logger.warn("系统变更审计失败，分类={}", exception);
 		}
 	}
 

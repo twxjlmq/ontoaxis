@@ -5,8 +5,7 @@ import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.basic.config.SystemInitializationProperties;
 import io.ontoaxis.basic.repository.SystemInitializationRepository;
 import io.ontoaxis.basic.service.AdministratorService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -27,7 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 public class DefaultSystemInitializationService implements IdentityInitializationService {
 
-	private static final Logger logger = LoggerFactory.getLogger(DefaultSystemInitializationService.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(DefaultSystemInitializationService.class);
 
 	private final SystemInitializationProperties systemInitializationProperties;
 

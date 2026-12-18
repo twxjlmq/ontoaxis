@@ -53,8 +53,13 @@ public class JpaPermissionRepository implements PermissionRepository {
 		// 并发启动时原子upsert只更新名称，绝不重置停用状态、主键或普通角色授权。
 		for (var definition : definitions) {
 			requireEntityManager().flush();
-			requireEntityManager().createNativeQuery(
-					"insert into sys_permission(code,name) values (:code,:name) on conflict(code) do update set name=excluded.name")
+			requireEntityManager().createNativeQuery("""
+					insert into sys_permission(code,name)
+					values (:code,:name)
+					on conflict(code) do update
+					set name=excluded.name,update_time=localtimestamp,updater_id=null,updater=null
+					where sys_permission.name is distinct from excluded.name
+					""")
 				.setParameter("code", definition.code())
 				.setParameter("name", definition.name())
 				.executeUpdate();

@@ -13,8 +13,7 @@ import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.core.security.identity.RoleAdmissionLookup;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -38,7 +37,7 @@ import org.springframework.stereotype.Component;
 @Component
 public final class ExternalAuthenticationManager implements AuthenticationManager {
 
-	private static final Logger logger = LoggerFactory.getLogger(ExternalAuthenticationManager.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(ExternalAuthenticationManager.class);
 
 	private static final Pattern PERSONAL = Pattern.compile(PersonalToken.PREFIX + "[A-Za-z0-9_-]{43}");
 
@@ -100,7 +99,7 @@ public final class ExternalAuthenticationManager implements AuthenticationManage
 			throw exception;
 		}
 		catch (RuntimeException exception) {
-			logger.debug("外部凭据校验失败，分类={}", exception.getClass().getSimpleName());
+			logger.debug("外部凭据校验失败，分类={}", exception);
 			throw rejected();
 		}
 	}

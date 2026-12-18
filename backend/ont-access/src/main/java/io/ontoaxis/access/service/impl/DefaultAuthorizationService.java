@@ -9,8 +9,7 @@ import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.authorization.AuthorizationService;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -26,7 +25,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 @Service
 public class DefaultAuthorizationService implements AuthorizationService {
 
-	private static final Logger logger = LoggerFactory.getLogger(DefaultAuthorizationService.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(DefaultAuthorizationService.class);
 
 	private static final String AUTHORIZATION_ATTRIBUTE = DefaultAuthorizationService.class.getName()
 			+ ".authorization";
@@ -65,7 +64,7 @@ public class DefaultAuthorizationService implements AuthorizationService {
 			authorization = this.authorizationDataProvider.loadAuthorization(identity);
 		}
 		catch (RuntimeException exception) {
-			logger.warn("读取有效授权失败，分类={}", exception.getClass().getSimpleName());
+			logger.warn("读取有效授权失败，分类={}", exception);
 			throw new BusinessException(503, "AUTHORIZATION_UNAVAILABLE", "授权上下文暂不可用，请稍后重试。");
 		}
 		if (request != null) {

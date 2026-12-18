@@ -113,7 +113,6 @@ test('菜单配置明确区分应用、目录、页面，并按显式类型提�
     expect(state.writes[0]).toMatchObject({
         menuType: 'APPLICATION',
         parentId: null,
-        entryCode: null,
     })
     await expect(
         page
@@ -130,7 +129,6 @@ test('菜单配置明确区分应用、目录、页面，并按显式类型提�
     expect(state.writes[1]).toMatchObject({
         menuType: 'DIRECTORY',
         parentId: 'created-1',
-        entryCode: null,
     })
     dialog = await create('业务页面')
     await dialog.locator('.el-select').nth(0).click()
@@ -154,7 +152,6 @@ test('菜单配置明确区分应用、目录、页面，并按显式类型提�
     expect(state.writes[2]).toMatchObject({
         menuType: 'PAGE',
         parentId: 'created-2',
-        entryCode: null,
         routePath: '/example/workspace',
         accessPermissionCode: 'system:menu:read',
         operations: [],

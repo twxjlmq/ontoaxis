@@ -152,6 +152,9 @@
                     :original-type-ids="originalTypeIds" />
             </el-form-item>
         </el-form>
+        <ont-record-details
+            v-if="menu?.audit"
+            :record="menu" />
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
@@ -167,6 +170,7 @@ import {
     ElSwitch,
 } from 'element-plus'
 import {
+    OntRecordDetails,
     OntIcon,
     OntManagementDialog,
     OntFormLabel,

@@ -73,7 +73,7 @@ public interface RolePermissionRepository {
 
 	/**
 	 * 批量读取普通角色与启用的权限，供应用绑定使用。
-	 * @param permissions 允许委派的外部权限
+	 * @param permissions 外部接口支持的权限编码
 	 * @return 按角色聚合的当前权限
 	 */
 	List<MachineRoleDTO> findMachineRoles(Set<String> permissions);

@@ -22,8 +22,7 @@ import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
 import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -53,7 +52,7 @@ import org.springframework.web.client.RestClientResponseException;
  */
 public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirectory {
 
-	private static final Logger logger = LoggerFactory.getLogger(KeycloakIdentityPlatformDirectory.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(KeycloakIdentityPlatformDirectory.class);
 
 	private static final int MEMBER_BATCH_SIZE = 100;
 
@@ -177,7 +176,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 			throw unavailable();
 		}
 		catch (RuntimeException exception) {
-			logger.warn("身份目录读取失败，分类={}", exception.getClass().getSimpleName());
+			logger.warn("身份目录读取失败，分类={}", exception);
 			throw unavailable();
 		}
 	}
@@ -325,25 +324,60 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	}
 
 	@Override
+	public Slice<String> findMachineClients(String query, int page, int pageSize) {
+		return budget(() -> {
+			validatePage(query, page, pageSize);
+			Set<String> reserved = reservedClients();
+			MachineClient[] clients = read("/clients?clientId={query}&search=true&first={first}&max={max}",
+					MachineClient[].class, query.strip(), (page - 1) * pageSize, pageSize + 1);
+			if (clients.length > pageSize + 1)
+				throw unavailable();
+			List<String> ids = Arrays.stream(clients)
+				.limit(pageSize)
+				.filter(client -> independent(client.clientId(), reserved) && eligible(client))
+				.map(MachineClient::clientId)
+				.distinct()
+				.toList();
+			return new SliceImpl<>(ids, PageRequest.of(page - 1, pageSize), clients.length > pageSize);
+		});
+	}
+
+	/**
+	 * @return 系统登录和只读目录使用的客户端标识
+	 */
+	private Set<String> reservedClients() {
+		ClientRegistration directory = registration();
+		ClientRegistration web = this.clientRegistrationRepository.orElseThrow(this::unavailable)
+			.findByRegistrationId("keycloak");
+		return Set.of(directory.getClientId(), web.getClientId());
+	}
+
+	/** 判断公开标识是否合法且独立于本系统客户端。 */
+	private boolean independent(String clientId, Set<String> reserved) {
+		return clientId != null && clientId.matches("[a-zA-Z0-9_.-]{1,128}") && !reserved.contains(clientId);
+	}
+
+	/** 搜索与保存使用同一组机密客户端条件，服务主体在保存时实时核实。 */
+	private boolean eligible(MachineClient client) {
+		return Boolean.TRUE.equals(client.enabled()) && Boolean.TRUE.equals(client.serviceAccountsEnabled())
+				&& Boolean.FALSE.equals(client.publicClient()) && Boolean.FALSE.equals(client.standardFlowEnabled())
+				&& Boolean.FALSE.equals(client.directAccessGrantsEnabled())
+				&& Boolean.FALSE.equals(client.implicitFlowEnabled()) && !Boolean.TRUE.equals(client.bearerOnly())
+				&& "openid-connect".equals(client.protocol());
+	}
+
+	@Override
 	public String getServiceAccountSubject(String clientId) {
 		return budget(() -> {
-			ClientRegistration directory = registration();
-			ClientRegistration web = this.clientRegistrationRepository.orElseThrow(this::unavailable)
-				.findByRegistrationId("keycloak");
-			if (clientId == null || !clientId.matches("[a-zA-Z0-9_.-]{1,128}")
-					|| directory.getClientId().equals(clientId) || web.getClientId().equals(clientId)) {
-				throw new BusinessException(400, "INVALID_MACHINE_CLIENT", "请填写独立的机器客户端标识");
+			if (!independent(clientId, reservedClients())) {
+				throw new BusinessException(400, "INVALID_MACHINE_CLIENT", "请选择独立的服务客户端");
 			}
 			MachineClient[] clients = read("/clients?clientId={clientId}&max=2", MachineClient[].class, clientId);
 			if (clients.length != 1 || !clientId.equals(clients[0].clientId()))
 				throw missing();
 			MachineClient client = clients[0];
 			id(client.id());
-			if (!Boolean.TRUE.equals(client.enabled()) || !Boolean.TRUE.equals(client.serviceAccountsEnabled())
-					|| !Boolean.FALSE.equals(client.publicClient())
-					|| !Boolean.FALSE.equals(client.standardFlowEnabled())
-					|| !Boolean.FALSE.equals(client.directAccessGrantsEnabled())
-					|| !Boolean.FALSE.equals(client.implicitFlowEnabled())) {
+			if (!eligible(client)) {
 				throw new BusinessException(400, "INVALID_MACHINE_CLIENT", "需使用启用服务账号且关闭用户登录流程的独立机密客户端");
 			}
 			User service = read("/clients/{id}/service-account-user", User.class, client.id());
@@ -367,13 +401,15 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	 * @param standardFlowEnabled 是否允许授权码
 	 * @param directAccessGrantsEnabled 是否允许密码登录
 	 * @param implicitFlowEnabled 是否允许隐式登录
+	 * @param bearerOnly 是否仅接收令牌
+	 * @param protocol 客户端协议
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
 	@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 	public record MachineClient(String id, String clientId, Boolean enabled, Boolean serviceAccountsEnabled,
 			Boolean publicClient, Boolean standardFlowEnabled, Boolean directAccessGrantsEnabled,
-			Boolean implicitFlowEnabled) {
+			Boolean implicitFlowEnabled, Boolean bearerOnly, String protocol) {
 	}
 
 	@Override

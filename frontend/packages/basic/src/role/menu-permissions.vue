@@ -4,14 +4,31 @@
         type="info"
         :closable="false" />
     <el-empty
-        v-if="!menus.length"
-        description="暂无菜单/页面目录" />
+        v-if="!ordered.length && !hasUnbound"
+        :description="keyword ? '没有匹配的菜单或操作' : '暂无菜单/页面目录'" />
     <section
         v-for="item in ordered"
         :key="item.id"
         class="ont-menu-row"
         :style="{ paddingInlineStart: `${item.depth * 16}px` }">
-        <span v-if="item.menuType !== 'PAGE'">{{ item.name }}</span>
+        <el-button
+            v-if="item.menuType === 'APPLICATION' && groups.has(item.id)"
+            class="ont-application-toggle"
+            text
+            :aria-label="(collapsed.has(item.id) ? '展开' : '折叠') + item.name"
+            :aria-expanded="!collapsed.has(item.id)"
+            @click="toggleApplication(item.id)">
+            <template #icon>
+                <ont-icon
+                    :name="
+                        collapsed.has(item.id)
+                            ? 'lucide:chevron-right'
+                            : 'lucide:chevron-down'
+                    " />
+            </template>
+            {{ item.name }}
+        </el-button>
+        <span v-else-if="item.menuType !== 'PAGE'">{{ item.name }}</span>
         <el-checkbox
             v-else
             :model-value="
@@ -53,30 +70,68 @@
     </section>
 </template>
 <script lang="ts" setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { OntIcon } from '@ontoaxis/ui'
 import { groupMenusByParent } from '../menu/tree'
-import { ElAlert, ElCheckbox, ElEmpty } from 'element-plus'
+import { ElAlert, ElButton, ElCheckbox, ElEmpty } from 'element-plus'
 import type { AuthorizationMenu } from './api'
 const props = defineProps<{
     menus: AuthorizationMenu[]
+    keyword: string
+    matchingCodes: Set<string>
+    hasUnbound: boolean
     modelValue: string[]
     disabled: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
+const groups = computed(() => groupMenusByParent(props.menus))
+const collapsedApps = ref(new Set<string>())
+const collapsedResults = ref(new Set<string>())
+const collapsed = computed(() =>
+    props.keyword ? collapsedResults.value : collapsedApps.value
+)
+watch(
+    () => props.keyword,
+    () => collapsedResults.value.clear()
+)
+function toggleApplication(id: string) {
+    if (collapsed.value.has(id)) collapsed.value.delete(id)
+    else collapsed.value.add(id)
+}
+
+// 只筛选展示行，保留命中项的应用及目录路径。授权差量始终基于完整的选择集合。
+type MenuRow = AuthorizationMenu & { depth: number }
 const ordered = computed(() => {
-    const result: (AuthorizationMenu & { depth: number })[] = [],
-        visited = new Set<string>()
-    const groups = groupMenusByParent(props.menus)
-    function visit(parentId: string | null, depth: number) {
-        for (const item of groups.get(parentId) ?? []) {
-            if (visited.has(item.id)) continue
-            visited.add(item.id)
-            result.push({ ...item, depth })
-            visit(item.id, depth + 1)
+    const matches = (text: string) => text.toLowerCase().includes(props.keyword)
+    function visit(
+        parentId: string | null,
+        depth: number,
+        showAll: boolean
+    ): MenuRow[] {
+        const rows: MenuRow[] = []
+        for (const item of groups.value.get(parentId) ?? []) {
+            const matched =
+                showAll ||
+                matches(item.name) ||
+                item.requiredPermissions.some((code) =>
+                    props.matchingCodes.has(code)
+                )
+            const operations = matched
+                ? item.operations
+                : item.operations.filter(
+                      (operation) =>
+                          matches(operation.name) ||
+                          matches(operation.operationCode) ||
+                          props.matchingCodes.has(operation.permissionCode)
+                  )
+            const children = visit(item.id, depth + 1, matched)
+            if (!matched && !operations.length && !children.length) continue
+            rows.push({ ...item, operations, depth })
+            if (!collapsed.value.has(item.id)) rows.push(...children)
         }
+        return rows
     }
-    visit(null, 0)
-    return result
+    return visit(null, 0, !props.keyword)
 })
 function toggle(codes: string[], checked: unknown) {
     const selected = new Set(props.modelValue)
@@ -88,6 +143,16 @@ function toggle(codes: string[], checked: unknown) {
 }
 </script>
 <style scoped>
+.ont-application-toggle {
+    padding-inline: 0 12px;
+    font-weight: 600;
+    font-size: var(--el-font-size-base);
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+}
+
 .ont-menu-operations {
     display: flex;
     flex-wrap: wrap;

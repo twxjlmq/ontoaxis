@@ -15,6 +15,8 @@ import io.ontoaxis.basic.entity.SysRole;
 import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.RoleRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
+import io.ontoaxis.core.audit.RecordAuditUtils;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.repository.UuidIdentifier;
@@ -133,12 +135,17 @@ public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 	}
 
 	@Override
-	public void incrementRoleVersion(String roleId, long version) {
+	public void incrementRoleVersion(String roleId, long version, WriteMetadataDTO metadata) {
 		requireEntityManager().flush();
-		int changed = requireEntityManager()
-			.createQuery("update SysRole r set r.version=r.version+1 where r.id=:id and r.version=:version")
+		int changed = requireEntityManager().createQuery("""
+				update SysRole r
+				set r.version=r.version+1, r.updaterId=:actorId, r.updater=:actorName, r.updateTime=local datetime
+				where r.id=:id and r.version=:version
+				""")
 			.setParameter("id", UuidIdentifier.normalize(roleId))
 			.setParameter("version", version)
+			.setParameter("actorId", RecordAuditUtils.actorId(metadata.actor()))
+			.setParameter("actorName", metadata.actor().recordName())
 			.executeUpdate();
 		requireEntityManager().clear();
 		assertChanged(changed);
@@ -203,7 +210,7 @@ public class RoleRepositoryOperationsImpl implements RoleRepositoryOperations {
 	 */
 	private RoleDTO snapshot(SysRole role) {
 		return new RoleDTO(role.getId().toString(), role.getCode(), role.getName(), role.getEnabled(),
-				role.getBuiltin(), role.getVersion());
+				role.getBuiltin(), role.getVersion(), RecordAuditDTO.from(role));
 	}
 
 }

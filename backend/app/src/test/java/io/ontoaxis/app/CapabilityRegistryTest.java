@@ -8,6 +8,7 @@ import io.ontoaxis.web.capability.PermissionAnnotationScanner;
 import io.ontoaxis.core.capability.PermissionDefinition;
 import io.ontoaxis.web.config.CapabilityConfiguration;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.core.security.permission.PermissionDependencies;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.framework.ProxyFactory;
@@ -90,6 +91,31 @@ class CapabilityRegistryTest {
 		registry.afterSingletonsInstantiated();
 		assertThat(registry.permissions())
 			.containsExactly(new PermissionDefinition("test:interface:read", "查看接口资源", "test"));
+	}
+
+	/** 附加依赖本身不能触发方法拦截，缺失主权限时必须在启动阶段拒绝。 */
+	@Test
+	void rejectsDependenciesWithoutPrimaryPermission() {
+		var factory = new DefaultListableBeanFactory();
+		factory.registerBeanDefinition("controller", new RootBeanDefinition(MissingPrimaryController.class));
+		assertThatThrownBy(new PermissionAnnotationScanner(factory)::scan).isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("主权限");
+	}
+
+	/**
+	 * 模拟仅声明依赖而遗漏主权限的错误配置。
+	 *
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	@RestController
+	static class MissingPrimaryController {
+
+		@GetMapping("/test/missing-primary")
+		@PermissionDependencies("test:resource:read")
+		public void read() {
+		}
+
 	}
 
 	/** 无效名称必须在启动时失败，不能发布半份目录。 */

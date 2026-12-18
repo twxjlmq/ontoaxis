@@ -65,8 +65,8 @@ public interface NotificationRepository extends Repository<SysNotification, Stri
 	 * @param pageable 分页边界
 	 * @return 按投递时间和主键倒序的消息摘要
 	 */
-	@Query(value = "select new io.ontoaxis.basic.dto.NotificationDTO(n.id,n.kind,n.sentAt,n.readAt,null) from SysNotification n where "
-			+ FILTER + " order by n.sentAt desc,n.id desc",
+	@Query(value = "select new io.ontoaxis.basic.dto.NotificationDTO(n.id,n.kind,n.sentAt,n.readAt,null,null) "
+			+ "from SysNotification n where " + FILTER + " order by n.sentAt desc,n.id desc",
 			countQuery = "select count(n) from SysNotification n where " + FILTER)
 	Page<NotificationDTO> findNotifications(String issuer, String subject, boolean unreadOnly, Pageable pageable);
 
@@ -85,7 +85,8 @@ public interface NotificationRepository extends Repository<SysNotification, Stri
 	 * @param id 消息标识
 	 * @return 不可见或不存在时为空
 	 */
-	@Query("select new io.ontoaxis.basic.dto.NotificationDTO(n.id,n.kind,n.sentAt,n.readAt,role.name) from SysNotification n left join SysRole role on n.kind=ROLE_ASSIGNED and role.id=n.sourceId where "
+	@Query("select new io.ontoaxis.basic.dto.NotificationDTO(n.id,n.kind,n.sentAt,n.readAt,role.name,n.automationText) "
+			+ "from SysNotification n left join SysRole role on n.kind=ROLE_ASSIGNED and role.id=n.sourceId where "
 			+ VISIBLE + " and n.id=:id")
 	Optional<NotificationDTO> findNotification(String issuer, String subject, String id);
 
@@ -100,5 +101,34 @@ public interface NotificationRepository extends Repository<SysNotification, Stri
 	@Query("update SysNotification n set n.readAt=:now where " + VISIBLE
 			+ " and n.readAt is null and (:id is null or n.id=:id)")
 	void updateReadTime(String issuer, String subject, String id, OffsetDateTime now);
+
+	/**
+	 * 按自动化运行去重，重试时不因接收偏好变化改写此前结论。
+	 * @param issuer 身份签发者
+	 * @param subject 规则负责人
+	 * @param runId 运行标识
+	 * @param content 规则负责人填写的纯文本
+	 */
+	@Modifying
+	@Query(value = """
+			insert into sys_notification (issuer,subject,kind,source_id,automation_text,attempts,delivery_status)
+			select :issuer,:subject,'AUTOMATION',:runId,:content,1,
+			       case when coalesce((select automation_notifications from sys_identity
+			                where issuer=:issuer and subject=:subject),true) then 'DELIVERED' else 'MUTED' end
+			on conflict (issuer,subject,kind,source_id,granted_at) do nothing
+			""", nativeQuery = true)
+	void insertAutomationNotice(String issuer, String subject, String runId, String content);
+
+	/**
+	 * @param issuer 身份签发者
+	 * @param subject 规则负责人
+	 * @param runId 自动化运行标识
+	 * @return 此次运行的首次投递结果
+	 */
+	@Query("""
+			select n.deliveryStatus from SysNotification n
+			where n.issuer=:issuer and n.subject=:subject and n.kind=AUTOMATION and n.sourceId=:runId
+			""")
+	String getAutomationDeliveryStatus(String issuer, String subject, String runId);
 
 }

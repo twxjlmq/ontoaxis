@@ -2,6 +2,8 @@
 
 [需求索引](../OntoAxis_需求文档.md) · [公共契约](contracts.md) · [交付与待确认事项](delivery.md)
 
+[首期设计、计算语义及延期风险样例](../design/logic.md)
+
 - 实现归属：ont-logic
 - 需求编号：FUN
 

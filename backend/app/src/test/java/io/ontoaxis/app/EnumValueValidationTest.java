@@ -29,12 +29,14 @@ class EnumValueValidationTest {
 			var validator = factory.getValidator();
 			for (MenuType type : MenuType.values()) {
 				assertThat(validator.validate(new TextValue(type.name()))).isEmpty();
-				assertThat(validator.validate(new SaveMenuVO(null, type.name(), "菜单", "Menu", 0, true, null)))
+				assertThat(validator
+					.validate(new SaveMenuVO(null, type.name(), "菜单", "Menu", 0, true, null, null, List.of())))
 					.isEmpty();
 			}
 			for (String value : List.of("", " ", "application", " APPLICATION", "PAGE ", "0", "ENTRY", "BUTTON")) {
 				assertThat(validator.validate(new TextValue(value))).hasSize(1);
-				assertThat(validator.validate(new SaveMenuVO(null, value, "菜单", "Menu", 0, true, null)))
+				assertThat(
+						validator.validate(new SaveMenuVO(null, value, "菜单", "Menu", 0, true, null, null, List.of())))
 					.extracting(violation -> violation.getPropertyPath().toString())
 					.contains("menuType");
 			}

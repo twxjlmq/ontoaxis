@@ -1,60 +1,52 @@
 <template>
+    <div
+        :class="{ 'directory-list': usage === 'directory' }"
+        class="directory-search">
+        <ont-list-search
+            v-model="filters"
+            :fields="fields"
+            :loading="searching"
+            :disabled="busy"
+            @search="search"
+            v-slot="{ field, filters: values }">
+            <el-input
+                v-if="field === 'query'"
+                v-model="values.query"
+                maxlength="128"
+                aria-label="全局搜索"
+                placeholder="输入姓名或用户名"
+                :disabled="busy"
+                clearable
+                @input="values.departmentId = undefined" />
+            <el-tree-select
+                v-else
+                :key="treeVersion"
+                v-model="values.departmentId"
+                :props="treeProps"
+                node-key="id"
+                lazy
+                check-strictly
+                clearable
+                :load="loadDepartmentNodes"
+                :disabled="busy"
+                aria-label="筛选部门"
+                placeholder="筛选部门"
+                @change="values.query = ''" />
+        </ont-list-search>
+        <p
+            v-if="departmentError"
+            role="alert">
+            {{ departmentError }}
+            <el-button @click="retryTree">
+                <template #icon><ont-icon name="lucide:rotate-cw" /></template>
+                重试部门目录
+            </el-button>
+        </p>
+    </div>
     <el-form
         class="ont-dialog-form"
-        :class="{ 'directory-list': usage === 'directory' }"
         label-position="top"
-        @submit.prevent="search">
-        <div class="ont-form-grid">
-            <el-form-item label="筛选部门">
-                <el-tree-select
-                    :key="treeVersion"
-                    v-model="departmentId"
-                    :props="treeProps"
-                    node-key="id"
-                    lazy
-                    check-strictly
-                    clearable
-                    :load="loadDepartmentNodes"
-                    :disabled="busy"
-                    aria-label="筛选部门"
-                    placeholder="全部用户"
-                    class="ont-field-control"
-                    @change="browseDepartment" />
-                <p
-                    v-if="departmentError"
-                    role="alert">
-                    {{ departmentError }}
-                    <el-button @click="retryTree">
-                        <template #icon>
-                            <ont-icon name="lucide:rotate-cw" />
-                        </template>
-                        重试部门目录
-                    </el-button>
-                </p>
-            </el-form-item>
-            <el-form-item label="全局搜索">
-                <el-input
-                    v-model="q"
-                    class="ont-field-control"
-                    maxlength="128"
-                    placeholder="输入姓名或用户名"
-                    :disabled="busy"
-                    clearable
-                    @clear="search">
-                    <template #append>
-                        <el-button
-                            native-type="submit"
-                            :loading="searching"
-                            :disabled="busy">
-                            <template #icon>
-                                <ont-icon name="lucide:search" />
-                            </template>
-                            搜索用户
-                        </el-button>
-                    </template>
-                </el-input>
-            </el-form-item>
-        </div>
+        @submit.prevent>
         <slot :users="candidates?.users ?? []" />
     </el-form>
     <p
@@ -97,14 +89,8 @@
 </template>
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue'
-import {
-    ElButton,
-    ElForm,
-    ElFormItem,
-    ElInput,
-    ElTreeSelect,
-} from 'element-plus'
-import { OntIcon } from '@ontoaxis/ui'
+import { ElButton, ElForm, ElInput, ElTreeSelect } from 'element-plus'
+import { OntIcon, OntListSearch } from '@ontoaxis/ui'
 import { failureMessage } from '@ontoaxis/web'
 import { fetchMemberCandidates } from '../role/api'
 import { useDepartmentTree } from '../role/use-department-tree'
@@ -113,10 +99,17 @@ const candidates =
     defineModel<Awaited<ReturnType<typeof fetchMemberCandidates>>>()
 const searching = defineModel<boolean>('searching', { default: false })
 const emit = defineEmits<{ issuerChange: [] }>()
+const fields = [
+    { key: 'query', label: '全局搜索' },
+    { key: 'departmentId', label: '筛选部门' },
+] as const
+const filters = ref({
+    query: '',
+    departmentId: undefined as string | undefined,
+})
 const departmentId = ref<string>(),
     page = ref(1),
-    candidateError = ref(''),
-    q = ref('')
+    candidateError = ref('')
 const {
     departmentError,
     treeVersion,
@@ -128,19 +121,13 @@ const {
 let issuer = ''
 let searchSequence = 0
 let query = ''
-function browseDepartment() {
-    q.value = ''
-    query = ''
-    void loadCandidates(1)
-}
 function retryTree() {
-    departmentId.value = undefined
+    filters.value.departmentId = undefined
     retryDepartments()
-    browseDepartment()
 }
 function search() {
-    departmentId.value = undefined
-    query = q.value.trim()
+    departmentId.value = filters.value.departmentId
+    query = filters.value.query.trim()
     void loadCandidates(1)
 }
 async function loadCandidates(requestedPage: number) {
@@ -169,10 +156,14 @@ async function loadCandidates(requestedPage: number) {
     }
 }
 
+defineExpose({ refresh: () => loadCandidates(page.value) })
 onMounted(() => loadCandidates(1))
 </script>
 <style scoped>
-.directory-list :deep(.ont-form-grid) {
+.directory-search {
+    margin-bottom: 18px;
+}
+.directory-list {
     padding: 16px 20px 0;
 }
 .directory-list ~ .ont-member-pages,

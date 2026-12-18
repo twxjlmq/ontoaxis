@@ -10,8 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.ontoaxis.core.audit.SessionAudit;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
@@ -27,7 +26,7 @@ import org.springframework.security.web.authentication.logout.SecurityContextLog
  */
 public class AuthorizationValidatingSuccessHandler implements AuthenticationSuccessHandler {
 
-	private static final Logger logger = LoggerFactory.getLogger(AuthorizationValidatingSuccessHandler.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(AuthorizationValidatingSuccessHandler.class);
 
 	private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 
@@ -65,7 +64,7 @@ public class AuthorizationValidatingSuccessHandler implements AuthenticationSucc
 			this.authorizationDataProvider.loadAuthorization(AuthenticatedIdentity.fromOidcUser(user));
 		}
 		catch (RuntimeException exception) {
-			logger.warn("登录授权读取失败，分类={}", exception.getClass().getSimpleName());
+			logger.warn("登录授权读取失败，分类={}", exception);
 			SessionAudit.AUTHORIZATION_FAILURE.publish(this.applicationEventPublisher, authentication);
 			this.logoutHandler.logout(request, response, authentication);
 			response.sendRedirect(this.failureUrl);

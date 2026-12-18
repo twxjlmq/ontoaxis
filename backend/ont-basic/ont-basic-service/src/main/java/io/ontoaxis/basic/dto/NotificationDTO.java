@@ -11,9 +11,10 @@ import io.ontoaxis.basic.event.NotificationKind;
  * @param sentAt 投递时间
  * @param readAt 首次阅读时间
  * @param roleName 详情中仍可见的角色名
+ * @param automationText 详情中规则负责人自行配置的提示
  * @author 乌草坡
  * @since 0.1.0
  */
 public record NotificationDTO(String id, NotificationKind kind, OffsetDateTime sentAt, OffsetDateTime readAt,
-		String roleName) {
+		String roleName, String automationText) {
 }

@@ -42,6 +42,12 @@ public class SysSubjectRole implements OntoEntity<SysSubjectRole.Key>, Auditable
 	@Column(name = "granted_at", nullable = false, comment = "角色关联建立时间，存储带时区时间点")
 	private OffsetDateTime grantedAt;
 
+	@Column(name = "creator", length = 255, comment = "授予角色的操作人")
+	private String creator;
+
+	@Column(name = "creator_id", length = 50, comment = "授予角色的操作人标识")
+	private String creatorId;
+
 	/** JPA实例化入口，业务使用仓储创建并映射不可变快照。 */
 	public SysSubjectRole() {
 	}

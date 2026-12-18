@@ -69,7 +69,7 @@ Controller入口以RequiresPermission声明功能编码及目标参数/数据来
 
 例如甲乙都读取版本1，乙将权限从A调整为A+B并保存为版本2；甲从旧页面保存A+C时，若不检查版本就会无意撤销B。版本检查只在提交时执行，不阻止任一人查看或修改。
 
-成员分配和撤销都是增量命令，不传角色 version，不推进角色版本。分配提交 issuer 和 subjects，兼容旧版 issuer 和 subject。撤销仍按 issuer 和 subject 逐人操作。入口鉴权后，写事务锁定角色、复核版本并保护最后一名管理员。关联唯一约束防重复，只有真实关联变化才记录成功审计。权限grant/revoke/change增量接口已按同样的幂等语义提供；权限真实变化递增服务器角色版本，以使旧replace失效。
+成员分配和撤销都是增量命令，不传角色 version，不推进角色版本。分配提交 issuer 和 subjects，单人也使用数组。撤销仍按 issuer 和 subject 逐人操作。入口鉴权后，写事务锁定角色、复核版本并保护最后一名管理员。关联唯一约束防重复，只有真实关联变化才记录成功审计。权限grant/revoke/change增量接口已按同样的幂等语义提供；权限真实变化递增服务器角色版本，以使旧replace失效。
 
 仓储职责拆分、String ID及“身份引用”“授权和管理审计”的具体含义，见[访问管理持久化说明](access-persistence.md)。
 
@@ -81,4 +81,4 @@ Controller入口以RequiresPermission声明功能编码及目标参数/数据来
 
 管理Controller公开入口声明RequiresPermission及明确目标参数/数据来源，access统一检查功能权限、数据范围及委派/admin等声明约束；业务Service无权限注解、调用者判断或安全上下文，只处理版本、最后管理员等业务不变量及事务和资源粒度并发保护。审计actor为可信入口独立参数，详见[权限设计](authorization.md)。
 
-实际页面在Vue Router中实现。菜单管理手填站内routePath、选择页面访问编码，再选择统一操作类型及已注册操作权限。前端不维护第二份page-entries，后端不保存前端页面目录；旧entryCode不再作为路由和鉴权来源。导航由access按有效权限及菜单配置过滤，按钮通过稳定操作标识及同一有效权限控制。具体契约、约束与验收以[新菜单配置设计](operation-type-menu-configuration.md)为准。
+实际页面在Vue Router中实现。菜单管理手填站内routePath、选择页面访问编码，再选择统一操作类型及已注册操作权限。前端不维护第二份page-entries，后端不保存前端页面目录。导航由access按有效权限及菜单配置过滤，按钮通过稳定操作标识及同一有效权限控制。具体契约、约束与验收以[新菜单配置设计](operation-type-menu-configuration.md)为准。

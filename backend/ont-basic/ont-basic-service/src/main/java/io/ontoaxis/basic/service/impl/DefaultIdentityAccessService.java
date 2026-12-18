@@ -14,6 +14,7 @@ import io.ontoaxis.basic.repository.SubjectRoleRepository;
 import io.ontoaxis.basic.repository.impl.IdentityAccessStore;
 import io.ontoaxis.basic.service.IdentityAccessService;
 import io.ontoaxis.basic.service.IdentityDirectoryService;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.security.identity.DirectoryDepartment;
@@ -67,7 +68,9 @@ public class DefaultIdentityAccessService implements IdentityAccessService {
 		List<DirectoryDepartment> groups = this.identityPlatformDirectory.findUserDepartments(subject);
 		Set<String> groupIds = groups.stream().map(DirectoryDepartment::id).collect(Collectors.toSet());
 		SysIdentity local = this.identityAccessStore.findIdentity(issuer, subject).orElse(null);
-		return new DirectoryDetailDTO(issuer, user, groups,
+		DirectoryUser detail = local == null ? user : new DirectoryUser(user.id(), user.username(), user.displayName(),
+				user.enabled(), RecordAuditDTO.from(local));
+		return new DirectoryDetailDTO(issuer, detail, groups,
 				user.enabled() ? this.subjectRoleRepository.findGrants(issuer, subject, groupIds) : List.of(),
 				local != null && local.isSuspended(), local == null ? 0 : local.getAccessVersion());
 	}
@@ -81,7 +84,7 @@ public class DefaultIdentityAccessService implements IdentityAccessService {
 		this.roleRepositoryOperations.getRoleByIdForUpdate(admin.id());
 		if (suspended && this.subjectRoleRepository.isAdministrator(target))
 			throw new BusinessException(409, "ADMIN_ACCESS", "请先撤销该用户的管理员角色");
-		this.identityDirectoryService.syncVerifiedIdentity(target);
+		this.identityDirectoryService.syncVerifiedIdentity(target, metadata.actor());
 		this.identityAccessStore.changeAccess(target, suspended, version, metadata);
 	}
 

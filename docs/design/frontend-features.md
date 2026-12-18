@@ -31,4 +31,4 @@ apps/ontoaxis-web/src/layout下的application-rail、application-home、applicat
 
 apps/ontoaxis-web/src/settings/index.vue组合已有角色和菜单管理能力，路由/settings；顶部和左下都有固定入口，不依赖动态菜单。已登录但无管理权限时展示提示，卡片依原功能权限过滤，不能借authenticatedOnly壳进入受保护页面。产品显示品牌统一OntoAxis，详见[工作台设置入口](application-workspace.md#品牌和系统设置入口)。
 
-菜单不再选择entryCode，改为手填routePath及配置操作绑定；按钮与导航契约见[操作类型与菜单配置](operation-type-menu-configuration.md)。
+菜单通过 routePath 配置站内路由，并绑定操作权限；按钮与导航契约见[操作类型与菜单配置](operation-type-menu-configuration.md)。

@@ -9,6 +9,9 @@
         </div>
         <p>排序 {{ dictionary.sortOrder }}</p>
         <p class="remark">{{ dictionary.remark || '暂无备注' }}</p>
+        <ont-record-details
+            v-if="dictionary?.audit"
+            :record="dictionary" />
         <template #footer>
             <el-button @click="emit('close')">
                 <template #icon><ont-icon name="lucide:x" /></template>
@@ -19,7 +22,12 @@
 </template>
 <script setup lang="ts">
 import { ElButton } from 'element-plus'
-import { OntIcon, OntManagementDialog, OntStatusTag } from '@ontoaxis/ui'
+import {
+    OntRecordDetails,
+    OntIcon,
+    OntManagementDialog,
+    OntStatusTag,
+} from '@ontoaxis/ui'
 import type { Dictionary } from './api'
 defineProps<{ dictionary: Dictionary }>()
 const emit = defineEmits<{ close: [] }>()

@@ -3,6 +3,7 @@
         title="用户与组织"
         description="实时查看 Keycloak 用户、直属群组和角色来源。选择部门时包含全部下级人员。">
         <directory-browser
+            ref="browser"
             usage="directory"
             v-model:searching="loading"
             v-slot="{ users }">
@@ -26,6 +27,7 @@
                         </el-tag>
                     </template>
                 </user-column>
+                <ont-record-columns time-only />
                 <user-column
                     label="操作"
                     width="100">
@@ -48,19 +50,26 @@
                 v-if="subject"
                 :subject="subject"
                 :administrator="administrator"
+                @changed="browser?.refresh()"
                 @close="subject = ''" />
         </template>
     </ont-list-page>
 </template>
 <script lang="ts" setup>
-import { ref } from 'vue'
+import { ref, useTemplateRef } from 'vue'
 import { ElTag, ElButton, ElTableColumn } from 'element-plus'
-import { OntListPage, OntDataTable, OntIcon } from '@ontoaxis/ui'
+import {
+    OntListPage,
+    OntDataTable,
+    OntRecordColumns,
+    OntIcon,
+} from '@ontoaxis/ui'
 import type { DirectoryUser } from '../role/api'
 import DirectoryBrowser from './browser.vue'
 import DirectoryDetail from './view.vue'
 defineProps<{ administrator: boolean }>()
 const UserColumn = ElTableColumn<DirectoryUser>
+const browser = useTemplateRef('browser')
 const loading = ref(false),
     subject = ref('')
 </script>

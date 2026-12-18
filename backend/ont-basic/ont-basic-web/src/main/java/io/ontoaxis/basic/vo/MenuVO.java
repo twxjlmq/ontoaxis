@@ -2,9 +2,10 @@ package io.ontoaxis.basic.vo;
 
 import java.util.List;
 
-import io.ontoaxis.core.dto.MenuOperationBindingDTO;
-import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.basic.dto.MenuDTO;
+import io.ontoaxis.core.dto.MenuOperationBindingDTO;
+import io.ontoaxis.core.dto.RecordAuditDTO;
+import io.ontoaxis.core.enums.MenuType;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -17,10 +18,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param icon 受支持的图标编码
  * @param sortOrder 同级排序值
  * @param enabled 是否显示导航，不作为授权开关
- * @param entryCode 已废弃的保留入口编码，不作为路由或授权来源
- * @param routePath 站内绝对路由，目录或待重配旧页面为空
+ * @param routePath 站内绝对路由，应用和目录为空
  * @param accessPermissionCode 页面读取权限，目录为空
  * @param operations 当前菜单操作绑定
+ * @param audit 创建和修改记录，缺失时为空
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -33,24 +34,15 @@ public record MenuVO(@Schema(description = "菜单稳定标识", requiredMode = 
 		@Schema(description = "受支持的图标编码", requiredMode = Schema.RequiredMode.REQUIRED) String icon,
 		@Schema(description = "同级排序值", requiredMode = Schema.RequiredMode.REQUIRED) int sortOrder,
 		@Schema(description = "是否显示导航，不作为授权开关", requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
-		@Schema(description = "已废弃的保留入口编码，不作为路由或授权来源", requiredMode = Schema.RequiredMode.REQUIRED,
-				nullable = true) String entryCode,
-		@Schema(description = "站内绝对路由，目录或待重配旧页面为空", requiredMode = Schema.RequiredMode.REQUIRED,
+		@Schema(description = "站内绝对路由，应用和目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
 				nullable = true) String routePath,
 		@Schema(description = "页面读取权限，目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
 				nullable = true) String accessPermissionCode,
 		@Schema(description = "当前菜单操作绑定",
-				requiredMode = Schema.RequiredMode.REQUIRED) List<MenuOperationBindingDTO> operations) {
+				requiredMode = Schema.RequiredMode.REQUIRED) List<MenuOperationBindingDTO> operations,
+		@Schema(description = "创建和修改记录", nullable = true) RecordAuditDTO audit) {
 	public MenuVO {
 		operations = operations == null ? List.of() : List.copyOf(operations);
-	}
-
-	/**
-	 * 兼容历史配置快照，缺少路由时访问层失败关闭。
-	 */
-	public MenuVO(String id, String parentId, MenuType menuType, String name, String icon, int sortOrder,
-			boolean enabled, String entryCode) {
-		this(id, parentId, menuType, name, icon, sortOrder, enabled, entryCode, null, null, List.of());
 	}
 
 	/**
@@ -60,7 +52,6 @@ public record MenuVO(@Schema(description = "菜单稳定标识", requiredMode = 
 	 */
 	public static MenuVO fromDTO(MenuDTO model) {
 		return new MenuVO(model.id(), model.parentId(), model.menuType(), model.name(), model.icon(), model.sortOrder(),
-				model.enabled(), model.entryCode(), model.routePath(), model.accessPermissionCode(),
-				model.operations());
+				model.enabled(), model.routePath(), model.accessPermissionCode(), model.operations(), model.audit());
 	}
 }

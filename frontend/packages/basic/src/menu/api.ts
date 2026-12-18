@@ -1,6 +1,7 @@
 import { parsePermission, type Permission } from '../permission'
 import type { components } from '@ontoaxis/contract/management'
 import {
+    parseRecordAudit,
     requestJson,
     record,
     string,
@@ -17,13 +18,13 @@ function parseMenu(value: unknown): Menu {
     const menuType = parseMenuType(data.menuType)
     return {
         id: string(data.id),
+        audit: parseRecordAudit(data.audit),
         parentId: nullableString(data.parentId),
         menuType,
         name: string(data.name),
         icon: string(data.icon),
         sortOrder: integer(data.sortOrder),
         enabled: boolean(data.enabled),
-        entryCode: nullableString(data.entryCode),
         routePath: nullableString(data.routePath),
         accessPermissionCode: nullableString(data.accessPermissionCode),
         operations: list(data.operations, parseMenuOperation),

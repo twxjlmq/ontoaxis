@@ -221,7 +221,8 @@ class AuthorizationDeltaTest {
 			rolePermissionService.grantRolePermissions(manager.id(), List.of(RolePermissions.MANAGE_PERMISSION, ONE),
 					BusinessWriteFixtures.metadata());
 			identityDirectoryService.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "limited", "受限管理者"));
-			roleMemberService.assignRoleMember(manager.id(), ISSUER, "limited", BusinessWriteFixtures.metadata());
+			roleMemberService.assignRoleMembers(manager.id(), ISSUER, List.of("limited"),
+					BusinessWriteFixtures.metadata());
 			login("limited");
 			assertThatThrownBy(
 					() -> entry.grant(target.id(), new io.ontoaxis.basic.vo.RolePermissionDeltaVO(List.of(TWO))))
@@ -355,7 +356,7 @@ class AuthorizationDeltaTest {
 					var permissionCatalogService = context.getBean(PermissionCatalogService.class);
 					permissionCatalogService.synchronizeCapabilities();
 					identityDirectoryService.syncVerifiedIdentity(new AuthenticatedIdentity(ISSUER, "second", "第二管理员"));
-					roleMemberService.assignRoleMember(roleId(context, "system_admin"), ISSUER, "second",
+					roleMemberService.assignRoleMembers(roleId(context, "system_admin"), ISSUER, List.of("second"),
 							BusinessWriteFixtures.metadata());
 					assertions.accept(context);
 				});

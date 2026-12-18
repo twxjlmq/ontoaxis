@@ -52,7 +52,7 @@
                     size="large"
                     class="ont-login-action"
                     :disabled="isSubmitting"
-                    @click="navigateToLogin">
+                    @click="startLogin">
                     登录 OntoAxis
                     <ont-icon
                         class="el-icon--right"
@@ -86,6 +86,14 @@ import { HttpError, navigateToLogin, submitLogout } from '@ontoaxis/web'
 import { fetchCurrentUser } from './api'
 
 defineOptions({ name: 'OntLoginPage' })
+const props = defineProps<{ beforeWorkspace?: () => Promise<void> }>()
+const emit = defineEmits<{ beforeLogin: [retry: boolean] }>()
+let retry = false
+
+function startLogin() {
+    emit('beforeLogin', retry)
+    navigateToLogin()
+}
 
 const currentUser = ref<components['schemas']['CurrentUserView'] | null>(null)
 const isLoading = ref(true)
@@ -96,16 +104,20 @@ const errorMessage = ref('')
 async function loadSession(): Promise<void> {
     isLoading.value = true
     hasLoadError.value = false
-    errorMessage.value = new URLSearchParams(window.location.search).has(
-        'loginError'
-    )
+    const url = new URL(window.location.href)
+    retry = retry || url.searchParams.has('loginError')
+    errorMessage.value = retry
         ? '登录未完成，请重试或联系管理员确认访问权限。'
         : ''
-    // 错误标识读取后清除，不将身份平台错误参数保留在页面地址中。
-    if (window.location.search)
-        window.history.replaceState(null, '', window.location.pathname)
+    if (url.searchParams.has('loginError')) {
+        url.searchParams.delete('loginError')
+        window.history.replaceState(window.history.state, '', url.href)
+    }
     try {
-        currentUser.value = await fetchCurrentUser()
+        const user = await fetchCurrentUser()
+        await props.beforeWorkspace?.()
+        retry = false
+        currentUser.value = user
     } catch (error) {
         currentUser.value = null
         if (!(error instanceof HttpError && error.status === 401)) {

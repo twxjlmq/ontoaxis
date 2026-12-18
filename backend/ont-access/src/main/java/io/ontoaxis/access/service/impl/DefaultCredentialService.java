@@ -2,6 +2,7 @@ package io.ontoaxis.access.service.impl;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -16,8 +17,10 @@ import io.ontoaxis.access.repository.AccessCredentialRepository;
 import io.ontoaxis.access.security.CredentialScopes;
 import io.ontoaxis.access.security.PersonalToken;
 import io.ontoaxis.access.service.CredentialService;
+import io.ontoaxis.core.audit.RecordAuditUtils;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.dto.UserDataScopeDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
@@ -32,7 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 个人令牌与机器应用的凭据生命周期的业务实现。
+ * 个人令牌与接入应用的凭据生命周期的业务实现。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -47,7 +50,7 @@ public class DefaultCredentialService implements CredentialService {
 	private final MachineRoleProvider machineRoleProvider;
 
 	/**
-	 * 注入个人令牌与机器应用的凭据生命周期的依赖。
+	 * 注入个人令牌与接入应用的凭据生命周期的依赖。
 	 * @param accessCredentialRepository 无数据库时不可管理凭据
 	 * @param applicationEventPublisher 提交后审计事件
 	 * @param machineRoleProvider 业务角色授权来源
@@ -68,6 +71,15 @@ public class DefaultCredentialService implements CredentialService {
 					PageRequest.of(page - 1, size));
 		return new AccessPage<>(result.getContent().stream().map(this::toCredentialDTO).toList(),
 				result.getTotalElements());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<String> availableClients(String issuer, List<String> ids) {
+		if (ids.isEmpty())
+			return List.of();
+		Set<String> registered = requireRepository().registeredClientIds(issuer, ids);
+		return ids.stream().filter(id -> !registered.contains(id)).toList();
 	}
 
 	@Override
@@ -235,7 +247,7 @@ public class DefaultCredentialService implements CredentialService {
 	 * @param actor 当前操作人
 	 * @param id 目标凭据标识
 	 * @param version 预期版本
-	 * @param machine 是否管理机器应用
+	 * @param machine 是否管理接入应用
 	 * @return 已锁定的匹配凭据
 	 */
 	private OntAccessCredential lockCredential(AuthenticatedIdentity actor, String id, long version, boolean machine) {
@@ -250,11 +262,17 @@ public class DefaultCredentialService implements CredentialService {
 
 	/**
 	 * 新增或更新凭据并发布脱敏的管理变更。
-	 * @param value 个人令牌或机器应用
+	 * @param value 个人令牌或接入应用
 	 * @param actor 当前操作人
 	 * @param operation 管理操作编码
 	 */
 	private void saveCredential(OntAccessCredential value, AuthenticatedIdentity actor, String operation) {
+		if (value.getCreateTime() == null) {
+			RecordAuditUtils.created(value, actor);
+		}
+		else {
+			RecordAuditUtils.updated(value, actor);
+		}
 		OntAccessCredential saved = requireRepository().saveAndFlush(value);
 		publishCredentialAudit(saved.getClientId() == null ? "PERSONAL_TOKEN" : "MACHINE_APPLICATION", saved.getId(),
 				saved.getVersion(), actor, operation, Map.of("name", saved.getName(), "scopes", decodeScopes(saved),
@@ -273,7 +291,7 @@ public class DefaultCredentialService implements CredentialService {
 	private void publishCredentialAudit(String resource, String id, long version, AuthenticatedIdentity actor,
 			String operation, Map<String, Object> state) {
 		this.applicationEventPublisher.publishEvent(new ChangeAuditLogDTO(resource, id, operation, actor,
-				"PERSONAL_TOKEN".equals(resource) ? "个人访问令牌" : "机器应用", null, state, null, version));
+				"PERSONAL_TOKEN".equals(resource) ? "个人访问令牌" : "接入应用", null, state, null, version));
 	}
 
 	/**
@@ -284,7 +302,8 @@ public class DefaultCredentialService implements CredentialService {
 	private CredentialDTO toCredentialDTO(OntAccessCredential value) {
 		return new CredentialDTO(value.getId(), value.getOwnerSubject(), value.getOwnerName(), value.getName(),
 				decodeScopes(value), value.getClientId(), value.getRoleId(), value.getPurpose(), value.getValidAfter(),
-				value.getExpiresAt(), value.getRevokedAt(), value.getLastUsedAt(), value.getVersion());
+				value.getExpiresAt(), value.getRevokedAt(), value.getLastUsedAt(), value.getVersion(),
+				RecordAuditDTO.from(value));
 	}
 
 	/**

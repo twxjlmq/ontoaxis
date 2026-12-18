@@ -39,6 +39,12 @@ export function useWorkspace() {
                 description: '管理角色、成员及功能权限。',
             },
             {
+                name: 'system.llm-providers',
+                title: 'LLM 提供商',
+                icon: 'lucide:bot',
+                description: '注册模型提供商，维护可用模型并测试连接。',
+            },
+            {
                 name: 'system.menus',
                 title: '菜单管理',
                 icon: 'lucide:panels-top-left',
@@ -72,8 +78,14 @@ export function useWorkspace() {
                 description: '维护字典和多层字典项。',
             },
             {
+                name: 'system.tasks',
+                title: '任务管理',
+                icon: 'lucide:list-checks',
+                description: '查看本人发起的后台任务、执行进度和结果。',
+            },
+            {
                 name: 'system.machine-applications',
-                title: '机器应用',
+                title: '应用接入管理',
                 icon: 'lucide:blocks',
                 description: '管理服务账号的角色、访问范围和启用状态。',
             },
@@ -202,7 +214,8 @@ export function useWorkspace() {
         }
     }
     watch(
-        () => route.path,
+        // 新建后补入资源 ID 时保留当前画布、选中项和撤销历史。
+        () => (route.meta.designerList ? route.name : route.path),
         () => {
             search.value = ''
             menuOpen.value = false
@@ -215,6 +228,15 @@ export function useWorkspace() {
             search.value = ''
             menuOpen.value = false
         }
+    )
+    watch(
+        pageTitle,
+        (title) => {
+            document.title = route.meta.designerList
+                ? title + ' · OntoAxis'
+                : 'OntoAxis'
+        },
+        { immediate: true }
     )
     onMounted(() => {
         void refresh()

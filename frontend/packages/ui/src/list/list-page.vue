@@ -1,41 +1,46 @@
 <template>
-    <section class="ont-list-page">
+    <section
+        class="ont-list-page"
+        :class="{ 'ont-list-split': $slots.sidebar }">
         <header class="ont-list-heading">
             <h2>{{ title }}</h2>
             <p v-if="description">{{ description }}</p>
         </header>
+        <slot name="sidebar" />
         <el-card
             class="ont-list-card"
             body-class="ont-card-table">
             <template
                 v-if="searchLabel || $slots.filters || $slots.actions"
                 #header>
-                <form
-                    class="ont-list-toolbar"
-                    @submit.prevent="emit('search')">
+                <div class="ont-list-toolbar">
                     <div
                         v-if="searchLabel || $slots.filters"
                         class="ont-list-filters">
                         <slot name="filters">
-                            <label
-                                class="ont-list-search-field"
-                                :for="searchInputId">
-                                <span>{{ searchLabel }}</span>
-                                <el-input
-                                    :id="searchInputId"
-                                    v-model="query"
-                                    class="ont-list-search-input"
-                                    :placeholder="searchPlaceholder"
-                                    clearable />
-                            </label>
-                            <el-button
-                                native-type="submit"
-                                :loading="loading">
-                                <template #icon>
-                                    <ont-icon name="lucide:search" />
-                                </template>
-                                搜索
-                            </el-button>
+                            <form
+                                class="ont-simple-search"
+                                @submit.prevent="emit('search')">
+                                <label
+                                    class="ont-list-search-field"
+                                    :for="searchInputId">
+                                    <span>{{ searchLabel }}</span>
+                                    <el-input
+                                        :id="searchInputId"
+                                        v-model="query"
+                                        class="ont-list-search-input"
+                                        :placeholder="searchPlaceholder"
+                                        clearable />
+                                </label>
+                                <el-button
+                                    native-type="submit"
+                                    :loading="loading">
+                                    <template #icon>
+                                        <ont-icon name="lucide:search" />
+                                    </template>
+                                    搜索
+                                </el-button>
+                            </form>
                         </slot>
                     </div>
                     <div
@@ -43,7 +48,7 @@
                         class="ont-list-toolbar-actions">
                         <slot name="actions" />
                     </div>
-                </form>
+                </div>
             </template>
             <div
                 v-if="error"

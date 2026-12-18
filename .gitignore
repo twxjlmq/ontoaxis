@@ -11,6 +11,7 @@ frontend/apps/ontoaxis-web/dist/
 *.log
 
 .local/
+/config/application.properties
 
 frontend/test-results/
 frontend/playwright-report/

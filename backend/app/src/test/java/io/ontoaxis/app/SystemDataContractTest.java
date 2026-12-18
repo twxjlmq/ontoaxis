@@ -34,10 +34,10 @@ class SystemDataContractTest {
 	/** 展示对象隔离持久化类型，序列化字段和原有契约保持一致。 */
 	@Test
 	void preservesResponseJsonWhenMappingModelsToViews() {
-		var role = new RoleDTO("role", "reader", "读取者", true, false, 3);
-		var identity = new IdentityDTO("issuer", "subject", "username", "姓名");
-		var menu = new MenuDTO("menu", null, MenuType.APPLICATION, "系统", "Menu", 1, true, null);
-		var type = new OperationTypeDTO("type", "read", "读取", "说明", true, true, 1);
+		var role = new RoleDTO("role", "reader", "读取者", true, false, 3, null);
+		var identity = new IdentityDTO("issuer", "subject", "username", "姓名", null);
+		var menu = new MenuDTO("menu", null, MenuType.APPLICATION, "系统", "Menu", 1, true, null, null, List.of(), null);
+		var type = new OperationTypeDTO("type", "read", "读取", "说明", true, true, 1, null);
 		assertThat(this.jsonMapper.writeValueAsString(RoleVO.fromDTO(role)))
 			.isEqualTo(this.jsonMapper.writeValueAsString(role));
 		assertThat(this.jsonMapper.writeValueAsString(IdentityVO.fromDTO(identity)))
@@ -52,20 +52,20 @@ class SystemDataContractTest {
 	@Test
 	void convertsNestedMenuOperationsWithoutLosingFields() {
 		var operation = new MenuOperationVO("type-id", "删除", "system:menu:delete", true, 2);
-		var request = new SaveMenuVO("parent", "PAGE", "菜单", "Menu", 1, true, null, "/system/menus", "system:menu:read",
+		var request = new SaveMenuVO("parent", "PAGE", "菜单", "Menu", 1, true, "/system/menus", "system:menu:read",
 				List.of(operation));
 		var dto = request.toDTO();
 		assertThat(this.jsonMapper.writeValueAsString(dto)).isEqualTo(this.jsonMapper.writeValueAsString(request));
 		assertThat(dto.operations())
 			.containsExactly(new MenuOperationDTO("type-id", "删除", "system:menu:delete", true, 2));
 		assertThat(SaveMenuVO.class.getRecordComponents()).extracting(component -> component.getName())
-			.doesNotContain("actor", "expectedTargetVersion", "authorized");
+			.doesNotContain("actor", "expectedTargetVersion", "authorized", "entryCode");
 	}
 
 	/** 提取请求类型后仍执行嵌套 Bean Validation。 */
 	@Test
 	void validatesNestedHttpOperationAfterRequestExtraction() {
-		var request = new SaveMenuVO("parent", "PAGE", "菜单", "Menu", 1, true, null, "/system/menus", "system:menu:read",
+		var request = new SaveMenuVO("parent", "PAGE", "菜单", "Menu", 1, true, "/system/menus", "system:menu:read",
 				List.of(new MenuOperationVO("type", "", "", true, -1)));
 		try (var validatorFactory = Validation.buildDefaultValidatorFactory()) {
 			assertThat(validatorFactory.getValidator().validate(request))

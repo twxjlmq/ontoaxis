@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
 
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.entity.SysRoleDataScopeTarget;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
@@ -66,7 +67,7 @@ public class JpaRoleDataScopeTargetRepository implements RoleDataScopeTargetRepo
 	}
 
 	@Override
-	public void replaceTargets(String roleId, RoleDataScopeTargetsDTO targets) {
+	public void replaceTargets(String roleId, RoleDataScopeTargetsDTO targets, WriteMetadataDTO metadata) {
 		requireEntityManager().flush();
 		requireEntityManager().createQuery("delete from SysRoleDataScopeTarget t where t.roleId=:roleId")
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
@@ -76,6 +77,7 @@ public class JpaRoleDataScopeTargetRepository implements RoleDataScopeTargetRepo
 			var target = newTarget(roleId, "USER", user.id(), user.displayName());
 			target.setUsername(user.username());
 			target.setEnabled(user.enabled());
+			metadata.applyRecordActor(target, true);
 			requireEntityManager().persist(target);
 		}
 		for (var department : targets.departments()) {
@@ -83,6 +85,7 @@ public class JpaRoleDataScopeTargetRepository implements RoleDataScopeTargetRepo
 			target.setParentId(department.parentId());
 			target.setPath(department.path());
 			target.setHasChildren(department.hasChildren());
+			metadata.applyRecordActor(target, true);
 			requireEntityManager().persist(target);
 		}
 		requireEntityManager().flush();

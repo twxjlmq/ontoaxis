@@ -49,9 +49,15 @@ export async function readMessage(id: string) {
 export async function readAllMessages() {
     await requestJson(`${base}/read-all`, {})
 }
-export async function fetchPreferences(): Promise<NotificationPreferences> {
+export async function fetchPreferences(): Promise<
+    Required<NotificationPreferences>
+> {
     const data = record(await requestJson(`${base}/preferences`))
-    return { roles: boolean(data.roles), tokens: boolean(data.tokens) }
+    return {
+        roles: boolean(data.roles),
+        tokens: boolean(data.tokens),
+        automation: boolean(data.automation ?? true),
+    }
 }
 export async function savePreferences(preferences: NotificationPreferences) {
     await requestJson(`${base}/preferences`, preferences)

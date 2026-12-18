@@ -1,12 +1,16 @@
 package io.ontoaxis.core.repository.jooq;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import org.jooq.DSLContext;
+import org.jooq.Record;
 
 /**
  * 统一jOOQ持久化设施的上下文取得、可用性检查与规范UUID转换。
@@ -84,6 +88,30 @@ public abstract class AbstractJooqRepository {
 		catch (IllegalArgumentException exception) {
 			throw new BusinessException(400, "INVALID_ID", "标识必须为UUID");
 		}
+	}
+
+	/**
+	 * @param row 投影了创建与修改字段的业务记录
+	 * @return 保留历史空值的审计信息
+	 */
+	protected static RecordAuditDTO recordAudit(Record row) {
+		return new RecordAuditDTO(row.get("creator_id", String.class), row.get("creator", String.class),
+				auditTime(row, "create_time"), row.get("updater_id", String.class), row.get("updater", String.class),
+				auditTime(row, "update_time"));
+	}
+
+	/**
+	 * @param row 不可变版本或运行记录
+	 * @return 创建者及实际时间
+	 */
+	protected static RecordAuditDTO creationAudit(Record row) {
+		return new RecordAuditDTO(row.get("creator_id", String.class), row.get("creator", String.class),
+				auditTime(row, "create_time"), null, null, null);
+	}
+
+	private static Instant auditTime(Record row, String name) {
+		OffsetDateTime value = row.get(name, OffsetDateTime.class);
+		return value == null ? null : value.toInstant();
 	}
 
 }

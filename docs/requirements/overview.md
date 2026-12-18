@@ -11,8 +11,7 @@
 
 ## 1. 建设目标与文档边界
 
-建设一个以本体为业务操作核心的系统：把多源数据加工成有明确口径的数据集，
-映射为对象、关联和动作，通过函数、自动化、业务应用与 AI 完成查询、分析和业务处理。
+建设一个以本体对象为业务操作核心的系统。原始表登记源结构，Pipeline 生成清洗后的表结构与 SQL，数据集发布可复用的查询定义。对象同步按需执行定义，将实际数据存入对象实例，供函数、自动化、业务应用与 AI 查询和处理。
 独立建设 LLM Wiki 模块，为 AIP 提供语义与知识服务，补充本体之外的业务语义，并将经过确认的知识与业务经验持续积累为可复用资产。
 系统基础能力与 Keycloak 分工见[系统管理需求](system.md)，身份组由身份平台维护，本枢负责业务授权映射。
 用户应能够从一个分析结果追溯到数据依据，也能够在获得授权后采取动作，并看到动作结果和审计记录。
@@ -62,17 +61,17 @@ Palantir 对标范围是 Foundry 的数据集成、Ontology、Functions、Automa
 | 审计人员 | 追溯数据来源、权限决策、动作和自动化过程 | 审计与血缘 |
 
 角色为使用场景，不等于固定内置角色；实际授权由策略配置决定。
-审批请求与待办归 automation，通用任务设施归 platform，通知归 system；跨模块协作分别按[数据构建](data-build.md)、[运行与产物](runtime-artifacts.md)、[资源生命周期](resource-lifecycle.md)执行。
+审批请求与待办归 automation，通用任务设施归 platform，通知归 system；跨模块协作分别按[定义发布与对象同步](data-build.md)、[运行与产物](runtime-artifacts.md)、[资源生命周期](resource-lifecycle.md)执行。
 数据隔离单元仍待确认，不把 Keycloak organization 自动等同于业务租户，也不默认建设多租户。
 
 ### 2.2 贯穿示例：采购履约异常处理
 
 以下用于验证产品闭环，演示源组合与具体业务规则仍需确认。
 
-1. 接入订单、供应商和收货记录，保留来源、批次及采集时间。
-2. 清洗不同系统的单号、供应商编码、状态、单位和日期，隔离无法可靠匹配的记录。
-3. 发布粒度清晰的订单、订单行、供应商、收货数据集，固定快照与质量结果。
-4. 定义采购订单、供应商、收货对象，以及所属、供应、收货关联，建立字段映射。
+1. 接入订单、供应商和收货来源，登记数据库原始表结构。
+2. 编排单号、供应商编码、状态、单位和日期的清洗规则，试跑匹配并检查质量。
+3. 发布订单、订单行、供应商和收货的逻辑数据集定义，保存各自的输出结构与 SQL。
+4. 定义采购订单、供应商、收货对象和关联，建立字段映射。执行同步，隔离无法可靠匹配的记录，校验后在 PG 提交实例与关联。
 5. Logic 计算延期天数与受影响订单；计算依据与规则版本可追溯。
 6. 自动化识别符合条件的订单，创建异常对象或执行预先授权的动作。
 7. 业务人员在 Workshop 查看清单、关系与依据，提出改期或分派处理。
@@ -83,10 +82,11 @@ Palantir 对标范围是 Foundry 的数据集成、Ontology、Functions、Automa
 
 ```mermaid
 flowchart LR
-  S[业务数据源] --> I[Data Connection 数据接入]
-  I --> C[Pipeline 清洗与质量检查]
-  C --> D[数据集与版本]
-  D --> O[对象、关联与动作]
+  S[业务数据源] --> I[接入与原始表结构]
+  I --> C[Pipeline 编译清洗规则]
+  C --> D[数据集输出结构与 SQL]
+  D -->|按需执行并校验| O[PG 对象实例与关联]
+  O -->|事件投影| G[Neo4j 轻量级关系图]
   O --> F[Logic 函数]
   O --> W[Workshop 业务应用]
   F --> W
@@ -110,17 +110,17 @@ flowchart LR
 
 ## 3. Palantir 能力对照
 
-以下为概念级对照；本项目以 Data Connection 管理连接与采集，以 Pipeline 管理清洗转换管道，数据集管理数据契约与发布快照。
+以下为概念级对照；本项目以 Data Connection 管理连接与采集，以 Pipeline 管理清洗转换管道，数据集发布查询定义，对象模块存储实际业务数据。
 
 | 本项目模块 | 对标能力与官方资料 | 借鉴重点 | 本项目取舍 |
 |---|---|---|---|
 | 数据连接与接入（Data Connection） | [Data Connection](https://www.palantir.com/docs/foundry/data-connection/overview) | 连接、同步、来源与凭据管理 | 接入与复杂转换分开，先覆盖明确的源类型 |
-| 数据管道：清洗与转换（Pipeline） | [Pipeline Builder](https://www.palantir.com/docs/foundry/pipeline-builder/overview) | 图形/表单配置转换、校验与发布 | 提供配置式清洗、关联、去重和质量检查，将支持的规则转换为 SQL，基于 Trino 与 PostgreSQL 执行 |
-| 数据集 | [Datasets](https://www.palantir.com/docs/foundry/data-integration/datasets) | 数据、结构、版本与访问的管理单元 | 以 PG 物化快照与清单承载首期结构化数据 |
+| 数据管道：清洗与转换（Pipeline） | [Pipeline Builder](https://www.palantir.com/docs/foundry/pipeline-builder/overview) | 图形/表单配置转换、校验与发布 | 提供配置式清洗、关联、去重和质量检查，将支持的规则转换为 SQL，关系源查询通过 Trino 执行，实例由 PostgreSQL 保存 |
+| 数据集 | [Datasets](https://www.palantir.com/docs/foundry/data-integration/datasets) | 数据、结构、版本与访问的管理单元 | 保存输出表结构和参数化 SQL，按需查询，不存结果行 |
 | 本体对象管理 | [Ontology](https://www.palantir.com/docs/foundry/ontology/overview) | 将数据关联到业务实体和可操作能力 | 配置化对象、关联、动作契约 |
 | 对象类型 | [Object types](https://www.palantir.com/docs/foundry/object-link-types/object-types-overview) | 类型与实例区分 | 首期支持明确的属性类型、标识与映射 |
 | 关联类型 | [Link types](https://www.palantir.com/docs/foundry/object-link-types/link-types-overview) | 对象之间的有类型关联 | 增加有效期与历史查询需求 |
-| 动作类型 | [Action types](https://www.palantir.com/docs/foundry/action-types/overview) | 用业务动作统一修改对象和关联 | 通过统一动作入口校验并提交业务变更，记录审计，再更新对象查询视图；外部系统回写单独处理 |
+| 动作类型 | [Action types](https://www.palantir.com/docs/foundry/action-types/overview) | 用业务动作统一修改对象和关联 | 通过统一动作入口校验并提交业务变更，在 PG 记录审计，启用图时异步更新轻量级投影；外部系统回写单独处理 |
 | Logic 函数 | [Functions](https://www.palantir.com/docs/foundry/functions/overview) | 复用服务端业务计算与对象操作逻辑 | 先做受控计算，变更计划交动作提交 |
 | 自动化 | [Automate](https://www.palantir.com/docs/foundry/automate/overview) | 触发条件、效果、执行身份与历史 | 先事件触发，显式配置后支持时间触发 |
 | Workshop | [Workshop](https://www.palantir.com/docs/foundry/workshop/overview) | 以对象、动作、函数搭建业务应用 | 统一渲染器、组件绑定与页面发布 |
@@ -137,10 +137,10 @@ LLM Wiki 是用户补充的本项目方案，独立提供语义补充与知识�
 
 | 模块 | 主要输入 | 主要输出 | 拥有的能力 |
 |---|---|---|---|
-| Data Connection 数据接入 | 连接配置、源数据、采集要求 | 带批次与来源的输入数据及结构 | 获取数据与接入运行记录 |
-| Pipeline 清洗与转换 | 输入批次、已发布规则 | 清洗结果、问题明细、质量报告 | 识别、转换、匹配和质量规则 |
-| 数据集 | 清洗产物、数据契约 | 已发布快照、字段定义与血缘 | 粒度、口径、发布与版本 |
-| 本体对象 | 数据集版本、模型定义、命令 | 对象、关联、事件与动作结果 | 类型、映射、实例与变更 |
+| Data Connection 数据接入 | 连接配置、来源和读取范围 | 原始表结构、按需读取的行批次及来源记录 | 连接、结构登记和受控读取 |
+| Pipeline 清洗与转换 | 源结构、规则和参数 | 输出结构、参数化 SQL、执行结果流和质量报告 | 编译、清洗、匹配和质量检查 |
+| 数据集 | 清洗定义、数据契约 | 已发布的查询定义、字段口径与血缘 | 定义发布、版本与按需执行 |
+| 本体对象 | 数据集定义及查询结果、模型定义、命令 | 实际对象、关联、变更事件与动作结果 | 映射、同步、存储与变更 |
 | Logic | 函数版本、授权对象及参数 | 计算结果或待提交的变更计划 | 可复用业务逻辑 |
 | 自动化 | 事件/时间条件、规则与身份 | 运行实例、动作请求与通知 | 条件触发与可靠执行 |
 | Workshop | 页面配置、对象查询与函数契约 | 面向业务的交互页面 | 应用布局、绑定和发布 |

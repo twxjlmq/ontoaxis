@@ -15,8 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param icon 图标
  * @param sortOrder 同级排序值
  * @param enabled 导航启用状态
- * @param entryCode 受控入口编码，目录为空
- * @param routePath 站内绝对路由，目录或待重配旧页面为空
+ * @param routePath 站内绝对路由，应用和目录为空
  * @param accessPermissionCode 页面读取权限，目录为空
  * @param operations 当前菜单操作绑定
  * @author 乌草坡
@@ -30,9 +29,7 @@ public record NavigationItemDTO(@Schema(description = "稳定菜单标识", requ
 		@Schema(description = "图标", requiredMode = Schema.RequiredMode.REQUIRED) String icon,
 		@Schema(description = "同级排序值", requiredMode = Schema.RequiredMode.REQUIRED) int sortOrder,
 		@Schema(description = "导航启用状态", requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
-		@Schema(description = "受控入口编码，目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
-				nullable = true) String entryCode,
-		@Schema(description = "站内绝对路由，目录或待重配旧页面为空", requiredMode = Schema.RequiredMode.REQUIRED,
+		@Schema(description = "站内绝对路由，应用和目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
 				nullable = true) String routePath,
 		@Schema(description = "页面读取权限，目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
 				nullable = true) String accessPermissionCode,
@@ -42,9 +39,4 @@ public record NavigationItemDTO(@Schema(description = "稳定菜单标识", requ
 		operations = operations == null ? List.of() : List.copyOf(operations);
 	}
 
-	/** 保留旧只读投影构造，缺路由及权限时不授予页面访问。 */
-	public NavigationItemDTO(String id, String parentId, MenuType menuType, String name, String icon, int sortOrder,
-			boolean enabled, String entryCode) {
-		this(id, parentId, menuType, name, icon, sortOrder, enabled, entryCode, null, null, List.of());
-	}
 }

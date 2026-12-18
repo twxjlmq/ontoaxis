@@ -1,5 +1,6 @@
 package io.ontoaxis.access.service;
 
+import java.util.List;
 import java.util.Set;
 
 import io.ontoaxis.access.dto.CredentialDTO;
@@ -35,6 +36,14 @@ public interface CredentialService {
 	 * @return 应用元数据页
 	 */
 	AccessPage<CredentialDTO> findMachineApplications(UserDataScopeDTO scope, int page, int size);
+
+	/**
+	 * 保留当前身份源中尚未登记的客户端。
+	 * @param issuer 可信身份签发者
+	 * @param ids 当前页的独立服务客户端
+	 * @return 未绑定的标识
+	 */
+	List<String> availableClients(String issuer, List<String> ids);
 
 	/**
 	 * 创建有限期令牌并且只交付一次原文。

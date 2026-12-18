@@ -1,5 +1,5 @@
 import type { components } from '@ontoaxis/contract/management'
-import { record, string, boolean } from './validation'
+import { record, string, boolean, parseRecordAudit } from './validation'
 export type DirectoryUser = components['schemas']['DirectoryUser']
 export function parseDirectoryUser(value: unknown): DirectoryUser {
     const data = record(value)
@@ -8,5 +8,6 @@ export function parseDirectoryUser(value: unknown): DirectoryUser {
         username: string(data.username),
         displayName: string(data.displayName),
         enabled: boolean(data.enabled),
+        audit: parseRecordAudit(data.audit),
     }
 }

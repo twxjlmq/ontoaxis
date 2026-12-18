@@ -201,7 +201,6 @@ test('菜单手填路由与权限，操作绑定选择稳定类型并防重复',
     expect(state.writes[0]).toMatchObject({
         routePath: '/example/reports',
         accessPermissionCode: 'system:role:read',
-        entryCode: null,
         operations: [
             {
                 operationTypeId: 'type-create',
@@ -230,7 +229,6 @@ test('无操作绑定或绑定停用时，有功能权限也不显示按钮；�
         icon: 'Menu',
         sortOrder: 9,
         enabled: true,
-        entryCode: null,
         routePath: '/not-implemented',
         accessPermissionCode: 'system:role:read',
         operations: [],

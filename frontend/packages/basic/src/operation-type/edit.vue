@@ -67,6 +67,9 @@
                     aria-label="启用" />
             </el-form-item>
         </el-form>
+        <ont-record-details
+            v-if="value?.audit"
+            :record="value" />
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
@@ -79,7 +82,12 @@ import {
     ElInputNumber,
     ElSwitch,
 } from 'element-plus'
-import { OntManagementDialog, OntFormLabel, usePermissions } from '@ontoaxis/ui'
+import {
+    OntRecordDetails,
+    OntManagementDialog,
+    OntFormLabel,
+    usePermissions,
+} from '@ontoaxis/ui'
 import { failureMessage } from '@ontoaxis/web'
 import { saveOperationType, type OperationType } from './api'
 defineOptions({ name: 'OntOperationTypeEditor' })

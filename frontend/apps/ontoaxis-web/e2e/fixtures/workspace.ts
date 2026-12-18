@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 
 export const managementPermissions = [
     'system:role:read',
@@ -43,20 +43,16 @@ export function configuredMenus(value: unknown): unknown {
             return item
         const menu = item as Record<string, unknown>
         const resource =
-            menu.entryCode === 'system.roles'
+            menu.routePath === '/system/roles'
                 ? 'role'
-                : menu.entryCode === 'system.menus'
+                : menu.routePath === '/system/menus'
                   ? 'menu'
-                  : menu.entryCode === 'system.operation-types'
+                  : menu.routePath === '/system/operation-types'
                     ? 'operation-type'
                     : null
         return {
             ...menu,
-            routePath:
-                menu.routePath ??
-                (resource
-                    ? `/system/${resource === 'role' ? 'roles' : resource === 'menu' ? 'menus' : 'operation-types'}`
-                    : null),
+            routePath: menu.routePath ?? null,
             accessPermissionCode:
                 menu.accessPermissionCode ??
                 (resource ? `system:${resource}:read` : null),
@@ -99,7 +95,6 @@ export const managementNavigation = configuredMenus([
         icon: 'Setting',
         sortOrder: 0,
         enabled: true,
-        entryCode: null,
     },
     ...['roles', 'menus', 'operation-types'].map((name, index) => ({
         id: name,
@@ -109,11 +104,11 @@ export const managementNavigation = configuredMenus([
         icon: 'Menu',
         sortOrder: index,
         enabled: true,
-        entryCode: `system.${name}`,
+        routePath: `/system/${name}`,
     })),
 ])
 
-export async function mockWorkspace(page: Page) {
+export async function mockWorkspace(page: Page | BrowserContext) {
     const state = { allowed: true, writes: [] as Record<string, unknown>[] }
     const menus = [
         {
@@ -124,7 +119,6 @@ export async function mockWorkspace(page: Page) {
             icon: 'Setting',
             sortOrder: 0,
             enabled: true,
-            entryCode: null,
         },
         {
             id: 'roles',
@@ -134,7 +128,7 @@ export async function mockWorkspace(page: Page) {
             icon: 'User',
             sortOrder: 0,
             enabled: true,
-            entryCode: 'system.roles',
+            routePath: '/system/roles',
         },
         {
             id: 'menus',
@@ -144,7 +138,7 @@ export async function mockWorkspace(page: Page) {
             icon: 'Menu',
             sortOrder: 1,
             enabled: true,
-            entryCode: 'system.menus',
+            routePath: '/system/menus',
         },
         {
             id: 'business',
@@ -154,17 +148,20 @@ export async function mockWorkspace(page: Page) {
             icon: 'Grid',
             sortOrder: 1,
             enabled: true,
-            entryCode: null,
         },
         {
             id: 'business-settings',
             parentId: 'business',
             menuType: 'PAGE',
             name: '业务设置',
+            audit: {
+                updater: null,
+                updateTime: '2026-01-02T09:10:11+08:00',
+            },
             icon: 'Tools',
             sortOrder: 0,
             enabled: true,
-            entryCode: 'system.operation-types',
+            routePath: '/system/operation-types',
         },
     ]
     await page.route(
@@ -237,21 +234,6 @@ export async function mockWorkspace(page: Page) {
                 menus.push(created)
                 data = created
             } else if (path === '/api/system/menu/list') data = menus
-            else if (path === '/api/system/entry/list')
-                data = [
-                    {
-                        entryCode: 'system.roles',
-                        name: '角色管理',
-                        icon: 'User',
-                        requiredPermissions: ['system:role:read'],
-                    },
-                    {
-                        entryCode: 'system.menus',
-                        name: '菜单管理',
-                        icon: 'Setting',
-                        requiredPermissions: ['system:menu:read'],
-                    },
-                ]
             else if (path === '/api/system/role/list')
                 data = { items: [], total: 0, page: 1, pageSize: 20 }
             else {

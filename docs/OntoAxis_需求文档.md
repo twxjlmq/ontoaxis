@@ -1,11 +1,11 @@
 # 本枢（OntoAxis）需求索引
 
-- 版本：1.15
-- 日期：2026-12-04
+- 版本：1.18
+- 日期：2026-12-18
 - 正式名称：本枢本体平台｜OntoAxis
 - 定位语：连接数据、知识与行动。
 - 状态：需求初稿；按功能拆分，待范围确认与实施验证
-- 技术依据：[技术选型 v2.15](OntoAxis_技术选型.md)
+- 技术依据：[技术选型 v2.21](OntoAxis_技术选型.md)
 
 - 数据库基线：PostgreSQL 18，同一实例分离业务库与身份库，见 [ADR-0009](adr/0009-compose-postgresql18.md)。
 - 详细设计入口：[基础模块设计索引](design/README.md)。
@@ -30,7 +30,7 @@
 |---|---|---|---|
 | 数据连接与接入（Data Connection） | ont-dataconnection | ING | [dataconnection](requirements/dataconnection.md) |
 | 数据管道：清洗与转换（Pipeline） | ont-pipeline | CLN | [pipeline](requirements/pipeline.md) |
-| 数据集 | ont-dataset | DST | [dataset](requirements/dataset.md) |
+| 逻辑数据集 | ont-dataset | DST | [dataset](requirements/dataset.md) |
 | 本体管理：对象类型 | ont-object | OTY | [object-types](requirements/object-types.md) |
 | 本体管理：关联类型 | ont-object | LNK | [link-types](requirements/link-types.md) |
 | 本体管理：动作类型 | ont-object | ACT | [action-types](requirements/action-types.md) |
@@ -51,7 +51,8 @@
 |---|---|---|
 | 项目定位、角色、业务闭环与能力对照 | [项目总览](requirements/overview.md) | 首次接触、评审范围与跨模块流程 |
 | 发布、版本、幂等、身份与数据边界 | [公共约定与契约](requirements/contracts.md) | 编码及接口、模型、状态变更 |
-| 输入冻结、构建交接、质量修正与发布 | [数据构建](requirements/data-build.md) | 接入、Pipeline、数据集与游标恢复 |
+| 原始表结构、清洗 SQL、按需执行与对象同步 | [执行契约](requirements/data-build.md) · [ADR-0043](adr/0043-logical-datasets.md) | 发布定义、质量校验、对象提交、重试与游标恢复 |
+| 对象查询与轻量级图投影 | [查询设计](design/object-query-and-graph-projection.md) · [ADR-0042](adr/0042-lightweight-graph-projection.md) | 对象、关联、权限、查询性能与恢复验收 |
 | 后台任务、待办、通知、文件与审计分工 | [运行与产物](requirements/runtime-artifacts.md) | 耗时操作、导出、附件、通知与审批协作 |
 | 资源登记、引用、字典版本与隔离边界 | [资源生命周期](requirements/resource-lifecycle.md) | 资源创建/引用/删除、配置与字典变更 |
 | 完整运行资产恢复 | [备份与恢复](requirements/recovery.md) | 部署、清理保留、身份库/文件/秘密与恢复验收 |

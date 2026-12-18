@@ -67,7 +67,7 @@ public class RoleGroupController {
 	public ListResponse<RoleGroupVO> list(@Parameter(description = "角色标识") @PathVariable String roleId) {
 		return ListResponse.success(this.roleGroupService.findGroups(roleId)
 			.stream()
-			.map(link -> new RoleGroupVO(link.id(), link.path()))
+			.map(link -> new RoleGroupVO(link.id(), link.path(), link.audit()))
 			.toList());
 	}
 

@@ -1,6 +1,12 @@
-# 本枢首次初始化配置示例（不包含真实凭据）。
-# 从仓库根目录复制到 .local/application-login.properties 后再填写。
+# 本枢本机配置示例（不包含真实凭据）。
+# 从仓库根目录复制到 config/application.properties 后再填写。
 # 登录与管理功能均使用业务 PostgreSQL，无需指定 Spring profile。请勿将真实配置提交到仓库。
+
+# 本机开发仅开启系统包的详细日志。控制台不支持 ANSI 时将 always 改为 never。
+logging.level.io.ontoaxis=TRACE
+spring.output.ansi.enabled=always
+# 仅本机调试关闭字段脱敏，主机、解析地址、库名和账号等将出现在日志中。
+ontoaxis.logging.masking-enabled=false
 
 # Keycloak realm 地址：不是 /admin，也不是应用回调地址。
 spring.security.oauth2.client.provider.keycloak.issuer-uri=http://localhost:18080/realms/ontoaxis
@@ -42,3 +48,8 @@ ontoaxis.identity.max-authentication-age-seconds=1800
 # 前后端分开开发，填写 Vite 终端显示的准确地址（末尾保留 /）。
 # 登录回调仍由上面的后端 redirect-uri 处理；该项仅决定认证完成后的页面。
 ontoaxis.security.login.success-url=${ONTOAXIS_LOGIN_SUCCESS_URL:http://localhost:5175/}
+
+# 文件存储与数据源（按需启用）。目录须已创建，Windows 路径使用正斜杠。
+# ontoaxis.files.root=D:/ontoaxis/files
+# ontoaxis.trino.coordinator=http://127.0.0.1:18081
+# ontoaxis.sources.allowed-hosts=docs.example.org,api.example.org

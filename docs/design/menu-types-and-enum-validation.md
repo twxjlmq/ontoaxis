@@ -26,7 +26,6 @@ DTO、Model及展示VO使用MenuType。HTTP写入VO使用字符串与 `@EnumValu
 - routePath：仅页面配置，必须为已实现的站内绝对路径，不接受外部地址、查询参数、片段或路径跳转；填写路径不会生成Vue页面。
 - accessPermissionCode：仅页面配置，选择已声明、已启用的read授权编码；不能通过填写字符串生成后端接口。
 - operations：仅页面配置，最多50项，每项选择操作类型和实际功能权限；同一类型不重复。省略或空列表表示无按钮操作，更新时整体替换。
-- entryCode：废弃保留字段，不参与路由或授权；新配置留空，应用和目录必须为空。当前实际配置使用routePath与accessPermissionCode。
 
 同时复查其它写入VO：描述必填/可空必须与Bean Validation一致。操作类型description当前@NotNull，允许空字符串，但不能省略或传null；不能把“可为空字符串”写成“可省略”。
 

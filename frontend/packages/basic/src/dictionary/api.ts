@@ -1,5 +1,6 @@
 import type { components } from '@ontoaxis/contract/management'
 import {
+    parseRecordAudit,
     requestJson,
     record,
     string,
@@ -18,6 +19,7 @@ function parseDictionary(value: unknown): Dictionary {
     const data = record(value)
     return {
         id: string(data.id),
+        audit: parseRecordAudit(data.audit),
         code: string(data.code),
         name: string(data.name),
         enabled: boolean(data.enabled),

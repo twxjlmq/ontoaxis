@@ -1,9 +1,9 @@
 <template>
     <ont-management-dialog
         :title="`角色授权 · ${role.name}`"
-        description="按菜单配置页面访问与操作权限；共用权限同时生效，数据权限独立保存。"
+        description="保存仅对当前标签页生效。"
         width="min(94vw, 720px)"
-        :busy="busy || scopeBusy"
+        :busy="saving"
         @close="$emit('close')">
         <el-alert
             v-if="role.builtin"
@@ -12,7 +12,7 @@
             :closable="false" />
         <el-tabs
             v-model="activeTab"
-            :before-leave="() => !busy && !scopeBusy">
+            :before-leave="() => !saving">
             <el-tab-pane
                 label="菜单与操作"
                 name="menus" />
@@ -22,12 +22,24 @@
         </el-tabs>
         <div v-show="activeTab === 'scope'">
             <role-data-scope
-                :role="role"
-                @busy="scopeBusy = $event" />
+                ref="dataScope"
+                :role="role" />
         </div>
         <div v-show="activeTab !== 'scope'">
             <div class="ont-authorization-summary">
-                <span>功能权限</span>
+                <ont-list-search
+                    v-model="filters"
+                    :fields="searchFields"
+                    :disabled="loading || failed || busy"
+                    @search="applySearch"
+                    v-slot="{ filters: values }">
+                    <el-input
+                        v-model="values.query"
+                        aria-label="搜索菜单与操作"
+                        placeholder="菜单、操作名称或权限编码"
+                        clearable
+                        @clear="keyword = ''" />
+                </ont-list-search>
                 <el-tag
                     type="info"
                     effect="plain">
@@ -54,9 +66,12 @@
                 v-else-if="!catalog.length"
                 description="暂无权限目录" />
             <menu-permissions
-                v-if="!loading && !failed && activeTab === 'menus'"
+                v-if="!loading && !failed && catalog.length"
                 v-model="selected"
                 :menus="menus"
+                :keyword="keyword"
+                :matching-codes="matchingCodes"
+                :has-unbound="!!unboundPermissions.length"
                 :disabled="busy || role.builtin" />
             <el-card
                 v-if="!loading && !failed && unboundPermissions.length"
@@ -80,32 +95,27 @@
         </div>
         <template #footer>
             <el-button
-                :disabled="busy || scopeBusy"
+                :disabled="saving"
                 @click="$emit('close')">
                 <template #icon><ont-icon name="lucide:x" /></template>
-                取消
+                关闭
             </el-button>
             <el-button
-                v-if="activeTab !== 'scope'"
                 type="primary"
-                :disabled="
-                    !canOperate('/system/roles', 'authorize') ||
-                    loading ||
-                    failed ||
-                    role.builtin
-                "
-                :loading="busy"
+                :disabled="!canSave"
+                :loading="saving"
                 @click="save">
                 <template #icon><ont-icon name="lucide:save" /></template>
-                保存授权
+                保存
             </el-button>
         </template>
     </ont-management-dialog>
 </template>
 <script lang="ts" setup>
 import type { Permission } from '../permission'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, useTemplateRef } from 'vue'
 import {
+    ElInput,
     ElTabs,
     ElTabPane,
     ElTag,
@@ -117,7 +127,12 @@ import {
     ElCheckbox,
 } from 'element-plus'
 import { failureMessage } from '@ontoaxis/web'
-import { usePermissions, OntIcon, OntManagementDialog } from '@ontoaxis/ui'
+import {
+    usePermissions,
+    OntIcon,
+    OntListSearch,
+    OntManagementDialog,
+} from '@ontoaxis/ui'
 import RoleDataScope from './data-scope.vue'
 import MenuPermissions from './menu-permissions.vue'
 import {
@@ -135,7 +150,7 @@ const { canOperate } = usePermissions()
 const props = defineProps<{ role: Role }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const activeTab = ref('menus'),
-    scopeBusy = ref(false),
+    dataScope = useTemplateRef<InstanceType<typeof RoleDataScope>>('dataScope'),
     menus = ref<AuthorizationMenu[]>([])
 const catalog = ref<Permission[]>([]),
     selected = ref<string[]>([]),
@@ -144,6 +159,34 @@ const catalog = ref<Permission[]>([]),
     busy = ref(false),
     failed = ref(false),
     error = ref('')
+const saving = computed(() => busy.value || !!dataScope.value?.busy)
+const canSave = computed(() =>
+    activeTab.value === 'scope'
+        ? !!dataScope.value?.canSave
+        : canOperate('/system/roles', 'authorize') &&
+          !props.role.builtin &&
+          !loading.value &&
+          !failed.value &&
+          !saving.value
+)
+const filters = ref({ query: '' })
+const searchFields = [{ key: 'query', label: '搜索菜单与操作' }] as const
+const keyword = ref('')
+function applySearch() {
+    keyword.value = filters.value.query.trim().toLowerCase()
+}
+const matchingCodes = computed(
+    () =>
+        new Set(
+            catalog.value
+                .filter(
+                    ({ code, name }) =>
+                        code.toLowerCase().includes(keyword.value) ||
+                        name.toLowerCase().includes(keyword.value)
+                )
+                .map(({ code }) => code)
+        )
+)
 const unboundPermissions = computed(() => {
     const bound = new Set(
         menus.value.flatMap((menu) => [
@@ -154,7 +197,8 @@ const unboundPermissions = computed(() => {
     return catalog.value.filter(
         (permission) =>
             initialCodes.value.includes(permission.code) &&
-            !bound.has(permission.code)
+            !bound.has(permission.code) &&
+            matchingCodes.value.has(permission.code)
     )
 })
 async function load() {
@@ -214,14 +258,11 @@ async function load() {
     }
 }
 async function save() {
-    if (
-        !canOperate('/system/roles', 'authorize') ||
-        busy.value ||
-        loading.value ||
-        failed.value ||
-        props.role.builtin
-    )
+    if (!canSave.value) return
+    if (activeTab.value === 'scope') {
+        await dataScope.value?.save()
         return
+    }
     const initial = new Set(initialCodes.value)
     const selectedCodes = new Set(selected.value)
     const grantedPermissionCodes = [...selectedCodes].filter(
@@ -255,8 +296,13 @@ onMounted(load)
 .ont-authorization-summary {
     display: flex;
     align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
     justify-content: space-between;
     margin: 18px 0 14px;
     font-size: var(--el-font-size-base);
+}
+.ont-authorization-summary :deep(.ont-list-search) {
+    flex: 1 1 min(100%, 360px);
 }
 </style>

@@ -110,7 +110,7 @@ class AccessControllerRoutingTest {
 	/** 九个命令路径保持请求形状、目标ID及结果，成员分配/撤销调用独立用例。 */
 	@Test
 	void preservesCommandBindingsAndResults() throws Exception {
-		RoleDTO role = new RoleDTO(ROLE_ID, "reader", "读取者", true, false, 0);
+		RoleDTO role = new RoleDTO(ROLE_ID, "reader", "读取者", true, false, 0, null);
 		when(this.roleManagementService.createRole("reader", "读取者", true, BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
 		when(this.roleManagementService.updateRole(ROLE_ID, "读取者", true, 0, BusinessWriteFixtures.metadata()))
@@ -135,7 +135,7 @@ class AccessControllerRoutingTest {
 				ROLE_ID + "/permission/grant", "{\"permissionCodes\":[]}", ROLE_ID + "/permission/revoke",
 				"{\"permissionCodes\":[]}", ROLE_ID + "/permission/change",
 				"{\"grantedPermissionCodes\":[],\"revokedPermissionCodes\":[]}", ROLE_ID + "/member/assign",
-				"{\"issuer\":\"issuer\",\"subject\":\"subject\"}", ROLE_ID + "/member/revoke",
+				"{\"issuer\":\"issuer\",\"subjects\":[\"subject\"]}", ROLE_ID + "/member/revoke",
 				"{\"issuer\":\"issuer\",\"subject\":\"subject\"}");
 		for (var command : commands.entrySet()) {
 			String body = this.mockMvc
@@ -225,7 +225,7 @@ class AccessControllerRoutingTest {
 		this.mockMvc.perform(get("/api/system/permission/list"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data").isArray());
-		RoleDTO role = new RoleDTO(ROLE_ID, "reader", "读取者", true, false, 0);
+		RoleDTO role = new RoleDTO(ROLE_ID, "reader", "读取者", true, false, 0, null);
 		when(this.roleManagementService.createRole("reader", "读取者", true, BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
 		this.mockMvc
@@ -238,7 +238,7 @@ class AccessControllerRoutingTest {
 	/** 省略编码的HTTP请求交给服务生成，响应返回实际业务编码。 */
 	@Test
 	void acceptsRoleCreationWithoutCode() throws Exception {
-		RoleDTO role = new RoleDTO(ROLE_ID, "role_0123456789abcdef0123456789abcdef", "自动编码角色", true, false, 0);
+		RoleDTO role = new RoleDTO(ROLE_ID, "role_0123456789abcdef0123456789abcdef", "自动编码角色", true, false, 0, null);
 		when(this.roleManagementService.createRole(null, "自动编码角色", true, BusinessWriteFixtures.metadata()))
 			.thenReturn(role);
 		this.mockMvc

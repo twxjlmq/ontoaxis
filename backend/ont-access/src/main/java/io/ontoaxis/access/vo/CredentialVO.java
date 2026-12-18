@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.Set;
 
 import io.ontoaxis.access.dto.CredentialDTO;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -22,6 +23,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param revokedAt 个人令牌撤销或应用停用时间，生效时为空
  * @param lastUsedAt 最后一次通过身份及授权校验的时刻
  * @param version 管理变更版本
+ * @param audit 创建和修改记录，缺失时为空
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -45,7 +47,8 @@ public record CredentialVO(@Schema(description = "凭据标识", requiredMode = 
 				nullable = true) OffsetDateTime revokedAt,
 		@Schema(description = "最后一次通过身份及授权校验的时刻", requiredMode = Schema.RequiredMode.NOT_REQUIRED,
 				nullable = true) OffsetDateTime lastUsedAt,
-		@Schema(description = "管理变更版本", requiredMode = Schema.RequiredMode.REQUIRED) long version) {
+		@Schema(description = "管理变更版本", requiredMode = Schema.RequiredMode.REQUIRED) long version,
+		@Schema(description = "创建和修改记录", nullable = true) RecordAuditDTO audit) {
 	/**
 	 * 将安全元数据转为接口视图。
 	 * @param value 元数据
@@ -54,6 +57,6 @@ public record CredentialVO(@Schema(description = "凭据标识", requiredMode = 
 	public static CredentialVO fromDTO(CredentialDTO value) {
 		return new CredentialVO(value.id(), value.ownerSubject(), value.ownerName(), value.name(), value.scopes(),
 				value.clientId(), value.roleId(), value.purpose(), value.validAfter(), value.expiresAt(),
-				value.revokedAt(), value.lastUsedAt(), value.version());
+				value.revokedAt(), value.lastUsedAt(), value.version(), value.audit());
 	}
 }

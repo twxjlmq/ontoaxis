@@ -13,7 +13,7 @@
 | 数据转换、清洗、关联、去重、质量规则与管道运行 | ont-pipeline | packages/pipeline / @ontoaxis/pipeline | PipelineService |
 
 对应 Palantir 的 Data Connection 与 Pipeline Builder 能力方向；
-不表示接口兼容或引入其分布式计算基础设施。数据集继续负责粒度、契约、快照与原子发布。
+不表示接口兼容或引入其分布式计算基础设施。数据集职责后续由 [ADR-0043](0043-logical-datasets.md) 调整为发布结构和 SQL 定义，保留粒度与契约管理。
 
 ## 影响与验证
 

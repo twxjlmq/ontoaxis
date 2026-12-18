@@ -1,1 +1,5 @@
-export {}
+export { default as ObjectTypesPage } from './types/index.vue'
+export { default as LinkTypesPage } from './links/index.vue'
+export { default as ActionTypesPage } from './actions/index.vue'
+export { default as ObjectExplorerPage } from './explorer/index.vue'
+export { objectWorkshopBindings } from './workshop-bindings'

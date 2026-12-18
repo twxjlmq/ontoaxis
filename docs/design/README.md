@@ -2,6 +2,16 @@
 
 需求以[需求索引](../OntoAxis_需求文档.md)为准，本文仅作为实现设计入口，按任务加载，不默认读取全部文档。
 
+对象存储、查询路由与图恢复见[统一对象查询与轻量级图投影](object-query-and-graph-projection.md)及 [ADR-0042](../adr/0042-lightweight-graph-projection.md)。
+
+原始表、数据集和对象实例各保存什么，见[逻辑数据集与对象实例存储](logical-datasets-and-object-storage.md)及 [ADR-0043](../adr/0043-logical-datasets.md)。
+
+从原始表搭建清洗流程、配置质量门禁、发布定义和按版本查询，见[数据管道与逻辑数据集](pipeline-and-datasets.md)。
+
+从数据集生成属性、配置主键和标题键、预览映射及保存更改，见[对象类型与数据集映射](object-types.md)。
+
+应用搭建、对象联动、函数和动作绑定及发布回退，见 [Workshop 功能对照清单](workshop-checklist.md)与[编辑器及运行设计](workshop.md)。
+
 | 设计 | 覆盖模块 | 读取场景 |
 |---|---|---|
 | [登录与 Keycloak 身份集成](foundation-identity.md) | platform、access；app/platform 接入，system 保持通用管理边界 | OAuth2 Client/Login、回调、会话、CSRF、JWT/PAT 认证隔离、身份映射与退出 |

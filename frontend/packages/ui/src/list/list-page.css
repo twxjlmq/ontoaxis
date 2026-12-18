@@ -1,6 +1,30 @@
 .ont-list-page {
     min-width: 0;
 }
+.ont-list-split {
+    display: grid;
+    grid-template-columns: clamp(216px, 17vw, 280px) minmax(0, 1fr);
+    column-gap: 20px;
+}
+.ont-list-split > .ont-list-heading {
+    grid-column: 1 / -1;
+}
+.ont-list-split > .ont-list-card {
+    min-width: 0;
+    align-self: start;
+}
+.ont-list-split .ont-list-filters:has(> form) {
+    flex-basis: min(100%, 300px);
+}
+@media (max-width: 960px) {
+    .ont-list-split {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 14px;
+    }
+    .ont-list-split > .ont-list-heading {
+        margin-bottom: 0;
+    }
+}
 .ont-list-heading {
     margin-bottom: 24px;
 }
@@ -31,6 +55,15 @@
     gap: 12px;
     min-width: 0;
 }
+.ont-list-filters:has(> form) {
+    flex: 1 1 min(100%, 350px);
+}
+.ont-simple-search {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 100%;
+}
 .ont-list-toolbar-actions {
     margin-left: auto;
 }
@@ -39,6 +72,7 @@
     margin: 0;
 }
 .ont-list-search-field {
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -73,17 +107,19 @@
     font-size: var(--el-font-size-base);
 }
 @media (max-width: 600px) {
-    .ont-list-filters:has(.ont-list-search-field) {
-        display: contents;
+    .ont-list-search-field > span {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+    .ont-simple-search,
+    .ont-list-search-input {
+        width: 100%;
     }
     .ont-list-search-field {
-        flex: 1 1 100%;
-        min-width: 0;
-    }
-    .ont-list-search-input {
         flex: 1;
-        min-width: 0;
-        width: 100%;
     }
     .ont-list-footer {
         justify-content: center;

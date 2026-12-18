@@ -7,8 +7,7 @@ import io.ontoaxis.basic.event.NotificationKind;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.event.DataChangeEvent;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -21,7 +20,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Component
 public final class NotificationListener {
 
-	private static final Logger logger = LoggerFactory.getLogger(NotificationListener.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(NotificationListener.class);
 
 	private static final int MAX_ATTEMPTS = 2;
 
@@ -82,7 +81,7 @@ public final class NotificationListener {
 				return;
 			}
 			catch (RuntimeException exception) {
-				logger.warn("站内消息投递失败，类型={}，次数={}，分类={}", kind, attempt, exception.getClass().getSimpleName());
+				logger.warn("站内消息投递失败，类型={}，次数={}，分类={}", kind, attempt, exception);
 			}
 		}
 		try {
@@ -90,8 +89,7 @@ public final class NotificationListener {
 					true);
 		}
 		catch (RuntimeException exception) {
-			logger.error("站内消息投递状态无法保存，状态=FAILED，类型={}，次数={}，分类={}", kind, MAX_ATTEMPTS,
-					exception.getClass().getSimpleName());
+			logger.error("站内消息投递状态无法保存，状态=FAILED，类型={}，次数={}，分类={}", kind, MAX_ATTEMPTS, exception);
 		}
 	}
 

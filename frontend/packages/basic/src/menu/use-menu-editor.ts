@@ -44,7 +44,6 @@ export function useMenuEditor(
         icon: props.menu?.icon ?? 'Menu',
         sortOrder: props.menu?.sortOrder ?? 0,
         enabled: props.menu?.enabled ?? true,
-        entryCode: null,
         routePath: props.menu?.routePath ?? null,
         accessPermissionCode: props.menu?.accessPermissionCode ?? null,
         operations: (props.menu?.operations ?? []).map(
@@ -181,7 +180,6 @@ export function useMenuEditor(
                     nodeType.value === 'PAGE'
                         ? draft.accessPermissionCode
                         : null,
-                entryCode: null,
                 operations,
             }
             await saveMenu(props.menu?.id ?? null, body)

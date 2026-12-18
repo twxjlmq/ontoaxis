@@ -14,7 +14,7 @@
 | 任务 | 加载内容 |
 |---|---|
 | 功能实现或业务行为调整 | 从[需求索引](docs/OntoAxis_需求文档.md)选择当前模块；涉及契约时读[公共契约](docs/requirements/contracts.md) |
-| Java 代码 | [后端规范](docs/standards/backend.md) |
+| Java 代码 | [后端规范](docs/standards/backend.md)；新增或修改业务分支、外部调用与异常处理时核对[日志与可排查性](docs/standards/backend.md#日志与可排查性) |
 | Spring 组件装配、配置类或事务调整 | [Spring、事务与资源](docs/standards/backend.md#spring事务与资源)；[业务事务与并发控制](docs/standards/backend.md#业务事务与并发控制)；交付时执行[事务与装配检查](docs/standards/verification.md#事务与装配检查) |
 | Vue、TypeScript、样式与交互 | [前端规范](docs/standards/frontend.md)；包结构读选型 §3.1—§3.3 |
 | 新增能力、模块或重构 | [设计原则](docs/standards/design.md)；模块依赖读选型 §2.4—§2.6 |

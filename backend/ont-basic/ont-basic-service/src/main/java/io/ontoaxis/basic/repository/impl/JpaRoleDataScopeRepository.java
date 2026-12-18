@@ -17,6 +17,8 @@ import io.ontoaxis.basic.entity.SysRoleDataScope;
 import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
 import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
+import io.ontoaxis.core.audit.RecordAuditUtils;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.dto.RoleDataScopeDTO;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
 import io.ontoaxis.core.event.DataChangeEvent.ChangeType;
@@ -69,39 +71,54 @@ public class JpaRoleDataScopeRepository implements RoleDataScopeRepository {
 	}
 
 	@Override
-	public Optional<RoleDataScopeDTO> findByRoleId(String roleId) {
+	public Optional<RoleDataScopeSnapshotDTO> findByRoleId(String roleId) {
 		return requireEntityManager()
 			.createQuery("select s from SysRoleDataScope s where s.roleId=:roleId", SysRoleDataScope.class)
 			.setParameter("roleId", UuidIdentifier.normalize(roleId))
 			.getResultList()
 			.stream()
 			.findFirst()
-			.map(row -> new RoleDataScopeDTO(roleId, row.getIssuer(), DataScopeMode.valueOf(row.getMode()),
-					row.getVersion()));
+			.map(row -> new RoleDataScopeSnapshotDTO(
+					new RoleDataScopeDTO(roleId, row.getIssuer(), DataScopeMode.valueOf(row.getMode()),
+							row.getVersion()),
+					this.roleDataScopeTargetRepository.findTargets(roleId), RecordAuditDTO.from(row)));
 	}
 
 	/**
 	 * 首次写入使用唯一约束，后续更新按版本比较。
 	 * @param scope 新范围
 	 * @param expectedVersion 更新前版本，首次写入为零
+	 * @param actor 可信操作人
 	 */
-	private void saveRoleDataScope(RoleDataScopeDTO scope, long expectedVersion) {
+	private void saveRoleDataScope(RoleDataScopeDTO scope, long expectedVersion, AuthenticatedIdentity actor) {
 		EntityManager manager = requireEntityManager();
 		manager.flush();
 		int changed;
 		if (expectedVersion == 0) {
-			changed = manager.createNativeQuery(
-					"insert into sys_role_data_scope(role_id,issuer,mode,version) values (:roleId,:issuer,:mode,1) on conflict do nothing")
+			changed = manager.createNativeQuery("""
+					insert into sys_role_data_scope(role_id,issuer,mode,version,
+					    creator_id,creator,updater_id,updater,update_time)
+					values (:roleId,:issuer,:mode,1,:actorId,:actorName,:actorId,:actorName,localtimestamp)
+					on conflict do nothing
+					""")
 				.setParameter("roleId", UuidIdentifier.normalize(scope.roleId()))
 				.setParameter("issuer", scope.issuer())
 				.setParameter("mode", scope.mode().name())
+				.setParameter("actorId", RecordAuditUtils.actorId(actor))
+				.setParameter("actorName", actor.recordName())
 				.executeUpdate();
 		}
 		else {
-			changed = manager.createQuery(
-					"update SysRoleDataScope s set s.issuer=:issuer,s.mode=:mode,s.version=s.version+1 where s.roleId=:roleId and s.version=:version")
+			changed = manager.createQuery("""
+					update SysRoleDataScope s
+					set s.issuer=:issuer,s.mode=:mode,s.version=s.version+1,
+					    s.updaterId=:actorId, s.updater=:actorName, s.updateTime=local datetime
+					where s.roleId=:roleId and s.version=:version
+					""")
 				.setParameter("issuer", scope.issuer())
 				.setParameter("mode", scope.mode().name())
+				.setParameter("actorId", RecordAuditUtils.actorId(actor))
+				.setParameter("actorName", actor.recordName())
 				.setParameter("roleId", UuidIdentifier.normalize(scope.roleId()))
 				.setParameter("version", expectedVersion)
 				.executeUpdate();
@@ -153,27 +170,28 @@ public class JpaRoleDataScopeRepository implements RoleDataScopeRepository {
 	}
 
 	@Override
-	public void saveConfiguration(RoleDataScopeDTO scope, RoleDataScopeTargetsDTO targets, long version,
-			WriteMetadataDTO metadata) {
+	public RoleDataScopeSnapshotDTO saveConfiguration(RoleDataScopeDTO scope, RoleDataScopeTargetsDTO targets,
+			long version, WriteMetadataDTO metadata) {
 		var existing = findByRoleId(scope.roleId());
-		var previous = existing.orElse(new RoleDataScopeDTO(scope.roleId(), scope.issuer(), DataScopeMode.SELF, 0));
-		if (previous.version() != version) {
+		RoleDataScopeSnapshotDTO before = existing.orElseGet(() -> new RoleDataScopeSnapshotDTO(
+				new RoleDataScopeDTO(scope.roleId(), scope.issuer(), DataScopeMode.SELF, 0),
+				new RoleDataScopeTargetsDTO(List.of(), List.of()), null));
+		if (before.scope().version() != version) {
 			throw new BusinessException(409, "VERSION_CONFLICT", "数据权限已被修改，请刷新后重试");
 		}
-		var before = new RoleDataScopeSnapshotDTO(previous,
-				this.roleDataScopeTargetRepository.findTargets(scope.roleId()));
-		saveRoleDataScope(scope, version);
-		this.roleDataScopeTargetRepository.replaceTargets(scope.roleId(), targets);
-		var after = new RoleDataScopeSnapshotDTO(scope, targets);
+		saveRoleDataScope(scope, version, metadata.actor());
+		this.roleDataScopeTargetRepository.replaceTargets(scope.roleId(), targets, metadata);
 		var changeType = existing.isEmpty() ? ChangeType.CREATE : ChangeType.UPDATE;
 		var entity = requireEntityManager()
 			.createQuery("select s from SysRoleDataScope s where s.roleId=:roleId", SysRoleDataScope.class)
 			.setParameter("roleId", UuidIdentifier.normalize(scope.roleId()))
 			.getSingleResult();
+		RoleDataScopeSnapshotDTO after = new RoleDataScopeSnapshotDTO(scope, targets, RecordAuditDTO.from(entity));
 		this.eventPublisher.publishEvent(DataChangeEvent.of(entity, changeType));
 		SystemAuditEvents.publish(this.eventPublisher, SysRoleDataScope.class, before, after,
 				new DataChangeMetadataDTO("ROLE_DATA_SCOPE", scope.roleId(), "ROLE_DATA_SCOPE_UPDATED",
 						metadata.actor(), null, scope.version(), Map.of()));
+		return after;
 	}
 
 }

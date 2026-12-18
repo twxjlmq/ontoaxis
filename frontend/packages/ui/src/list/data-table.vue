@@ -1,12 +1,17 @@
 <template>
     <el-table
         :data="data"
+        :size="size"
         :row-key="rowKey"
         :default-expand-all="defaultExpandAll"
         :empty-text="emptyText"
         class="ont-data-table"
-        :cell-style="{ padding: '14px 0' }"
-        :header-cell-style="{ fontWeight: 600, padding: '11px 0' }">
+        :cell-style="size === 'small' ? undefined : { padding: '14px 0' }"
+        :header-cell-style="
+            size === 'small'
+                ? undefined
+                : { fontWeight: 600, padding: '11px 0' }
+        ">
         <slot />
     </el-table>
 </template>
@@ -17,6 +22,7 @@ defineOptions({ name: 'OntDataTable' })
 withDefaults(
     defineProps<{
         data: Row[]
+        size?: 'large' | 'default' | 'small'
         rowKey?: string
         defaultExpandAll?: boolean
         emptyText?: string

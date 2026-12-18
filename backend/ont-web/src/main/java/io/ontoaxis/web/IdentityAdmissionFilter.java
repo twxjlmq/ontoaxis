@@ -10,8 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.ontoaxis.core.IdentityAdmissionService;
 import io.ontoaxis.core.audit.SessionAudit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
@@ -32,7 +31,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 public class IdentityAdmissionFilter extends OncePerRequestFilter {
 
-	private static final Logger logger = LoggerFactory.getLogger(IdentityAdmissionFilter.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(IdentityAdmissionFilter.class);
 
 	private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 

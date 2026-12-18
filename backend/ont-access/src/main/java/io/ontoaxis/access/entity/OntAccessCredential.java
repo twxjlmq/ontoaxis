@@ -9,7 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
-import io.ontoaxis.core.entity.AbstractCreateTime;
+import io.ontoaxis.core.entity.AbstractRecordEntity;
 
 /**
  * 保存个人令牌摘要或 Keycloak 客户端映射，禁止把实体用作响应或审计快照。
@@ -20,7 +20,7 @@ import io.ontoaxis.core.entity.AbstractCreateTime;
 @Entity
 @Access(AccessType.FIELD)
 @Table(name = "ont_access_credential", comment = "访问凭据与应用映射")
-public class OntAccessCredential extends AbstractCreateTime {
+public class OntAccessCredential extends AbstractRecordEntity {
 
 	@Column(name = "issuer", length = 512, nullable = false, comment = "可信签发者")
 	private String issuer;

@@ -87,10 +87,14 @@ test('个人令牌只显示一次，轮换与撤销均需确认', async ({ page 
         )
     ).not.toContain('mock-')
 })
-test('登记机器应用时按名称选择负责人和业务角色，支持停用与启用', async ({
+test('登记外部应用时按名称选择负责人和业务角色，支持停用与启用', async ({
     page,
 }) => {
     await configurationWorkspace(page)
+    const extra = {
+        code: 'system:operation-type:read',
+        name: '读取启用的操作类型',
+    }
     let created = false,
         disabled = false
     const machine = {
@@ -116,8 +120,24 @@ test('登记机器应用时按名称选择负责人和业务角色，支持停�
                     : [],
                 total: created ? 1 : 0,
             }
-        else if (path.endsWith('/roles'))
-            data = [{ id: 'reader', name: '读取人员', scopes: [scope] }]
+        else if (path.endsWith('/clients')) {
+            const params = new URL(route.request().url()).searchParams
+            const matches = params.get('query') === 'syn'
+            data = {
+                clientIds:
+                    matches && params.get('page') === '2' ? ['sync'] : [],
+                hasMore: matches && params.get('page') === '1',
+            }
+        } else if (path.endsWith('/roles'))
+            data = [
+                {
+                    id: 'empty',
+                    name: '测试角色',
+                    disabledReason: '未配置外部接口读取权限',
+                    scopes: [],
+                },
+                { id: 'reader', name: '读取人员', scopes: [scope, extra] },
+            ]
         else if (path.endsWith('/owners'))
             data = {
                 items: [
@@ -144,18 +164,42 @@ test('登记机器应用时按名称选择负责人和业务角色，支持停�
         await route.fulfill({ json: { code: 200, msg: '成功', data } })
     })
     await page.goto('/system/machine-applications')
+    await expect(
+        page.getByRole('heading', { name: '应用接入管理', exact: true })
+    ).toBeVisible()
+    await expect(
+        page.getByText('尚未登记外部应用', { exact: true })
+    ).toBeVisible()
     await page.getByRole('button', { name: '登记应用' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByPlaceholder('如每日同步').fill(entry.name)
-    await dialog.getByPlaceholder(/Client ID/).fill(machine.clientId)
+    const client = dialog.getByRole('combobox', { name: /Keycloak 客户端标识/ })
+    await client.click()
+    await client.fill('syn')
+    await page.getByRole('button', { name: '加载更多客户端' }).click()
+    await page.getByRole('option', { name: 'sync', exact: true }).click()
     await dialog.getByPlaceholder('说明调用场景').fill(machine.purpose)
     await dialog.getByRole('combobox', { name: /负责人/ }).click()
     await page.getByRole('option', { name: '李明（ming）' }).click()
     await dialog.getByRole('combobox', { name: /业务角色/ }).press('Enter')
+    await expect(
+        page.getByRole('option', { name: /测试角色.*未配置外部接口读取权限/ })
+    ).toBeDisabled()
     await page.getByRole('option', { name: '读取人员' }).click()
-    await dialog.getByText(scope.name).click()
+    await expect(
+        dialog.getByRole('checkbox', { name: scope.name })
+    ).toBeChecked()
+    await dialog.getByText(extra.name).click()
     await dialog.getByRole('button', { name: '保存应用' }).click()
     await expect(page.getByText('李明', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '编辑', exact: true }).click()
+    await expect(
+        dialog.getByRole('textbox', { name: /Keycloak 客户端标识/ })
+    ).toBeDisabled()
+    await expect(
+        dialog.getByRole('checkbox', { name: extra.name })
+    ).not.toBeChecked()
+    await dialog.getByRole('button', { name: '取消' }).click()
     for (const action of ['停用', '启用']) {
         await page.getByRole('button', { name: action, exact: true }).click()
         await dialog.getByRole('button', { name: action, exact: true }).click()
@@ -165,6 +209,44 @@ test('登记机器应用时按名称选择负责人和业务角色，支持停�
             })
         ).toBeVisible()
     }
+})
+test('客户端目录读取失败可重试，没有可用角色时禁止保存', async ({ page }) => {
+    await configurationWorkspace(page)
+    let attempt = 0
+    await page.route('**/api/access/machine-application/**', async (route) => {
+        const path = new URL(route.request().url()).pathname
+        let data: unknown = { items: [], total: 0 }
+        if (path.endsWith('/clients')) {
+            if (!attempt++)
+                return route.fulfill({
+                    status: 503,
+                    json: { code: 503, msg: '目录不可用' },
+                })
+            data = { clientIds: ['demo'], hasMore: false }
+        } else if (path.endsWith('/roles'))
+            data = [
+                {
+                    id: 'restricted',
+                    name: '受限角色',
+                    scopes: [],
+                    disabledReason: '当前账号无权授予该角色的访问范围',
+                },
+            ]
+        await route.fulfill({ json: { code: 200, msg: '成功', data } })
+    })
+    await page.goto('/system/machine-applications')
+    await page.getByRole('button', { name: '登记应用' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('combobox', { name: /Keycloak 客户端标识/ }).click()
+    await page.getByRole('button', { name: '重试', exact: true }).click()
+    await page.getByRole('option', { name: 'demo' }).click()
+    await dialog.getByRole('combobox', { name: /业务角色/ }).click()
+    await expect(
+        page.getByRole('option', { name: /受限角色.*当前账号无权授予/ })
+    ).toBeDisabled()
+    await expect(
+        dialog.getByRole('button', { name: '保存应用' })
+    ).toBeDisabled()
 })
 test('只读用户不能登记或编辑应用', async ({ page }) => {
     await configurationWorkspace(page, true)

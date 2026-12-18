@@ -1,6 +1,8 @@
 package io.ontoaxis.basic.dto;
 
+import io.ontoaxis.core.audit.RecordAuditUtils;
 import io.ontoaxis.core.dto.AuthorizationMetadataDTO;
+import io.ontoaxis.core.entity.AbstractRecordEntity;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
@@ -31,15 +33,13 @@ public record WriteMetadataDTO(AuthenticatedIdentity actor, Long expectedTargetV
 	 * @param entity 支持创建人及更新人的业务实体
 	 * @param creating 是否为新增
 	 */
-	public void applyRecordActor(io.ontoaxis.core.entity.AbstractRecordEntity entity, boolean creating) {
-		String name = actor.displayName() == null || actor.displayName().isBlank() ? actor.username()
-				: actor.displayName();
+	public void applyRecordActor(AbstractRecordEntity entity, boolean creating) {
 		if (creating) {
-			entity.setCreatorId(actor.subject());
-			entity.setCreator(name);
+			RecordAuditUtils.created(entity, actor);
 		}
-		entity.setUpdaterId(actor.subject());
-		entity.setUpdater(name);
+		else {
+			RecordAuditUtils.updated(entity, actor);
+		}
 	}
 
 	/**

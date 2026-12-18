@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import io.ontoaxis.core.capability.PermissionDefinition;
+import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 
 import org.springframework.aop.framework.autoproxy.AutoProxyUtils;
@@ -59,7 +60,15 @@ public final class PermissionAnnotationScanner {
 						if (!AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class)) {
 							return null;
 						}
-						return AnnotatedElementUtils.findMergedAnnotation(method, RequiresPermission.class);
+						var primary = AnnotatedElementUtils.findMergedAnnotation(method, RequiresPermission.class);
+						var dependencies = AnnotatedElementUtils.findMergedAnnotation(method,
+								PermissionDependencies.class);
+						if (dependencies != null && (primary == null || dependencies.value().length == 0
+								|| java.util.Arrays.stream(dependencies.value())
+									.anyMatch(code -> !PermissionDefinition.isValidCode(code)))) {
+							throw new IllegalArgumentException("入口依赖必须同时声明主权限和有效的关联权限编码：" + method.toGenericString());
+						}
+						return primary;
 					});
 			methods.forEach((method, permission) -> definitions.add(definition(method, permission)));
 		}

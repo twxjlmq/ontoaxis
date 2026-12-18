@@ -16,8 +16,8 @@ import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 public interface MachineRoleProvider {
 
 	/**
-	 * 查询包含可委派权限的启用普通角色。
-	 * @param permissions 允许委派的外部权限
+	 * 查询全部启用普通角色，保留未配置外部权限的角色。
+	 * @param permissions 外部接口支持的权限编码
 	 * @return 角色选择项
 	 */
 	List<MachineRoleDTO> findMachineRoles(Set<String> permissions);

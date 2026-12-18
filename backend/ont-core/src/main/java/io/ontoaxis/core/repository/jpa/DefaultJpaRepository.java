@@ -10,8 +10,7 @@ import io.ontoaxis.core.event.DeleteEntityEvent;
 import io.ontoaxis.core.event.SaveEntityEvent;
 import io.ontoaxis.core.event.UpdateEntityEvent;
 import io.ontoaxis.core.repository.BaseRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.repository.support.JpaEntityInformation;
@@ -28,7 +27,7 @@ import org.springframework.util.Assert;
 public class DefaultJpaRepository<T extends BaseEntity> extends SimpleJpaRepository<T, String>
 		implements BaseRepository<T> {
 
-	private static final Logger logger = LoggerFactory.getLogger(DefaultJpaRepository.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(DefaultJpaRepository.class);
 
 	private final JpaEntityInformation<T, ?> entityInformation;
 
@@ -99,7 +98,7 @@ public class DefaultJpaRepository<T extends BaseEntity> extends SimpleJpaReposit
 			this.eventPublisher.publishEvent(change);
 		}
 		catch (RuntimeException exception) {
-			logger.warn("实体变更通知失败，分类={}", exception.getClass().getSimpleName());
+			logger.warn("实体变更通知失败，分类={}", exception);
 		}
 	}
 

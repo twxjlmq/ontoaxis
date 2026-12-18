@@ -1,1 +1,5 @@
-export {}
+export { default as OntObjectPreview } from './object-preview.vue'
+export { default as OntObjectValue } from './object-value.vue'
+export { default as OntObjectCollection } from './object-collection.vue'
+export { default as OntObjectProperties } from './object-properties.vue'
+export { default as OntPropertyDistribution } from './property-distribution.vue'

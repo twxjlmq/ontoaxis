@@ -8,6 +8,7 @@ import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.entity.SysParameter;
 import io.ontoaxis.basic.repository.impl.ParameterStore;
 import io.ontoaxis.basic.service.SystemParameterService;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 
 import org.springframework.stereotype.Service;
@@ -81,7 +82,7 @@ public class DefaultSystemParameterService implements SystemParameterService {
 			throw new BusinessException(503, "PARAMETER_INVALID", "系统参数超出允许范围，请检查配置");
 		}
 		return new SystemParameterDTO(row.getId(), row.getCode(), definition.name(), definition.description(),
-				definition.minimum(), definition.maximum(), definition.defaultValue(), value);
+				definition.minimum(), definition.maximum(), definition.defaultValue(), value, RecordAuditDTO.from(row));
 	}
 
 	/**

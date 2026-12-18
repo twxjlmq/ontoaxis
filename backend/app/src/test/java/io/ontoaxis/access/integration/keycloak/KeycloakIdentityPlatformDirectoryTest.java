@@ -222,6 +222,9 @@ class KeycloakIdentityPlatformDirectoryTest {
 	void resolvesDedicatedServiceAccount() throws Exception {
 		withServer(false, directory -> {
 			assertThat(directory.getServiceAccountSubject("sync")).isEqualTo("robot");
+			assertThat(directory.findMachineClients("syn", 1, 20).getContent()).containsExactly("sync");
+			assertThat(directory.findMachineClients("public", 1, 20).getContent()).isEmpty();
+			assertThat(directory.findMachineClients("interactive", 1, 20).getContent()).isEmpty();
 			for (String id : java.util.List.of("login", "reader", "public", "interactive", "unknown", "mismatch",
 					"../admin")) {
 				assertThatThrownBy(() -> directory.getServiceAccountSubject(id)).isInstanceOf(BusinessException.class);
@@ -253,7 +256,7 @@ class KeycloakIdentityPlatformDirectoryTest {
 					String client = query.contains("public") ? "public" : query.contains("interactive") ? "interactive"
 							: query.contains("mismatch") ? "mismatch" : "sync";
 					body = """
-							[{"id":"%s","clientId":"%s","enabled":true,"serviceAccountsEnabled":true,"publicClient":%s,"standardFlowEnabled":%s,"implicitFlowEnabled":false,"directAccessGrantsEnabled":false}]
+							[{"id":"%s","clientId":"%s","protocol":"openid-connect","enabled":true,"serviceAccountsEnabled":true,"publicClient":%s,"standardFlowEnabled":%s,"implicitFlowEnabled":false,"directAccessGrantsEnabled":false}]
 							"""
 						.formatted(client.equals("mismatch") ? "c2" : "c1", client, client.equals("public"),
 								client.equals("interactive"));

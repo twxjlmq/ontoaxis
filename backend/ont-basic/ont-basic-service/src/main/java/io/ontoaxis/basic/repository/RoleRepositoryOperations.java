@@ -2,9 +2,9 @@ package io.ontoaxis.basic.repository;
 
 import java.util.Optional;
 
-import io.ontoaxis.core.pagination.AccessPage;
-import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.dto.RoleDTO;
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
+import io.ontoaxis.core.pagination.AccessPage;
 
 /**
  * 保存角色定义、业务编码及并发版本。
@@ -61,8 +61,9 @@ public interface RoleRepositoryOperations {
 	 * 在权限变化后按预期版本递增聚合版本。
 	 * @param roleId UUID格式的角色独立字符串标识
 	 * @param version 预期聚合版本
+	 * @param metadata 可信授权操作人
 	 */
-	void incrementRoleVersion(String roleId, long version);
+	void incrementRoleVersion(String roleId, long version, WriteMetadataDTO metadata);
 
 	/**
 	 * 删除已由服务验证无成员且非内置的角色。

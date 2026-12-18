@@ -1,13 +1,16 @@
 <template>
     <section class="ont-workspace">
         <application-rail
+            v-if="!designerList"
             :applications="applications"
             :active-id="activeApplication?.menu.id"
             :is-home="route.path === '/'"
             :account-name="accountName"
             :is-settings="route.name === 'system.settings'" />
         <div class="ont-workspace-main">
-            <header class="ont-workspace-header">
+            <header
+                v-if="!designerList"
+                class="ont-workspace-header">
                 <el-button
                     v-if="activeApplication"
                     class="ont-mobile-menu"
@@ -74,7 +77,7 @@
             </header>
             <div class="ont-workspace-body">
                 <aside
-                    v-if="activeApplication"
+                    v-if="!designerList && activeApplication"
                     class="ont-application-sidebar"
                     aria-label="当前应用菜单">
                     <div class="ont-sidebar-heading">
@@ -92,13 +95,24 @@
                         description="没有匹配的页面"
                         :image-size="64" />
                 </aside>
-                <main class="ont-workspace-content">
+                <main
+                    :class="
+                        designerList
+                            ? 'ont-designer-content'
+                            : 'ont-workspace-content'
+                    ">
                     <el-alert
                         v-if="error"
                         :title="error"
                         type="error"
                         :closable="false"
-                        show-icon />
+                        show-icon>
+                        <el-button
+                            v-if="designerList"
+                            @click="refresh">
+                            重试
+                        </el-button>
+                    </el-alert>
                     <div
                         v-if="loading"
                         class="ont-workspace-loading"
@@ -117,8 +131,11 @@
                                 )
                             " />
                         <template v-else>
+                            <designer-page
+                                v-if="designerList && allowed"
+                                :list-path="designerList" />
                             <router-view
-                                v-if="allowed"
+                                v-else-if="allowed"
                                 v-slot="{ Component }">
                                 <component
                                     :is="Component"
@@ -160,6 +177,7 @@
     </section>
 </template>
 <script lang="ts" setup>
+import DesignerPage from './designer-page.vue'
 import { computed } from 'vue'
 import { getIdentityDisplayName } from '@ontoaxis/web'
 import { NotificationCenter } from '@ontoaxis/basic'
@@ -200,6 +218,9 @@ const {
     refresh,
     logout,
 } = useWorkspace()
+const designerList = computed(() =>
+    typeof route.meta.designerList === 'string' ? route.meta.designerList : ''
+)
 const pageProps = computed(() => {
     switch (route.name) {
         case 'system.settings':

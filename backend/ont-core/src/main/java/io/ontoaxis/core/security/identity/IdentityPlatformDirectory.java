@@ -65,6 +65,17 @@ public interface IdentityPlatformDirectory {
 	Set<String> findDepartmentAndDescendantIds(Set<String> departmentIds);
 
 	/**
+	 * 从身份平台的一页客户端中筛选独立服务客户端，只公开 Client ID。
+	 * @param query 客户端标识搜索词
+	 * @param page 原始目录页码，从 1 开始
+	 * @param pageSize 原始目录每页条数
+	 * @return 当前页候选及是否还有目录页
+	 */
+	default Slice<String> findMachineClients(String query, int page, int pageSize) {
+		throw new io.ontoaxis.core.exception.BusinessException(503, "MACHINE_DIRECTORY_UNAVAILABLE", "未配置机器身份目录");
+	}
+
+	/**
 	 * 读取独立机密客户端的服务账号，目录适配器未支持时拒绝接入。
 	 * @param clientId 客户端公开标识
 	 * @return 签发者内的稳定服务主体标识

@@ -14,9 +14,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param name 显示名称
  * @param menuType 应用、目录或页面的明确类型
  * @param icon 图标
- * @param entryCode 已注册入口
  * @param requiredPermissions 入口依赖的同一组功能权限，目录为空
- * @param routePath 站内绝对路由，目录或待重配旧页面为空
+ * @param routePath 站内绝对路由，应用和目录为空
  * @param accessPermissionCode 页面读取权限，目录为空
  * @param operations 当前菜单操作绑定
  * @author 乌草坡
@@ -28,10 +27,9 @@ public record AuthorizationMenuVO(@Schema(description = "菜单标识", required
 		@Schema(description = "显示名称", requiredMode = Schema.RequiredMode.REQUIRED) String name,
 		@Schema(description = "目录或页面", requiredMode = Schema.RequiredMode.REQUIRED) MenuType menuType,
 		@Schema(description = "图标", requiredMode = Schema.RequiredMode.REQUIRED) String icon,
-		@Schema(description = "已注册入口", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String entryCode,
 		@Schema(description = "入口依赖的同一组功能权限，目录为空",
 				requiredMode = Schema.RequiredMode.REQUIRED) List<String> requiredPermissions,
-		@Schema(description = "站内绝对路由，目录或待重配旧页面为空", requiredMode = Schema.RequiredMode.REQUIRED,
+		@Schema(description = "站内绝对路由，应用和目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
 				nullable = true) String routePath,
 		@Schema(description = "页面读取权限，目录为空", requiredMode = Schema.RequiredMode.REQUIRED,
 				nullable = true) String accessPermissionCode,
@@ -42,9 +40,4 @@ public record AuthorizationMenuVO(@Schema(description = "菜单标识", required
 		operations = List.copyOf(operations);
 	}
 
-	/** 兼容旧调用方，只读缺省路由配置。 */
-	public AuthorizationMenuVO(String id, String parentId, String name, MenuType menuType, String icon,
-			String entryCode, List<String> requiredPermissions) {
-		this(id, parentId, name, menuType, icon, entryCode, requiredPermissions, null, null, List.of());
-	}
 }

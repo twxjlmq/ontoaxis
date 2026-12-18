@@ -1,6 +1,9 @@
 package io.ontoaxis.basic.service.impl;
 
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.Objects;
 
@@ -107,7 +110,9 @@ public class DefaultDictionaryService implements DictionaryService {
 			throw conflict("字典编码已存在");
 		row.setCode(command.code());
 		applyDefinition(row, command);
-		return this.dictionaryStore.save(row, null, metadata);
+		DictionaryDTO saved = this.dictionaryStore.save(row, null, metadata);
+		saveChildren(saved.id(), command.children(), true, metadata);
+		return saved;
 	}
 
 	@Override
@@ -133,7 +138,61 @@ public class DefaultDictionaryService implements DictionaryService {
 			row.setParentId(parentId);
 		}
 		applyDefinition(row, command);
-		if (before.equals(this.dictionaryStore.snapshot(row)))
+		DictionaryDTO saved = saveChanged(row, before, metadata);
+		saveChildren(saved.id(), command.children(), false, metadata);
+		return saved;
+	}
+
+	/**
+	 * 同一树锁内只写明确提交的直接下级。编码与标识须同时匹配，避免覆盖已移动的节点。
+	 * @param parentId 已保存的上级
+	 * @param children 本次变更
+	 * @param creating 是否新增父项
+	 * @param metadata 操作人
+	 */
+	private void saveChildren(String parentId, List<DictionaryCommandDTO.Child> children, boolean creating,
+			WriteMetadataDTO metadata) {
+		if (children.isEmpty())
+			return;
+		if (children.size() > DictionaryCommandDTO.MAX_CHANGES)
+			throw invalid("单次选项变更过多");
+		Set<String> codes = new HashSet<>();
+		for (var child : children) {
+			if (!codes.add(child.code()))
+				throw invalid("子选项编码重复");
+		}
+		Map<String, SysDictionary> existing = creating ? Map.of() : this.dictionaryStore.children(parentId, codes);
+		for (var child : children) {
+			var input = new DictionaryCommandDTO(child.code(), child.name(), child.enabled(), child.sortOrder(),
+					parentId, child.remark());
+			validateDefinition(input);
+			SysDictionary row = existing.get(child.code());
+			DictionaryDTO before = null;
+			if (child.id() == null) {
+				if (row != null)
+					throw conflict("子选项编码已存在");
+				row = new SysDictionary();
+				row.setCode(child.code());
+				row.setParentId(parentId);
+			}
+			else {
+				if (row == null || !row.getId().equals(UuidIdentifier.normalize(child.id())))
+					throw conflict("子选项不存在、已移动或编码已变更");
+				before = this.dictionaryStore.snapshot(row);
+			}
+			applyDefinition(row, input);
+			saveChanged(row, before, metadata);
+		}
+	}
+
+	/**
+	 * @param row 当前节点
+	 * @param before 修改前快照，新增为空
+	 * @param metadata 操作人
+	 * @return 保存结果，未变更时不产生审计
+	 */
+	private DictionaryDTO saveChanged(SysDictionary row, DictionaryDTO before, WriteMetadataDTO metadata) {
+		if (before != null && before.equals(this.dictionaryStore.snapshot(row)))
 			return before;
 		return this.dictionaryStore.save(row, before, metadata);
 	}

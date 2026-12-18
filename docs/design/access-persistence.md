@@ -146,4 +146,4 @@ system仓储契约位于repository，Jpa实现位于repository.impl；配置显�
 
 开发阶段直接完善V005建表定义，不新增兼容升级脚本；已经执行过旧版V005的本地数据库不自动重置或修复，避免丢失现有角色与菜单数据。
 
-当前数据与脚本归属以[access/system边界](access-system-boundary.md)为准：角色及授权持久化统一迁入system，历史SQL保持字节一致。
+当前数据与脚本归属以[access/system边界](access-system-boundary.md)为准：角色及授权持久化由 basic 模块维护。

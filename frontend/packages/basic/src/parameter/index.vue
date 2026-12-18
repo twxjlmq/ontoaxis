@@ -48,6 +48,7 @@
                 label="生效说明"
                 prop="description"
                 min-width="240" />
+            <ont-record-columns />
             <parameter-column
                 v-if="canOperate(parameterPath, 'update')"
                 label="操作"
@@ -81,6 +82,7 @@ import {
     OntIcon,
     OntListPage,
     OntDataTable,
+    OntRecordColumns,
     usePermissions,
 } from '@ontoaxis/ui'
 import { failureMessage } from '@ontoaxis/web'

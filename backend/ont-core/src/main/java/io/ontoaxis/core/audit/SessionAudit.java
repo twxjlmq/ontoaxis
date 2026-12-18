@@ -2,8 +2,7 @@ package io.ontoaxis.core.audit;
 
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
@@ -20,7 +19,7 @@ public enum SessionAudit {
 	LOGIN_SUCCESS("登录成功"), LOGIN_FAILURE("登录失败"), AUTHORIZATION_FAILURE("登录授权读取失败"), LOGOUT("退出登录"),
 	AUTHENTICATION_EXPIRED("登录已过期"), IDENTITY_NOT_ADMITTED("本地准入拒绝"), ACCESS_DENIED("访问被拒绝");
 
-	private static final Logger logger = LoggerFactory.getLogger(SessionAudit.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(SessionAudit.class);
 
 	private final String summary;
 
@@ -50,7 +49,7 @@ public enum SessionAudit {
 					new ChangeAuditLogDTO("SESSION", "keycloak", name(), actor, this.summary, null, null, null, null));
 		}
 		catch (RuntimeException exception) {
-			logger.warn("会话审计发布失败，事件={}，分类={}", name(), exception.getClass().getSimpleName());
+			logger.warn("会话审计发布失败，事件={}，分类={}", name(), exception);
 		}
 	}
 

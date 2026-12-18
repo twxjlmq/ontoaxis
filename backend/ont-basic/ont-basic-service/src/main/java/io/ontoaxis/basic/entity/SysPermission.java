@@ -15,8 +15,8 @@ import jakarta.persistence.Table;
 @Table(name = "sys_permission", comment = "系统权限表")
 public class SysPermission extends io.ontoaxis.core.entity.AbstractRecordEntity {
 
-	/** 稳定功能权限编码，如 system:authorization:manage。 */
-	@Column(name = "code", length = 128, nullable = false, comment = "稳定功能权限编码，如 system:authorization:manage")
+	/** 稳定功能权限编码，如 system:role:read。 */
+	@Column(name = "code", length = 128, nullable = false, comment = "稳定功能权限编码，如 system:role:read")
 	private String code;
 
 	/** 权限中文显示名称。 */
@@ -32,14 +32,14 @@ public class SysPermission extends io.ontoaxis.core.entity.AbstractRecordEntity 
 	}
 
 	/**
-	 * @return 稳定功能权限编码，如 system:authorization:manage
+	 * @return 稳定功能权限编码，如 system:role:read
 	 */
 	public String getCode() {
 		return this.code;
 	}
 
 	/**
-	 * @param code 稳定功能权限编码，如 system:authorization:manage
+	 * @param code 稳定功能权限编码，如 system:role:read
 	 */
 	public void setCode(String code) {
 		this.code = code;

@@ -70,6 +70,7 @@
                 prop="sortOrder"
                 label="排序"
                 width="72" />
+            <ont-record-columns />
             <dictionary-column
                 label="操作"
                 :width="actionWidth">
@@ -136,6 +137,7 @@
                     canOperate(dictionaryPath, editing ? 'update' : 'create')
                 "
                 :value="editing"
+                :sibling-count="siblingCount"
                 :parent="parent"
                 :parents="parents"
                 @close="showEditor = false"
@@ -162,6 +164,7 @@ import {
     OntIcon,
     OntConfirmDialog,
     OntDataTable,
+    OntRecordColumns,
     OntListPage,
     OntRowActions,
     OntStatusTag,
@@ -225,6 +228,7 @@ const busy = ref(false)
 const error = ref('')
 const editing = ref<Dictionary | null>(null)
 const showEditor = ref(false)
+const siblingCount = ref(0)
 const viewing = ref<Dictionary | null>(null)
 const pending = ref<Dictionary | null>(null)
 const actionWidth = computed(
@@ -295,7 +299,26 @@ async function loadChildren(row: TreeNode, append = false) {
         if (row.request === token) row.loading = false
     }
 }
-function openEditor(value: Dictionary | null, upper?: TreeNode) {
+async function openEditor(value: Dictionary | null, upper?: TreeNode) {
+    if (busy.value || loading.value) return
+    if (!value) {
+        // 只有未筛选的根列表才可直接复用分页总数。
+        siblingCount.value = total.value
+        if (upper || filter || error.value) {
+            const request = sequence
+            busy.value = true
+            try {
+                const siblings = await fetchDictionaries('', 1, upper?.id)
+                if (request !== sequence) return
+                siblingCount.value = siblings.total
+            } catch (e) {
+                ElMessage.error(failureMessage(e))
+                return
+            } finally {
+                busy.value = false
+            }
+        }
+    }
     parent.value = upper ?? null
     editing.value = value
     showEditor.value = true

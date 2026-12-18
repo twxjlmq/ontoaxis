@@ -33,9 +33,20 @@ public record NotificationVO(@Schema(description = "消息标识", requiredMode 
 	public static NotificationVO fromDTO(NotificationDTO message, boolean detail) {
 		boolean token = switch (message.kind()) {
 			case TOKEN_CREATED, TOKEN_ROTATED, TOKEN_REVOKED -> true;
-			case ROLE_ASSIGNED, ROLE_REVOKED -> false;
+			case ROLE_ASSIGNED, ROLE_REVOKED, AUTOMATION -> false;
 		};
 		return new NotificationVO(message.id(), message.kind().title(), message.sentAt(), message.readAt() != null,
-				detail ? message.kind().content(message.roleName()) : null, token);
+				detail ? content(message) : null, token);
+	}
+
+	/**
+	 * @param message 按当前身份读取的消息
+	 * @return 本人配置的提示或系统消息正文
+	 */
+	private static String content(NotificationDTO message) {
+		return switch (message.kind()) {
+			case AUTOMATION -> message.automationText();
+			default -> message.kind().content(message.roleName());
+		};
 	}
 }

@@ -1,0 +1,65 @@
+.ont-transform {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    background: var(--el-bg-color);
+    container-type: inline-size;
+    overflow: auto;
+}
+.ont-command,
+.ont-heading,
+.ont-path {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ont-branch {
+    flex: 0 0 165px;
+}
+.ont-command {
+    margin-left: auto;
+}
+.ont-command button,
+.ont-path button {
+    margin: 0;
+}
+.ont-heading button {
+    padding-inline: 6px;
+}
+.ont-heading span {
+    color: var(--el-text-color-secondary);
+}
+.ont-board {
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    background: var(--el-fill-color-light);
+}
+.ont-browse {
+    grid-template-columns: 238px minmax(0, 1fr);
+}
+main {
+    padding: 16px;
+    overflow: auto;
+}
+.ont-path {
+    margin-bottom: 12px;
+}
+.ont-parameters {
+    max-width: 800px;
+}
+@container (max-width: 750px) {
+    .ont-browse {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(95px, 30%) minmax(0, 1fr);
+    }
+    main {
+        padding: 8px;
+    }
+}

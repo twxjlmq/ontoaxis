@@ -23,8 +23,7 @@ import io.ontoaxis.basic.entity.SysRolePermission;
 import io.ontoaxis.basic.entity.SysSubjectRole;
 import io.ontoaxis.core.Auditable;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ontoaxis.core.util.SafeLogger;
 
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -36,7 +35,7 @@ import org.springframework.context.ApplicationEventPublisher;
  */
 public final class SystemAuditEvents {
 
-	private static final Logger logger = LoggerFactory.getLogger(SystemAuditEvents.class);
+	private static final SafeLogger logger = SafeLogger.getLogger(SystemAuditEvents.class);
 
 	private SystemAuditEvents() {
 	}
@@ -62,7 +61,7 @@ public final class SystemAuditEvents {
 					metadata.targetIdentity(), metadata.resourceVersion()));
 		}
 		catch (RuntimeException exception) {
-			logger.warn("系统审计数据发布失败，分类={}", exception.getClass().getSimpleName());
+			logger.warn("系统审计数据发布失败，分类={}", exception);
 		}
 	}
 
@@ -134,7 +133,6 @@ public final class SystemAuditEvents {
 			state.put("icon", menu.icon());
 			state.put("sortOrder", menu.sortOrder());
 			state.put("enabled", menu.enabled());
-			state.put("entryCode", menu.entryCode());
 			state.put("routePath", menu.routePath());
 			state.put("accessPermissionCode", menu.accessPermissionCode());
 			state.put("operations", menu.operations());

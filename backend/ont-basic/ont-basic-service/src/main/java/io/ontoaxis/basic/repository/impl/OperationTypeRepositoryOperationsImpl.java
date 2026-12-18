@@ -16,6 +16,7 @@ import io.ontoaxis.basic.entity.SysOperationType;
 import io.ontoaxis.basic.event.SystemAuditEvents;
 import io.ontoaxis.basic.repository.OperationTypeRepository;
 import io.ontoaxis.basic.repository.OperationTypeRepositoryOperations;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.repository.UuidIdentifier;
@@ -115,7 +116,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 	}
 
 	@Override
-	public void insert(OperationTypeDTO type, WriteMetadataDTO metadata) {
+	public OperationTypeDTO insert(OperationTypeDTO type, WriteMetadataDTO metadata) {
 		SysOperationType row = new SysOperationType();
 		row.setId(UuidIdentifier.normalize(type.id()).toString());
 		row.setCode(type.code());
@@ -125,28 +126,27 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 		row.setEnabled(type.enabled());
 		row.setSortOrder(type.sortOrder());
 		metadata.applyRecordActor(row, true);
-		requireRepository().saveAndFlush(row);
-		OperationTypeDTO after = snapshot(row);
+		OperationTypeDTO after = snapshot(requireRepository().saveAndFlush(row));
 		SystemAuditEvents.publish(this.applicationEventPublisher, SysOperationType.class, null, after,
 				changeMetadata(after, "CREATE", metadata));
+		return after;
 	}
 
 	@Override
-	public boolean update(OperationTypeDTO type, WriteMetadataDTO metadata) {
+	public Optional<OperationTypeDTO> update(OperationTypeDTO type, WriteMetadataDTO metadata) {
 		SysOperationType row = requireRepository().find(UuidIdentifier.normalize(type.id()));
 		if (row == null)
-			return false;
+			return Optional.empty();
 		OperationTypeDTO before = snapshot(row);
 		row.setName(type.name());
 		row.setDescription(type.description());
 		row.setEnabled(type.enabled());
 		row.setSortOrder(type.sortOrder());
 		metadata.applyRecordActor(row, false);
-		requireRepository().saveAndFlush(row);
-		OperationTypeDTO after = snapshot(row);
+		OperationTypeDTO after = snapshot(requireRepository().saveAndFlush(row));
 		SystemAuditEvents.publish(this.applicationEventPublisher, SysOperationType.class, before, after,
 				changeMetadata(after, "UPDATE", metadata));
-		return true;
+		return Optional.of(after);
 	}
 
 	@Override
@@ -186,7 +186,7 @@ public class OperationTypeRepositoryOperationsImpl implements OperationTypeRepos
 	 */
 	private OperationTypeDTO snapshot(SysOperationType row) {
 		return new OperationTypeDTO(row.getId().toString(), row.getCode(), row.getName(), row.getDescription(),
-				row.getBuiltin(), row.getEnabled(), row.getSortOrder());
+				row.getBuiltin(), row.getEnabled(), row.getSortOrder(), RecordAuditDTO.from(row));
 	}
 
 }

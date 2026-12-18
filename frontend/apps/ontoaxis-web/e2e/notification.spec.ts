@@ -19,7 +19,7 @@ test('从工作台读取消息、管理未读状态和通知偏好', async ({ pa
             personalToken: true,
         },
     ]
-    let prefs = { roles: true, tokens: true }
+    let prefs = { roles: true, tokens: true, automation: true }
     await page.route('**/api/system/notification/**', async (route) => {
         const url = new URL(route.request().url())
         const path = url.pathname.split('/').at(-1)
@@ -70,8 +70,10 @@ test('从工作台读取消息、管理未读状态和通知偏好', async ({ pa
     await expect(drawer.getByText('没有未读消息')).toBeVisible()
     await drawer.getByRole('button', { name: '通知偏好' }).click()
     await drawer.getByText('角色变动', { exact: true }).click()
+    await drawer.getByText('自动化通知', { exact: true }).click()
     await drawer.getByRole('button', { name: '保存偏好' }).click()
     await expect.poll(() => prefs.roles).toBe(false)
+    await expect.poll(() => prefs.automation).toBe(false)
     await drawer.getByText('全部', { exact: true }).click()
     const revoked = drawer.getByRole('button', { name: '已分配新角色' })
     await expect(revoked).toBeVisible()
@@ -88,6 +90,9 @@ test('从工作台读取消息、管理未读状态和通知偏好', async ({ pa
     await drawer.getByRole('button', { name: '通知偏好' }).click()
     await expect(
         drawer.getByRole('switch', { name: '角色变动', exact: true })
+    ).not.toBeChecked()
+    await expect(
+        drawer.getByRole('switch', { name: '自动化通知', exact: true })
     ).not.toBeChecked()
     expect(
         await page.evaluate(

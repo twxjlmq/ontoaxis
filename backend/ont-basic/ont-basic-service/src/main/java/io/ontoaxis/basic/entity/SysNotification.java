@@ -37,6 +37,9 @@ public class SysNotification extends AbstractCreateTime {
 	@Column(name = "source_id", length = 50, nullable = false, comment = "来源记录标识")
 	private String sourceId;
 
+	@Column(name = "automation_text", length = 300, comment = "本人设置的自动化消息正文")
+	private String automationText;
+
 	@Column(name = "granted_at", comment = "角色授权时间")
 	private OffsetDateTime grantedAt;
 

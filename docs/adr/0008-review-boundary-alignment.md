@@ -5,11 +5,12 @@
 - 依据：用户要求按[一致性评审](../reviews/2026-12-03-requirements-architecture-review.md)建议修改调整。
 - 关联：[技术选型](../OntoAxis_技术选型.md)、[公共契约](../requirements/contracts.md)。
 - 部分取代：ADR-0007 中尚未细化的任务/审批协作口径；其他既有身份、系统、Wiki 与单体部署边界继续有效。
+- 后续变更见 [ADR-0043](0043-logical-datasets.md)。原第 1 项涉及固定输入和发布结果快照的约定已更新，其他模块职责不变。
 
 ## 决策
 
-1. dataset 协调数据构建和发布；pipeline 只编译执行规则并产生质量报告；dataconnection 管输入与 Trino 执行。
-   使用[数据构建契约](../requirements/data-build.md)的接收端或受限临时产物协议，前序模块不反向依赖 dataset 或写正式快照表。
+1. dataset 发布结构及 SQL 定义，pipeline 编译执行规则并产生质量报告，dataconnection 管理源访问与 Trino 执行。
+   object 通过公开契约按需读取，校验并提交对象实例及关联。依赖方向和执行边界见[执行契约](../requirements/data-build.md)。
 2. 各业务模块拥有自己的 HTTP 控制器和公开服务；app 装配全部端点并汇总 OpenAPI，AIP 只拥有 AI 产品接口、工具/MCP 与模型适配。
 3. 审批请求、待办、审批适配与运行数据归 ont-automation，包括固定审核及后续受控引擎适配。
    object 声明审批门禁端口，automation 提供适配、app 装配；object 不导入 automation，不形成双向模块依赖。
@@ -23,14 +24,14 @@
 ## 代价与依赖
 
 不新增模块、前端包或常驻进程。审批页面归 packages/automation，system 与 app 组合入口。
-pipeline、object、automation 对 system 的字典/通知需求在模块表登记；dataset 对 dataconnection 的输入/游标确认契约显式登记。
+pipeline、object、automation 对 system 的字典/通知需求在模块表登记；同步进度按消费方归 object 管理。
 platform 定义端口而非依赖业务实现；适配器由 app 装配，但业务规则与数据仍留在拥有模块。
-额外成本是任务元数据、输入冻结、引用登记、恢复清单与故障验证，不能只完成页面而省略这些约束。
+额外成本是任务元数据、定义和来源追溯、引用登记、恢复清单与故障验证，不能只完成页面而省略这些约束。
 
 对象主键、命令侧模型、业务合并、执行语言、身份窗口、数据隔离单元、保留期限与恢复目标仍保持待定。
 本 ADR 不批准多租户功能、具体 Flowable/jCasbin 版本、通知外部渠道或任意新依赖。
 
 ## 验证
 
-执行模块依赖检查、生成契约检查，以及 staging/重试/发布、断开身份源、任务接管、并发引用删除、
+执行模块依赖检查、生成契约检查，以及定义发布、对象同步与重试、断开身份源、任务接管、并发引用删除、
 字典版本、知识撤权和全资产恢复的相关场景。当前仅文档修改，不宣称这些运行验证已通过。

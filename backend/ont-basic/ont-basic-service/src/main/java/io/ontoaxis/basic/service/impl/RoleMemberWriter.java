@@ -77,7 +77,7 @@ class RoleMemberWriter {
 			if ("system_admin".equals(role.code()) && this.roleService.isSuspended(issuer, identity.subject())) {
 				throw new BusinessException(409, "ACCESS_SUSPENDED", "请先恢复该用户的本地访问");
 			}
-			this.identityDirectoryService.syncVerifiedIdentity(identity);
+			this.identityDirectoryService.syncVerifiedIdentity(identity, metadata.actor());
 			if (!existing.contains(identity.subject())) {
 				this.subjectRoleRepository.insertRoleMember(role.id(), issuer, identity.subject(), metadata);
 			}

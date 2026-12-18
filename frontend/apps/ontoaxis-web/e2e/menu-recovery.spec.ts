@@ -39,7 +39,6 @@ test('导航与更新绑定缺失时，可从显式入口按实际更新权限�
         icon: 'Setting',
         sortOrder: 0,
         enabled: false,
-        entryCode: null,
         routePath: null,
         accessPermissionCode: null,
         operations: [],

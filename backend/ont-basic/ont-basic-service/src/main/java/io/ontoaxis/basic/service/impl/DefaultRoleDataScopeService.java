@@ -6,9 +6,9 @@ import java.util.List;
 
 import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.dto.RoleDataScopeDetailsDTO;
+import io.ontoaxis.basic.dto.RoleDataScopeSnapshotDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.repository.RoleDataScopeRepository;
-import io.ontoaxis.basic.repository.RoleDataScopeTargetRepository;
 import io.ontoaxis.basic.repository.RoleRepositoryOperations;
 import io.ontoaxis.basic.service.RoleDataScopeService;
 import io.ontoaxis.basic.service.RoleDataScopeWriter;
@@ -36,8 +36,6 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 
 	private final RoleDataScopeRepository roleDataScopeRepository;
 
-	private final RoleDataScopeTargetRepository roleDataScopeTargetRepository;
-
 	private final IdentityPlatformDirectory identityPlatformDirectory;
 
 	private final RoleDataScopeWriter roleDataScopeWriter;
@@ -46,17 +44,14 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 	 * 创建范围管理用例。
 	 * @param roleRepositoryOperations 角色
 	 * @param roleDataScopeRepository 范围定义
-	 * @param roleDataScopeTargetRepository 目标
 	 * @param identityPlatformDirectory 实时目录
 	 * @param roleDataScopeWriter 事务写入
 	 */
 	public DefaultRoleDataScopeService(RoleRepositoryOperations roleRepositoryOperations,
-			RoleDataScopeRepository roleDataScopeRepository,
-			RoleDataScopeTargetRepository roleDataScopeTargetRepository,
-			IdentityPlatformDirectory identityPlatformDirectory, RoleDataScopeWriter roleDataScopeWriter) {
+			RoleDataScopeRepository roleDataScopeRepository, IdentityPlatformDirectory identityPlatformDirectory,
+			RoleDataScopeWriter roleDataScopeWriter) {
 		this.roleRepositoryOperations = roleRepositoryOperations;
 		this.roleDataScopeRepository = roleDataScopeRepository;
-		this.roleDataScopeTargetRepository = roleDataScopeTargetRepository;
 		this.identityPlatformDirectory = identityPlatformDirectory;
 		this.roleDataScopeWriter = roleDataScopeWriter;
 	}
@@ -65,14 +60,20 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 	public RoleDataScopeDetailsDTO getRoleDataScope(String roleId) {
 		RoleDTO role = this.roleRepositoryOperations.getRoleById(roleId);
 
-		RoleDataScopeDTO scope = this.roleDataScopeRepository.findByRoleId(roleId)
-			.orElse(new RoleDataScopeDTO(roleId, null,
-					"system_admin".equals(role.code()) && role.builtin() ? DataScopeMode.ALL : DataScopeMode.SELF, 0));
-		RoleDataScopeTargetsDTO targets = this.roleDataScopeTargetRepository.findTargets(roleId);
+		RoleDataScopeSnapshotDTO stored = this.roleDataScopeRepository.findByRoleId(roleId)
+			.orElseGet(
+					() -> new RoleDataScopeSnapshotDTO(
+							new RoleDataScopeDTO(roleId, null,
+									"system_admin".equals(role.code()) && role.builtin() ? DataScopeMode.ALL
+											: DataScopeMode.SELF,
+									0),
+							new RoleDataScopeTargetsDTO(List.of(), List.of()), null));
+		RoleDataScopeDTO scope = stored.scope();
+		RoleDataScopeTargetsDTO targets = stored.targets();
 		if (scope.mode() == DataScopeMode.CUSTOM) {
 			targets = new DirectoryDisplayLookup(this.identityPlatformDirectory).targets(scope.issuer(), targets);
 		}
-		return view(scope, targets, false);
+		return view(stored, targets);
 	}
 
 	@Override
@@ -111,22 +112,23 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 			}
 			targets = new RoleDataScopeTargetsDTO(selectedUsers, selectedDepartments);
 		}
-		RoleDataScopeDTO stored = this.roleDataScopeWriter.save(roleId, issuer, mode, targets, version, metadata);
-		return view(stored, targets, false);
+		RoleDataScopeSnapshotDTO stored = this.roleDataScopeWriter.save(roleId, issuer, mode, targets, version,
+				metadata);
+		return view(stored, stored.targets());
 	}
 
 	/**
 	 * 将受控范围映射为管理视图。
-	 * @param scope 范围
+	 * @param stored 范围配置快照
 	 * @param targets 目标快照
-	 * @param editable 是否可编辑
 	 * @return 管理视图
 	 */
-	private RoleDataScopeDetailsDTO view(RoleDataScopeDTO scope, RoleDataScopeTargetsDTO targets, boolean editable) {
+	private RoleDataScopeDetailsDTO view(RoleDataScopeSnapshotDTO stored, RoleDataScopeTargetsDTO targets) {
+		RoleDataScopeDTO scope = stored.scope();
 		return new RoleDataScopeDetailsDTO(scope.roleId(), scope.mode(),
 				targets.users().stream().map(DirectoryUser::id).toList(),
 				targets.departments().stream().map(DirectoryDepartment::id).toList(), targets.users(),
-				targets.departments(), scope.version(), editable);
+				targets.departments(), scope.version(), false, stored.audit());
 	}
 
 	/**

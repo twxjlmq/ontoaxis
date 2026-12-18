@@ -1,5 +1,7 @@
 package io.ontoaxis.basic.dto;
 
+import io.ontoaxis.core.dto.RecordAuditDTO;
+
 /**
  * 映射 sys_operation_type 的操作语义定义。
  *
@@ -10,9 +12,10 @@ package io.ontoaxis.basic.dto;
  * @param builtin 内置类型不可删除
  * @param enabled 是否允许新增引用
  * @param sortOrder 排序值
+ * @param audit 创建和修改记录，缺失时为空
  * @author 乌草坡
  * @since 0.1.0
  */
 public record OperationTypeDTO(String id, String code, String name, String description, boolean builtin,
-		boolean enabled, int sortOrder) {
+		boolean enabled, int sortOrder, RecordAuditDTO audit) {
 }

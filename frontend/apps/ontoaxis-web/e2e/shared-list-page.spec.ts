@@ -56,6 +56,7 @@ test('角色和菜单共用标题、描述、工具栏及表格风格，菜单�
     await page.goto('/system/menus')
     const treeRow = page.getByRole('row').filter({ hasText: '业务设置' })
     await expect(treeRow).toBeVisible()
+    await expect(treeRow).toContainText(/2026年1月[12]日/)
     await expect(page.locator('.ont-list-card')).toContainText(/共 \d+ 项菜单/)
     await expect(page.locator('.ont-list-card .el-pagination')).toHaveCount(0)
     expect(await pageStyles(page)).toEqual(roleStyles)

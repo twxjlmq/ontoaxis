@@ -1,5 +1,6 @@
 package io.ontoaxis.basic.repository;
 
+import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.core.dto.RoleDataScopeTargetsDTO;
 
 /**
@@ -21,7 +22,8 @@ public interface RoleDataScopeTargetRepository {
 	 * 在已有写事务中替换目标。
 	 * @param roleId 角色标识
 	 * @param targets 已核实且有界的目标
+	 * @param metadata 可信操作来源
 	 */
-	void replaceTargets(String roleId, RoleDataScopeTargetsDTO targets);
+	void replaceTargets(String roleId, RoleDataScopeTargetsDTO targets, WriteMetadataDTO metadata);
 
 }

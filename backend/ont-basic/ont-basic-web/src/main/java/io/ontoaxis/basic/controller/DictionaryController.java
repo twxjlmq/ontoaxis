@@ -21,6 +21,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -141,6 +142,8 @@ public class DictionaryController {
 	@Operation(operationId = "dictionaryUpdate", summary = "更新字典节点")
 	@PostMapping("/{id}/update")
 	@RequiresPermission(value = DictionaryPermissions.UPDATE, label = "修改字典")
+	@PreAuthorize("!#command.addsChildren() or @defaultAuthorizationService.currentPermissions().contains('"
+			+ DictionaryPermissions.CREATE + "')")
 	public DataResponse<DictionaryVO> update(@Parameter(description = "字典标识", required = true) @PathVariable String id,
 			@Valid @RequestBody SaveDictionaryVO command) {
 		return DataResponse
