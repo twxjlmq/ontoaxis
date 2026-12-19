@@ -267,6 +267,16 @@ java -jar backend/app/target/ontoaxis-app.jar
 
 在分区点击加号搜索组件。以订单分析为例，添加对象选择器，把候选集合设为「订单」，再建同类型集合「已选订单」作为输出。将对象列表、透视表和饼图都绑定到「已选订单」，在预览中跨页选择订单，按状态查看数量或按金额求和。清空后结果为空。新图表统计整个筛选集合，原柱状图仍按当前页统计。
 
+如需联动筛选，在日期组件选「日期范围」并绑定两个字符串变量，选择订单集合和日期属性。添加字符串下拉框，选择固定、变量或对象属性来源，多选时绑定字符串数组。将筛选目标设为订单集合即可同时按日期和选中值过滤。XY 图可以同时展示订单数与金额，也能用状态分段。为图表另选一个同类型的明细集合，点击分组后查看对应明细，再次点击即可清除分组条件。
+
+需要同时看数量和金额时，在 XY 图选择横轴属性，主图层用柱状图按左轴计数，点击「添加图层」，选择金额属性、求和、折线图与右轴。在「坐标轴设置」填写各自的单位并分别设置线性或对数刻度。点击对象集合图层的数据点可筛选该层指定的另一集合。
+
+要按筛选后的订单统计销售额，在 Logic 添加「对象集合」输入并选择订单类型，用「集合三维聚合」按月份分组、按地区分段、对金额求和。发布后在 Workshop 的 XY 图右侧选择「函数聚合」，选定函数版本，把该输入绑定到订单集合变量。保存后预览，改变筛选条件会重算，明细翻页不改变统计范围。参见[集合参数示例](docs/design/logic.md#对象集合入参)。
+
+要叠加计算指标，先在 Logic 用「二维聚合」或「三维聚合」生成分组结果并发布。在 XY 图的图层中选择「函数聚合」，选择已发布函数、绑定输入，再选「散点图」和右轴。保存草稿后点「预览」查看结果。参见[分渠道利润示例](docs/design/logic.md#为-workshop-生成聚合结果)。
+
+需要精确到时刻时，在日期选择器选「日期和时间」和「日期范围」，绑定开始、结束变量及 DATETIME 筛选属性。可指定默认时区并允许查看者切换。初始值写明偏移，例如 `2026-12-18T09:00:00+08:00`。选择起止时刻后点击「应用」，切换时区保留实际时刻。
+
 在布局树添加子分区或浮层，选择抽屉或弹窗并绑定布尔状态变量。可在变量面板设置转换及对象集合运算。选中按钮、表格或动作组件后，在右侧添加事件，拖动卡片调整顺序。例如，给订单表格配置选行事件，打开包含订单详情的抽屉，让两个组件共用同一对象集合。
 
 草稿可预览，保存后可试算绑定的 Logic 函数。发布后从「运行」进入正式版本，选择对象并预览动作，确认后按动作策略提交。回退会生成新的发布版本，保留草稿和已发生的业务操作。应用限本人访问，仍需具备底层资源权限。
@@ -277,11 +287,33 @@ java -jar backend/app/target/ontoaxis-app.jar
 
 进入「Automate → 自动化」，选择对象变更、数据集更新、定时触发或定期统计对象集合。可设置冷却窗口，按执行顺序添加 Logic 函数、动作、审批和站内通知。保存并预览草稿后发布启用。在「本体管理 → 审批」分别处理动作审批和自动化审批。
 
+选择带集合参数的 Logic 版本后，可逐项绑定满足条件的对象集合、触发事件的对象或全部可见对象。需要比较审批前后数量时，分别传入触发时的数量和执行时的集合。详见[订单增量示例](docs/design/automate-extensions.md#函数的对象集合入参)。
+
 后台通过 `ontoaxis.tasks.enabled` 启动，批量、租约和重试参数在 `ontoaxis.automation` 下配置。详见[规则配置与失败恢复](docs/design/automate.md)及[定时评估、编排和多级审批示例](docs/design/automate-extensions.md)。
 
 ## Logic 函数
 
 从「Logic → 函数」新建草稿，配置输入、计算步骤和输出。在右侧试算并将结果保存为单元测试，再保存草稿、发布并选择固定版本执行。运行历史显示调用来源、耗时和失败位置。计算时限、依赖深度、集合大小、字符总量及并发数在 `application.yaml` 的 `ontoaxis.logic` 下配置。详见[延期风险样例及函数调用契约](docs/design/logic.md)。
+
+## LLM Wiki 知识库
+
+从「LLM Wiki → 知识库」按主题查阅或编写知识。以订单为例，填写逾期口径和来源，关联到期日属性及延期计算函数，提交审核后发布。从业务列表点「相关知识」可反查词条。详见[知识管理](docs/design/wiki.md)。
+
+## AIP Chatbot Studio
+
+在「AIP → AIP Chatbot Studio」新建个人助手。指定模型、指令、可用工具和知识版本，试聊后保存并发布。在 Workshop 添加 AIP Chatbot 组件，或对只读版本启用函数调用。详见[功能对照、操作和权限](docs/design/chatbot-studio.md)。
+
+## 外部工具
+
+MCP 启用、授权与调用示例见[集成文档](docs/design/openapi-agent-integration.md)。默认关闭。发现对象类型、查询可见属性、查看对象、关联、知识、运行标量函数及预检动作均使用已受限的个人或机器凭据，动作预检仅支持个人令牌。
+
+## AIP Logic
+
+从「AIP → AIP Logic」定义文本输入，添加取知识、调用模型或只读函数等步骤，设置返回类型。核对外发范围后试跑，检查每步结果，再保存并发布。详见[AI 函数编排](docs/design/aip-logic.md)。
+
+## AIP 智能助手
+
+进入「AIP → 智能助手」新建会话。可直接检索已发布知识，或显式选择模型，核对本轮问题和引用内容后发送。详见[会话与问答设计](docs/design/aip-chat.md)。
 
 ## 前后端分开开发
 
@@ -296,8 +328,8 @@ pnpm --dir frontend format
 pnpm --dir frontend format:check
 ```
 
-初始化 Git 后执行 `pnpm --dir frontend hooks:install`，提交前自动格式化暂存的 Java/前端文件并执行前端类型检查。
-安装依赖时也会自动安装钩子；当前未初始化 Git 时会提示跳过。规则、单端命令及 CI 入口见[格式化说明](docs/standards/formatting.md)。
+初始化 Git 后执行 `pnpm --dir frontend hooks:install`，提交前会格式化暂存的 Java/前端文件、检查暂存源码可读性并执行前端类型检查。
+安装依赖时也会自动安装钩子。使用 `pnpm --dir frontend check:readability --review` 查看全量建议。规则、单端命令及 CI 入口见[格式化说明](docs/standards/formatting.md)。
 
 ## 模块边界与迁移检查
 
@@ -339,3 +371,7 @@ jCasbin、Flowable 仍是候选，不提前引入。完成构建不等于数据�
 登录后访问后端 `/swagger-ui/index.html`；OpenAPI 分组为 `/v3/api-docs/session` 和 `/v3/api-docs/management`。设置 `ONTOAXIS_API_DOCS_ENABLED=false` 可关闭在线文档和 UI。
 
 修改接口或 VO 注解后，在项目根目录执行 `pnpm --dir frontend generate:contract`；提交前执行 `pnpm --dir frontend check:contract` 验证 Controller、OpenAPI 快照及前端类型一致。命令不需要运行中的 Keycloak 或业务数据库。详细操作、Swagger UI 的 CSRF 提交及未来 MCP/CLI 接入见[接口文档设计](docs/design/openapi-agent-integration.md)。
+
+## 对象集合与数据血缘
+
+在对象浏览器中[保存筛选条件或选中的对象](docs/design/saved-object-sets.md)，然后在 AIP 中查询，或在 Workshop 和 Automate 中选择固定版本。可对新加入集合的每个订单分别运行函数、发起审批。在[数据血缘](docs/design/workflow-lineage.md)中定位数据集，查看它使用的原始表和依赖它的对象类型与应用。

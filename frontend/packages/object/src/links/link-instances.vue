@@ -138,13 +138,17 @@
                 <el-descriptions-item label="关联类型版本">
                     V{{ selected.release }}
                 </el-descriptions-item>
-                <el-descriptions-item label="同步运行">
+                <el-descriptions-item
+                    v-if="!readOnly"
+                    label="同步运行">
                     {{ selected.runId || '人工动作' }}
                 </el-descriptions-item>
             </el-descriptions>
-            <ont-record-details :record="selected" />
+            <ont-record-details
+                v-if="!readOnly"
+                :record="selected" />
             <el-alert
-                v-if="!selected.runId && !selected.validTo"
+                v-if="!readOnly && !selected.runId && !selected.validTo"
                 title="请在对象浏览器中使用解除关联动作"
                 type="info"
                 :closable="false" />
@@ -166,6 +170,7 @@
                 </el-button>
                 <el-button
                     v-if="
+                        !readOnly &&
                         selected.runId &&
                         !selected.validTo &&
                         canOperate(path, 'unlink')
@@ -202,7 +207,8 @@ import { date } from '../types/api'
 import { fetchInstances, path, unlink, type Link } from './api'
 import { useObjectPage } from '../use-object-page'
 import RelationshipGraph from './relationship-graph.vue'
-const { objectId, typeId } = defineProps<{
+const { objectId, typeId, readOnly } = defineProps<{
+    readOnly?: boolean
     objectId?: string
     typeId?: string
 }>()
@@ -262,7 +268,13 @@ function close() {
     writeError.value = ''
 }
 async function endLink() {
-    if (!selected.value || busy.value) return
+    if (
+        readOnly ||
+        !selected.value ||
+        busy.value ||
+        !canOperate(path, 'unlink')
+    )
+        return
     busy.value = true
     try {
         await unlink(selected.value)

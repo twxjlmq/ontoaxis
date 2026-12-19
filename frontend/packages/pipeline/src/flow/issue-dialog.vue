@@ -65,7 +65,7 @@ import { useFlowRequest } from './use-flow-request'
 const IssueColumn = ElTableColumn<Issue>
 const { flow } = defineProps<{ flow: Flow }>()
 const emit = defineEmits<{ close: [] }>()
-const { loading: busy, error, run } = useFlowRequest()
+const { loading: busy, error, requestLatest } = useFlowRequest()
 const rows = ref<Issue[]>([]),
     total = ref(0),
     page = ref(1)
@@ -76,7 +76,9 @@ function nodeName(id: string) {
         : index + 1 + ' · ' + meta(flow.nodes[index].kind).name
 }
 async function load(target: number) {
-    const result = await run((signal) => fetchIssues(flow.id, target, signal))
+    const result = await requestLatest((signal) =>
+        fetchIssues(flow.id, target, signal)
+    )
     if (!result) return
     rows.value = result.items
     total.value = result.total

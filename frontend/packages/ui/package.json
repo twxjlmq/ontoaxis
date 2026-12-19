@@ -3,7 +3,11 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "exports": "./src/index.ts",
+    "exports": {
+        ".": "./src/index.ts",
+        "./icon": "./src/icon.vue",
+        "./lucide-build": "./build/lucide.ts"
+    },
     "dependencies": {
         "@element-plus/icons-vue": "2.3.2",
         "@iconify-json/lucide": "1.2.164",

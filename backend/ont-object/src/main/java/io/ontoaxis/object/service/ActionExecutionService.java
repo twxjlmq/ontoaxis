@@ -57,6 +57,22 @@ public interface ActionExecutionService {
 	ActionResultDTO preview(AuthenticatedIdentity actor, String actionId, ActionRequestDTO request);
 
 	/**
+	 * @param actor 原发起人
+	 * @param requestId 运行请求标识
+	 * @return 按当前可见性解析的执行记录
+	 */
+	ActionRunDTO detail(AuthenticatedIdentity actor, String requestId);
+
+	/**
+	 * 用户确认后的手工提交，仍按当前授权、版本和审核规则执行。
+	 * @param actor 发起人
+	 * @param actionId 动作标识
+	 * @param request 含幂等标识与对象版本的命令
+	 * @return 当前执行记录或待审核的请求
+	 */
+	ActionRunDTO execute(AuthenticatedIdentity actor, String actionId, ActionRequestDTO request);
+
+	/**
 	 * 由自动化运行记录管理可重试故障，提交成功或已产生待办时复用原动作记录。
 	 * @param actor 规则固定的执行主体
 	 * @param actionId 动作标识

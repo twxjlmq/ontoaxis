@@ -28,6 +28,27 @@ public record CompiledFlow(List<FlowFieldDTO> fields, String sql, String readSql
 		return select(new PipelineQueryDTO(field, value, false, "", "", 0));
 	}
 
+	/**
+	 * 以整数列限定增量窗口。空值行保留给同步端拒绝，禁止无声漏数。
+	 * @param field 已发布的列名
+	 * @param lowerBound 已提交游标，空串表示初次读取
+	 * @return 参数绑定后的固定计划
+	 */
+	public CompiledFlow window(String field, String lowerBound) {
+		if (this.inference != null && this.inference.targets().contains(field))
+			throw RuleSql.invalid("模型输出不能作为游标");
+		List<String> bindings = new ArrayList<>(this.parameters);
+		RuleSql rules = new RuleSql(null, this.fields, bindings);
+		var column = rules.find(field);
+		RuleSql.choice(column.type().toUpperCase(java.util.Locale.ROOT), "BIGINT", "INTEGER", "TINYINT", "SMALLINT");
+		if (lowerBound.isEmpty())
+			return this;
+		String condition = rules.filter("GE", column, lowerBound);
+		String window = this.readSql + " WHERE (" + condition + " OR " + RuleSql.quote(column.name()) + " IS NULL)";
+		return new CompiledFlow(this.fields, this.sql, window, List.copyOf(bindings), this.sources, this.before,
+				this.gates, this.filter, this.inference);
+	}
+
 	/** 只对当前输出列执行操作，排除指定非空值时保留空值。排序先于查询行数限制。 */
 	public CompiledFlow select(PipelineQueryDTO query) {
 		if (this.inference != null && (this.inference.targets().contains(query.sortField())

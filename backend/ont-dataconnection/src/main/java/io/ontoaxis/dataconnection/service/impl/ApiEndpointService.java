@@ -109,7 +109,7 @@ public class ApiEndpointService {
 	 * @param version 接口配置版本
 	 * @return 本来源内符合版本的接口
 	 */
-	private OntApiEndpoint find(OntDataSource source, String id, Long version) {
+	private OntApiEndpoint requireEndpoint(OntDataSource source, String id, Long version) {
 		var endpoint = endpoints().findBySourceIdAndId(source.getId(), UuidIdentifier.normalize(id))
 			.orElseThrow(() -> new BusinessException(404, "API_MISSING", "接口不存在"));
 		if (version != null && endpoint.view().version() != version)
@@ -152,7 +152,7 @@ public class ApiEndpointService {
 			throw new BusinessException(400, "API_VERSION_REQUIRED", "修改接口须提交预期版本");
 		ApiEndpointRules.validate(command);
 		var endpoint = endpointId == null ? new OntApiEndpoint(source.getId())
-				: find(source, endpointId, command.version());
+				: requireEndpoint(source, endpointId, command.version());
 		if (endpoints().existsBySourceIdAndNameAndIdNot(source.getId(), command.name().strip(), endpoint.getId()))
 			throw new BusinessException(409, "API_NAME_DUPLICATE", "同一数据源内接口名称不可重复");
 		endpoint.apply(actor, command);
@@ -175,7 +175,7 @@ public class ApiEndpointService {
 			long endpointVersion) {
 		var source = source(actor, sourceId, true);
 		source.checkVersion(sourceVersion);
-		var endpoint = find(source, endpointId, endpointVersion);
+		var endpoint = requireEndpoint(source, endpointId, endpointVersion);
 		endpoint.toggle(actor);
 		var saved = writes.save(endpoints(), actor, endpoint, false);
 		record(actor, source, saved, saved.view().enabled() ? "启用接口" : "停用接口");
@@ -195,7 +195,7 @@ public class ApiEndpointService {
 			long endpointVersion) {
 		var source = source(actor, sourceId, true);
 		source.checkVersion(sourceVersion);
-		var endpoint = find(source, endpointId, endpointVersion);
+		var endpoint = requireEndpoint(source, endpointId, endpointVersion);
 		writes.delete(endpoints(), actor, endpoint);
 		record(actor, source, endpoint, "删除接口");
 	}
@@ -210,7 +210,7 @@ public class ApiEndpointService {
 	@Transactional(readOnly = true)
 	public ApiEndpointResultDTO snapshot(AuthenticatedIdentity actor, String sourceId, String endpointId) {
 		var source = source(actor, sourceId, false);
-		return find(source, endpointId, null).snapshot(source.getContentVersion());
+		return requireEndpoint(source, endpointId, null).snapshot(source.getContentVersion());
 	}
 
 	/**
@@ -244,7 +244,7 @@ public class ApiEndpointService {
 			long endpointVersion, boolean enabling) {
 		var source = source(actor, sourceId, false);
 		source.checkVersion(sourceVersion);
-		var endpoint = find(source, endpointId, endpointVersion);
+		var endpoint = requireEndpoint(source, endpointId, endpointVersion);
 		if (enabling)
 			prepare(source, endpoint, true, false);
 	}
@@ -265,7 +265,7 @@ public class ApiEndpointService {
 			long endpointVersion, boolean getOnly, boolean confirmPost) {
 		var source = source(actor, sourceId, false);
 		source.checkVersion(sourceVersion);
-		return prepare(source, find(source, endpointId, endpointVersion), getOnly, confirmPost);
+		return prepare(source, requireEndpoint(source, endpointId, endpointVersion), getOnly, confirmPost);
 	}
 
 	/**
@@ -291,7 +291,7 @@ public class ApiEndpointService {
 	 */
 	private OntApiEndpoint recheck(OntDataSource source, ApiEndpointReadDTO read) {
 		source.checkVersion(read.source().version());
-		var endpoint = find(source, read.endpoint().id(), read.endpoint().version());
+		var endpoint = requireEndpoint(source, read.endpoint().id(), read.endpoint().version());
 		if (endpoint.revision() != read.revision())
 			throw new BusinessException(409, "API_SYNC_CONFLICT", "另一任务已同步该接口，请刷新后重试");
 		return endpoint;

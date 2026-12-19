@@ -102,7 +102,8 @@ export async function downloadFile(
     path: string,
     signal?: AbortSignal
 ): Promise<Blob> {
-    const response = await httpClient.get<Blob>(apiTarget(path), {
+    const url = apiTarget(path)
+    const response = await httpClient.get<Blob>(url, {
         responseType: 'blob',
         headers: { Accept: 'application/octet-stream, application/json' },
         signal,
@@ -115,6 +116,62 @@ export async function downloadFile(
         throw new Error('Invalid file response')
     return response.data
 }
+/** 逐行解析经过同源校验和 CSRF 保护的响应。流中断时不重放请求。 */
+export async function requestStream(
+    path: string,
+    body: unknown,
+    onFrame: (frame: unknown) => void,
+    options: RequestOptions = {}
+): Promise<void> {
+    const url = apiTarget(path)
+    const timeout = options.timeoutMs ?? 60_000
+    if (!Number.isInteger(timeout) || timeout < 1 || timeout > 300_000)
+        throw new Error('Invalid request timeout')
+    const csrf = await fetchCsrfToken(options)
+    const response = await httpClient.request<ReadableStream<Uint8Array>>({
+        url,
+        method: 'POST',
+        data: JSON.stringify(body),
+        timeout,
+        signal: options.signal,
+        responseType: 'stream',
+        headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/x-ndjson, application/json',
+            [csrf.headerName]: csrf.token,
+        },
+    })
+    const reader = response.data.getReader()
+    let complete = false
+    try {
+        if (
+            String(response.headers['content-type']).split(';')[0] !==
+            'application/x-ndjson'
+        )
+            throw new Error('Invalid stream response')
+        const decoder = new TextDecoder('utf-8', { fatal: true })
+        let buffer = ''
+        let bytes = 0
+        for (;;) {
+            const part = await reader.read()
+            bytes += part.value?.length ?? 0
+            if (bytes > 1024 * 1024) throw new Error('Response too large')
+            buffer += decoder.decode(part.value, { stream: !part.done })
+            const lines = buffer.split('\n')
+            buffer = lines.pop() ?? ''
+            for (const line of lines) if (line.trim()) onFrame(JSON.parse(line))
+            if (part.done) {
+                if (buffer.trim()) throw new Error('Incomplete response')
+                complete = true
+                return
+            }
+        }
+    } finally {
+        if (!complete) await reader.cancel().catch(() => {})
+        reader.releaseLock()
+    }
+}
+
 async function requestData(
     path: string,
     body: unknown,

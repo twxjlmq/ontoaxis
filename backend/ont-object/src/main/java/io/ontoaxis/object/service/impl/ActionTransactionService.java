@@ -78,11 +78,6 @@ public class ActionTransactionService {
 		return mutations.apply(actor, definition, request, true);
 	}
 
-	/** 重新核验可写字段、条件与关联端点，防止已失效的动作被应用引用。 */
-	void validateBinding(AuthenticatedIdentity actor, ActionDefinitionDTO definition) {
-		this.mutations.validate(actor, definition, false);
-	}
-
 	/**
 	 * @param actor 当前发起人
 	 * @param actionId 动作类型标识
@@ -91,7 +86,9 @@ public class ActionTransactionService {
 	 * @return 允许本次提交的可信定义
 	 */
 	public ActionDefinitionDTO definition(AuthenticatedIdentity actor, String actionId, long version, boolean lock) {
-		var type = types.get(actor, actionId, lock);
+		var type = types.execution(actor, actionId, lock);
+		// 在返回版本差异或检查审批人前，先校验调用人和动作两端的操作权限。
+		mutations.validate(actor, type.definition(), lock);
 		if (type.version() != version)
 			throw new BusinessException(409, "ACTION_CONFLICT", "动作版本已变更，请刷新后重新提交");
 		if ("DEPRECATED".equals(type.definition().status()))
@@ -106,7 +103,7 @@ public class ActionTransactionService {
 	 * @return 原始请求绑定的动作定义
 	 */
 	public ActionDefinitionDTO publishedDefinition(AuthenticatedIdentity actor, String actionId, long version) {
-		return this.types.historical(actor, actionId, version).definition();
+		return definition(actor, actionId, version, false);
 	}
 
 	/**
@@ -119,11 +116,10 @@ public class ActionTransactionService {
 	@Transactional
 	public ActionRunDTO submit(AuthenticatedIdentity actor, String actionId, ActionRequestDTO request) {
 		var value = definition(actor, actionId, request.version(), true);
-		mutations.validate(actor, value);
 		if (!runs.insert(actor, actionId, request, "PENDING", "等待审核"))
 			return runs.replay(actor, actionId, request).orElseThrow();
 		if (value.reviewer().isEmpty())
-			return apply(actor, value, request);
+			return applyActionMutation(actor, value, request);
 		mutations.apply(actor, value, request, true);
 		String summary = value.effect() + " · " + value.code();
 		if (!request.objectId().isEmpty())
@@ -136,7 +132,7 @@ public class ActionTransactionService {
 			summary += " · 属性 " + String.join("、", affected);
 		approvals.submit(actor, request.requestId(), value.reviewer(), value.name(), summary);
 		LOG.info("动作进入审核 actionId={} requestId={}", actionId, request.requestId());
-		return runs.get(actor, request.requestId(), false);
+		return runs.loadActionRun(actor, request.requestId(), false);
 	}
 
 	/**
@@ -148,7 +144,7 @@ public class ActionTransactionService {
 	 */
 	@Transactional
 	public ActionRunDTO resume(AuthenticatedIdentity actor, String requestId, String decision) {
-		var prior = runs.get(actor, requestId, true);
+		var prior = runs.loadActionRun(actor, requestId, true);
 		if (!"PENDING".equals(prior.status()))
 			return prior;
 		if (!decision.equals(approvals.decision(actor, requestId)))
@@ -163,11 +159,11 @@ public class ActionTransactionService {
 		var value = definition(actor, prior.actionId(), prior.version(), true);
 		if (value.reviewer().isEmpty())
 			throw new BusinessException(409, "ACTION_REVIEW_INVALID", "审核凭证与动作不匹配");
-		mutations.validate(actor, value);
-		return apply(actor, value, runs.approvedRequest(actor, requestId));
+		return applyActionMutation(actor, value, runs.approvedRequest(actor, requestId));
 	}
 
-	private ActionRunDTO apply(AuthenticatedIdentity actor, ActionDefinitionDTO value, ActionRequestDTO request) {
+	private ActionRunDTO applyActionMutation(AuthenticatedIdentity actor, ActionDefinitionDTO value,
+			ActionRequestDTO request) {
 		var result = mutations.apply(actor, value, request, false);
 		var run = runs.finish(actor, request.requestId(), "SUCCEEDED", "执行成功", result);
 		LOG.info("动作变更已写入 requestId={} effect={} version={}", request.requestId(), value.effect(), request.version());
@@ -195,7 +191,7 @@ public class ActionTransactionService {
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public ActionRunDTO refused(AuthenticatedIdentity actor, String requestId, String message) {
-		var run = runs.get(actor, requestId, true);
+		var run = runs.loadActionRun(actor, requestId, true);
 		return "PENDING".equals(run.status()) ? runs.finish(actor, requestId, "FAILED", message, null) : run;
 	}
 

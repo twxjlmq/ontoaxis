@@ -8,6 +8,6 @@ package io.ontoaxis.automation.enums;
  */
 public enum AutomationStepKind {
 
-	FUNCTION, ACTION, NOTIFY, APPROVAL
+	FUNCTION, AGENT, ACTION, NOTIFY, APPROVAL
 
 }

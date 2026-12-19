@@ -49,15 +49,18 @@ public class JooqAutomationStepRepository extends AbstractJooqRepository {
 	}
 
 	/**
-	 * @return 冷却窗口按规则共享，重新发布不会重置
+	 * @param memberId 逐对象冷却的成员标识，普通规则为空
+	 * @param ruleId 规则标识
+	 * @param seconds 冷却秒数
+	 * @return 是否仍在冷却窗口内，重新发布不会重置
 	 */
-	public boolean cooling(String ruleId, int seconds) {
+	public boolean cooling(String ruleId, int seconds, String memberId) {
 		return seconds > 0 && requireDslContext()
 			.fetchOne(
 					"""
-							select exists(select 1 from ont_automation_run where rule_id=? and admitted_at>clock_timestamp()-? * interval '1 second')
+							select exists(select 1 from ont_automation_run where rule_id=? and (?::uuid is null or event_id=?::uuid) and admitted_at>clock_timestamp()-? * interval '1 second')
 							""",
-					parseUuid(ruleId), seconds)
+					parseUuid(ruleId), memberId, memberId, seconds)
 			.get(0, Boolean.class);
 	}
 

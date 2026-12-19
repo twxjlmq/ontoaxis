@@ -176,8 +176,8 @@ const finishAction = {
     },
 }
 
-async function configure(page: Page) {
-    await configurationWorkspace(page.context(), false, true)
+async function configure(page: Page, withSets = false) {
+    await configurationWorkspace(page.context(), false, true, withSets)
     const queries: unknown[] = [],
         calls: unknown[] = [],
         writes: unknown[] = [],
@@ -202,12 +202,17 @@ async function configure(page: Page) {
                 return list([])
             case '/api/object/instance/types':
                 return list([type])
-            case '/api/object/action/list':
+            case '/api/object/action/available':
                 return list([finishAction])
             case '/api/workshop/app/work/run':
                 return reply(app)
-            case '/api/object/type/orders/detail':
+            case '/api/object/instance/orders/schema':
                 return reply({
+                    operations: [],
+                    editable: [],
+                    protectedType: false,
+                    searchable: [],
+                    masked: [],
                     summary: type,
                     definition,
                     release: 1,
@@ -250,7 +255,7 @@ async function configure(page: Page) {
                     },
                 ])
             }
-            case '/api/object/action/finish/detail':
+            case '/api/object/action/finish/available':
                 return reply(finishAction)
             case '/api/object/action/finish/preview':
                 writes.push(request.postDataJSON())
@@ -325,6 +330,7 @@ test('运行页按选中对象版本预览和执行动作，完成后重新查�
     await expect(dialog.getByText('变更预览')).toBeVisible()
     expect(writes).toHaveLength(1)
     expect(writes[0]).toMatchObject({
+        origin: { appId: 'work', release: 2, widgetId: 'wACTION' },
         objectId: 'B',
         objectVersion: 3,
         version: 2,
@@ -584,12 +590,17 @@ test('透视表与图表使用整个筛选集合，交换行列和明细翻页�
 }, info) => {
     await page.setViewportSize({ width: 1560, height: 1020 })
     await configure(page)
-    await page.route('**/api/object/type/orders/detail*', (route) =>
+    await page.route('**/api/object/instance/orders/schema*', (route) =>
         route.fulfill({
             json: {
                 code: 200,
                 msg: '成功',
                 data: {
+                    operations: [],
+                    editable: [],
+                    protectedType: false,
+                    searchable: [],
+                    masked: [],
                     summary: type,
                     definition: {
                         ...definition,
@@ -730,4 +741,576 @@ test('透视表与图表使用整个筛选集合，交换行列和明细翻页�
     ).toContainText('18')
     await page.getByRole('button', { name: '刷新应用数据' }).click()
     await expect.poll(() => requests.length).toBe(6)
+})
+
+test('变量配置选择已保存集合版本，动态条件与应用查询叠加', async ({ page }) => {
+    await configure(page, true)
+    const ok = (data: unknown) => ({ json: { code: 200, msg: '成功', data } })
+    const saved = {
+        id: 'saved',
+        name: '有效订单',
+        kind: 'DYNAMIC',
+        typeId: 'orders',
+        version: 3,
+        audit,
+        description: '',
+    }
+    const query = {
+        search: '订单',
+        keyword: '复核',
+        page: 1,
+        pageSize: 20,
+        filters: [],
+        sort: '',
+        descending: true,
+    }
+    const match = { operator: 'MATCH', search: '', filters: [] }
+    const intersect = { ...match, operator: 'INTERSECT' }
+    const dynamic = [
+        { ...match, search: '订单' },
+        { ...match, search: '复核' },
+        intersect,
+        match,
+        intersect,
+    ]
+    const pages = [
+        {
+            id: 'ordersPage',
+            name: '订单',
+            sections: [
+                {
+                    id: 'section',
+                    name: '结果',
+                    columns: 1,
+                    widgets: [widget('LIST', '订单列表', ['number'])],
+                },
+            ],
+        },
+    ]
+    let definition = { ...app.definition, pages }
+    let payload: unknown
+    const expressions: unknown[] = []
+    await page.route('**/api/workshop/app/work/detail?*', (r) =>
+        r.fulfill(ok({ summary, definition }))
+    )
+    await page.route('**/api/workshop/app/work/update', (r) => {
+        definition = r.request().postDataJSON().definition
+        payload = definition.variables
+        return r.fulfill(
+            ok({ summary: { ...summary, version: 4 }, definition })
+        )
+    })
+    await page.route('**/api/object/instance/orders/query', (r) => {
+        expressions.push(r.request().postDataJSON().expression)
+        return r.fulfill(ok({ items: [item('A')], total: 1 }))
+    })
+    await page.route('**/api/object/set/list?*', (r) =>
+        r.fulfill(ok({ items: [saved], total: 1 }))
+    )
+    await page.route('**/api/object/set/saved/history?*', (r) =>
+        r.fulfill(ok({ items: [saved, { ...saved, version: 2 }], total: 2 }))
+    )
+    await page.route('**/api/object/set/saved/detail?*', (r) => {
+        const version = Number(
+            new URL(r.request().url()).searchParams.get('version')
+        )
+        return r.fulfill(ok({ summary: { ...saved, version }, ids: [], query }))
+    })
+    await page.goto('/workshop/apps/design/work')
+    await page.getByRole('button', { name: '变量', exact: true }).click()
+    const variable = page.getByRole('button', { name: /订单集合/ })
+    await variable.click()
+    const dialog = page.getByRole('dialog', { name: '变量配置' })
+    await dialog.getByText('已保存集合', { exact: true }).click()
+    const choose = async (name: string, option: RegExp) => {
+        await dialog
+            .locator('.el-select__wrapper')
+            .filter({ has: page.getByRole('combobox', { name, exact: true }) })
+            .click()
+        await page.getByRole('option', { name: option }).click()
+    }
+    await choose('选择对象集合', /有效订单/)
+    await choose('集合版本', /V2/)
+    await expect(dialog.getByText('正在读取集合…')).toHaveCount(0)
+    await dialog.getByRole('button', { name: '确定' }).click()
+    await page.getByRole('button', { name: '保存草稿' }).click()
+    await expect
+        .poll(() => payload)
+        .toMatchObject([{ savedSetId: 'saved', savedSetVersion: 2 }])
+    await expect.poll(() => expressions.at(-1)).toEqual(dynamic)
+    await variable.click()
+    await expect(dialog.getByText(/V2 · 有效订单/)).toBeVisible()
+})
+test('固定集合版本约束列表和函数，函数结果写入变量后执行事件，失效不回退', async ({
+    page,
+}) => {
+    await configure(page, true)
+    const variables = [
+        {
+            ...app.definition.variables[0],
+            savedSetId: 'saved',
+            savedSetVersion: 2,
+        },
+        ...['count', 'copied'].map((id) => ({
+            kind: 'NUMBER',
+            typeId: '',
+            id,
+            name: id,
+            value: '0',
+        })),
+    ]
+    const widgets = [
+        widget('LIST', '集合订单', ['number']),
+        {
+            ...widget('FUNCTION', '统计数量'),
+            source: '',
+            refId: 'fn',
+            version: 3,
+            bindings: { orders: '$set.orders' },
+            resultVariable: 'count',
+            events: [
+                { kind: 'SET', source: 'count', target: 'copied', when: '' },
+            ],
+        },
+        {
+            ...widget('TEXT', '统计结果'),
+            source: '',
+            text: '数量 {{count}}，副本 {{copied}}',
+        },
+    ]
+    const pages = [
+        {
+            id: 'ordersPage',
+            name: '订单',
+            sections: [{ id: 'section', name: '结果', columns: 2, widgets }],
+        },
+    ]
+    const ok = (data: unknown) => ({ json: { code: 200, msg: '成功', data } })
+    await page.route('**/api/workshop/app/work/run', (r) =>
+        r.fulfill(
+            ok({ summary, definition: { ...app.definition, variables, pages } })
+        )
+    )
+    const match = { operator: 'MATCH', search: '', filters: [] }
+    const intersection = { ...match, operator: 'INTERSECT' }
+    const query = {
+        page: 1,
+        pageSize: 20,
+        sort: '',
+        descending: true,
+        search: '',
+        filters: [],
+        expression: [{ ...match, ids: ['A'] }],
+    }
+    const scope = [...query.expression, match, intersection]
+    let unavailable = false
+    await page.route('**/api/object/set/saved/detail?version=2', (r) =>
+        unavailable
+            ? r.fulfill({ status: 404 })
+            : r.fulfill(
+                  ok({
+                      summary: {
+                          id: 'saved',
+                          typeId: 'orders',
+                          name: '已选订单',
+                          kind: 'STATIC',
+                          version: 2,
+                          description: '',
+                          audit,
+                      },
+                      ids: ['A'],
+                      query,
+                  })
+              )
+    )
+    const queries: unknown[] = [],
+        calls: unknown[] = []
+    await page.route('**/api/object/instance/orders/query', (r) => {
+        queries.push(r.request().postDataJSON().expression)
+        return r.fulfill(ok({ items: [item('A')], total: 1 }))
+    })
+    await page.route('**/api/workshop/app/work/function', (r) => {
+        calls.push(r.request().postDataJSON().objectSets.orders.expression)
+        return r.fulfill(ok({ type: 'NUMBER', value: '1' }))
+    })
+    await page.goto('/workshop/run/work')
+    await expect.poll(() => queries.length).toBeGreaterThan(0)
+    for (const expression of queries) expect(expression).toEqual(scope)
+    const run = page.getByRole('button', { name: '运行函数' })
+    await run.click()
+    await expect.poll(() => calls).toEqual([scope])
+    await expect(page.getByText('数量 1，副本 1')).toBeVisible()
+    unavailable = true
+    const before = queries.length
+    await page.reload()
+    await expect(run).toBeDisabled()
+    await expect(page.getByText(/请检查对象集合的类型/).first()).toBeVisible()
+    expect(queries).toHaveLength(before)
+    unavailable = false
+    await page
+        .getByRole('button', { name: '重试', exact: true })
+        .first()
+        .click()
+    await expect(run).toBeEnabled()
+    await expect.poll(() => queries.length).toBeGreaterThan(before)
+    expect(queries.at(-1)).toEqual(scope)
+})
+test('函数接收对象选择和派生集合，分页不重算，清空仍保留空输入', async ({
+    page,
+}) => {
+    await configure(page)
+    const base = app.definition.variables[0]
+    const variables = [
+        base,
+        { ...base, id: 'picked', name: '选中集合' },
+        {
+            ...base,
+            id: 'diff',
+            name: '其余订单',
+            transform: { kind: 'SUBTRACT', left: 'orders', right: 'picked' },
+        },
+    ]
+    const widgets = [
+        { ...widget('OBJECT_SELECTOR', '选择订单'), selection: 'picked' },
+        {
+            ...widget('FUNCTION', '已选数量'),
+            refId: 'count',
+            source: '',
+            version: 3,
+            bindings: { input: '$set.picked' },
+        },
+        {
+            ...widget('XY', '其余订单的状态'),
+            source: '',
+            analysis: {
+                display: 'BAR',
+                operator: 'COUNT',
+                measure: '',
+                function: {
+                    refId: 'calculate',
+                    version: 2,
+                    bindings: { orders: '$set.diff' },
+                },
+            },
+        },
+        widget('LIST', '全部订单', ['number']),
+        widget('FILTER', '查询范围', []),
+    ]
+    const pages = [
+        {
+            id: 'sales',
+            name: '订单',
+            sections: [{ id: 'section', name: '结果', columns: 2, widgets }],
+        },
+    ]
+    const ok = (data: unknown) => ({ json: { code: 200, msg: '成功', data } })
+    await page.route('**/api/workshop/app/work/run', (route) =>
+        route.fulfill(
+            ok({ summary, definition: { ...app.definition, variables, pages } })
+        )
+    )
+    let lastPage = 0
+    await page.route('**/api/object/instance/orders/query', (route) => {
+        const { page } = route.request().postDataJSON()
+        lastPage = page
+        return route.fulfill(
+            ok({
+                items: [item(page === 1 ? 'A' : 'B')],
+                page,
+                pageSize: 20,
+                total: 21,
+            })
+        )
+    })
+    const calls: unknown[] = []
+    await page.route('**/api/workshop/app/work/function', (route) => {
+        const body = route.request().postDataJSON()
+        calls.push(body)
+        if (body.widgetId === 'wFUNCTION')
+            return route.fulfill(ok({ type: 'NUMBER', value: '1' }))
+        return route.fulfill(
+            ok({
+                type: 'AGGREGATION_2D',
+                value: JSON.stringify([{ keys: ['待处理'], value: '20' }]),
+            })
+        )
+    })
+    await page.goto('/workshop/run/work')
+    const query = {
+        page: 1,
+        pageSize: 20,
+        sort: '',
+        descending: false,
+        filters: [],
+        search: '',
+    }
+    const match = { operator: 'MATCH', filters: [], search: '' }
+    const selected = (ids: string[]) => ({ ...match, ids })
+    const expected = (ids: string[], search = '') => ({
+        release: 2,
+        version: 3,
+        widgetId: 'wXY',
+        objectId: '',
+        layer: 0,
+        objectSets: {
+            diff: {
+                ...query,
+                expression: [
+                    { ...match, search },
+                    selected(ids),
+                    { ...match, operator: 'SUBTRACT' },
+                ],
+            },
+        },
+    })
+    await expect(page.getByText('查看数据')).toBeVisible()
+    expect(calls).toEqual([expected([])])
+    await page.getByRole('button', { name: '选择订单', exact: true }).click()
+    await page.getByRole('checkbox', { name: '选择 订单A' }).click()
+    await expect.poll(() => calls[1]).toEqual(expected(['A']))
+    await page.getByRole('button', { name: '完成', exact: true }).click()
+    await page.getByRole('button', { name: '运行函数' }).click()
+    await expect(page.locator('output')).toHaveText('1')
+    expect(calls[2]).toEqual({
+        release: 2,
+        version: 3,
+        widgetId: 'wFUNCTION',
+        objectId: '',
+        objectSets: { picked: { ...query, expression: [selected(['A'])] } },
+    })
+    await page
+        .getByRole('region', { name: '结果' })
+        .getByRole('button', { name: '下一页' })
+        .click()
+    await expect.poll(() => lastPage).toBe(2)
+    await expect(
+        page.getByRole('button', { name: '选择 订单B', exact: true })
+    ).toBeVisible()
+    expect(calls).toHaveLength(3)
+    await page.getByRole('button', { name: '选择订单', exact: true }).click()
+    await page.getByRole('button', { name: '清空', exact: true }).click()
+    await expect.poll(() => calls[3]).toEqual(expected([]))
+    await expect(page.locator('output')).toHaveCount(0)
+    await page.getByRole('button', { name: '完成', exact: true }).click()
+    await page.getByRole('textbox', { name: '搜索对象', exact: true }).fill('B')
+    await page.getByRole('button', { name: '应用筛选' }).click()
+    await expect.poll(() => calls.at(-1)).toEqual(expected([], 'B'))
+})
+
+test('助手接收应用变量，固定发布版本，写回文本和集合并在清空后恢复空集合', async ({
+    page,
+}) => {
+    await configure(page)
+    const ok = (data: unknown) => ({ json: { code: 200, msg: '成功', data } })
+    const variables = ['客户', '结论'].map((name, index) => ({
+        id: 'text' + index,
+        name,
+        kind: 'STRING',
+        typeId: '',
+        value: index ? '' : '甲公司',
+    }))
+    variables.push(...app.definition.variables)
+    const widgets = [
+        {
+            ...widget('AGENT', '客户助手'),
+            source: '',
+            refId: 'help',
+            version: 2,
+            bindings: { customer: '$var.text0', matches: '$output.orders' },
+            resultVariable: 'text1',
+        },
+        { ...widget('TEXT', '输出'), source: '', text: '摘要 {{text1}}' },
+        widget('LIST', '订单列表', ['number']),
+    ]
+    const pages = [
+        {
+            id: 'main',
+            name: '工作台',
+            sections: [
+                { id: 'agentBlock', name: '客户咨询', columns: 1, widgets },
+            ],
+        },
+    ]
+    await page.route('**/api/access/current-permission/list', (r) =>
+        r.fulfill(
+            ok([
+                'workshop:app:read',
+                'workshop:app:run',
+                'object:type:read',
+                'object:instance:read',
+                'object:set:read',
+                'aip:agent:read',
+                'wiki:article:read',
+                'aip:agent:execute',
+                'system:llm-provider:execute',
+            ])
+        )
+    )
+    await page.route('**/api/workshop/app/work/run', (r) =>
+        r.fulfill(
+            ok({ summary, definition: { ...app.definition, pages, variables } })
+        )
+    )
+    const references = [{ id: 'rule', release: 3 }]
+    await page.route('**/api/wiki/article/rule/detail?*', (r) =>
+        r.fulfill(ok({ summary: { title: '订单规则' } }))
+    )
+    const definition = {
+        name: '客户助手',
+        description: '',
+        avatar: '',
+        instructions: '测试',
+        placeholder: '输入咨询',
+        temperature: 0,
+        model: 'assistant',
+        providerId: 'p',
+        providerVersion: 0,
+        starters: ['查订单'],
+        references,
+        tools: [
+            {
+                name: 'orders',
+                kind: 'OBJECT',
+                description: '查询',
+                refId: 'orders',
+                version: 0,
+            },
+        ],
+        variables: [
+            {
+                name: 'matches',
+                kind: 'OBJECT_SET',
+                description: '集合',
+                visible: true,
+                objectTypeId: 'orders',
+                setId: 'set',
+                setVersion: 1,
+                value: '',
+                outputFrom: 'orders',
+            },
+            {
+                name: 'customer',
+                kind: 'STRING',
+                description: '',
+                visible: true,
+                objectTypeId: '',
+                setId: '',
+                setVersion: 0,
+                value: '',
+            },
+        ],
+    }
+    await page.route('**/api/aip/agent/help/detail*', (r) =>
+        r.fulfill(
+            ok({
+                summary: {
+                    ...summary,
+                    id: 'help',
+                    name: definition.name,
+                    note: '',
+                    avatar: '',
+                    version: 2,
+                    release: 2,
+                    changed: false,
+                },
+                definition,
+            })
+        )
+    )
+    const selections: string[][] = []
+    await page.route('**/api/object/instance/orders/query', (route) => {
+        const query = route.request().postDataJSON()
+        const ids: string[] = query.expression?.[0]?.ids ?? ['全部']
+        selections.push(ids)
+        return route.fulfill(
+            ok({
+                items: ids.map((id) => item(id)),
+                total: ids.length,
+                page: 1,
+                pageSize: 20,
+            })
+        )
+    })
+    let request: unknown
+    await page.route('**/api/aip/agent/help/run', (r) => {
+        const body = r.request().postDataJSON()
+        request = body
+        return r.fulfill(
+            ok({
+                requestId: body.requestId,
+                answer: '有三笔订单',
+                objectSets: { matches: ['A', 'B', 'C'] },
+                objectCitations: [],
+                references,
+                steps: [
+                    { kind: 'WIKI', name: '订单规则', elapsedMs: 3, page: 7 },
+                ],
+                variables: { customer: '甲公司' },
+                actionId: '',
+                actionVersion: 0,
+                parameters: {},
+            })
+        )
+    })
+    await page.goto('/workshop/run/work')
+    await expect.poll(() => selections.at(-1)).toEqual([])
+    const button = (name: string) =>
+        page.getByRole('button', { name, exact: true })
+    async function send() {
+        await page.getByPlaceholder('输入咨询').fill('查订单')
+        await button('发送').click()
+        await button('确认发送').click()
+        await expect(page.getByText('摘要 有三笔订单')).toBeVisible()
+        await expect.poll(() => selections.at(-1)).toEqual(['A', 'B', 'C'])
+    }
+    for (const action of ['设为空集合', '恢复初始集合', '清空对话']) {
+        await send()
+        if (action === '清空对话') await button(action).click()
+        else {
+            await button('运行设置').click()
+            await button(action).click()
+            await button('完成').click()
+        }
+        await expect.poll(() => selections.at(-1)).toEqual([])
+    }
+    await send()
+    await page.getByRole('button', { name: /PDF 第 7 页/ }).click()
+    await expect(page).toHaveURL(/wiki\/articles\?id=rule&release=3&pdfPage=7/)
+    expect(request).toMatchObject({
+        release: 2,
+        variables: { customer: '甲公司' },
+        origin: { appId: 'work', release: 2, widgetId: 'wAGENT' },
+    })
+})
+
+test('受保护的 Workshop 动作只回填允许明文检索的属性', async ({ page }) => {
+    const { writes } = await configure(page)
+    await page.route('**/api/object/instance/orders/schema*', (route) =>
+        route.fulfill({
+            json: {
+                code: 200,
+                msg: '成功',
+                data: {
+                    summary: type,
+                    definition: { ...definition, identity: [] },
+                    protectedType: true,
+                    operations: ['EDIT'],
+                    editable: ['state'],
+                    searchable: ['state'],
+                    masked: ['number'],
+                },
+            },
+        })
+    )
+    await page.goto('/workshop/run/work')
+    await page.getByRole('button', { name: '选择 订单B' }).click()
+    await page.getByRole('button', { name: '完结订单' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('待处理', { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: '预览变更' }).click()
+    await expect(dialog.getByText('变更预览')).toBeVisible()
+    expect(writes[0]).toMatchObject({
+        objectId: 'B',
+        values: { state: '待处理' },
+    })
 })

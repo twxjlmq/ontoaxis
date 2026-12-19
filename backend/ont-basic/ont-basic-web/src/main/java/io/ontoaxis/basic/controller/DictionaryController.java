@@ -130,7 +130,9 @@ public class DictionaryController {
 	@PostMapping("/create")
 	@RequiresPermission(value = DictionaryPermissions.CREATE, label = "新增字典")
 	public DataResponse<DictionaryVO> create(@Valid @RequestBody SaveDictionaryVO command) {
-		return DataResponse.success(DictionaryVO.fromDTO(this.dictionaryService.create(command.toDTO(), metadata())));
+		DictionaryDTO dictionary = this.dictionaryService.create(command.toDTO(), metadata());
+		DictionaryVO response = DictionaryVO.fromDTO(dictionary);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -146,8 +148,9 @@ public class DictionaryController {
 			+ DictionaryPermissions.CREATE + "')")
 	public DataResponse<DictionaryVO> update(@Parameter(description = "字典标识", required = true) @PathVariable String id,
 			@Valid @RequestBody SaveDictionaryVO command) {
-		return DataResponse
-			.success(DictionaryVO.fromDTO(this.dictionaryService.update(id, command.toDTO(), metadata())));
+		DictionaryDTO dictionary = this.dictionaryService.update(id, command.toDTO(), metadata());
+		DictionaryVO response = DictionaryVO.fromDTO(dictionary);
+		return DataResponse.success(response);
 	}
 
 	/**

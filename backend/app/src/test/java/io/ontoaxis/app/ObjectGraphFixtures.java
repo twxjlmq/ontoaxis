@@ -23,17 +23,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 仅用于临时容器的对象三跳与重建验收。
+ * 仅用于临时容器的一至三跳路径及重建验收。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
 final class ObjectGraphFixtures {
 
+	/**
+	 * 仅提供隔离图数据库的静态测试入口。
+	 */
 	private ObjectGraphFixtures() {
 	}
 
 	/**
+	 * 创建固定单链，对照投影追平前后的结果，并验证重建和降级。
 	 * @param context 同时连接两个隔离容器的测试上下文
 	 * @param actor 已授权的对象负责人
 	 */
@@ -59,9 +63,11 @@ final class ObjectGraphFixtures {
 				List.of(links[0].toString(), links[1].toString(), links[2].toString()), List.of(false, false, false), 1,
 				10);
 		String path = "/api/object/graph/paths";
+		GraphViewFixtures.verify(context, request);
 		var pg = json.readTree(http(context, path, json.writeValueAsString(request), 200)).get("data");
 		assertThat(pg.get("plan").asString()).isEqualTo("POSTGRESQL");
 		assertThat(pg.at("/paths/0/nodes/3/title").asString()).isEqualTo("Object3");
+		GraphPerformanceFixtures.sample(context, request, "POSTGRESQL", pg.get("paths"));
 		var batch = projection.claim().orElseThrow();
 		var events = projection.events(batch, 500);
 		long end = graph.apply(batch, events);
@@ -73,6 +79,8 @@ final class ObjectGraphFixtures {
 		assertThat(result.get("plan").asString()).isEqualTo("NEO4J");
 		assertThat(result.get("paths")).isEqualTo(pg.get("paths"));
 		assertThat(result.get("total")).isEqualTo(pg.get("total"));
+		GraphPerformanceFixtures.sample(context, request, "NEO4J", pg.get("paths"));
+		verifyPaths(context, actor, request, nodes);
 		var reverse = new GraphQueryDTO(nodes[3].toString(), request.linkTypeIds().reversed(),
 				List.of(true, true, true), 1, 10);
 		assertThat(queries.query(actor, reverse).paths().getFirst().nodes().getLast().id())
@@ -160,6 +168,52 @@ final class ObjectGraphFixtures {
 		assertThat(graphLoops.paths()).isEqualTo(pgLoops.paths());
 	}
 
+	/**
+	 * 投影追平后核对各跳数使用的通道、方向、目标和标题筛选。
+	 * @param context 已授权的隔离测试上下文
+	 * @param actor 对象和关联的负责人
+	 * @param request 从首个节点出发的三跳请求
+	 * @param nodes 从起点到终点依次排列的四个实例标识
+	 */
+	private static void verifyPaths(AssertableApplicationContext context, AuthenticatedIdentity actor,
+			GraphQueryDTO request, UUID[] nodes) {
+		var queries = context.getBean(GraphQueryService.class);
+		var json = new JsonMapper();
+		String path = "/api/object/graph/paths";
+		for (int hops = 1; hops <= 3; hops++) {
+			var links = request.linkTypeIds().subList(0, hops);
+			var directions = request.reverse().subList(0, hops);
+			var forward = new GraphQueryDTO(request.startId(), links, directions, 1, 5, "JECT" + hops,
+					nodes[hops].toString());
+			queries.validate(actor, forward);
+			var result = json.readTree(http(context, path, json.writeValueAsString(forward), 200)).get("data");
+			assertThat(result.get("plan").asString()).isEqualTo(hops == 3 ? "NEO4J" : "POSTGRESQL");
+			assertThat(result.get("total").asLong()).isOne();
+			assertThat(result.at("/paths/0/nodes").size()).isEqualTo(hops + 1);
+			assertThat(result.at("/paths/0/edgeIds").size()).isEqualTo(hops);
+			assertThat(result.at("/paths/0/nodes/" + hops + "/id").asString()).isEqualTo(nodes[hops].toString());
+			var reverse = new GraphQueryDTO(nodes[hops].toString(), links.reversed(),
+					java.util.Collections.nCopies(hops, true), 1, 5, "Object0", request.startId());
+			assertThat(queries.query(actor, reverse).total()).isOne();
+			var noTitle = new GraphQueryDTO(request.startId(), links, directions, 1, 5, "%", nodes[hops].toString());
+			assertThat(queries.query(actor, noTitle).total()).isZero();
+			var wrongType = new GraphQueryDTO(request.startId(), links, directions, 1, 5, "", request.startId());
+			assertThat(queries.query(actor, wrongType).total()).isZero();
+			assertThatThrownBy(() -> queries.validate(actor, wrongType)).hasMessageContaining("无法访问");
+		}
+		var sameEdge = new GraphQueryDTO(request.startId(),
+				java.util.Collections.nCopies(2, request.linkTypeIds().getFirst()), List.of(false, true), 1, 10);
+		assertThat(queries.query(actor, sameEdge).total()).isZero();
+	}
+
+	/**
+	 * 在临时库创建已发布的类型及一个可见实例。
+	 * @param db 隔离业务数据库
+	 * @param actor 类型负责人
+	 * @param type 本次新建的对象类型标识
+	 * @param code 类型编码，同时用作实例标题和业务键
+	 * @return 新建的实例标识
+	 */
 	private static UUID createNode(DSLContext db, AuthenticatedIdentity actor, UUID type, String code) {
 		var run = UUID.randomUUID();
 		var id = UUID.randomUUID();
@@ -180,6 +234,17 @@ final class ObjectGraphFixtures {
 		return id;
 	}
 
+	/**
+	 * 在临时库创建已发布的关联类型及一条当前有效的有向关联。
+	 * @param db 隔离业务数据库
+	 * @param actor 关联负责人
+	 * @param type 本次新建的关联类型标识
+	 * @param source 起点类型
+	 * @param target 终点类型
+	 * @param from 起点实例
+	 * @param to 终点实例
+	 * @param code 关联类型编码
+	 */
 	private static void createEdge(DSLContext db, AuthenticatedIdentity actor, UUID type, UUID source, UUID target,
 			UUID from, UUID to, String code) {
 		var run = UUID.randomUUID();

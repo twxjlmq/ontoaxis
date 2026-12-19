@@ -26,7 +26,9 @@
     <module>ont-web</module>
     <module>ont-access</module>
     <module>ont-basic</module>
+    <module>ont-mcp</module>
     <module>ont-dataconnection</module>
+    <module>ont-llm</module>
     <module>ont-pipeline</module>
     <module>ont-dataset</module>
     <module>ont-object</module>
@@ -72,7 +74,17 @@
     </dependency>
     <dependency>
       <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-mcp</artifactId>
+      <version>${revision}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.ontoaxis</groupId>
       <artifactId>ont-dataconnection</artifactId>
+      <version>${revision}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-llm</artifactId>
       <version>${revision}</version>
     </dependency>
     <dependency>

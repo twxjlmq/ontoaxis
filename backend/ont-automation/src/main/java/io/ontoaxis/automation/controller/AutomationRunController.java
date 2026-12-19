@@ -1,5 +1,7 @@
 package io.ontoaxis.automation.controller;
 
+import io.ontoaxis.automation.dto.AutomationPreviewDTO;
+import io.ontoaxis.automation.dto.AutomationRunDTO;
 import io.ontoaxis.automation.service.impl.AutomationRunService;
 import io.ontoaxis.automation.vo.AutomationRunVO;
 import io.ontoaxis.automation.vo.AutomationPreviewVO;
@@ -59,8 +61,10 @@ public class AutomationRunController {
 	@PermissionDependencies("automation:rule:read")
 	public DataResponse<AutomationPreviewVO> preview(@Parameter(description = "规则标识") @PathVariable String id,
 			@Valid @RequestBody AutomationVersionVO body) {
-		return DataResponse.success(AutomationPreviewVO.from(this.automationRunService
-			.preview(this.currentIdentityProvider.getCurrentIdentity(), id, body.version())));
+		AutomationPreviewDTO automationPreview = this.automationRunService
+			.preview(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		AutomationPreviewVO response = AutomationPreviewVO.from(automationPreview);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -91,8 +95,10 @@ public class AutomationRunController {
 	@PermissionDependencies("automation:rule:read")
 	public DataResponse<AutomationRunVO> retry(@Parameter(description = "规则标识") @PathVariable String id,
 			@Parameter(description = "运行标识") @PathVariable String runId) {
-		return DataResponse.success(AutomationRunVO
-			.from(this.automationRunService.retry(this.currentIdentityProvider.getCurrentIdentity(), id, runId)));
+		AutomationRunDTO automationRun = this.automationRunService
+			.retry(this.currentIdentityProvider.getCurrentIdentity(), id, runId);
+		AutomationRunVO response = AutomationRunVO.from(automationRun);
+		return DataResponse.success(response);
 	}
 
 }

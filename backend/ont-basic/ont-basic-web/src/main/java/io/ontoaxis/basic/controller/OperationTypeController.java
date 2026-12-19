@@ -96,8 +96,9 @@ public class OperationTypeController {
 	@RequiresPermission(value = OperationTypePermissions.CREATE_PERMISSION, label = "新增操作类型")
 	public DataResponse<OperationTypeVO> create(@Valid @RequestBody SaveOperationTypeVO command) {
 		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
-		return DataResponse
-			.success(OperationTypeVO.fromDTO(this.operationTypeService.create(command.toDTO(), metadata)));
+		OperationTypeDTO operationType = this.operationTypeService.create(command.toDTO(), metadata);
+		OperationTypeVO response = OperationTypeVO.fromDTO(operationType);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -113,8 +114,9 @@ public class OperationTypeController {
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable String id,
 			@Valid @RequestBody SaveOperationTypeVO command) {
 		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
-		return DataResponse
-			.success(OperationTypeVO.fromDTO(this.operationTypeService.update(id, command.toDTO(), metadata)));
+		OperationTypeDTO operationType = this.operationTypeService.update(id, command.toDTO(), metadata);
+		OperationTypeVO response = OperationTypeVO.fromDTO(operationType);
+		return DataResponse.success(response);
 	}
 
 	/**

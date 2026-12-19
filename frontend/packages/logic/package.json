@@ -3,7 +3,11 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "exports": "./src/index.ts",
+    "exports": {
+        ".": "./src/index.ts",
+        "./functions": "./src/functions/index.vue",
+        "./designer": "./src/functions/function-designer.vue"
+    },
     "dependencies": {
         "@ontoaxis/contract": "workspace:*",
         "@ontoaxis/web": "workspace:*",

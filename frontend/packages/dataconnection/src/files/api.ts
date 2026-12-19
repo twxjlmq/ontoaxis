@@ -36,10 +36,8 @@ function parseFolder(value: unknown): Folder {
     }
 }
 export async function fetchFolders(signal: AbortSignal) {
-    return list(
-        await requestJson(folders + '/list', undefined, { signal }),
-        parseFolder
-    )
+    const response = await requestJson(folders + '/list', undefined, { signal })
+    return list(response, parseFolder)
 }
 export async function createFolder(name: string, parentId: string | null) {
     const body: Schemas['CreateSourceFolderVO'] = { name, parentId }
@@ -151,12 +149,11 @@ export async function upload(
             params.set('documentSourceId', automatic.sourceId)
         else params.set('documentSourceName', automatic.sourceName)
     }
-    return parseFile(
-        await uploadFile(base + '/upload?' + params, file, {
-            timeoutMs: 180000,
-            signal,
-        })
-    )
+    const response = await uploadFile(base + '/upload?' + params, file, {
+        timeoutMs: 180000,
+        signal,
+    })
+    return parseFile(response)
 }
 export async function download(row: SourceFile, signal: AbortSignal) {
     const blob = await downloadFile(

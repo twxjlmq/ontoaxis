@@ -1,5 +1,23 @@
-import { fetchFunctions, fetchFunction } from './functions/api'
+import {
+    fetchFunctions,
+    fetchFunction,
+    parseDefinition,
+    saveFunction,
+    publishFunction,
+    evaluate,
+    path,
+} from './functions/api'
+import { blockLabel, validate } from './functions/operators'
 
-export { default as FunctionsPage } from './functions/index.vue'
+export const logicGraderBindings = {
+    path,
+    parseDefinition,
+    saveFunction,
+    publishFunction,
+    evaluate,
+    blockLabel,
+    validate,
+}
+
 export const logicWorkshopBindings = { fetchFunctions, fetchFunction }
-export { default as FunctionDesigner } from './functions/function-designer.vue'
+export { logicObjectsKey } from './functions/use-object-types'

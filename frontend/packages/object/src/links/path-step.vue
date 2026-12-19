@@ -2,7 +2,9 @@
     <div class="ont-step">
         <label>{{ number }} · {{ name }}</label>
         <el-select
-            :model-value="selected"
+            :model-value="chosen?.key"
+            clearable
+            @clear="emit('clear')"
             :loading="loading"
             :aria-label="'第' + number + '跳'"
             placeholder="选择关联方向"
@@ -41,7 +43,7 @@
     </div>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import {
     ElSelect,
     ElOption,
@@ -51,12 +53,16 @@ import {
 } from 'element-plus'
 import { useObjectPage } from '../use-object-page'
 import { fetchLinks, type LinkType } from './api'
-const { typeId, name, number } = defineProps<{
+const { typeId, name, number, picked } = defineProps<{
     typeId: string
     name: string
     number: number
+    picked?: { row: LinkType; reverse: boolean }
 }>()
-const emit = defineEmits<{ choose: [row: LinkType, reverse: boolean] }>()
+const emit = defineEmits<{
+    clear: []
+    choose: [row: LinkType, reverse: boolean]
+}>()
 let keyword = ''
 const { load, rows, error, total, page, loading } = useObjectPage((p, signal) =>
     fetchLinks(keyword, p, signal, typeId)
@@ -75,8 +81,9 @@ function direction(row: LinkType, reverse: boolean) {
         reverse,
     }
 }
-const chosen = ref<ReturnType<typeof direction>>()
-const selected = computed(() => chosen.value?.key)
+const chosen = computed(() =>
+    picked ? direction(picked.row, picked.reverse) : undefined
+)
 const options = computed(() => {
     const found = rows.value.flatMap((row) => [
         ...(row.definition.sourceTypeId === typeId
@@ -94,7 +101,6 @@ const options = computed(() => {
 function select(key: string) {
     const item = options.value.find((o) => o.key === key)
     if (item) {
-        chosen.value = item
         emit('choose', item.row, item.reverse)
     }
 }

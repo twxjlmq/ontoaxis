@@ -84,13 +84,12 @@ export async function fetchApprovals(
     page: number,
     signal: AbortSignal
 ) {
-    const r = record(
-        await requestJson(
-            base[source] + '/list?page=' + page + '&pageSize=20',
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        base[source] + '/list?page=' + page + '&pageSize=20',
+        undefined,
+        { signal }
     )
+    const r = record(response)
     return {
         items: list(r.items, (item) => parseReview(item, source)),
         total: integer(r.total),

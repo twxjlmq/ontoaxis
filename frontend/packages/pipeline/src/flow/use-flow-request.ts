@@ -13,7 +13,7 @@ export function useFlowRequest() {
         error.value = ''
     }
 
-    async function run<T>(
+    async function requestLatest<T>(
         read: (signal: AbortSignal) => Promise<T>,
         describe = flowError
     ) {
@@ -31,5 +31,5 @@ export function useFlowRequest() {
     }
 
     onBeforeUnmount(cancel)
-    return { loading, error, run, cancel }
+    return { loading, error, requestLatest, cancel }
 }

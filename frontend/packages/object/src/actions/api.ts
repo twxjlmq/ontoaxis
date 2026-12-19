@@ -56,6 +56,9 @@ function parseAction(value: unknown): Action {
         id: string(r.id),
         version: integer(r.version),
         typeName: string(r.typeName),
+        targetTypeId:
+            r.targetTypeId == null ? undefined : string(r.targetTypeId),
+        forwardName: r.forwardName == null ? undefined : string(r.forwardName),
         audit: audit(r.audit),
         definition: {
             name: string(d.name),
@@ -74,7 +77,7 @@ function parseAction(value: unknown): Action {
         },
     }
 }
-function parseResult(value: unknown): Result {
+export function parseResult(value: unknown): Result {
     const r = record(value)
     return {
         objectId: string(r.objectId),
@@ -84,7 +87,7 @@ function parseResult(value: unknown): Result {
         after: values(r.after),
     }
 }
-function parseRun(value: unknown): Run {
+export function parseRun(value: unknown): Run {
     const r = record(value)
     return {
         id: string(r.id),
@@ -109,9 +112,10 @@ async function paged<T>(
         page: String(page),
         pageSize: '20',
     })
-    const r = record(
-        await requestJson(base + route + '?' + search, undefined, { signal })
-    )
+    const response = await requestJson(base + route + '?' + search, undefined, {
+        signal,
+    })
+    const r = record(response)
     return { items: list(r.items, parse), total: integer(r.total) }
 }
 export function fetchActions(
@@ -133,24 +137,49 @@ export async function fetchAction(
     release: number,
     signal: AbortSignal
 ) {
-    return parseAction(
-        await requestJson(
-            endpoint(id) + '/detail?release=' + release,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        endpoint(id) + '/detail?release=' + release,
+        undefined,
+        { signal }
     )
+    return parseAction(response)
+}
+/** 调用方只能使用可提交的动作，管理接口仅供模型维护。 */
+export function fetchAvailableActions(
+    q: string,
+    page: number,
+    signal: AbortSignal,
+    typeId = ''
+) {
+    return paged(
+        '/available',
+        { q, ...(typeId ? { typeId } : {}) },
+        page,
+        signal,
+        parseAction
+    )
+}
+export async function fetchAvailableAction(
+    id: string,
+    release: number,
+    signal: AbortSignal
+) {
+    const response = await requestJson(
+        endpoint(id) + '/available?release=' + release,
+        undefined,
+        { signal }
+    )
+    return parseAction(response)
 }
 export async function saveAction(
     id: string,
     body: Schema['ActionTypeWriteVO']
 ) {
-    return parseAction(
-        await requestJson(
-            id ? endpoint(id) + '/update' : base + '/create',
-            body
-        )
+    const response = await requestJson(
+        id ? endpoint(id) + '/update' : base + '/create',
+        body
     )
+    return parseAction(response)
 }
 export function deleteAction(action: Action) {
     return requestJson(endpoint(action.id) + '/delete', {
@@ -158,7 +187,8 @@ export function deleteAction(action: Action) {
     })
 }
 export async function preview(id: string, body: Request) {
-    return parseResult(await requestJson(endpoint(id) + '/preview', body))
+    const response = await requestJson(endpoint(id) + '/preview', body)
+    return parseResult(response)
 }
 export async function execute(id: string, body: Request) {
     return parseRun(await requestJson(endpoint(id) + '/execute', body))
@@ -171,19 +201,17 @@ export function fetchRuns(
     return paged('/runs', filters, page, signal, parseRun)
 }
 export async function fetchRun(id: string) {
-    return parseRun(await requestJson(base + '/runs/' + encodeURIComponent(id)))
+    const response = await requestJson(base + '/runs/' + encodeURIComponent(id))
+    return parseRun(response)
 }
 export async function fetchReviewers(q: string, signal: AbortSignal) {
-    return list(
-        await requestJson(
-            '/api/automation/action-review/reviewers?' +
-                new URLSearchParams({ q }),
-            undefined,
-            { signal }
-        ),
-        (v) => {
-            const r = record(v)
-            return { subject: string(r.subject), name: string(r.name) }
-        }
+    const response = await requestJson(
+        '/api/automation/action-review/reviewers?' + new URLSearchParams({ q }),
+        undefined,
+        { signal }
     )
+    return list(response, (v) => {
+        const r = record(v)
+        return { subject: string(r.subject), name: string(r.name) }
+    })
 }

@@ -18,6 +18,7 @@
             :inert="busy">
             <h3>{{ titles[step] }}</h3>
             <rule-condition
+                ref="condition"
                 v-if="step === 0"
                 v-model="d"
                 :refs="refs" />
@@ -116,12 +117,32 @@ const emit = defineEmits<{ cancel: []; save: [] }>()
 const d = defineModel<Definition>({ required: true })
 const step = ref(0),
     issue = ref('')
+const condition = ref<InstanceType<typeof RuleCondition>>()
 const navigation = ref<HTMLElement>()
 watch(step, () => navigation.value?.scrollIntoView({ block: 'start' }), {
     flush: 'post',
 })
 const titles = ['条件', '效果', '摘要']
-watch(d, () => (issue.value = ''), { deep: true })
+watch([d, () => condition.value?.savedIssue], () => (issue.value = ''), {
+    deep: true,
+})
+// 触发范围和上游绑定变动后，必须再次核对无人值守外发。
+watch(
+    () =>
+        JSON.stringify({
+            ...d.value,
+            name: '',
+            description: '',
+            steps: d.value.steps.map((s) => ({
+                ...s,
+                agentConfirmed: undefined,
+            })),
+        }),
+    () => {
+        for (const s of d.value.steps)
+            if (s.kind === 'AGENT') s.agentConfirmed = false
+    }
+)
 function back() {
     step.value--
     issue.value = ''
@@ -129,7 +150,7 @@ function back() {
 function next() {
     issue.value =
         step.value === 0
-            ? conditionIssue(d.value, refs)
+            ? conditionIssue(d.value, refs) || condition.value?.savedIssue || ''
             : effectIssue(d.value, refs)
     if (!issue.value) step.value++
 }

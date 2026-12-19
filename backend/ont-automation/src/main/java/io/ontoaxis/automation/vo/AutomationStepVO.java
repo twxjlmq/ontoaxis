@@ -41,13 +41,15 @@ public record AutomationStepVO(
 		@NotNull @Size(max = 64) @Schema(description = "分支引用的前序函数编码",
 				requiredMode = Schema.RequiredMode.REQUIRED) String condition,
 		@NotNull @Size(max = 8192) @Schema(description = "分支匹配值",
-				requiredMode = Schema.RequiredMode.REQUIRED) String expected) {
+				requiredMode = Schema.RequiredMode.REQUIRED) String expected,
+		@Schema(description = "已确认无人值守外发的助手版本和参数来源") Boolean agentConfirmed) {
 	/**
 	 * @return 可编排效果
 	 */
 	public static AutomationStepVO from(AutomationStepDTO item) {
 		return new AutomationStepVO(item.key(), item.name(), item.kind(), item.refId(), item.version(), item.bindings(),
-				item.requireTrue(), item.text(), item.reviewers(), item.condition(), item.expected());
+				item.requireTrue(), item.text(), item.reviewers(), item.condition(), item.expected(),
+				item.agentConfirmed());
 	}
 
 	/**
@@ -55,7 +57,7 @@ public record AutomationStepVO(
 	 */
 	public AutomationStepDTO toDTO() {
 		return new AutomationStepDTO(key, name, kind, refId, version, bindings, requireTrue, text, reviewers, condition,
-				expected);
+				expected, Boolean.TRUE.equals(agentConfirmed));
 	}
 
 	/** 防止客户端指定步骤完成状态等内部字段。 */

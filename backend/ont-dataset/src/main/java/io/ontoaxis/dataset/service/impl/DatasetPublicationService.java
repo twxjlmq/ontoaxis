@@ -73,7 +73,7 @@ public class DatasetPublicationService {
 		if (current == null) {
 			var fields = plan.fields().stream().map(f -> defaultField(f.name())).toList();
 			var value = new DatasetDefinitionDTO(output.name(), "", "", "", plan, fields);
-			return write(actor, null, 0, value);
+			return persistDatasetRevision(actor, null, 0, value);
 		}
 		var previous = this.repository.definition(current.id(), current.currentVersion());
 		List<DatasetFieldDTO> fields = plan.fields()
@@ -86,7 +86,7 @@ public class DatasetPublicationService {
 			.toList();
 		var value = new DatasetDefinitionDTO(output.name(), previous.category(), previous.grain(),
 				previous.description(), plan, fields);
-		return write(actor, current.id(), current.version(), value);
+		return persistDatasetRevision(actor, current.id(), current.version(), value);
 	}
 
 	private DatasetFieldDTO defaultField(String name) {
@@ -96,10 +96,11 @@ public class DatasetPublicationService {
 	/** 部署必须保留字段契约，粒度或已部署字段语义发生不兼容变化时提示另建数据集。 */
 	@Transactional
 	public DatasetSummaryDTO update(AuthenticatedIdentity actor, String id, long version, DatasetDefinitionDTO value) {
-		return write(actor, id, version, value);
+		return persistDatasetRevision(actor, id, version, value);
 	}
 
-	private DatasetSummaryDTO write(AuthenticatedIdentity actor, String id, long version, DatasetDefinitionDTO value) {
+	private DatasetSummaryDTO persistDatasetRevision(AuthenticatedIdentity actor, String id, long version,
+			DatasetDefinitionDTO value) {
 		long revision = 1;
 		String target = id;
 		if (id == null) {

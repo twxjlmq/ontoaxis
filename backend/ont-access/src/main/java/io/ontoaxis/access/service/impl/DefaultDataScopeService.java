@@ -140,8 +140,9 @@ public class DefaultDataScopeService implements DataScopeService {
 		checkLimit(departments.size());
 		for (String departmentId : departments) {
 			budget.check();
-			users.addAll(scopes.members.computeIfAbsent(departmentId,
-					this.identityPlatformDirectory::findDepartmentMemberIds));
+			Set<String> members = scopes.members.computeIfAbsent(departmentId,
+					this.identityPlatformDirectory::findDepartmentMemberIds);
+			users.addAll(members);
 			checkLimit(users.size());
 		}
 		for (String userId : selectedUsers) {

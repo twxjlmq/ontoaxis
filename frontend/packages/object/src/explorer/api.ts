@@ -11,11 +11,41 @@ import {
 import { parseSummary, parseDefinition } from '../types/api'
 
 type Schemas = components['schemas']
+export type ExplorerSchema = Schemas['ObjectExplorerSchemaVO']
 export type Query = Schemas['ObjectQueryVO']
 export type Filter = Query['filters'][number]
 export type Instance = Schemas['ObjectInstanceVO']
 export type ObjectView = Schemas['ObjectDetailVO']
 const base = '/api/object/instance/'
+
+// 面向浏览器和运行态只读调用方。保留旧绑定需要的当前版本，不提供管理历史。
+export async function fetchSchema(
+    id: string,
+    release: number,
+    signal: AbortSignal
+) {
+    const response = await requestJson(
+        base + encodeURIComponent(id) + '/schema?release=' + release,
+        undefined,
+        { signal }
+    )
+    const row = record(response)
+    const schema = {
+        summary: parseSummary(row.summary),
+        definition: parseDefinition(row.definition),
+        protectedType: boolean(row.protectedType),
+        operations: list(row.operations, string),
+        editable: list(row.editable, string),
+        searchable: list(row.searchable, string),
+        masked: list(row.masked, string),
+    } satisfies Schemas['ObjectExplorerSchemaVO']
+    return {
+        ...schema,
+        release: release || schema.summary.publishedVersion,
+        references: [],
+        versions: [],
+    }
+}
 
 export async function fetchTypes(
     keyword: string,
@@ -27,9 +57,10 @@ export async function fetchTypes(
         page: String(page),
         pageSize: '50',
     })
-    const result = record(
-        await requestJson(base + 'types?' + params, undefined, { signal })
-    )
+    const response = await requestJson(base + 'types?' + params, undefined, {
+        signal,
+    })
+    const result = record(response)
     return {
         items: list(result.items, parseSummary),
         total: integer(result.total),
@@ -61,11 +92,14 @@ export async function queryObjects(
     query: Query,
     signal: AbortSignal
 ) {
-    const result = record(
-        await requestJson(base + encodeURIComponent(typeId) + '/query', query, {
+    const response = await requestJson(
+        base + encodeURIComponent(typeId) + '/query',
+        query,
+        {
             signal,
-        })
+        }
     )
+    const result = record(response)
     return { items: list(result.items, instance), total: integer(result.total) }
 }
 export async function aggregateObjects(

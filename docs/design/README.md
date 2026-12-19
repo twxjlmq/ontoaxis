@@ -6,7 +6,7 @@
 
 原始表、数据集和对象实例各保存什么，见[逻辑数据集与对象实例存储](logical-datasets-and-object-storage.md)及 [ADR-0043](../adr/0043-logical-datasets.md)。
 
-从原始表搭建清洗流程、配置质量门禁、发布定义和按版本查询，见[数据管道与逻辑数据集](pipeline-and-datasets.md)。
+从原始表搭建清洗流程、配置质量门禁、发布定义和按版本查询，见[数据管道与逻辑数据集](pipeline-and-datasets.md)和[数据集质量检查](dataset-quality.md)。
 
 从数据集生成属性、配置主键和标题键、预览映射及保存更改，见[对象类型与数据集映射](object-types.md)。
 
@@ -66,3 +66,5 @@ RequiresPermission 的 Spring Security 原生授权管理器、拦截器注册�
 系统基础数据JPA、SQL密集场景jOOQ、统一PG事务与实体快照边界见[JPA与jOOQ持久化协作](jpa-jooq-persistence.md)。
 
 core实体与通用Repository、仓储触发事件及可选记录信息映射见[通用仓储设计](repository-crud.md)。
+
+[LLM Wiki](wiki.md) · [AIP 智能助手](aip-chat.md) · [Chatbot Studio 功能清单](chatbot-studio.md) · [AIP Logic](aip-logic.md) · [AIP Evals 功能清单](aip-evals-checklist.md) · [助手评估与 Trace](aip-evals.md) · [Logic 评估与节点追踪](aip-logic-evals.md) · [多目标套件与隔离场景](aip-eval-suites.md) · [保存和复用对象集合](saved-object-sets.md) · [数据血缘与影响分析](workflow-lineage.md)

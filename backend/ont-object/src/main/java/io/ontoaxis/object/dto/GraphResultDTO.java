@@ -3,7 +3,7 @@ package io.ontoaxis.object.dto;
 import java.util.List;
 
 /**
- * 终点去重后的三跳查询页。
+ * 终点去重后的路径查询页。
  *
  * @param plan 实际查询计划 POSTGRESQL 或 NEO4J
  * @param total 不同终点数量

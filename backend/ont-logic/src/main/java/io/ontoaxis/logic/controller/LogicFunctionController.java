@@ -5,6 +5,7 @@ import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.logic.dto.LogicDetailDTO;
 import io.ontoaxis.logic.dto.LogicSummaryDTO;
 import io.ontoaxis.logic.service.impl.LogicCatalogService;
 import io.ontoaxis.logic.vo.LogicDetailVO;
@@ -78,8 +79,10 @@ public class LogicFunctionController {
 	@RequiresPermission(value = "logic:function:read", label = "查看函数")
 	public DataResponse<LogicDetailVO> detail(@Parameter(description = "函数标识") @PathVariable String id,
 			@Parameter(description = "指定发布序号，零为当前工作定义") @RequestParam(defaultValue = "0") long release) {
-		return DataResponse.success(LogicDetailVO
-			.from(this.logicCatalogService.detail(this.currentIdentityProvider.getCurrentIdentity(), id, release)));
+		LogicDetailDTO logicDetail = this.logicCatalogService.detail(this.currentIdentityProvider.getCurrentIdentity(),
+				id, release);
+		LogicDetailVO response = LogicDetailVO.from(logicDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -92,8 +95,10 @@ public class LogicFunctionController {
 	@RequiresPermission(value = "logic:function:create", label = "创建函数")
 	@PermissionDependencies({ "logic:function:read" })
 	public DataResponse<LogicDetailVO> create(@Valid @RequestBody LogicWriteVO body) {
-		return DataResponse.success(LogicDetailVO.from(this.logicCatalogService
-			.save(this.currentIdentityProvider.getCurrentIdentity(), null, body.version(), body.definition().toDTO())));
+		LogicDetailDTO logicDetail = this.logicCatalogService.save(this.currentIdentityProvider.getCurrentIdentity(),
+				null, body.version(), body.definition().toDTO());
+		LogicDetailVO response = LogicDetailVO.from(logicDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -108,8 +113,10 @@ public class LogicFunctionController {
 	@PermissionDependencies({ "logic:function:read" })
 	public DataResponse<LogicDetailVO> update(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody LogicWriteVO body) {
-		return DataResponse.success(LogicDetailVO.from(this.logicCatalogService
-			.save(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO())));
+		LogicDetailDTO logicDetail = this.logicCatalogService.save(this.currentIdentityProvider.getCurrentIdentity(),
+				id, body.version(), body.definition().toDTO());
+		LogicDetailVO response = LogicDetailVO.from(logicDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -124,8 +131,10 @@ public class LogicFunctionController {
 	@PermissionDependencies({ "logic:function:read" })
 	public DataResponse<LogicDetailVO> publish(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody LogicVersionVO body) {
-		return DataResponse.success(LogicDetailVO.from(this.logicCatalogService
-			.publish(this.currentIdentityProvider.getCurrentIdentity(), id, body.version())));
+		LogicDetailDTO logicDetail = this.logicCatalogService.publish(this.currentIdentityProvider.getCurrentIdentity(),
+				id, body.version());
+		LogicDetailVO response = LogicDetailVO.from(logicDetail);
+		return DataResponse.success(response);
 	}
 
 	/**

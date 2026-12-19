@@ -39,6 +39,12 @@ for path, pom in modules.items():
         artifact = dependency.findtext("m:artifactId", namespaces=NS)
         assert artifact in order and order[artifact] < order[name], (name, artifact)
         assert name != "ont-core", "core不能反向依赖技术或业务模块"
+        if name == "ont-llm":
+            assert artifact in {"ont-core", "ont-web"}, (name, artifact)
+        if name == "ont-mcp":
+            assert artifact in {"ont-core", "ont-access"}, (name, artifact)
+        if artifact == "ont-mcp":
+            assert name in {"ont-aip", "ontoaxis-app"}, f"具体 MCP 工具归属 AIP，安全链由 app 装配: {name}"
         if name in {"ont-web", "ont-basic-service"}:
             assert artifact == "ont-core", (name, artifact)
 
@@ -53,6 +59,10 @@ for src in sorted(BACKEND.rglob("src")):
             continue
         assert module in modules, f"生产源码未归属已声明的 Maven 模块: {source}"
         production[source] = module
+        if re.search(r"\bimplements\s+(?:io\.ontoaxis\.mcp\.)?McpToolProvider\b", text):
+            assert module.name == "ont-aip", f"具体 MCP 工具提供者须放在 AIP: {source}"
+        if module.name not in {"ont-llm", "app"}:
+            assert "io.ontoaxis.llm.integration." not in text, f"请通过模型服务接口调用: {source}"
         if module.name in {"ont-core", "ont-basic-service"}:
             assert not re.search(r"(?m)^\s*import\s+(?:static\s+)?(?:io\.ontoaxis\.web|jakarta\.servlet|org\.springframework\.web)\.", text), (
                 f"非Web层不得依赖HTTP设施: {source}"
@@ -155,7 +165,7 @@ for module, forbidden_artifact, forbidden_package in (
 access_root = BACKEND / "ont-access/src/main"
 # ADR-0040：仅凭据属于 access，角色、权限和业务身份始终归 basic。
 for migration in (access_root / "resources/db/migration").glob("*.sql"):
-    assert migration.name.partition("__")[2] == "create_ont_access_credential.sql", f"未批准的凭据迁移: {migration}"
+    assert migration.name.partition("__")[2] in {"create_ont_access_credential.sql", "add_machine_mcp_permissions.sql", "create_ont_mcp_call.sql"}, f"未批准的凭据迁移: {migration}"
     assert not re.search(r"\bsys_\w+", read_text(migration), re.I), f"access不得访问业务授权表: {migration}"
 for source, module in production.items():
     if module.name != "ont-access":
@@ -163,7 +173,7 @@ for source, module in production.items():
     text = read_text(source)
     assert "io.ontoaxis.access.jooq" not in text, f"access不得保留业务表访问: {source}"
     if re.search(r"(?m)^package io\.ontoaxis\.access\.repository(?:\.|;)", text):
-        assert source.name == "AccessCredentialRepository.java" and "OntAccessCredential" in text, (
+        assert (source.name == "AccessCredentialRepository.java" and "OntAccessCredential" in text) or (source.name == "McpCallRepository.java" and "OntMcpCall" in text), (
             f"仅凭据仓储可归access，角色授权仓储须归basic: {source}"
         )
     assert not re.search(r"\bsys_\w+", text, re.I), f"access不得访问业务授权表: {source}"

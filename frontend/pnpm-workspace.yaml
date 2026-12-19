@@ -14,5 +14,9 @@ minimumReleaseAgeExclude:
     - '@vue/shared@3.5.47'
     - vue@3.5.47
 
+# 上游暗色主题仍用已废弃的 color.alpha，升级 Element Plus 时复查并移除此补丁。
+patchedDependencies:
+    element-plus@2.14.9: patches/element-plus@2.14.9.patch
+
 onlyBuiltDependencies:
     - esbuild

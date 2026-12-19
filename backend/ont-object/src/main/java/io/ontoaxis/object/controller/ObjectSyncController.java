@@ -74,16 +74,18 @@ public class ObjectSyncController {
 	 * @return 含质量结论的运行结果
 	 */
 	@PostMapping("/run")
-	@Operation(operationId = "objectSyncRun", summary = "执行对象同步或预览差异")
+	@Operation(operationId = "objectSyncRun", summary = "执行对象全量或增量同步，或预览对应差异")
 	@RequiresPermission(value = "object:sync:execute", label = "执行对象同步")
 	@PermissionDependencies({ "object:sync:read", "object:type:read", "dataset:definition:read",
 			"dataset:definition:execute", "pipeline:flow:read", "dataconnection:data-source:read",
 			"dataconnection:data-source:execute" })
-	public DataResponse<ObjectSyncRunVO> run(@Parameter(description = "对象类型标识") @PathVariable String typeId,
+	public DataResponse<ObjectSyncRunVO> syncObjects(@Parameter(description = "对象类型标识") @PathVariable String typeId,
 			@Valid @RequestBody ObjectSyncRequestVO body) {
-		return DataResponse
-			.success(ObjectSyncRunVO.from(this.objectSyncService.run(this.currentIdentityProvider.getCurrentIdentity(),
-					typeId, body.release(), body.runId(), body.preview(), body.retryOf())));
+		ObjectSyncRunDTO objectSyncRunResult = this.objectSyncService.syncObjects(
+				this.currentIdentityProvider.getCurrentIdentity(), typeId, body.release(), body.runId(), body.preview(),
+				body.retryOf(), body.cursorField());
+		ObjectSyncRunVO response = ObjectSyncRunVO.from(objectSyncRunResult);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -100,8 +102,10 @@ public class ObjectSyncController {
 			"dataconnection:data-source:execute" })
 	public DataResponse<ObjectSyncRunVO> cancel(@Parameter(description = "对象类型标识") @PathVariable String typeId,
 			@Parameter(description = "同步运行标识") @PathVariable String runId) {
-		return DataResponse.success(ObjectSyncRunVO
-			.from(this.objectSyncService.cancel(this.currentIdentityProvider.getCurrentIdentity(), typeId, runId)));
+		ObjectSyncRunDTO objectSyncRun = this.objectSyncService
+			.cancel(this.currentIdentityProvider.getCurrentIdentity(), typeId, runId);
+		ObjectSyncRunVO response = ObjectSyncRunVO.from(objectSyncRun);
+		return DataResponse.success(response);
 	}
 
 }

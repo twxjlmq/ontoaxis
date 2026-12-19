@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.object.dto.ObjectScheduleDTO;
 import io.ontoaxis.object.service.impl.ObjectScheduleService;
 import io.ontoaxis.object.vo.ObjectScheduleVO;
 import io.ontoaxis.object.vo.ObjectScheduleWriteVO;
@@ -53,9 +54,12 @@ public class ObjectScheduleController {
 	@Operation(operationId = "objectScheduleGet", summary = "查询对象同步计划")
 	@RequiresPermission(value = "object:sync:read", label = "查看对象同步记录")
 	@PermissionDependencies({ "object:type:read" })
-	public DataResponse<ObjectScheduleVO> get(@Parameter(description = "类型标识") @PathVariable String typeId) {
-		return DataResponse.success(
-				ObjectScheduleVO.from(objectScheduleService.get(currentIdentityProvider.getCurrentIdentity(), typeId)));
+	public DataResponse<ObjectScheduleVO> getObjectSchedule(
+			@Parameter(description = "类型标识") @PathVariable String typeId) {
+		ObjectScheduleDTO objectSchedule = objectScheduleService
+			.getObjectSchedule(currentIdentityProvider.getCurrentIdentity(), typeId);
+		ObjectScheduleVO response = ObjectScheduleVO.from(objectSchedule);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -72,9 +76,10 @@ public class ObjectScheduleController {
 			"dataconnection:data-source:execute" })
 	public DataResponse<ObjectScheduleVO> update(@Parameter(description = "类型标识") @PathVariable String typeId,
 			@Valid @RequestBody ObjectScheduleWriteVO request) {
-		return DataResponse
-			.success(ObjectScheduleVO.from(objectScheduleService.save(currentIdentityProvider.getCurrentIdentity(),
-					typeId, request.release(), request.version(), request.intervalMinutes())));
+		ObjectScheduleDTO objectSchedule = objectScheduleService.save(currentIdentityProvider.getCurrentIdentity(),
+				typeId, request.release(), request.version(), request.intervalMinutes());
+		ObjectScheduleVO response = ObjectScheduleVO.from(objectSchedule);
+		return DataResponse.success(response);
 	}
 
 }

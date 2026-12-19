@@ -26,14 +26,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param source 对象集合变量标识，未绑定为空
  * @param fields 按显示顺序指定的属性编码
  * @param text 静态文本，未使用为空
- * @param refId 函数或动作标识，未绑定为空
- * @param version 函数或动作发布版本，未绑定为零
- * @param bindings 函数参数名称与值来源
+ * @param refId 函数、动作或助手标识，未绑定为空
+ * @param version 函数、动作或助手发布版本，未绑定为零
+ * @param bindings 函数参数或助手输入名称与值来源
  * @param events 按顺序执行的界面事件，省略或空表示无事件
  * @param control 可选的输入控件配置
  * @param buttons 按钮组列表，省略表示无按钮
  * @param analysis 可选的透视表及图表聚合配置
  * @param selection 多选结果写入的对象集合标识
+ * @param resultVariable 用于接收函数或助手结果的可写变量
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -52,10 +53,10 @@ public record WorkshopWidgetVO(
 		@NotNull @Size(max = 8192) @Schema(description = "静态文本，未使用为空",
 				requiredMode = Schema.RequiredMode.REQUIRED) String text,
 		@NotNull @Pattern(regexp = "(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})?") @Schema(
-				description = "函数或动作标识，未绑定为空", requiredMode = Schema.RequiredMode.REQUIRED) String refId,
-		@NotNull @PositiveOrZero @Schema(description = "函数或动作发布版本，未绑定为零",
+				description = "函数、动作或助手标识，未绑定为空", requiredMode = Schema.RequiredMode.REQUIRED) String refId,
+		@NotNull @PositiveOrZero @Schema(description = "函数、动作或助手发布版本，未绑定为零",
 				requiredMode = Schema.RequiredMode.REQUIRED) Long version,
-		@NotNull @Size(max = 64) @Schema(description = "函数参数名称与值来源",
+		@NotNull @Size(max = 64) @Schema(description = "函数参数或助手输入名称与值来源",
 				requiredMode = Schema.RequiredMode.REQUIRED) Map<@NotBlank @Size(max = 128) String, @NotNull @Size(
 						max = 8192) String> bindings,
 		@JsonInclude(JsonInclude.Include.NON_EMPTY) @Size(max = 20) @Schema(description = "按顺序执行的界面事件，省略或空表示无事件",
@@ -67,7 +68,9 @@ public record WorkshopWidgetVO(
 		@JsonInclude(JsonInclude.Include.NON_NULL) @Valid @Schema(description = "聚合配置",
 				requiredMode = Schema.RequiredMode.NOT_REQUIRED) WorkshopAnalysisVO analysis,
 		@JsonInclude(JsonInclude.Include.NON_EMPTY) @Size(max = 64) @Schema(description = "多选结果写入的对象集合标识",
-				requiredMode = Schema.RequiredMode.NOT_REQUIRED) String selection) {
+				requiredMode = Schema.RequiredMode.NOT_REQUIRED) String selection,
+		@JsonInclude(JsonInclude.Include.NON_EMPTY) @Size(max = 64) @Schema(description = "接收函数或助手结果的可写变量",
+				requiredMode = Schema.RequiredMode.NOT_REQUIRED) String resultVariable) {
 
 	/**
 	 * @param item 分区组件快照
@@ -79,7 +82,8 @@ public record WorkshopWidgetVO(
 				item.events().stream().map(WorkshopEventVO::from).toList(),
 				item.control() == null ? null : WorkshopControlVO.from(item.control()),
 				item.buttons().stream().map(WorkshopButtonVO::from).toList(),
-				item.analysis() == null ? null : WorkshopAnalysisVO.from(item.analysis()), item.selection());
+				item.analysis() == null ? null : WorkshopAnalysisVO.from(item.analysis()), item.selection(),
+				item.resultVariable());
 	}
 
 	/**
@@ -90,7 +94,7 @@ public record WorkshopWidgetVO(
 				events == null ? List.of() : events.stream().map(WorkshopEventVO::toDTO).toList(),
 				control == null ? null : control.toDTO(),
 				buttons == null ? List.of() : buttons.stream().map(WorkshopButtonVO::toDTO).toList(),
-				analysis == null ? null : analysis.toDTO(), selection);
+				analysis == null ? null : analysis.toDTO(), selection, resultVariable);
 	}
 
 	/**

@@ -5,6 +5,7 @@ type Schema = components['schemas']
 export type Property = Schema['ObjectPropertyVO']
 export type Query = Schema['ObjectQueryVO']
 export type Instance = Schema['ObjectInstanceVO']
+export type SavedSet = Schema['SavedObjectSetVO']
 type ReadPage<T> = Promise<{ items: T[]; total: number }>
 type ListByName<T> = (
     query: string,
@@ -19,13 +20,29 @@ type Versioned<T> = (
 
 export type Bucket = Schema['ObjectBucketVO']
 interface WorkshopBindings {
+    StudioChat: Component
+    studioAgents: (
+        keyword: string
+    ) => Promise<{ id: string; name: string; release: number }[]>
+    studioInputs: (
+        id: string,
+        release: number
+    ) => Promise<{
+        strings: string[]
+        sets: Array<{ name: string; typeId: string }>
+    }>
+    openCitation: (id: string, release: number, pdfPage?: number) => void
+    SavedSetPicker: Component
+    readSet: Versioned<SavedSet>
     aggregateObjects: (
         typeId: string,
         request: Schema['ObjectAggregateVO'],
         signal: AbortSignal
     ) => Promise<Bucket[]>
     listTypes: ListByName<Schema['ObjectTypeSummaryVO']>
-    fetchDetail: Versioned<Schema['ObjectTypeDetailVO']>
+    fetchDetail: Versioned<
+        Schema['ObjectExplorerSchemaVO'] & { release: number }
+    >
     queryObjects: (
         typeId: string,
         query: Query,

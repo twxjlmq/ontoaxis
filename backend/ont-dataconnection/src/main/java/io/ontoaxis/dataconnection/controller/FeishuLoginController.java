@@ -64,8 +64,9 @@ public class FeishuLoginController {
 	public DataResponse<FeishuLoginVO> start(HttpSession session, @Valid @RequestBody StartFeishuLoginVO input) {
 		if (input.version() != 0)
 			throw new BusinessException(400, "INVALID_VERSION", "新建来源的版本必须为零");
-		return DataResponse
-			.success(feishuLoginSession.start(currentIdentityProvider.getCurrentIdentity(), session, null, input));
+		FeishuLoginVO login = this.feishuLoginSession.start(this.currentIdentityProvider.getCurrentIdentity(), session,
+				null, input);
+		return DataResponse.success(login);
 	}
 
 	/**
@@ -95,8 +96,9 @@ public class FeishuLoginController {
 	@Operation(operationId = "feishuLoginStatus", summary = "查询飞书授权状态")
 	public DataResponse<Boolean> status(HttpSession session,
 			@Parameter(description = "当前登录标识") @RequestParam String loginId) {
-		return DataResponse
-			.success(feishuLoginSession.ready(currentIdentityProvider.getCurrentIdentity(), session, loginId));
+		boolean ready = this.feishuLoginSession.ready(this.currentIdentityProvider.getCurrentIdentity(), session,
+				loginId);
+		return DataResponse.success(ready);
 	}
 
 	/**

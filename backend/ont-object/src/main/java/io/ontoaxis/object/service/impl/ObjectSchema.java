@@ -2,6 +2,7 @@ package io.ontoaxis.object.service.impl;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.ontoaxis.object.dto.ObjectPropertyDTO;
@@ -27,14 +28,15 @@ final class ObjectSchema {
 		var properties = new LinkedHashMap<String, Object>();
 		for (var property : definition.properties())
 			properties.put(property.code(), attribute(property));
-		return JSON.writeValueAsString(Map.of("$schema", "https://json-schema.org/draft/2020-12/schema", "type",
-				"object", "title", definition.name(), "description", definition.description(), "additionalProperties",
-				false, "properties", properties, "required",
-				definition.properties()
-					.stream()
-					.filter(ObjectPropertyDTO::required)
-					.map(ObjectPropertyDTO::code)
-					.toList()));
+		List<String> required = definition.properties()
+			.stream()
+			.filter(ObjectPropertyDTO::required)
+			.map(ObjectPropertyDTO::code)
+			.toList();
+		Map<String, Object> schema = Map.of("$schema", "https://json-schema.org/draft/2020-12/schema", "type", "object",
+				"title", definition.name(), "description", definition.description(), "additionalProperties", false,
+				"properties", properties, "required", required);
+		return JSON.writeValueAsString(schema);
 	}
 
 	private static Map<String, Object> attribute(ObjectPropertyDTO p) {

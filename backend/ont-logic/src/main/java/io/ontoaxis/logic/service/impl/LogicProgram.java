@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.logic.dto.LogicArgumentDTO;
 import io.ontoaxis.logic.dto.LogicBlockDTO;
@@ -17,8 +18,11 @@ import io.ontoaxis.logic.dto.LogicEvaluationDTO;
 import io.ontoaxis.logic.dto.LogicInputDTO;
 import io.ontoaxis.logic.dto.LogicStepDTO;
 import io.ontoaxis.logic.enums.LogicArgumentKind;
+import io.ontoaxis.logic.enums.LogicInputType;
 import io.ontoaxis.logic.enums.LogicOperator;
 import io.ontoaxis.logic.enums.LogicValueType;
+import io.ontoaxis.object.dto.ObjectQueryDTO;
+import io.ontoaxis.object.service.ObjectSetReader;
 
 /**
  * 按声明顺序解析变量、校验签名并固定计算步骤。每次试算使用独立变量表，整组断言共享解析结果。
@@ -33,6 +37,8 @@ final class LogicProgram {
 	private static final SafeLogger LOG = SafeLogger.getLogger(LogicProgram.class);
 
 	private final Map<String, LogicValueType> inputs = new LinkedHashMap<>();
+
+	private final Map<String, String> sets = new LinkedHashMap<>();
 
 	private final List<Step> steps = new ArrayList<>();
 
@@ -55,7 +61,17 @@ final class LogicProgram {
 			if (input == null) {
 				throw invalid("请输入有效参数定义");
 			}
-			LogicValueType type = parse(LogicValueType.class, input.type());
+			if ("OBJECT_SET".equals(input.type())) {
+				if (input.typeId() == null || input.typeId().isBlank() || input.typeId().length() > 64)
+					throw invalid("请为对象集合选择对象类型");
+				if (input.name() == null || !NAME.matcher(input.name()).matches() || variables.containsKey(input.name())
+						|| this.sets.putIfAbsent(input.name(), input.typeId()) != null)
+					throw invalid("请检查对象集合参数名称和唯一性");
+				continue;
+			}
+			if (input.typeId() != null)
+				throw invalid("只有对象集合允许指定对象类型");
+			LogicValueType type = inputType(input.type());
 			declare(variables, input.name(), new Variable(type, 0));
 			this.inputs.put(input.name(), type);
 		}
@@ -68,7 +84,10 @@ final class LogicProgram {
 				throw atStep(this.steps.size() + 1, ex);
 			}
 		}
-		this.outputType = parse(LogicValueType.class, definition.outputType());
+		for (String name : this.sets.keySet())
+			if (this.steps.stream().noneMatch(step -> step.set() != null && step.set().input().equals(name)))
+				throw invalid("请在集合计算块中使用已声明的对象集合");
+		this.outputType = parseEnumValue(LogicValueType.class, definition.outputType());
 		if (variables.get(this.steps.getLast().name()).type() != this.outputType) {
 			throw invalid("最后一个计算块的结果类型与声明的返回类型不一致");
 		}
@@ -83,7 +102,15 @@ final class LogicProgram {
 		if (block == null || block.arguments() == null || block.arguments().size() > 6) {
 			throw invalid("请检查计算块和参数个数");
 		}
-		LogicOperator operator = parse(LogicOperator.class, block.operator());
+		LogicOperator operator = parseEnumValue(LogicOperator.class, block.operator());
+		if (operator == LogicOperator.SET_COUNT || operator == LogicOperator.SET_AGGREGATE_2D
+				|| operator == LogicOperator.SET_AGGREGATE_3D) {
+			LogicSetOperation set = LogicSetOperation.compile(operator, block.arguments(), this.sets, budget);
+			budget.checkDepth(1);
+			declare(variables, block.name(), new Variable(set.type(), 1));
+			this.steps.add(new Step(block.name(), operator, List.of(), set));
+			return;
+		}
 		List<LogicValueType> types = new ArrayList<>();
 		List<Argument> arguments = new ArrayList<>();
 		int depth = 1;
@@ -102,7 +129,7 @@ final class LogicProgram {
 				arguments.add(new Argument(argument.value(), null));
 			}
 			else {
-				LogicValueType type = parse(LogicValueType.class, argument.kind());
+				LogicValueType type = inputType(argument.kind());
 				types.add(type);
 				arguments.add(new Argument(null, LogicValue.parse(type, argument.value(), budget)));
 			}
@@ -110,7 +137,18 @@ final class LogicProgram {
 		budget.checkDepth(depth);
 		LogicValueType resultType = LogicCalculation.resultType(operator, types);
 		declare(variables, block.name(), new Variable(resultType, depth));
-		this.steps.add(new Step(block.name(), operator, arguments));
+		this.steps.add(new Step(block.name(), operator, arguments, null));
+	}
+
+	/**
+	 * @param name 输入或常量的类型名称
+	 * @return 可直接由调用方提供的值类型，排除只能由运算生成的聚合
+	 */
+	private static LogicValueType inputType(String name) {
+		LogicInputType type = parseEnumValue(LogicInputType.class, name);
+		if (type == LogicInputType.OBJECT_SET)
+			throw invalid("对象集合不能通过常量构造");
+		return LogicValueType.valueOf(type.name());
 	}
 
 	/**
@@ -118,8 +156,9 @@ final class LogicProgram {
 	 * @param name 唯一标识符
 	 * @param variable 声明的类型及依赖深度
 	 */
-	private static void declare(Map<String, Variable> variables, String name, Variable variable) {
-		if (name == null || !NAME.matcher(name).matches() || variables.putIfAbsent(name, variable) != null) {
+	private void declare(Map<String, Variable> variables, String name, Variable variable) {
+		if (name == null || this.sets.containsKey(name) || !NAME.matcher(name).matches()
+				|| variables.putIfAbsent(name, variable) != null) {
 			throw invalid("输入和计算块名称必须以字母开头，仅含字母、数字或下划线，最长 64 位且不能重复");
 		}
 	}
@@ -130,7 +169,7 @@ final class LogicProgram {
 	 * @param value 严格区分大小写的标识
 	 * @return 受支持的枚举值
 	 */
-	private static <T extends Enum<T>> T parse(Class<T> type, String value) {
+	private static <T extends Enum<T>> T parseEnumValue(Class<T> type, String value) {
 		if (value == null || value.length() > 64) {
 			throw invalid("请指定支持的类型或运算");
 		}
@@ -150,13 +189,45 @@ final class LogicProgram {
 	}
 
 	/**
-	 * @param values 本次执行的全部输入
+	 * @param actor 当前执行人
+	 * @param reader 查询服务
+	 * @param budget 当前调用的预算
+	 */
+	void validateSets(AuthenticatedIdentity actor, ObjectSetReader reader, LogicBudget budget) {
+		for (Step step : this.steps) {
+			if (step.set() != null) {
+				budget.checkTime();
+				step.set().validate(reader, actor);
+			}
+		}
+	}
+
+	/**
+	 * @param values 本次执行的全部普通输入，编辑器还传入集合搜索词
+	 * @param actor 当前执行人
+	 * @param reader 查询服务
+	 * @param queries Workshop 或 Automate 传入集合查询，编辑器传 null 表示使用参数中的搜索词
 	 * @param debug 是否收集各步结果
 	 * @param budget 当前调用的资源预算
 	 * @return 最终结果及按需收集的计算步骤
 	 */
-	LogicEvaluationDTO evaluate(Map<String, String> values, boolean debug, LogicBudget budget) {
-		if (values == null || !this.inputs.keySet().equals(values.keySet())) {
+	LogicEvaluationDTO evaluate(Map<String, String> values, boolean debug, LogicBudget budget,
+			AuthenticatedIdentity actor, ObjectSetReader reader, Map<String, ObjectQueryDTO> queries) {
+		Map<String, ObjectQueryDTO> actualSets = queries;
+		if (queries == null) {
+			actualSets = new HashMap<>();
+			for (String name : this.sets.keySet()) {
+				String search = values == null ? null : values.get(name);
+				if (search == null || search.length() > 128 || search.indexOf(0) >= 0)
+					throw invalid("请提供集合搜索词，可留空，最长 128 字符");
+				budget.consume(search.length());
+				actualSets.put(name, new ObjectQueryDTO(search, List.of(), "", false, 1, 1));
+			}
+		}
+		int expected = this.inputs.size() + (queries == null ? this.sets.size() : 0);
+		if (values == null || values.size() != expected || !values.keySet().containsAll(this.inputs.keySet())
+				|| !actualSets.keySet().equals(this.sets.keySet())
+				|| actualSets.values().stream().anyMatch(java.util.Objects::isNull)) {
 			throw invalid("请提供全部已声明的输入，不能缺少或增加参数");
 		}
 		Map<String, LogicValue> variables = new HashMap<>();
@@ -180,7 +251,8 @@ final class LogicProgram {
 				.toList();
 			LogicValue result;
 			try {
-				result = LogicCalculation.evaluate(step.operator(), arguments, budget);
+				result = step.set() == null ? LogicCalculation.evaluate(step.operator(), arguments, budget)
+						: step.set().execute(reader, actor, actualSets.get(step.set().input()), budget);
 				budget.consume(result.text().length());
 			}
 			catch (BusinessException ex) {
@@ -241,10 +313,11 @@ final class LogicProgram {
 	 * @param name 结果变量
 	 * @param operator 内置运算
 	 * @param arguments 参数绑定
+	 * @param set 仅集合计算块持有已校验的查询计划
 	 * @author 乌草坡
 	 * @since 0.1.0
 	 */
-	private record Step(String name, LogicOperator operator, List<Argument> arguments) {
+	private record Step(String name, LogicOperator operator, List<Argument> arguments, LogicSetOperation set) {
 	}
 
 }

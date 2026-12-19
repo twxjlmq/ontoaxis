@@ -12,6 +12,35 @@
             @click="context.execute(widget)">
             {{ widget.name }}
         </el-button>
+        <template v-else-if="widget.kind === 'AGENT'">
+            <div
+                v-if="!widget.refId || !widget.version"
+                class="ont-muted">
+                请选择已发布的助手
+            </div>
+            <div
+                v-else-if="context.mode === 'design'"
+                class="ont-muted">
+                AIP Chatbot · V{{ widget.version }} · 预览时可对话
+            </div>
+            <component
+                v-else
+                :is="context.api.StudioChat"
+                :key="widget.refId + '-' + widget.version"
+                :agent-id="widget.refId"
+                :origin="context.origin(widget.id)"
+                :release="widget.version"
+                :variables="agentInputs"
+                @set-change="writeAgentSelection"
+                @answer="
+                    (value: string) =>
+                        context.completeFunction(widget, {
+                            type: 'STRING',
+                            value,
+                        })
+                "
+                @citation="context.api.openCitation" />
+        </template>
         <control-widget
             v-else-if="
                 [
@@ -48,6 +77,11 @@
         <operation-widget
             v-else-if="widget.kind === 'FUNCTION' && !widget.source"
             :widget="widget" />
+        <analysis-widget
+            v-else-if="widget.kind === 'XY' && widget.analysis?.function"
+            :widget="widget"
+            :source="source"
+            :fields="[]" />
         <div
             v-else-if="!source"
             class="ont-muted">
@@ -149,6 +183,7 @@ import {
     OntObjectProperties,
     OntPropertyDistribution,
 } from '@ontoaxis/renderer'
+import { agentOutputPrefix } from '../applications/events'
 import type { Widget } from '../applications/api'
 import { useWidgetContext } from './use-workshop-state'
 import FilterList from './filter-list.vue'
@@ -161,6 +196,30 @@ defineOptions({ name: 'WorkshopWidget' })
 const { widget } = defineProps<{ widget: Widget }>()
 const context = useWidgetContext()
 const { can } = usePermissions()
+const agentInputs = computed(() =>
+    Object.fromEntries(
+        Object.entries(widget.bindings)
+            .filter(([, source]) => source.startsWith('$var.'))
+            .map(([key, source]) => [
+                key,
+                context.values.value[source.slice(5)] ?? '',
+            ])
+    )
+)
+function writeAgentSelection(name: string, typeId: string, ids: string[]) {
+    const target = widget.bindings[name]
+    if (typeof target !== 'string' || !target.startsWith(agentOutputPrefix))
+        return
+    const variable = context.variables.value.get(
+        target.slice(agentOutputPrefix.length)
+    )
+    if (
+        variable?.kind === 'OBJECT_SET' &&
+        !variable.transform &&
+        variable.typeId.toLowerCase() === typeId.toLowerCase()
+    )
+        context.setSelection(variable.id, ids)
+}
 // 变量内容只作为文本展开一次，并限制重复引用造成的结果放大。
 const text = computed(() => {
     let result = ''

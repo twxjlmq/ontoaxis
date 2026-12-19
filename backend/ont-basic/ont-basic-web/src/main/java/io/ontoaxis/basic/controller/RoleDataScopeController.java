@@ -58,7 +58,7 @@ public class RoleDataScopeController {
 	@GetMapping
 	@RequiresPermission(value = RolePermissions.MANAGE_PERMISSION, label = "配置角色授权",
 			dataProvider = "rolePermissionDataProvider", resourceId = "#roleId")
-	public DataResponse<RoleDataScopeVO> get(
+	public DataResponse<RoleDataScopeVO> getRoleDataScope(
 			@Parameter(description = "目标资源稳定ID", required = true) @PathVariable("roleId") String roleId) {
 		return DataResponse.success(visible(this.roleDataScopeService.getRoleDataScope(roleId)));
 	}
@@ -79,8 +79,10 @@ public class RoleDataScopeController {
 			@Valid @RequestBody SaveRoleDataScopeVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
-		return DataResponse.success(visible(this.roleDataScopeService.saveRoleDataScope(roleId, request.mode(),
-				request.userIds(), request.departmentIds(), request.version(), metadata.actor().issuer(), metadata)));
+		RoleDataScopeDetailsDTO saved = this.roleDataScopeService.saveRoleDataScope(roleId, request.mode(),
+				request.userIds(), request.departmentIds(), request.version(), metadata.actor().issuer(), metadata);
+		RoleDataScopeVO response = visible(saved);
+		return DataResponse.success(response);
 	}
 
 	/**

@@ -3,7 +3,10 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "exports": "./src/index.ts",
+    "exports": {
+        ".": "./src/index.ts",
+        "./notification": "./src/notification/notification-center.vue"
+    },
     "dependencies": {
         "@ontoaxis/contract": "workspace:*",
         "@ontoaxis/web": "workspace:*",

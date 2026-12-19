@@ -49,10 +49,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @since 0.1.0
  */
 @Testcontainers
-@SpringBootTest(classes = OntoAxisApplication.class,
-		properties = { "spring.config.location=classpath:openapi.yaml", "spring.jpa.hibernate.ddl-auto=validate",
-				"spring.jpa.open-in-view=false", "ontoaxis.system.initialization.enabled=true",
-				"ontoaxis.system.initialization.admin-username=ontoaxis" })
+@SpringBootTest(classes = OntoAxisApplication.class, properties = { "spring.config.location=classpath:openapi.yaml",
+		"spring.ai.mcp.server.enabled=true", "spring.ai.mcp.server.protocol=STATELESS",
+		"spring.ai.mcp.server.type=SYNC", "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false",
+		"ontoaxis.system.initialization.enabled=true", "ontoaxis.system.initialization.admin-username=ontoaxis" })
 class KeycloakCredentialIT {
 
 	private static final String DIRECTORY_SECRET = UUID.randomUUID().toString();
@@ -199,7 +199,9 @@ class KeycloakCredentialIT {
 		var role = this.context.getBean(RoleManagementService.class)
 			.createRole("sync_reader", "同步读者", true, BusinessWriteFixtures.metadata());
 		this.context.getBean(RolePermissionService.class)
-			.grantRolePermissions(role.id(), List.of("system:operation-type:read"), BusinessWriteFixtures.metadata());
+			.grantRolePermissions(role.id(),
+					List.of("system:operation-type:read", "object:type:read", "object:instance:read"),
+					BusinessWriteFixtures.metadata());
 		var mvc = MockMvcBuilders.webAppContextSetup(this.context).apply(springSecurity()).build();
 		var admin = oidcLogin().idToken(token -> token.issuer(issuer())
 			.subject(owner)
@@ -212,7 +214,7 @@ class KeycloakCredentialIT {
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(
 					"""
-							{"name":"同步","clientId":"sync","ownerSubject":"%s","purpose":"读取选项","roleId":"%s","scopes":["system:operation-type:read"]}
+							{"name":"同步","clientId":"sync","ownerSubject":"%s","purpose":"读取选项","roleId":"%s","scopes":["system:operation-type:read","object:type:read","object:instance:read"]}
 							"""
 						.formatted(owner, role.id())))
 			.andExpect(status().isOk());
@@ -238,12 +240,41 @@ class KeycloakCredentialIT {
 		mvc.perform(get(path).header("Authorization", bearer)).andExpect(status().isOk());
 		mvc.perform(get("/api/integration/dictionary/unknown/options").header("Authorization", bearer))
 			.andExpect(status().isForbidden());
+		assertThat(mcpTools(mvc, bearer).size()).isZero();
+		mvc.perform(post(base + app.id() + "/mcp/save").with(admin)
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"version":0,"tools":["list_object_types"],"resources":["OBJECT:%s"]}
+					""".formatted(UUID.randomUUID()))).andExpect(status().isOk());
+		var tools = mcpTools(mvc, bearer);
+		assertThat(tools.size()).isOne();
+		assertThat(tools.get(0).path("name").asString()).isEqualTo("list_object_types");
+		assertThat(mcpTools(mvc, "Bearer " + personal).size()).isZero();
 		mvc.perform(post(base + app.id() + "/invalidate").with(admin)
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"version\":0}")).andExpect(status().isOk());
+			.content("{\"version\":1}")).andExpect(status().isOk());
 		mvc.perform(get(path).header("Authorization", bearer)).andExpect(status().isUnauthorized());
 		mvc.perform(get(path).header("Authorization", "Bearer " + personal)).andExpect(status().isOk());
+	}
+
+	/** 使用真实签名的令牌通过 WebMVC、Spring Security 与 SDK 过滤目录。 */
+	private tools.jackson.databind.JsonNode mcpTools(org.springframework.test.web.servlet.MockMvc mvc, String bearer)
+			throws Exception {
+		var result = mvc
+			.perform(post("/mcp").header("Authorization", bearer)
+				.accept("application/json", "text/event-stream")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+						"""))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse();
+		var tools = JsonMapper.builder().build().readTree(result.getContentAsByteArray()).at("/result/tools");
+		assertThat(tools.isArray()).isTrue();
+		return tools;
 	}
 
 }

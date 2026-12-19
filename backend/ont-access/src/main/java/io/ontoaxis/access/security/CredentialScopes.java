@@ -9,25 +9,43 @@ import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.exception.BusinessException;
 
 /**
- * 只允许外部只读接口明确支持的功能，始终与当前业务授权取交集。
+ * 只允许外部接口明确支持的功能，始终与当前业务授权取交集。
  *
  * @author 乌草坡
  * @since 0.1.0
  */
 public final class CredentialScopes {
 
-	private static final Map<String, String> LABELS = Map.of("system:dictionary:read", "读取启用的字典项",
-			"system:operation-type:read", "读取启用的操作类型");
+	private static final Map<String, String> LABELS = Map.ofEntries(Map.entry("system:dictionary:read", "读取启用的字典项"),
+			Map.entry("system:operation-type:read", "读取启用的操作类型"), Map.entry("object:type:read", "查看对象类型"),
+			Map.entry("object:instance:read", "查看对象实例"), Map.entry("object:link:read", "查看对象关联"),
+			Map.entry("logic:function:read", "查看函数"), Map.entry("logic:function:execute", "执行只读函数"),
+			Map.entry("object:action:read", "查看动作类型"), Map.entry("object:action:execute", "预检动作（不执行）"),
+			Map.entry("mcp:action:execute", "发起动作（需本人确认）"), Map.entry("wiki:article:read", "查看知识词条"));
+
+	private static final Set<String> MACHINE_CODES = LABELS.keySet()
+		.stream()
+		.filter(code -> !Set.of("object:action:execute", "mcp:action:execute").contains(code))
+		.collect(Collectors.toUnmodifiableSet());
 
 	/** 无实例。 */
 	private CredentialScopes() {
 	}
 
 	/**
-	 * @return 外部接口支持的全部权限编码，仅用于读取候选角色
+	 * @return 机器应用允许的范围，动作预检与确认请求须由个人主体发起
 	 */
-	public static Set<String> supportedCodes() {
-		return LABELS.keySet();
+	public static Set<String> machineCodes() {
+		return MACHINE_CODES;
+	}
+
+	/**
+	 * @param requested 登记或重新启用时指定的机器范围
+	 * @param permissions 机器角色当前拥有的权限
+	 * @return 排除个人专属能力后校验通过的范围
+	 */
+	public static String encodeMachine(Set<String> requested, Set<String> permissions) {
+		return encode(requested, permissions.stream().filter(MACHINE_CODES::contains).collect(Collectors.toSet()));
 	}
 
 	/**

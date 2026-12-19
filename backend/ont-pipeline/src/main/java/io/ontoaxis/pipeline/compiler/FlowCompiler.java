@@ -11,7 +11,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.core.inference.TextModelGateway;
+import io.ontoaxis.llm.service.TextModelGateway;
 import io.ontoaxis.dataconnection.dto.RawInputDTO;
 import io.ontoaxis.pipeline.dto.FlowFieldDTO;
 import io.ontoaxis.pipeline.dto.FlowLlmDTO;
@@ -118,7 +118,7 @@ public final class FlowCompiler {
 	 * @param stack 当前递归路径上的节点标识集合
 	 */
 	private static void checkPath(Map<String, FlowNodeDTO> index, String ref, Set<String> visited, Set<String> stack) {
-		FlowNodeDTO node = resolve(index, ref);
+		FlowNodeDTO node = resolveNodeReference(index, ref);
 		if (!stack.isEmpty() && "OUTPUT".equals(node.kind()))
 			throw invalid("输出节点不能有下游");
 		if (visited.contains(node.id()))
@@ -138,7 +138,7 @@ public final class FlowCompiler {
 	 * @param ref 节点标识，可附带真或假分支后缀
 	 * @return 端口所属的节点
 	 */
-	private static FlowNodeDTO resolve(Map<String, FlowNodeDTO> index, String ref) {
+	private static FlowNodeDTO resolveNodeReference(Map<String, FlowNodeDTO> index, String ref) {
 		int port = ref.indexOf(':');
 		FlowNodeDTO node = index.get(port < 0 ? ref : ref.substring(0, port));
 		if (node == null)
@@ -239,7 +239,7 @@ public final class FlowCompiler {
 	private Step visit(String id) {
 		if (this.steps.containsKey(id))
 			return this.steps.get(id);
-		FlowNodeDTO node = resolve(this.nodes, id);
+		FlowNodeDTO node = resolveNodeReference(this.nodes, id);
 		this.reached.add(node.id());
 		if (!this.visiting.add(node.id()))
 			throw invalid("节点 " + node.id() + " 存在循环依赖");
@@ -251,7 +251,7 @@ public final class FlowCompiler {
 			throw invalid("节点 " + id + " 展开的来源读取次数超过四次");
 		this.sourceCounts.put(id, scans);
 		try {
-			Step result = build(node, parents, id);
+			Step result = compileNode(node, parents, id);
 			validateFields(result.fields);
 			this.visiting.remove(node.id());
 			this.steps.put(id, result);
@@ -317,7 +317,7 @@ public final class FlowCompiler {
 			.append(" /* Use LLM */");
 		for (int i = 0; i < selected.size(); i++)
 			projection.append(", ").append(quote(selected.get(i).name())).append(" AS __oa_llm").append(i);
-		return add(fields, projection.toString(), " FROM " + input.name);
+		return appendQueryStep(fields, projection.toString(), " FROM " + input.name);
 	}
 
 	/**
@@ -327,7 +327,7 @@ public final class FlowCompiler {
 	 * @param ref 当前输出引用，拆分节点据此选择分支
 	 * @return 当前节点生成的查询步骤
 	 */
-	private Step build(FlowNodeDTO node, List<Step> parents, String ref) {
+	private Step compileNode(FlowNodeDTO node, List<Step> parents, String ref) {
 		if (parents.isEmpty())
 			return source(node);
 		Step input = parents.getFirst();
@@ -370,7 +370,7 @@ public final class FlowCompiler {
 				projection += ", " + expression + " AS __oa_bad" + this.gates.size();
 				this.gates.add(new CompiledFlow.Gate(node.id(), choice(node.value(), "WARN", "ISOLATE", "REJECT")));
 			}
-			return add(output, projection, tail);
+			return appendQueryStep(output, projection, tail);
 		}
 		if ("UNION".equals(kind))
 			return union(parents);
@@ -382,7 +382,7 @@ public final class FlowCompiler {
 			String condition = new ExpressionSql(rules).compile(node.steps().getFirst().expression()).condition();
 			if (ref.endsWith(":false"))
 				condition = "NOT coalesce(" + condition + ", false)";
-			return add(input.fields, projection, tail + " WHERE " + condition);
+			return appendQueryStep(input.fields, projection, tail + " WHERE " + condition);
 		}
 		if ("JOIN".equals(kind))
 			return join(node, input, parents.getLast(), rules);
@@ -393,7 +393,7 @@ public final class FlowCompiler {
 			String order = quote(rules.find(node.field()).name()) + " " + choice(node.operator(), "ASC", "DESC");
 			String orderBy = order + " NULLS LAST, " + projection;
 			String rank = "row_number() OVER (PARTITION BY " + keys + " ORDER BY " + orderBy + ") AS __oa_rank";
-			return add(input.fields, projection,
+			return appendQueryStep(input.fields, projection,
 					" FROM (SELECT " + projection + ", " + rank + tail + ") ranked WHERE __oa_rank=1");
 		}
 		boolean compare = node.id().equals(this.preview);
@@ -419,7 +419,7 @@ public final class FlowCompiler {
 			for (int i = 0; i < this.before.size(); i++)
 				projection += ", " + quote(this.before.get(i).name()) + " AS __oa_before" + i;
 		}
-		return add(output, projection, tail);
+		return appendQueryStep(output, projection, tail);
 	}
 
 	/**
@@ -442,7 +442,7 @@ public final class FlowCompiler {
 			fields = new RuleSql(node, fields, this.parameters).select(node.fields(), false);
 		if (fields.size() > 50)
 			throw invalid("请先选择不超过 50 个需要的字段");
-		return add(fields, columns(fields), " FROM " + source.relation());
+		return appendQueryStep(fields, columns(fields), " FROM " + source.relation());
 	}
 
 	/**
@@ -489,7 +489,7 @@ public final class FlowCompiler {
 						projection += ", " + (i == 0 ? quote(this.before.get(col).name()) + " AS " : "") + alias;
 					}
 				}
-				current = add(query.fields(), projection, query.tail());
+				current = appendQueryStep(query.fields(), projection, query.tail());
 			}
 			catch (BusinessException ex) {
 				throw invalid("步骤 " + (i + 1) + " · " + ex.getMessage());
@@ -526,7 +526,7 @@ public final class FlowCompiler {
 				throw invalid("合并输入 " + (inputs.size() + 1) + " · " + String.join("，", mismatches));
 			inputs.add(projection + " FROM " + parent.name);
 		}
-		return add(fields, String.join(" UNION ALL SELECT ", inputs), "");
+		return appendQueryStep(fields, String.join(" UNION ALL SELECT ", inputs), "");
 	}
 
 	/**
@@ -565,7 +565,7 @@ public final class FlowCompiler {
 			fields.add(new FlowFieldDTO(name, f.type(), f.origin()));
 			projection += ", r." + quote(f.name()) + " AS " + quote(name);
 		}
-		return add(fields, projection,
+		return appendQueryStep(fields, projection,
 				" FROM " + left.name + " l " + choice(node.operator(), "INNER", "LEFT", "RIGHT", "FULL") + " JOIN "
 						+ right.name + " r ON " + String.join(" AND ", conditions));
 	}
@@ -585,7 +585,7 @@ public final class FlowCompiler {
 		String keys = columns(fields);
 		String target = rules.alias(node.target());
 		fields.add(new FlowFieldDTO(target, metric.type(), field.origin() + " → " + node.id()));
-		return add(fields, (keys.isEmpty() ? "" : keys + ", ") + metric.sql() + " AS " + quote(target),
+		return appendQueryStep(fields, (keys.isEmpty() ? "" : keys + ", ") + metric.sql() + " AS " + quote(target),
 				" FROM " + input.name + (keys.isEmpty() ? "" : " GROUP BY " + keys));
 	}
 
@@ -596,7 +596,7 @@ public final class FlowCompiler {
 	 * @param tail 来源和约束子句，合并查询可传空串
 	 * @return 新查询名称与可见列快照
 	 */
-	private Step add(List<FlowFieldDTO> fields, String projection, String tail) {
+	private Step appendQueryStep(List<FlowFieldDTO> fields, String projection, String tail) {
 		this.clauseCharacters += projection.length() + tail.length();
 		if (this.clauseCharacters > 110000 || this.parameters.size() > 500)
 			throw invalid("查询或参数超过上限，请拆分管道");

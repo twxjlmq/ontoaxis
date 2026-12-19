@@ -33,7 +33,7 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 
 	private static final String RUN = """
 			select id,read_id,type_id,release_no,dataset_id,revision,preview,retry_of,status,started_at,
-			       finished_at,created,updated,unchanged,missing,issues::text,
+			       finished_at,created,updated,unchanged,missing,cursor_field,cursor_value,issues::text,
 			       creator_id,creator,create_time,updater_id,updater,update_time
 			from ont_object_sync_run where type_id=?
 			""";
@@ -64,7 +64,7 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 			.get(0, Long.class);
 		return new AccessPage<>(
 				db.fetch(RUN + " order by started_at desc,id limit ? offset ?", type, size, (long) (page - 1) * size)
-					.map(this::run),
+					.map(this::mapObjectSyncRun),
 				count);
 	}
 
@@ -75,7 +75,8 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 	 * @return 找不到本类型的运行时为空
 	 */
 	public Optional<ObjectSyncRunDTO> find(String typeId, String id) {
-		return requireDslContext().fetchOptional(RUN + " and id=?", parseUuid(typeId), parseUuid(id)).map(this::run);
+		return requireDslContext().fetchOptional(RUN + " and id=?", parseUuid(typeId), parseUuid(id))
+			.map(this::mapObjectSyncRun);
 	}
 
 	/**
@@ -87,7 +88,7 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 	 */
 	public ObjectSyncRunDTO lock(String typeId, String id) {
 		return requireDslContext().fetchOptional(RUN + " and id=? for update", parseUuid(typeId), parseUuid(id))
-			.map(this::run)
+			.map(this::mapObjectSyncRun)
 			.orElseThrow(() -> new BusinessException(404, "SYNC_MISSING", "同步记录不存在"));
 	}
 
@@ -96,7 +97,7 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 	 * @param row 运行查询结果
 	 * @return 合并审计信息的运行摘要
 	 */
-	private ObjectSyncRunDTO run(Record row) {
+	private ObjectSyncRunDTO mapObjectSyncRun(Record row) {
 		OffsetDateTime finish = row.get("finished_at", OffsetDateTime.class);
 		return new ObjectSyncRunDTO(row.get("id", String.class), row.get("read_id", String.class),
 				row.get("type_id", String.class), row.get("release_no", Long.class),
@@ -105,7 +106,27 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 				row.get("started_at", OffsetDateTime.class).toInstant(), finish == null ? null : finish.toInstant(),
 				row.get("created", Integer.class), row.get("updated", Integer.class),
 				row.get("unchanged", Integer.class), row.get("missing", Integer.class),
+				row.get("cursor_field", String.class), row.get("cursor_value", String.class),
 				List.of(JSON.readValue(row.get("issues", String.class), String[].class)), recordAudit(row));
+	}
+
+	/**
+	 * 只与最近一次正式提交比较。若中间执行过全量、换列或更换映射，不能回退复用更早的边界。
+	 * @param typeId 已锁定的对象类型
+	 * @param release 类型发布版本
+	 * @param definition 固定的数据集及映射
+	 * @param cursorField 本次增量字段
+	 * @return 同范围的最近提交值，无可用进度时为空串
+	 */
+	public String lowerBound(String typeId, long release, ObjectTypeDefinitionDTO definition, String cursorField) {
+		return requireDslContext().fetchOptional("""
+				select case when release_no=? and dataset_id=? and revision=? and cursor_field=?
+				    then cursor_value else '' end
+				from ont_object_sync_run where type_id=? and status='SUCCEEDED' and not preview
+				order by finished_at desc,id limit 1
+				""", release, parseUuid(definition.datasetId()), definition.revision(), cursorField, parseUuid(typeId))
+			.map(row -> row.get(0, String.class))
+			.orElse("");
 	}
 
 	/**
@@ -117,17 +138,18 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 	 * @param runId 同步运行标识
 	 * @param preview 是否仅计算差异
 	 * @param retryOf 同版本原运行号，首次为空串
+	 * @param cursorField 增量读取列，全量为空串
 	 * @throws BusinessException 已有其他任务或运行标识冲突
 	 */
 	public void start(AuthenticatedIdentity actor, String typeId, long release, ObjectTypeDefinitionDTO definition,
-			String runId, boolean preview, String retryOf) {
+			String runId, boolean preview, String retryOf, String cursorField) {
 		int started = requireDslContext().execute("""
 				insert into ont_object_sync_run(id,read_id,type_id,release_no,dataset_id,revision,preview,retry_of,
-				    status,creator_id,creator,updater_id,updater)
-				values (?,?,?,?,?,?,?,?,'RUNNING',?,?,?,?) on conflict do nothing
+				    cursor_field,status,creator_id,creator,updater_id,updater)
+				values (?,?,?,?,?,?,?,?,?,'RUNNING',?,?,?,?) on conflict do nothing
 				""", parseUuid(runId), UUID.randomUUID(), parseUuid(typeId), release, parseUuid(definition.datasetId()),
-				definition.revision(), preview, retryOf.isEmpty() ? null : parseUuid(retryOf), actor.subject(),
-				actor.recordName(), actor.subject(), actor.recordName());
+				definition.revision(), preview, retryOf.isEmpty() ? null : parseUuid(retryOf), cursorField,
+				actor.subject(), actor.recordName(), actor.subject(), actor.recordName());
 		if (started != 1)
 			throw new BusinessException(409, "SYNC_CONFLICT", "类型正在同步或请求号已使用，请先检查同步记录");
 	}
@@ -193,7 +215,7 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 						         case when s.business_key is null then e.properties
 						              else s.properties || coalesce(e.properties - k.keys,'{}'::jsonb) end as properties
 						  from existing e full join incoming s using (business_key) cross join source_keys k
-						  where s.business_key is not null or (not e.deletion_candidate and e.same_scope)
+						  where s.business_key is not null or (? and not e.deletion_candidate and e.same_scope)
 						), titled as (
 						  select c.*,coalesce(nullif(properties->>cast(? as text),''),business_key) as title from combined c
 						), differences as (
@@ -229,9 +251,9 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 						from differences
 						""",
 				JSON.writeValueAsString(sourceFields), parseUuid(run.datasetId()), run.revision(), type, id,
-				definition.titleProperty(), id, run.preview(), type, id, run.release(), id, actor.subject(),
-				actor.recordName(), actor.subject(), actor.recordName(), run.preview(), id, actor.subject(),
-				actor.recordName());
+				run.cursorField().isEmpty(), definition.titleProperty(), id, run.preview(), type, id, run.release(), id,
+				actor.subject(), actor.recordName(), actor.subject(), actor.recordName(), run.preview(), id,
+				actor.subject(), actor.recordName());
 		int created = result.get("created", Integer.class);
 		int updated = result.get("updated", Integer.class);
 		int unchanged = result.get("unchanged", Integer.class);
@@ -257,17 +279,20 @@ public class JooqObjectSyncRepository extends AbstractJooqRepository {
 	 * @param id 同步运行标识
 	 * @param status 目标终态
 	 * @param issues 安全失败原因，成功时为空列表
+	 * @param cursorValue 完整正式读取的提交值，其他情况为空串
 	 * @return 已更新的运行记录
 	 */
 	public ObjectSyncRunDTO finish(AuthenticatedIdentity actor, String typeId, String id, String status,
-			List<String> issues) {
+			List<String> issues, String cursorValue) {
 		DSLContext db = requireDslContext();
-		int changed = db.execute("""
-				update ont_object_sync_run set status=?,issues=cast(? as jsonb),finished_at=clock_timestamp(),
-				       updater_id=?,updater=?,update_time=clock_timestamp()
-				where id=? and type_id=? and status='RUNNING'
-				""", status, JSON.writeValueAsString(issues), actor.subject(), actor.recordName(), parseUuid(id),
-				parseUuid(typeId));
+		int changed = db.execute(
+				"""
+						update ont_object_sync_run set status=?,issues=cast(? as jsonb),cursor_value=?,finished_at=clock_timestamp(),
+						       updater_id=?,updater=?,update_time=clock_timestamp()
+						where id=? and type_id=? and status='RUNNING'
+						""",
+				status, JSON.writeValueAsString(issues), cursorValue, actor.subject(), actor.recordName(),
+				parseUuid(id), parseUuid(typeId));
 		if (changed != 1)
 			throw new BusinessException(409, "SYNC_NOT_ACTIVE", "同步已结束");
 		db.execute("delete from ont_object_sync_stage where run_id=?", parseUuid(id));

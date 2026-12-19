@@ -76,8 +76,8 @@ public class NotificationController {
 	@GetMapping("/unread-count")
 	@Operation(operationId = "countUnreadNotifications", summary = "查询本人未读消息数量")
 	public DataResponse<Long> unreadCount() {
-		return DataResponse
-			.success(this.notificationService.countUnread(this.currentIdentityProvider.getCurrentIdentity()));
+		long unread = this.notificationService.countUnread(this.currentIdentityProvider.getCurrentIdentity());
+		return DataResponse.success(unread);
 	}
 
 	/**
@@ -88,9 +88,10 @@ public class NotificationController {
 	@Operation(operationId = "readNotification", summary = "打开本人消息并标为已读")
 	public DataResponse<NotificationVO> read(
 			@Parameter(description = "消息标识", required = true) @PathVariable("id") String id) {
-		return DataResponse.success(NotificationVO.fromDTO(
-				this.notificationService.readNotification(this.currentIdentityProvider.getCurrentIdentity(), id),
-				true));
+		NotificationDTO notification = this.notificationService
+			.readNotification(this.currentIdentityProvider.getCurrentIdentity(), id);
+		NotificationVO response = NotificationVO.fromDTO(notification, true);
+		return DataResponse.success(response);
 	}
 
 	/**

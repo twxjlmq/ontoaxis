@@ -53,6 +53,12 @@ public class LinkMappingService {
 	public LinkMappingDTO resolve(AuthenticatedIdentity actor, LinkDefinitionDTO definition) {
 		var source = endpoint(actor, definition.sourceTypeId());
 		var target = endpoint(actor, definition.targetTypeId());
+		return resolve(actor, definition, source, target);
+	}
+
+	/** 对动作已经核验过权限的两个端点复用模型校验。 */
+	LinkMappingDTO resolve(AuthenticatedIdentity actor, LinkDefinitionDTO definition, ObjectTypeDefinitionDTO source,
+			ObjectTypeDefinitionDTO target) {
 		var sourceKey = property(source, source.identity().getFirst());
 		var targetKey = property(target, target.identity().getFirst());
 		Set<String> names = new HashSet<>();
@@ -70,7 +76,7 @@ public class LinkMappingService {
 			PropertyValues.checkColumn(targetKey, column(columns, definition.targetField()));
 			for (var name : definition.attributes().values())
 				column(columns, name);
-			return new LinkMappingDTO(sourceKey, targetKey, columns.stream().map(DatasetColumnDTO::name).toList());
+			return new LinkMappingDTO(sourceKey, targetKey, List.copyOf(columns));
 		}
 		if (!"FOREIGN_KEY".equals(definition.mode())
 				|| !Set.of("ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_ONE").contains(definition.cardinality())
@@ -97,7 +103,7 @@ public class LinkMappingService {
 	 * @return 有效端点模型
 	 */
 	private ObjectTypeDefinitionDTO endpoint(AuthenticatedIdentity actor, String id) {
-		var summary = jooqObjectTypeRepository.get(actor, id);
+		var summary = jooqObjectTypeRepository.loadTypeSummary(actor, id);
 		if ("HIDDEN".equals(summary.visibility()))
 			throw invalid("关联端点已隐藏");
 		return jooqObjectTypeRepository.definition(summary, 0);

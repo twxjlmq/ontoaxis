@@ -81,13 +81,14 @@ public final class CredentialCipher {
 	private Cipher cipher(int mode, byte[] iv, String id, String purpose, String address)
 			throws GeneralSecurityException, IOException {
 		Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-		cipher.init(mode, key(mode == Cipher.ENCRYPT_MODE), new GCMParameterSpec(128, iv));
+		SecretKeySpec credentialKey = loadCredentialKey(mode == Cipher.ENCRYPT_MODE);
+		cipher.init(mode, credentialKey, new GCMParameterSpec(128, iv));
 		cipher.updateAAD((id + "|" + purpose + "|" + address).getBytes(StandardCharsets.UTF_8));
 		return cipher;
 	}
 
 	/** 仅本机开发允许首次加密时生成持久化密钥，解密失败不覆盖旧密钥。 */
-	private synchronized SecretKeySpec key(boolean create) throws IOException {
+	private synchronized SecretKeySpec loadCredentialKey(boolean create) throws IOException {
 		if (key != null)
 			return key;
 		byte[] bytes;

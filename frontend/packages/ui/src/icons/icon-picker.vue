@@ -71,7 +71,7 @@
         <template #footer>
             <el-button
                 v-if="failed"
-                @click="load">
+                @click="loadIconCatalog">
                 <template #icon><ont-icon name="lucide:rotate-cw" /></template>
                 重试
             </el-button>
@@ -94,7 +94,7 @@ import { computed, ref, watch } from 'vue'
 import { ElButton, ElInput, ElAlert, ElEmpty, ElPagination } from 'element-plus'
 import OntIcon from '../icon.vue'
 import OntManagementDialog from '../dialog/management-dialog.vue'
-import { loadLucideCatalog, getLucideNames } from './lucide-catalog'
+import { loadLucideNames } from './lucide-catalog'
 defineOptions({ name: 'OntIconPicker' })
 const props = defineProps<{ modelValue: string; disabled?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -138,12 +138,11 @@ const visibleNames = computed(() =>
 watch(query, () => {
     page.value = 1
 })
-async function load() {
+async function loadIconCatalog() {
     loading.value = true
     failed.value = false
     try {
-        await loadLucideCatalog()
-        names.value = getLucideNames()
+        names.value = await loadLucideNames()
     } catch {
         failed.value = true
     } finally {
@@ -157,7 +156,7 @@ function openPicker() {
     query.value = ''
     page.value = 1
     open.value = true
-    void load()
+    void loadIconCatalog()
 }
 function confirm() {
     if (!selected.value || loading.value || failed.value) return

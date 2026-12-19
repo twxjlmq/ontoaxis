@@ -30,7 +30,7 @@
 
 ## 画布与依赖
 
-交互参考 [Palantir Pipeline Builder 导航](https://www.palantir.com/docs/foundry/pipeline-builder/navigation) 的节点图、上下文配置和数据预览。画布使用 [Vue Flow 2 的包名](https://vueflow.dev/learn/troubleshooting/migrate-to-v2) `@xyflow/vue`，仅由 pipeline 包依赖。项目已有组件中缺少带端口连线、缩放、拖动和选中事件的流程编辑器。规则、输入顺序和节点坐标由业务层维护，切换页面由应用路由协调。
+交互参考 [Palantir Pipeline Builder 导航](https://www.palantir.com/docs/foundry/pipeline-builder/navigation) 的节点图、上下文配置和数据预览。画布使用 [Vue Flow 2 的包名](https://vueflow.dev/learn/troubleshooting/migrate-to-v2) `@xyflow/vue`，由管道设计器、对象关系图和应用层血缘视图按需引用。项目已有组件中缺少带端口连线、缩放、拖动和选中事件的流程编辑器。规则、输入顺序和节点坐标由业务层维护，切换页面由应用路由协调。
 
 锁定 [@xyflow/vue 2.1.0](https://www.npmjs.com/package/@xyflow/vue)，MIT 许可，使用维护中的 Vue Flow 2 系列。要求 Vue ^3.5.27，项目使用 3.5.47。按页面动态加载，通过实际画布拖动、连线、删除、只读及窄屏用例验证。依赖升级时复核端口、连线与只读模式。该依赖不改变平台包边界、后端编译器或存储选型。
 

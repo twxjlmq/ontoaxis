@@ -54,4 +54,18 @@ public interface PipelineService {
 	PipelineResultDTO executeBatches(AuthenticatedIdentity actor, PipelinePlanDTO plan, String field, String value,
 			int batchSize, int maxRows, Consumer<List<List<String>>> consumer);
 
+	/**
+	 * 按整数游标读取变更窗口。回调只允许暂存，本次正常返回后仍须核验截断及质量情况才能提交。
+	 * @param actor 执行主体
+	 * @param plan 固定的规则版本与定义
+	 * @param field 固定数据集中的整数游标列
+	 * @param value 包含的下界，首次为空
+	 * @param batchSize 单批上限，1 至 500
+	 * @param maxRows 本次总行数上限，不得超过服务端配置
+	 * @param consumer 逐批接收输出行，不含内部质量标记
+	 * @return 仅含截断标记与质量报告，行列表为空
+	 */
+	PipelineResultDTO executeIncremental(AuthenticatedIdentity actor, PipelinePlanDTO plan, String field, String value,
+			int batchSize, int maxRows, Consumer<List<List<String>>> consumer);
+
 }

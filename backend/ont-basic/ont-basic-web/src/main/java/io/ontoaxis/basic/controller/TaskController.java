@@ -4,6 +4,7 @@ import io.ontoaxis.basic.vo.TaskVO;
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.dto.TaskDTO;
 import io.ontoaxis.web.service.TaskManagementService;
 import io.ontoaxis.web.task.TaskState;
 import io.ontoaxis.web.web.PageResponse;
@@ -53,7 +54,9 @@ public class TaskController {
 	@Operation(operationId = "taskDetail", summary = "查看本人任务详情")
 	@RequiresPermission(value = "system:task:read", label = "查看任务")
 	public DataResponse<TaskVO> detail(@Parameter(description = "任务标识") @PathVariable String id) {
-		return DataResponse.success(TaskVO.fromDTO(this.tasks.detail(this.identities.getCurrentIdentity(), id)));
+		TaskDTO taskResult = this.tasks.detail(this.identities.getCurrentIdentity(), id);
+		TaskVO response = TaskVO.fromDTO(taskResult);
+		return DataResponse.success(response);
 	}
 
 	/** 创建只读目录检查。 */
@@ -61,8 +64,10 @@ public class TaskController {
 	@Operation(operationId = "taskDirectoryCheck", summary = "检查本人目录连接")
 	@RequiresPermission(value = "system:task:create", label = "检查目录连接")
 	public DataResponse<TaskVO> check(@RequestBody @Valid TaskSubmissionVO request) {
-		return DataResponse.success(TaskVO.fromDTO(this.tasks.submit(this.identities.getCurrentIdentity(),
-				"access.directory-check", request.requestKey())));
+		TaskDTO taskResult = this.tasks.submit(this.identities.getCurrentIdentity(), "access.directory-check",
+				request.requestKey());
+		TaskVO response = TaskVO.fromDTO(taskResult);
+		return DataResponse.success(response);
 	}
 
 	/** 重试本人失败任务。 */
@@ -71,8 +76,9 @@ public class TaskController {
 	@RequiresPermission(value = "system:task:update", label = "重试或终止任务")
 	public DataResponse<TaskVO> retry(@Parameter(description = "任务标识") @PathVariable String id,
 			@Valid @RequestBody TaskVersionVO request) {
-		return DataResponse.success(
-				TaskVO.fromDTO(this.tasks.change(this.identities.getCurrentIdentity(), id, request.version(), true)));
+		TaskDTO taskResult = this.tasks.change(this.identities.getCurrentIdentity(), id, request.version(), true);
+		TaskVO response = TaskVO.fromDTO(taskResult);
+		return DataResponse.success(response);
 	}
 
 	/** 申请终止本人任务。 */
@@ -81,8 +87,9 @@ public class TaskController {
 	@RequiresPermission(value = "system:task:update", label = "重试或终止任务")
 	public DataResponse<TaskVO> cancel(@Parameter(description = "任务标识") @PathVariable String id,
 			@Valid @RequestBody TaskVersionVO request) {
-		return DataResponse.success(
-				TaskVO.fromDTO(this.tasks.change(this.identities.getCurrentIdentity(), id, request.version(), false)));
+		TaskDTO taskResult = this.tasks.change(this.identities.getCurrentIdentity(), id, request.version(), false);
+		TaskVO response = TaskVO.fromDTO(taskResult);
+		return DataResponse.success(response);
 	}
 
 }

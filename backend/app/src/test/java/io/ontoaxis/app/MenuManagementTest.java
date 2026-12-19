@@ -574,10 +574,17 @@ class MenuManagementTest {
 					select table_name from information_schema.tables where table_schema='public'
 					and table_name in ('sys_dictionary_item','sys_dictionary_release','sys_dictionary_release_archive')
 					""")).isEmpty();
-			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(32)
+			assertThat(context.getBean(MenuService.class).listMenus()).hasSize(42)
 				.extracting(MenuDTO::routePath)
 				.containsOnlyOnce("/system/llm-providers", "/object/explorer", "/object/links", "/object/actions",
-						"/automation/approvals", "/logic/functions", "/automation/rules", "/workshop/apps");
+						"/automation/approvals", "/logic/functions", "/automation/rules", "/workshop/apps",
+						"/wiki/articles", "/aip/chat", "/aip/agents", "/aip/evals", "/aip/logic", "/lineage",
+						"/workflow-lineage", "/aip/observability");
+			assertThat(dsl.fetch("""
+					select o.permission_code from sys_menu_operation o join sys_menu_route r on o.menu_id=r.menu_id
+					where r.route_path='/wiki/articles' and r.access_permission_code='wiki:article:read' and o.enabled
+					""").getValues(0, String.class)).containsExactlyInAnyOrder("wiki:article:create",
+					"wiki:article:update", "wiki:article:delete", "wiki:article:publish", "wiki:article:review");
 			assertThat(dsl.fetch("""
 					select o.permission_code from sys_menu_operation o join sys_menu_route r on o.menu_id=r.menu_id
 					where r.route_path='/workshop/apps' and r.access_permission_code='workshop:app:read' and o.enabled
@@ -595,7 +602,7 @@ class MenuManagementTest {
 					where r.route_path='/object/links' and r.access_permission_code='object:link:read' and o.enabled
 					""").getValues(0, String.class)).containsExactlyInAnyOrder("object:link:create",
 					"object:link:update", "object:link:delete", "object:link:execute", "object:link:unlink",
-					"object:graph:read", "object:graph:execute");
+					"object:graph:read", "object:graph:execute", "object:graph:create", "object:graph:delete");
 			assertThat(dsl.fetch("""
 					select code from sys_permission where code like 'system:file:%' or code like 'system:data-source:%'
 					""")).isEmpty();

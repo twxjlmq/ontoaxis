@@ -1,5 +1,9 @@
 package io.ontoaxis.logic.service.impl;
 
+import java.util.Set;
+import java.util.List;
+import java.util.UUID;
+
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
@@ -10,8 +14,9 @@ import io.ontoaxis.logic.dto.LogicDefinitionDTO;
 import io.ontoaxis.logic.dto.LogicDetailDTO;
 import io.ontoaxis.logic.dto.LogicSummaryDTO;
 import io.ontoaxis.logic.repository.impl.JooqLogicCatalogRepository;
-import java.util.List;
-import java.util.UUID;
+import io.ontoaxis.logic.security.LogicExecutionAccess;
+import io.ontoaxis.logic.service.LogicCatalogReader;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @since 0.1.0
  */
 @Service
-public class LogicCatalogService {
+public class LogicCatalogService implements LogicCatalogReader {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(LogicCatalogService.class);
 
@@ -31,11 +36,16 @@ public class LogicCatalogService {
 
 	private final LogicEngine logicEngine;
 
+	private final LogicExecutionAccess access;
+
 	/**
 	 * @param jooqLogicCatalogRepository 函数目录与版本仓储
 	 * @param logicEngine 发布前的类型检查及测试引擎
+	 * @param access 集合发布验证所需的读取权限
 	 */
-	public LogicCatalogService(JooqLogicCatalogRepository jooqLogicCatalogRepository, LogicEngine logicEngine) {
+	public LogicCatalogService(JooqLogicCatalogRepository jooqLogicCatalogRepository, LogicEngine logicEngine,
+			LogicExecutionAccess access) {
+		this.access = access;
 		this.jooqLogicCatalogRepository = jooqLogicCatalogRepository;
 		this.logicEngine = logicEngine;
 	}
@@ -61,6 +71,7 @@ public class LogicCatalogService {
 	 * @param id 函数标识
 	 * @return 当前可访问的函数摘要
 	 */
+	@Override
 	public LogicSummaryDTO summary(AuthenticatedIdentity actor, String id) {
 		return this.jooqLogicCatalogRepository.summary(actor, id);
 	}
@@ -71,6 +82,7 @@ public class LogicCatalogService {
 	 * @param release 指定的发布序号，零为当前工作定义
 	 * @return 函数详情
 	 */
+	@Override
 	public LogicDetailDTO detail(AuthenticatedIdentity actor, String id, long release) {
 		if (release < 0) {
 			throw new BusinessException(422, "LOGIC_VERSION", "发布序号不能为负数");
@@ -137,9 +149,11 @@ public class LogicCatalogService {
 		}
 		LogicDefinitionDTO definition = draft.definition();
 		LOG.debug("校验函数发布条件 functionId={} version={} tests={}", id, version, definition.tests().size());
-		this.logicEngine.validate(definition);
+		if (definition.inputs().stream().anyMatch(input -> "OBJECT_SET".equals(input.type())))
+			this.access.policy(this.access.grant(actor), definition);
+		this.logicEngine.validate(actor, definition);
 		if (!definition.tests().isEmpty()) {
-			List<LogicAssertionDTO> results = this.logicEngine.test(definition);
+			List<LogicAssertionDTO> results = this.logicEngine.test(actor, definition);
 			if (results.size() != definition.tests().size() || !results.stream().allMatch(LogicAssertionDTO::passed)) {
 				LOG.warn("函数测试未通过，取消发布 functionId={} version={}", id, version);
 				throw new BusinessException(422, "LOGIC_TEST_FAILED", "函数测试未全部通过，请检查测试结果");
@@ -178,6 +192,14 @@ public class LogicCatalogService {
 			LOG.warn("函数版本冲突 functionId={} expected={} actual={}", summary.id(), version, summary.version());
 			throw new BusinessException(409, "LOGIC_CONFLICT", "函数版本已变更，请刷新重试");
 		}
+	}
+
+	@Override
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public AccessPage<LogicSummaryDTO> publishedScalars(AuthenticatedIdentity actor, String query, Set<String> versions,
+			int page, int size) {
+		PageRequest.validateSearch(query, page, size);
+		return this.jooqLogicCatalogRepository.publishedScalars(actor, query.strip(), versions, page, size);
 	}
 
 }

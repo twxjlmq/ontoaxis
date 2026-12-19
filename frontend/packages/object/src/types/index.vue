@@ -4,6 +4,7 @@
         :id="editor.id"
         :dataset-id="editor.datasetId"
         :revision="editor.revision"
+        @knowledge="(id, property) => emit('knowledge', id, property)"
         @close="close" />
     <ont-list-page
         v-else
@@ -124,7 +125,7 @@
             <column
                 label="操作"
                 fixed="right"
-                width="80">
+                :width="can('wiki:article:read') ? 165 : 80">
                 <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
@@ -132,6 +133,13 @@
                             type="primary"
                             @click="editor = { id: row.id }">
                             详情
+                        </el-button>
+                        <el-button
+                            v-if="can('wiki:article:read')"
+                            link
+                            type="primary"
+                            @click="emit('knowledge', row.id)">
+                            相关知识
                         </el-button>
                     </ont-row-actions>
                 </template>
@@ -164,7 +172,10 @@ const { datasetId, revision } = defineProps<{
     datasetId?: string
     revision?: number
 }>()
-const emit = defineEmits<{ consumed: [] }>()
+const emit = defineEmits<{
+    consumed: []
+    knowledge: [id: string, property?: string]
+}>()
 const { canOperate, can } = usePermissions()
 const create = computed(() => canOperate(path, 'create'))
 const editor = ref<{ id?: string; datasetId?: string; revision?: number }>()

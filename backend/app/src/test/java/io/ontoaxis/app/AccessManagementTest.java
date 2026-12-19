@@ -38,6 +38,7 @@ import io.ontoaxis.core.security.identity.IdentityInitializationService;
 import io.ontoaxis.core.security.policy.DataScopeMode;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
@@ -112,6 +113,12 @@ class AccessManagementTest {
 			.cleanDisabled(false)
 			.load()
 			.clean();
+	}
+
+	/** 清除手工登录的主体，避免后续 MockMvc 在匿名请求中复用上一项测试身份。 */
+	@AfterEach
+	void clearIdentity() {
+		org.springframework.security.test.context.TestSecurityContextHolder.clearContext();
 	}
 
 	/** 通用 CRUD 发布实体标识与增改删类型，删除缺失对象不重复通知。 */
@@ -1842,7 +1849,8 @@ class AccessManagementTest {
 					JooqAutoConfiguration.class, FlywayAutoConfiguration.class))
 			.withBean(io.ontoaxis.core.security.identity.IdentityPlatformDirectory.class, () -> this.scopeDirectory)
 			.withUserConfiguration(TestConfiguration.class, io.ontoaxis.basic.config.BasicConfiguration.class)
-			.withPropertyValues("ontoaxis.trino.coordinator=http://127.0.0.1:18081",
+			.withPropertyValues("ontoaxis.wiki.retrieval.dimensions=3",
+					"ontoaxis.trino.coordinator=http://127.0.0.1:18081",
 					"ontoaxis.trino.credential-key=" + java.util.Base64.getEncoder().encodeToString(new byte[32]),
 					"ontoaxis.sources.feishu.app-id=test-app", "ontoaxis.sources.feishu.app-secret=demo-secret",
 					"ontoaxis.sources.feishu.redirect-uri=https://test.example/api/dataconnection/data-source/feishu/callback",
@@ -1902,21 +1910,49 @@ class AccessManagementTest {
 					context.getBean(io.ontoaxis.dataconnection.controller.RawTableManagementController.class),
 					context.getBean(io.ontoaxis.pipeline.controller.FlowController.class),
 					context.getBean(io.ontoaxis.dataset.controller.DatasetController.class),
+					context.getBean(io.ontoaxis.dataset.controller.DatasetQualityController.class),
+					context.getBean(io.ontoaxis.dataset.controller.DatasetFieldLineageController.class),
+					context.getBean(io.ontoaxis.object.controller.ObjectFieldImpactController.class),
 					context.getBean(io.ontoaxis.object.controller.ObjectTypeController.class),
 					context.getBean(io.ontoaxis.object.controller.LinkTypeController.class),
 					context.getBean(io.ontoaxis.object.controller.LinkSyncController.class),
 					context.getBean(io.ontoaxis.object.controller.ObjectGraphController.class),
+					context.getBean(io.ontoaxis.object.controller.GraphViewController.class),
+					context.getBean(io.ontoaxis.object.controller.SavedObjectSetController.class),
 					context.getBean(io.ontoaxis.object.controller.ActionTypeController.class),
 					context.getBean(io.ontoaxis.object.controller.ActionExecutionController.class),
 					context.getBean(io.ontoaxis.automation.controller.ActionReviewController.class),
 					context.getBean(io.ontoaxis.automation.controller.AutomationRuleController.class),
 					context.getBean(io.ontoaxis.automation.controller.AutomationApprovalController.class),
 					context.getBean(io.ontoaxis.automation.controller.AutomationRunController.class),
+					context.getBean(io.ontoaxis.app.controller.LineageController.class),
+					context.getBean(io.ontoaxis.workshop.controller.LineageViewController.class),
+					context.getBean(io.ontoaxis.workshop.controller.LineageBranchController.class),
+					context.getBean(io.ontoaxis.app.controller.LineagePermissionController.class),
+					context.getBean(io.ontoaxis.aip.controller.AgentEvalController.class),
+					context.getBean(io.ontoaxis.aip.controller.EvalSourceController.class),
+					context.getBean(io.ontoaxis.aip.controller.EvalSuiteController.class),
+					context.getBean(io.ontoaxis.aip.controller.AiLogicEvalController.class),
+					context.getBean(io.ontoaxis.aip.controller.AgentFunctionController.class),
+					context.getBean(io.ontoaxis.aip.controller.AiLogicController.class),
+					context.getBean(io.ontoaxis.aip.controller.AiLogicRunController.class),
+					context.getBean(io.ontoaxis.aip.controller.AgentController.class),
+					context.getBean(io.ontoaxis.aip.controller.AgentRunController.class),
+					context.getBean(io.ontoaxis.aip.controller.AgentMetricsController.class),
+					context.getBean(io.ontoaxis.aip.controller.ObservabilityController.class),
+					context.getBean(io.ontoaxis.aip.controller.ExecutionHistoryController.class),
+					context.getBean(io.ontoaxis.aip.controller.ChatController.class),
+					context.getBean(io.ontoaxis.aip.controller.ChatToolController.class),
+					context.getBean(io.ontoaxis.aip.controller.ChatActionController.class),
+					context.getBean(io.ontoaxis.wiki.controller.WikiArticleController.class),
+					context.getBean(io.ontoaxis.wiki.controller.WikiCandidateController.class),
+					context.getBean(io.ontoaxis.wiki.controller.WikiRetrievalController.class),
 					context.getBean(io.ontoaxis.workshop.controller.WorkshopAppController.class),
 					context.getBean(io.ontoaxis.workshop.controller.WorkshopFunctionController.class),
 					context.getBean(io.ontoaxis.logic.controller.LogicFunctionController.class),
 					context.getBean(io.ontoaxis.logic.controller.LogicExecutionController.class),
 					context.getBean(io.ontoaxis.object.controller.ObjectSyncController.class),
+					context.getBean(io.ontoaxis.object.controller.ObjectSecurityController.class),
 					context.getBean(io.ontoaxis.object.controller.ObjectInstanceController.class),
 					context.getBean(io.ontoaxis.object.controller.ObjectScheduleController.class),
 					context.getBean(io.ontoaxis.object.controller.StandaloneObjectTypeController.class),
@@ -1938,6 +1974,7 @@ class AccessManagementTest {
 					context.getBean(io.ontoaxis.basic.controller.MenuController.class),
 					context.getBean(io.ontoaxis.access.controller.PersonalTokenController.class),
 					context.getBean(io.ontoaxis.access.controller.MachineApplicationController.class),
+					context.getBean(io.ontoaxis.aip.controller.McpConfirmationController.class),
 					context.getBean(io.ontoaxis.basic.controller.AuditLogController.class),
 					context.getBean(io.ontoaxis.basic.controller.NotificationController.class),
 					context.getBean(io.ontoaxis.basic.controller.IntegrationOptionController.class),
@@ -2105,8 +2142,71 @@ class AccessManagementTest {
 	 */
 	@Configuration(proxyBeanMethods = false)
 	@ComponentScan({ "io.ontoaxis.access.service.impl", "io.ontoaxis.pipeline", "io.ontoaxis.dataset",
-			"io.ontoaxis.object", "io.ontoaxis.automation", "io.ontoaxis.logic", "io.ontoaxis.workshop" })
-	@Import({ io.ontoaxis.core.audit.ResourceAuditService.class,
+			"io.ontoaxis.object", "io.ontoaxis.automation", "io.ontoaxis.logic", "io.ontoaxis.workshop",
+			"io.ontoaxis.wiki", "io.ontoaxis.aip.integration.mcp" })
+	@Import({ io.ontoaxis.mcp.McpToolCatalog.class, io.ontoaxis.mcp.integration.McpPersonalAccessAdapter.class,
+			io.ontoaxis.core.audit.ResourceAuditService.class, io.ontoaxis.app.integration.CurrentWikiReferences.class,
+			io.ontoaxis.app.integration.CurrentWikiSources.class, io.ontoaxis.app.integration.WorkflowLineage.class,
+			io.ontoaxis.app.controller.LineageController.class,
+			io.ontoaxis.app.controller.LineagePermissionController.class,
+			io.ontoaxis.app.integration.LineagePermissionAnalysis.class,
+			io.ontoaxis.dataconnection.service.impl.SourceLineageProvider.class,
+			io.ontoaxis.aip.controller.ObservabilityController.class,
+			io.ontoaxis.aip.service.impl.ObservabilityService.class, io.ontoaxis.core.trace.ExecutionTracer.class,
+			io.ontoaxis.aip.service.impl.ExecutionHistoryService.class,
+			io.ontoaxis.aip.service.impl.ExecutionRecordService.class,
+			io.ontoaxis.aip.controller.ExecutionHistoryController.class,
+			io.ontoaxis.aip.repository.impl.JooqExecutionRepository.class,
+			io.ontoaxis.aip.repository.impl.JooqExecutionScopeRepository.class,
+			io.ontoaxis.aip.repository.impl.JooqObservabilityRepository.class,
+			io.ontoaxis.aip.service.impl.AipLineageProvider.class,
+			io.ontoaxis.aip.repository.impl.JooqAipLineageRepository.class,
+			io.ontoaxis.dataconnection.repository.impl.JooqSourceLineageRepository.class,
+			io.ontoaxis.aip.controller.AgentFunctionController.class,
+			io.ontoaxis.aip.service.impl.AgentFunctionService.class,
+			io.ontoaxis.aip.controller.AgentEvalController.class, io.ontoaxis.aip.service.impl.AgentEvalService.class,
+			io.ontoaxis.aip.service.impl.AgentEvalStorageService.class,
+			io.ontoaxis.aip.service.impl.EvalGraderService.class, io.ontoaxis.aip.service.impl.EvalHistoryService.class,
+			io.ontoaxis.aip.service.impl.EvalAnalysisService.class,
+			io.ontoaxis.aip.repository.impl.JooqEvalHistoryRepository.class,
+			io.ontoaxis.aip.service.impl.EvalSourceService.class, io.ontoaxis.aip.controller.EvalSourceController.class,
+			io.ontoaxis.aip.repository.impl.JooqAgentEvalRepository.class,
+			io.ontoaxis.aip.controller.AiLogicEvalController.class,
+			io.ontoaxis.aip.service.impl.AiLogicEvalService.class,
+			io.ontoaxis.aip.service.impl.AiLogicEvalStorageService.class,
+			io.ontoaxis.aip.repository.impl.JooqAiLogicEvalRepository.class,
+			io.ontoaxis.aip.controller.EvalSuiteController.class,
+			io.ontoaxis.aip.repository.impl.JooqEvalSuiteRepository.class,
+			io.ontoaxis.aip.service.impl.EvalSuiteEvaluator.class, io.ontoaxis.aip.service.impl.EvalSuiteService.class,
+			io.ontoaxis.aip.service.impl.EvalSuiteStorageService.class,
+			io.ontoaxis.aip.controller.AiLogicController.class, io.ontoaxis.aip.controller.AiLogicRunController.class,
+			io.ontoaxis.aip.service.impl.AiLogicService.class, io.ontoaxis.aip.service.impl.AiLogicRunService.class,
+			io.ontoaxis.aip.controller.McpConfirmationController.class,
+			io.ontoaxis.aip.service.impl.McpConfirmationService.class,
+
+			io.ontoaxis.aip.repository.impl.JooqMcpConfirmationRepository.class,
+			io.ontoaxis.aip.service.impl.McpToolService.class, io.ontoaxis.aip.service.impl.McpDiscoveryService.class,
+			io.ontoaxis.aip.service.impl.AiLogicExecutor.class, io.ontoaxis.aip.service.impl.AiLogicOntology.class,
+			io.ontoaxis.aip.service.impl.EvalSuggestionService.class,
+			io.ontoaxis.aip.service.impl.EvalFunctionSuggestionService.class,
+			io.ontoaxis.aip.repository.impl.JooqAiLogicRepository.class,
+			io.ontoaxis.aip.repository.impl.JooqAiLogicRunRepository.class,
+			io.ontoaxis.aip.service.impl.AiLogicTraceService.class,
+			io.ontoaxis.app.config.AutomationAgentConfiguration.class,
+			io.ontoaxis.app.config.WorkshopAgentConfiguration.class, io.ontoaxis.aip.controller.AgentController.class,
+			io.ontoaxis.aip.service.impl.AgentService.class, io.ontoaxis.aip.security.AgentAccess.class,
+			io.ontoaxis.aip.service.impl.AgentToolService.class, io.ontoaxis.aip.controller.AgentRunController.class,
+			io.ontoaxis.aip.service.impl.AgentRunService.class, io.ontoaxis.aip.controller.AgentMetricsController.class,
+			io.ontoaxis.aip.repository.impl.JooqAgentRunRepository.class,
+			io.ontoaxis.aip.service.impl.AgentRunStorageService.class,
+			io.ontoaxis.aip.repository.impl.JooqAgentRepository.class,
+			io.ontoaxis.aip.service.impl.DefaultChatSourceReader.class, io.ontoaxis.aip.controller.ChatController.class,
+			io.ontoaxis.aip.controller.ChatToolController.class, io.ontoaxis.aip.service.impl.ChatToolService.class,
+			io.ontoaxis.aip.controller.ChatActionController.class, io.ontoaxis.aip.service.impl.ChatActionService.class,
+			io.ontoaxis.aip.service.impl.ChatConfirmationService.class,
+			io.ontoaxis.aip.repository.impl.JooqChatConfirmationRepository.class,
+			io.ontoaxis.aip.service.impl.ChatService.class, io.ontoaxis.aip.service.impl.ChatStorageService.class,
+			io.ontoaxis.aip.security.ChatAccess.class, io.ontoaxis.aip.repository.impl.JooqChatRepository.class,
 			io.ontoaxis.dataconnection.repository.impl.JpaSourceWriteRepository.class,
 			io.ontoaxis.dataconnection.config.TrinoConfiguration.class,
 			io.ontoaxis.dataconnection.service.impl.DefaultDataConnectionService.class,
@@ -2179,6 +2279,38 @@ class AccessManagementTest {
 		@Bean
 		FixtureRoleService fixtureRoleService(RoleRepository roleRepository) {
 			return new FixtureRoleService(roleRepository);
+		}
+
+		/** 将真实模型能力声明纳入测试权限目录，不访问提供商配置或网络。 */
+		@Bean
+		io.ontoaxis.llm.controller.LlmProviderController llmProviderController(
+				io.ontoaxis.core.security.identity.CurrentIdentityProvider currentIdentityProvider) {
+			return new io.ontoaxis.llm.controller.LlmProviderController(
+					org.mockito.Mockito.mock(io.ontoaxis.llm.service.impl.ModelRegistry.class), currentIdentityProvider,
+					org.mockito.Mockito.mock(io.ontoaxis.llm.integration.ChatCompletionsClient.class),
+					org.mockito.Mockito.mock(io.ontoaxis.llm.config.ModelPresetProperties.class));
+		}
+
+		/** 仅用于测试结构化工具请求及最终答复。 */
+		@Bean
+		io.ontoaxis.aip.integration.AgentModelGateway agentModelGateway() {
+			return (definition, prompt, nativeTools) -> fields -> {
+				var question = fields.get("question");
+				return question.startsWith("test:") && !fields.containsKey("result1") ? question.substring(5) : "模拟回答";
+			};
+		}
+
+		/** 使用固定三维向量验证建索引和排序，不向外传输资料。 */
+		@Bean
+		io.ontoaxis.llm.service.EmbeddingGateway wikiEmbeddingGateway() {
+			return (provider, version, model, text) -> new float[] { 1f, 0f, 1f };
+		}
+
+		/** 测试模型只处理合成问题，不与任何外部服务通信。 */
+		@Bean
+		io.ontoaxis.llm.service.TextModelGateway textModelGateway() {
+			return (provider, version, model, prompt) -> fields -> "function-test".equals(model)
+					? EvalFunctionFixtures.REPLY : "judge-test".equals(model) ? "true" : "模拟回答";
 		}
 
 		@Bean
@@ -2723,12 +2855,44 @@ class AccessManagementTest {
 		http(context, base + "/standalone/" + id + "/update",
 				objectDefinition("").replace("\"version\":0", "\"version\":1"), 422);
 		String dataset = "/api/dataset/definition/" + datasetId;
+		String impacts = base + "/field-impact?datasetId=" + datasetId + "&revision=";
+		assertThat(http(context, impacts + 1, null, 200)).contains("Migration", "installed_rank", "rank");
+		assertThat(http(context, impacts + 2, null, 200)).doesNotContain("Migration");
+		assertThat(http(context, dataset + "/field-lineage?revision=1", null, 200))
+			.contains(".installed_rank", "\"complete\":true")
+			.doesNotContain("SELECT ", "jdbc:");
+		http(context, dataset + "/field-lineage?revision=0", null, 422);
 		assertThat(http(context, dataset + "/mappings", null, 200)).contains("Migration V1", "数据集 V1");
 		http(context, dataset + "/delete", "{\"version\":2}", 409);
 		assertThat(http(context, base + "/" + id + "/detail", null, 200)).contains(datasetId, "installed_rank")
 			.doesNotContain("SELECT ", "jdbc:");
 		http(context, base + "/" + id + "/delete", "{\"version\":1}", 200);
 		assertThat(http(context, dataset + "/mappings", null, 200)).doesNotContain("Migration");
+	}
+
+	/** Trino 从迁移序号读取，重放边界不重复创建，也不将未返回的对象标记为缺失。 */
+	private void verifyIncrementalSync(AssertableApplicationContext context, String sync, String request,
+			int expected) {
+		var json = new tools.jackson.databind.json.JsonMapper();
+		String incremental = request.replace("\"retryOf\":\"\"", "\"retryOf\":\"\",\"cursorField\":\"installed_rank\"");
+		String endpoint = sync + "/run";
+		var first = json
+			.readTree(http(context, endpoint, incremental.formatted(java.util.UUID.randomUUID(), false), 200))
+			.path("data");
+		assertThat(first.path("status").asString()).as(first.toString()).isEqualTo("SUCCEEDED");
+		assertThat(first.path("unchanged").asInt()).isEqualTo(expected);
+		assertThat(first.path("cursorValue").asString()).isNotEmpty();
+		var preview = json
+			.readTree(http(context, endpoint, incremental.formatted(java.util.UUID.randomUUID(), true), 200))
+			.path("data");
+		assertThat(preview.path("unchanged").asInt()).isOne();
+		assertThat(preview.path("missing").asInt()).isZero();
+		String id = java.util.UUID.randomUUID().toString();
+		var next = json.readTree(http(context, endpoint, incremental.formatted(id, false), 200)).path("data");
+		assertThat(next.path("unchanged").asInt()).isOne();
+		assertThat(next.path("missing").asInt()).isZero();
+		assertThat(next.path("cursorValue")).isEqualTo(first.path("cursorValue"));
+		http(context, endpoint, request.formatted(id, false), 409);
 	}
 
 	/** 真实读取来源，覆盖差异预览、幂等、授权范围、可追溯性和定时计划并发保护。 */
@@ -2773,6 +2937,7 @@ class AccessManagementTest {
 		var repeated = json
 			.readTree(http(context, sync + "/run", request.formatted(java.util.UUID.randomUUID(), false), 200));
 		assertThat(repeated.at("/data/unchanged").asInt()).isEqualTo(result.get("created").asInt());
+		verifyIncrementalSync(context, sync, request, result.get("created").asInt());
 		var rows = json.readTree(http(context, objects + "/query", query, 200)).get("data");
 		assertThat(rows.get("items").size()).isEqualTo(2);
 		assertThat(rows.at("/items/0/properties/rank").asString()).isEqualTo("2");
@@ -2849,7 +3014,7 @@ class AccessManagementTest {
 				id)
 			.intoArray()).containsExactly("confirmed", "2");
 		var restored = context.getBean(io.ontoaxis.object.service.impl.ObjectSyncService.class)
-			.run(actor, type, 1, java.util.UUID.randomUUID().toString(), false, "");
+			.syncObjects(actor, type, 1, java.util.UUID.randomUUID().toString(), false, "");
 		assertThat(restored.updated()).isEqualTo(changes.missing());
 		assertThat(db
 			.fetchSingle("select count(*) from ont_object_event where run_id=cast(? as uuid) and kind='RESTORE'",
@@ -2872,6 +3037,101 @@ class AccessManagementTest {
 		withContext(context -> new AutomationFixtures(context, this::login).verify(initializeObjectOwner(context)));
 	}
 
+	/** 在隔离库验证问答、运行指标和建议移交。 */
+	@Test
+	void agentRunLifecycle() {
+		withContext(context -> new AgentRunFixtures(context, this::login).verify(initializeObjectOwner(context)));
+	}
+
+	/** 受保护对象的关联、动作、事件与图查询。 */
+	@Test
+	void objectAccessLifecycle() {
+		withContext(context -> ObjectAccessFixtures.verify(context, initializeObjectOwner(context)));
+	}
+
+	/**
+	 * 受保护对象的人工操作、审批恢复、自动化和个人令牌写入授权。
+	 */
+	@Test
+	void objectWriteLifecycle() {
+		withContext(context -> ObjectWriteFixtures.verify(context, initializeObjectOwner(context), this::login));
+	}
+
+	/** 行权限、属性脱敏、个人集合及角色撤权。 */
+	@Test
+	void objectSecurityLifecycle() {
+		withContext(context -> ObjectSecurityFixtures.verify(context, initializeObjectOwner(context)));
+	}
+
+	/** 个人动作申请、本人确认和审批。 */
+	@Test
+	void mcpConfirmationLifecycle() {
+		withContext(context -> {
+			initializeObjectOwner(context);
+			McpConfirmationFixtures.verify(context);
+		});
+	}
+
+	/** 个人与机器凭据的可见工具和 MVC 协议验证。 */
+	@Test
+	void mcpToolsLifecycle() {
+		withContext(context -> {
+			initializeObjectOwner(context);
+			McpFixtures.verify(context);
+		});
+	}
+
+	/** AI 函数修订、试跑与发布调用。 */
+	@Test
+	void aiLogicLifecycle() {
+		withContext(context -> {
+			initializeObjectOwner(context);
+			new AiLogicFixtures(context, this::login).verify();
+		});
+	}
+
+	/** 个人助手的保存、发布、试用和版本保护。 */
+	@Test
+	void agentLifecycle() {
+		withContext(context -> new AgentFixtures(context, this::login).verify(initializeObjectOwner(context)));
+	}
+
+	/** 真实会话与知识授权，外部推理用无网络的测试实现。 */
+	@Test
+	void aipChatLifecycle() {
+		withContext(context -> new ChatFixtures(context, this::login).verify(initializeObjectOwner(context)));
+	}
+
+	/** 跨工作稿分支提案与合并回滚。 */
+	@Test
+	void workflowLineageBranch() {
+		withContext(context -> new LineageBranchFixtures(context).verify(initializeObjectOwner(context)));
+	}
+
+	/** 覆盖数据接入到数据集的直接引用与权限收缩。 */
+	@Test
+	void workflowLineage() {
+		withContext(context -> LineageFixtures.verify(context, initializeObjectOwner(context)));
+	}
+
+	/** 保存查询条件及对象清单，验证两类集合的成员变化。 */
+	@Test
+	void savedObjectSets() {
+		withContext(context -> {
+			initializeObjectOwner(context);
+			new SavedSetFixtures(context).verify();
+		});
+	}
+
+	/** 验证词条审核、发布快照、引用和失效过滤。 */
+	@Test
+	void wikiLifecycle() {
+		withContext(context -> {
+			initializeObjectOwner(context);
+			new WikiFixtures(context).verify();
+		});
+	}
+
 	/** 应用工作版本、在线发布、函数来源、绑定变更及权限撤销。 */
 	@Test
 	void workshopLifecycle() {
@@ -2884,10 +3144,23 @@ class AccessManagementTest {
 		withContext(context -> new AutomationFixtures(context, this::login).advanced(initializeObjectOwner(context)));
 	}
 
+	/** 验证自动化集合绑定、触发时计数与审批后的实时范围。 */
+	@Test
+	void automationObjectSets() {
+		withContext(context -> new AutomationFixtures(context, this::login).objectSets(initializeObjectOwner(context)));
+	}
+
 	/** 验证函数草稿、试算、断言、并发发布、调用方和负责人过滤。 */
 	@Test
 	void logicLifecycle() {
 		withContext(context -> new LogicFixtures(context, this::login).verify(initializeObjectOwner(context)));
+	}
+
+	/** 验证本体模拟、评估和显式提交的事务边界。 */
+	@Test
+	void ontologySimulationLifecycle() {
+		withContext(
+				context -> new OntologySimulationFixtures(context, this::login).verify(initializeObjectOwner(context)));
 	}
 
 	/** 在真实事务及权限拦截下执行对象动作、审核及冲突回归。 */
@@ -3050,6 +3323,27 @@ class AccessManagementTest {
 			http(context, target + "/preview", sorted.replace("ASC", "UNKNOWN"), 422);
 			http(context, target + "/preview", sorted.replace("installed_rank", "undefined_field"), 422);
 			var datasets = context.getBean(io.ontoaxis.dataset.service.DatasetService.class);
+			String qualityPath = target + "/quality";
+			String limits = """
+					{"revision":1,"version":0,"minimumRows":10,"maximumRows":0,"changePercent":0}
+					""";
+			http(context, qualityPath, limits, 200);
+			http(context, qualityPath, limits, 409);
+			var quality = context.getBean(io.ontoaxis.core.service.DatasetPublicationReader.class);
+			assertThat(quality.qualityHead(actor, id)).isZero();
+			String rules = "/api/automation/rule";
+			String qualityRule = """
+					{"version":0,"definition":{"name":"检查异常","description":"","triggerType":"DATASET",
+					 "sourceId":"%s","eventKind":"QUALITY","matchMode":"EVERY","field":"","operator":"ALWAYS","expected":"",
+					 "functionId":"","functionRelease":0,"inputs":{},"requireTrue":false,
+					 "actionId":"","actionVersion":0,"parameters":{},"notification":"请核对异常报告"}}
+					"""
+				.formatted(id);
+			String subscription = rules + "/"
+					+ json.readTree(http(context, rules + "/create", qualityRule, 200))
+						.at("/data/summary/id")
+						.asString();
+			http(context, subscription + "/publish", "{\"version\":1}", 200);
 			var batches = new java.util.ArrayList<Integer>();
 			var report = datasets.readBatches(actor, id, new io.ontoaxis.dataset.dto.DatasetQueryDTO(1, "", "", 5,
 					java.util.UUID.randomUUID().toString(), ""), 2, rows -> batches.add(rows.size()));
@@ -3062,6 +3356,22 @@ class AccessManagementTest {
 					2, rows -> assertThat(rows).containsExactly(List.of("1")));
 			assertThat(filtered.complete()).isTrue();
 			assertThat(filtered.rowCount()).isOne();
+			var reports = json.readTree(http(context, qualityPath + "?revision=1", null, 200)).at("/data/reports");
+			assertThat(reports.size()).isEqualTo(2);
+			assertThat(reports.at("/0/status").asString()).isEqualTo("PASSED");
+			assertThat(reports.at("/1/status").asString()).isEqualTo("FAILED");
+			assertThat(quality.qualityHead(actor, id)).isOne();
+			assertThat(quality.qualityEvent(actor, id, 1).rowCount()).isEqualTo(5);
+			var dispatcher = context.getBean(io.ontoaxis.automation.service.AutomationService.class);
+			dispatcher.dispatch();
+			dispatcher.dispatch();
+			var delivered = json.readTree(http(context, subscription + "/runs", null, 200)).get("data");
+			assertThat(delivered.get("total").asLong()).isOne();
+			assertThat(delivered.at("/items/0/status").asString()).isEqualTo("SUCCEEDED");
+			assertThat(delivered.at("/items/0/kind").asString()).isEqualTo("QUALITY");
+			assertThat(delivered.at("/items/0/eventId").asString())
+				.isEqualTo(quality.qualityEvent(actor, id, 1).runId());
+			http(context, subscription + "/disable", "{\"version\":2}", 200);
 			// 管道在数据集筛选前标记重复。只选一条迁移记录也不能绕开上游唯一性门禁。
 			String checkedDraft = """
 					{"name":"迁移状态检查","description":"质量范围","version":0,"nodes":[
@@ -3560,7 +3870,7 @@ class AccessManagementTest {
 			http(context, path + "/metadata", null, 400);
 			http(context, path + "/username?version=0&connector=document", null, 400);
 			http(context, path + "/raw-tables/list", null, 400);
-			var file = metadata.list(actor, "notes", null, true, 1, 20).items().getFirst();
+			var file = metadata.list(actor, "notes", null, true, false, 1, 20).items().getFirst();
 			assertThat(file.removable()).isFalse();
 			assertThatThrownBy(() -> files.delete(actor, a.id(), file.version())).hasMessageContaining("引用");
 			metadata.rename(actor, a.id(), file.version(), "manual.md");
@@ -3569,9 +3879,11 @@ class AccessManagementTest {
 			http(context, path + "/resource/test?version=0", binding.replace(a.id(), b.id()), 200);
 			http(context, path + "/update", replace, 200);
 			http(context, path + "/update", replace, 409);
-			assertThat(metadata.list(actor, "manual", null, true, 1, 20).items().getFirst().removable()).isFalse();
+			assertThat(metadata.list(actor, "manual", null, true, false, 1, 20).items().getFirst().removable())
+				.isFalse();
 			http(context, base + "/" + second.get("id").asString() + "/update", replace, 200);
-			assertThat(metadata.list(actor, "manual", null, true, 1, 20).items().getFirst().removable()).isTrue();
+			assertThat(metadata.list(actor, "manual", null, true, false, 1, 20).items().getFirst().removable())
+				.isTrue();
 			http(context, path + "/switch", "{\"enabled\":false,\"version\":1}", 200);
 			http(context, path + "/resource/check", "{}", 409);
 			http(context, path + "/switch", "{\"enabled\":true,\"version\":2}", 200);
@@ -4079,9 +4391,9 @@ class AccessManagementTest {
 			http(context, base + "/move", "{\"files\":" + pair + ",\"folderId\":\"" + foreign + "\"}", 404);
 			String move = "{\"files\":" + pair + ",\"folderId\":\"" + parent + "\"}";
 			http(context, base + "/move", move.replace("\"version\":1", "\"version\":0"), 409);
-			assertThat(metadata.list(actor, "", child, false, 1, 20).total()).isOne();
+			assertThat(metadata.list(actor, "", child, false, false, 1, 20).total()).isOne();
 			http(context, base + "/move", move, 200);
-			assertThat(metadata.list(actor, "", parent, false, 1, 20).total()).isEqualTo(2);
+			assertThat(metadata.list(actor, "", parent, false, false, 1, 20).total()).isEqualTo(2);
 			assertThat(metadata.receipt(actor, first.id()).key()).isEqualTo(key);
 			var db = context.getBean(DSLContext.class);
 			db.execute("update ont_source_file set state='BOUND' where id=?", second.id());
@@ -4145,6 +4457,21 @@ class AccessManagementTest {
 			var path = "/api/dataconnection/file";
 			var body = "name,value\r\n\"a,b\",123\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 			try {
+				var sample = "%PDF-1.7\n% test\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+				var original = service.upload(actor, "报告.pdf", null, sample.length,
+						new java.io.ByteArrayInputStream(sample));
+				assertThat(metadata.list(actor, "报告", null, true, true, 1, 20).items()).extracting("id")
+					.containsExactly(original.id());
+				try (var downloaded = service.download(actor, original.id())) {
+					assertThat(downloaded.readAllBytes()).isEqualTo(sample);
+				}
+				assertThatThrownBy(
+						() -> service.download(new AuthenticatedIdentity(ISSUER, "other", "other"), original.id()))
+					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
+				service.delete(actor, original.id(), original.version());
+				assertThatThrownBy(() -> service.upload(actor, "伪造.pdf", null, body.length,
+						new java.io.ByteArrayInputStream(body)))
+					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
 				for (String input : List.of("a,b\n1", "a,\0", "a,\"partial")) {
 					mvc.perform(
 							org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path + "/upload")
@@ -4167,11 +4494,11 @@ class AccessManagementTest {
 					.at("/data/id")
 					.asString();
 				assertThat(metadata.occupied(actor)).isEqualTo(body.length);
-				assertThat(metadata.list(actor, "示例", null, false, 1, 20).total()).isOne();
+				assertThat(metadata.list(actor, "示例", null, false, false, 1, 20).total()).isOne();
 				mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path + "/list"))
 					.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
 				var other = new AuthenticatedIdentity(ISSUER, "another", "another");
-				assertThat(metadata.list(other, "", null, false, 1, 20).total()).isZero();
+				assertThat(metadata.list(other, "", null, false, false, 1, 20).total()).isZero();
 				assertThatThrownBy(() -> service.download(other, id))
 					.isInstanceOf(io.ontoaxis.core.exception.BusinessException.class);
 				assertThatThrownBy(() -> service.delete(other, id, 1))
@@ -4205,13 +4532,13 @@ class AccessManagementTest {
 				java.nio.file.Files.createDirectory(target);
 				assertThatThrownBy(() -> service.delete(actor, id, 1)).hasMessageContaining("读写失败");
 				assertThat(metadata.occupied(actor)).isEqualTo(body.length);
-				var pending = metadata.list(actor, "", null, false, 1, 20).items().getFirst();
+				var pending = metadata.list(actor, "", null, false, false, 1, 20).items().getFirst();
 				assertThat(pending.state().name()).isEqualTo("REMOVING");
 				java.nio.file.Files.delete(target);
 				java.nio.file.Files.move(backup, target);
 				service.delete(actor, id, pending.version());
 				assertThat(metadata.occupied(actor)).isZero();
-				assertThat(metadata.list(actor, "", null, false, 1, 20).total()).isZero();
+				assertThat(metadata.list(actor, "", null, false, false, 1, 20).total()).isZero();
 				assertThat(volume).isEmptyDirectory();
 				login("another");
 				mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path + "/list"))

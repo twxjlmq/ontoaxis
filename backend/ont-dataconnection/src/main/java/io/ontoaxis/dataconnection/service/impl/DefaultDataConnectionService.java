@@ -71,24 +71,24 @@ public class DefaultDataConnectionService implements DataConnectionService {
 
 	@Override
 	public void validate(AuthenticatedIdentity actor, List<RawInputDTO> inputs, String sql, List<String> parameters) {
-		execute(actor, inputs, sql, parameters, 1, true, 1, null);
+		executeSourceQuery(actor, inputs, sql, parameters, 1, true, 1, null);
 	}
 
 	@Override
 	public QueryResultDTO query(AuthenticatedIdentity actor, List<RawInputDTO> inputs, String sql,
 			List<String> parameters, int limit) {
-		return execute(actor, inputs, sql, parameters, limit, false, limit, null);
+		return executeSourceQuery(actor, inputs, sql, parameters, limit, false, limit, null);
 	}
 
 	@Override
 	public boolean queryBatches(AuthenticatedIdentity actor, List<RawInputDTO> inputs, String sql,
 			List<String> parameters, int batchSize, int maxRows, Consumer<List<List<String>>> consumer) {
-		return execute(actor, inputs, sql, parameters, maxRows, false, batchSize,
+		return executeSourceQuery(actor, inputs, sql, parameters, maxRows, false, batchSize,
 				java.util.Objects.requireNonNull(consumer))
 			.truncated();
 	}
 
-	private QueryResultDTO execute(AuthenticatedIdentity actor, List<RawInputDTO> inputs, String sql,
+	private QueryResultDTO executeSourceQuery(AuthenticatedIdentity actor, List<RawInputDTO> inputs, String sql,
 			List<String> parameters, int limit, boolean validate, int batchSize,
 			Consumer<List<List<String>>> consumer) {
 		if (inputs.isEmpty() || inputs.size() > 16)
@@ -103,8 +103,8 @@ public class DefaultDataConnectionService implements DataConnectionService {
 				headers.computeIfAbsent(catalog.catalog(), key -> this.credentials.open(catalog));
 		}
 		LOG.debug("执行清洗查询 inputs={} parameters={} limit={}", inputs.size(), parameters.size(), limit);
-		var result = this.client.query(sql, parameters, limit, String.join(",", headers.values()), validate, batchSize,
-				consumer);
+		String credentials = String.join(",", headers.values());
+		var result = this.client.query(sql, parameters, limit, credentials, validate, batchSize, consumer);
 		for (var input : inputs)
 			verify(actor, input);
 		return result;

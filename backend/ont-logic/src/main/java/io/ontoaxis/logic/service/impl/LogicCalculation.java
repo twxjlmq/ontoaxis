@@ -12,6 +12,8 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.logic.enums.LogicOperator;
 import io.ontoaxis.logic.enums.LogicValueType;
 
+import static io.ontoaxis.logic.enums.LogicValueType.AGGREGATION_2D;
+import static io.ontoaxis.logic.enums.LogicValueType.AGGREGATION_3D;
 import static io.ontoaxis.logic.enums.LogicValueType.BOOLEAN;
 import static io.ontoaxis.logic.enums.LogicValueType.DATE;
 import static io.ontoaxis.logic.enums.LogicValueType.NUMBER;
@@ -46,6 +48,7 @@ final class LogicCalculation {
 		LogicValueType second = types.getLast();
 		boolean list = first == NUMBER_LIST || first == STRING_LIST;
 		LogicValueType result = switch (op) {
+			case SET_COUNT, SET_AGGREGATE_2D, SET_AGGREGATE_3D -> throw new IllegalStateException("集合块须通过对象服务执行");
 			case VALUE -> first;
 			case ADD, SUBTRACT, MULTIPLY, DIVIDE, MIN, MAX, ROUND ->
 				first == NUMBER && second == NUMBER ? NUMBER : null;
@@ -63,6 +66,10 @@ final class LogicCalculation {
 				(first == NUMBER_LIST && second == NUMBER) || (first == STRING_LIST && second == STRING) ? first : null;
 			case COUNT -> list ? NUMBER : null;
 			case SUM, AVERAGE -> first == NUMBER_LIST ? NUMBER : null;
+			case APPEND_NUMBER -> first == NUMBER_LIST && second == NUMBER ? NUMBER_LIST : null;
+			case AGGREGATE_2D -> first == STRING_LIST && second == NUMBER_LIST ? AGGREGATION_2D : null;
+			case AGGREGATE_3D ->
+				first == STRING_LIST && types.get(1) == STRING_LIST && second == NUMBER_LIST ? AGGREGATION_3D : null;
 		};
 		if (result == null) {
 			throw new BusinessException(422, "LOGIC_INVALID", op + " 参数类型不匹配");
@@ -81,6 +88,7 @@ final class LogicCalculation {
 		LogicValue second = args.getLast();
 		try {
 			return switch (op) {
+				case SET_COUNT, SET_AGGREGATE_2D, SET_AGGREGATE_3D -> throw new IllegalStateException("集合块须通过对象服务执行");
 				case VALUE -> first;
 				case ADD -> LogicValue.number(first.number().add(second.number()));
 				case SUBTRACT -> LogicValue.number(first.number().subtract(second.number()));
@@ -111,6 +119,13 @@ final class LogicCalculation {
 				case FILTER_GT, FILTER_GTE, FILTER_LT, FILTER_LTE, FILTER_EQ -> filter(op, first, second, budget);
 				case COUNT -> LogicValue.number(BigDecimal.valueOf(first.items().size()));
 				case SUM, AVERAGE -> aggregate(op, first, budget);
+				case APPEND_NUMBER -> {
+					budget.checkItems(first.items().size() + 1);
+					List<String> values = new ArrayList<>(first.items());
+					values.add(second.text());
+					yield LogicValue.collection(NUMBER_LIST, values);
+				}
+				case AGGREGATE_2D, AGGREGATE_3D -> LogicValue.aggregation(args, budget);
 			};
 		}
 		catch (ArithmeticException | DateTimeException ex) {

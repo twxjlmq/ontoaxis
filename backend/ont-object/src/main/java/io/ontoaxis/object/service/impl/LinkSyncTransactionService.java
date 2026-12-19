@@ -61,26 +61,69 @@ public class LinkSyncTransactionService {
 	 * @param version 期望版本，创建时为零
 	 * @param id 本次同步运行号
 	 * @param preview 仅试算差异，不写入事实
+	 * @param cursorField 本次指定的增量列名，空串表示全量
 	 * @return 新运行或幂等重放结果
 	 */
 	@Transactional
-	public LinkSyncStartDTO begin(AuthenticatedIdentity actor, String typeId, long version, String id,
-			boolean preview) {
-		var type = jooqLinkTypeRepository.get(actor, typeId, true);
+	public LinkSyncStartDTO begin(AuthenticatedIdentity actor, String typeId, long version, String id, boolean preview,
+			String cursorField) {
+		return claim(actor, typeId, version, id, preview, "", cursorField);
+	}
+
+	/**
+	 * 在同一类型锁下核对原失败记录、读取边界并领取重试。
+	 * @param actor 当前负责人
+	 * @param typeId 关联类型
+	 * @param version 期望版本
+	 * @param id 本次运行号
+	 * @param preview 是否仅预览
+	 * @param retryOf 原失败运行号，首次为空串
+	 * @param cursorField 增量字段，空串表示全量
+	 * @return 新运行或原幂等结果
+	 */
+	@Transactional
+	public LinkSyncStartDTO begin(AuthenticatedIdentity actor, String typeId, long version, String id, boolean preview,
+			String retryOf, String cursorField) {
+		return claim(actor, typeId, version, id, preview, retryOf, cursorField);
+	}
+
+	private LinkSyncStartDTO claim(AuthenticatedIdentity actor, String typeId, long version, String id, boolean preview,
+			String retryOf, String cursorField) {
+		if (id.equals(retryOf))
+			throw new BusinessException(409, "LINK_RETRY_INVALID", "重试必须使用新的运行号");
+		var type = jooqLinkTypeRepository.loadLinkType(actor, typeId, true);
 		if (jooqLinkSyncRepository.recover(typeId, dataReadProperties.timeoutSeconds() + 210L) > 0)
 			LOG.warn("清理超时关联同步 typeId={}", typeId);
 		var known = jooqLinkSyncRepository.find(typeId, id);
 		if (known.isPresent()) {
 			var prior = known.get();
-			if (prior.release() != version || prior.preview() != preview)
-				throw new BusinessException(409, "LINK_REQUEST_CHANGED", "同一运行号不能更改预览模式或版本");
-			return new LinkSyncStartDTO(prior, null, null);
+			if (prior.release() != version || prior.preview() != preview || !prior.cursorField().equals(cursorField)
+					|| !prior.retryOf().equals(retryOf))
+				throw new BusinessException(409, "LINK_REQUEST_CHANGED", "同一运行号不能更改预览模式、版本、增量列或重试来源");
+			return new LinkSyncStartDTO(prior, null, null, "");
 		}
 		if (type.version() != version)
 			throw stale();
+		if (!retryOf.isEmpty()) {
+			jooqLinkSyncRepository.find(typeId, retryOf)
+				.filter(run -> "FAILED".equals(run.status()) && run.release() == version && run.preview() == preview
+						&& run.cursorField().equals(cursorField))
+				.orElseThrow(() -> new BusinessException(409, "LINK_RETRY_INVALID", "只能按相同版本、模式和增量列重试本类型的失败运行"));
+			LOG.info("重试关联同步 typeId={} runId={} retryOf={}", typeId, id, retryOf);
+		}
+		var definition = type.definition();
+		if (!cursorField.isEmpty()
+				&& (!"DATASET".equals(definition.mode()) || !"MANY_TO_MANY".equals(definition.cardinality())
+						|| cursorField.isBlank() || cursorField.length() > 255 || cursorField.indexOf(0) >= 0))
+			throw new BusinessException(422, "LINK_CURSOR_INVALID", "仅多对多关联数据集可以选择有效的增量列");
+		String lowerBound = cursorField.isEmpty() ? ""
+				: jooqLinkSyncRepository.lowerBound(typeId, version, cursorField);
+		LOG.debug("领取关联同步 typeId={} version={} incremental={} resume={}", typeId, version, !cursorField.isEmpty(),
+				!lowerBound.isEmpty());
 		String readId = UUID.randomUUID().toString();
-		jooqLinkSyncRepository.start(actor, typeId, version, id, preview, readId);
-		return new LinkSyncStartDTO(jooqLinkSyncRepository.find(typeId, id).orElseThrow(), type.definition(), readId);
+		jooqLinkSyncRepository.start(actor, typeId, version, id, preview, readId, retryOf, cursorField, lowerBound);
+		return new LinkSyncStartDTO(jooqLinkSyncRepository.find(typeId, id).orElseThrow(), definition, readId,
+				lowerBound);
 	}
 
 	/**
@@ -102,12 +145,13 @@ public class LinkSyncTransactionService {
 	 * @param actor 可信入口解析的负责人
 	 * @param start 已领取的运行及固定定义
 	 * @param count 数据集返回的总行数，外键模式由数据库确认
+	 * @param candidate 由本次读取验证的候选边界，只有成功写入关联时才提交
 	 * @return 发布或预览结论
 	 */
 	@Transactional
-	public LinkSyncRunDTO commit(AuthenticatedIdentity actor, LinkSyncStartDTO start, int count) {
+	public LinkSyncRunDTO commit(AuthenticatedIdentity actor, LinkSyncStartDTO start, int count, String candidate) {
 		var run = start.run();
-		var type = jooqLinkTypeRepository.get(actor, run.typeId(), true);
+		var type = jooqLinkTypeRepository.loadLinkType(actor, run.typeId(), true);
 		if (type.version() != run.release() || !active(run))
 			throw stale();
 		var definition = start.definition();
@@ -122,12 +166,12 @@ public class LinkSyncTransactionService {
 		var issues = jooqLinkMatchingRepository.issues(run, definition);
 		if (!issues.isEmpty()) {
 			LOG.warn("关联质量检查失败 runId={} issues={}", run.id(), issues.size());
-			return jooqLinkSyncRepository.finish(actor, run, 0, 0, 0, issues);
+			return jooqLinkSyncRepository.finish(actor, run, 0, 0, 0, issues, "");
 		}
 		var counts = jooqLinkMatchingRepository.differences(run, definition, count);
 		if (!run.preview())
 			jooqLinkMatchingRepository.publish(actor, run, definition, counts);
-		return jooqLinkSyncRepository.finish(actor, run, count, counts[0], counts[1], List.of());
+		return jooqLinkSyncRepository.finish(actor, run, count, counts[0], counts[1], List.of(), candidate);
 	}
 
 	/**
@@ -141,7 +185,7 @@ public class LinkSyncTransactionService {
 	public LinkSyncRunDTO fail(AuthenticatedIdentity actor, LinkSyncRunDTO run, String issue) {
 		var current = jooqLinkSyncRepository.find(run.typeId(), run.id()).orElseThrow();
 		return "RUNNING".equals(current.status())
-				? jooqLinkSyncRepository.finish(actor, current, 0, 0, 0, List.of(issue)) : current;
+				? jooqLinkSyncRepository.finish(actor, current, 0, 0, 0, List.of(issue), "") : current;
 	}
 
 	/**

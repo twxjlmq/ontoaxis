@@ -80,8 +80,10 @@ public final class ExternalAuthenticationManager implements AuthenticationManage
 			NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(
 					clientRegistrationRepository.findByRegistrationId("keycloak").getProviderDetails().getJwkSetUri())
 				.build();
-			decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(
-					clientRegistrationRepository.findByRegistrationId("keycloak").getProviderDetails().getIssuerUri()));
+			String issuer = clientRegistrationRepository.findByRegistrationId("keycloak")
+				.getProviderDetails()
+				.getIssuerUri();
+			decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
 			return decoder;
 		});
 	}

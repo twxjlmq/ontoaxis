@@ -10,6 +10,7 @@ import io.ontoaxis.object.dto.ObjectPropertyDTO;
 import io.ontoaxis.object.dto.ObjectQueryDTO;
 import io.ontoaxis.object.dto.ObjectTypeDefinitionDTO;
 import io.ontoaxis.object.dto.ObjectTypeSummaryDTO;
+import io.ontoaxis.object.enums.ObjectAggregateOperator;
 import io.ontoaxis.object.repository.impl.JooqObjectInstanceRepository;
 import io.ontoaxis.object.repository.impl.JooqObjectTypeRepository;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,12 @@ class ObjectSetReaderTest {
 
 	private final JooqObjectInstanceRepository instances = mock(JooqObjectInstanceRepository.class);
 
-	private final ObjectExplorerService explorer = new ObjectExplorerService(types, instances);
+	private final ObjectSecurityService security = mock(ObjectSecurityService.class);
+
+	private final io.ontoaxis.object.dto.ObjectSecurityPlanDTO plan = mock(
+			io.ontoaxis.object.dto.ObjectSecurityPlanDTO.class);
+
+	private final ObjectExplorerService explorer = new ObjectExplorerService(types, instances, security);
 
 	/** 隐藏属性、隐藏类型和类型不兼容的条件均不得参与计数。 */
 	@Test
@@ -48,9 +54,30 @@ class ObjectSetReaderTest {
 			.isInstanceOf(BusinessException.class);
 		assertThatThrownBy(() -> explorer.count(actor, "order", List.of(new ObjectFilterDTO("price", "LTE", "abc"))))
 			.isInstanceOf(BusinessException.class);
-		when(types.get(actor, "order")).thenReturn(type("HIDDEN"));
+		when(types.loadTypeSummary(actor, "order")).thenReturn(type("HIDDEN"));
 		assertThatThrownBy(() -> explorer.count(actor, "order", filters)).isInstanceOf(BusinessException.class);
 		verifyNoInteractions(instances);
+	}
+
+	/**
+	 * 验证聚合字段时不读业务行，执行时重新检查可见性。
+	 */
+	@Test
+	void validatesObjectSetDimensionsBeforeReadingInstances() {
+		visibleType();
+		this.explorer.validateAggregation(this.actor, "order", List.of("price"), ObjectAggregateOperator.COUNT, "");
+		assertThatThrownBy(() -> this.explorer.validateAggregation(this.actor, "order", List.of("secret"),
+				ObjectAggregateOperator.COUNT, ""))
+			.isInstanceOf(BusinessException.class);
+		assertThatThrownBy(() -> this.explorer.validateAggregation(this.actor, "order", List.of("price"),
+				ObjectAggregateOperator.SUM, "secret"))
+			.isInstanceOf(BusinessException.class);
+		when(this.types.loadTypeSummary(this.actor, "order")).thenReturn(type("HIDDEN"));
+		var query = new ObjectQueryDTO("", List.of(), "", false, 1, 1);
+		assertThatThrownBy(() -> this.explorer.aggregate(this.actor, "order", query, List.of("price"),
+				ObjectAggregateOperator.COUNT, ""))
+			.isInstanceOf(BusinessException.class);
+		verifyNoInteractions(this.instances);
 	}
 
 	/** 仅传递可见属性和标准化比较值，计数使用长整型且不分页读取明细。 */
@@ -59,7 +86,7 @@ class ObjectSetReaderTest {
 	void normalizesNumericFiltersBeforeCounting(String operator) {
 		var price = visibleType();
 		var normalized = new ObjectQueryDTO("", List.of(new ObjectFilterDTO("price", operator, "3")), "", false, 1, 1);
-		when(instances.count("order", normalized, Map.of("price", price))).thenReturn(3_000_000_000L);
+		when(instances.count("order", normalized, Map.of("price", price), plan)).thenReturn(3_000_000_000L);
 		var filters = List.of(new ObjectFilterDTO("price", operator, "003"));
 		assertThat(explorer.count(actor, "order", filters)).isEqualTo(3_000_000_000L);
 	}
@@ -73,7 +100,8 @@ class ObjectSetReaderTest {
 				"DATASET", "price", "");
 		var secret = new ObjectPropertyDTO("secret", "内部值", "INTEGER", true, List.of(), "", 0, 0, "", "", "HIDDEN",
 				false, "DATASET", "secret", "");
-		when(types.get(actor, "order")).thenReturn(type);
+		when(security.plan(actor, "order")).thenReturn(plan);
+		when(types.loadTypeSummary(actor, "order")).thenReturn(type);
 		when(types.definition(type, 0)).thenReturn(new ObjectTypeDefinitionDTO("order", "订单", "", "price",
 				List.of("price"), "source", 1, List.of(price, secret), "ACTIVE", "NORMAL", "", "", "", "", "", ""));
 		return price;

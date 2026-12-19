@@ -1,9 +1,11 @@
 package io.ontoaxis.object.repository.impl;
 
+import io.ontoaxis.core.dto.ExecutionParentDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.trace.ExecutionTracer;
 import io.ontoaxis.object.dto.ActionRequestDTO;
 import io.ontoaxis.object.dto.ActionResultDTO;
 import io.ontoaxis.object.dto.ActionRunDTO;
@@ -29,15 +31,17 @@ public class JooqActionRunRepository extends AbstractJooqRepository {
 			left join ont_action_type_release h on h.action_id=r.action_id and h.release_no=r.release_no
 			left join ont_link_type l on l.id=nullif(h.definition->>'linkTypeId','')::uuid
 			left join ont_object_type b on b.id=l.target_type_id
-			where r.issuer=? and r.subject=? and t.issuer=r.issuer and t.subject=r.subject
+			where r.issuer=? and r.subject=? and t.issuer=r.issuer
 			""";
 
 	// 对象类型发生变化后不再输出旧属性快照，防止历史详情旁路隐藏字段。
 	private static final String SELECT = """
 			select r.id,r.action_id,r.name,r.release_no,r.status,r.message,
-			    case when t.version=r.type_version and t.deleted_at is null and t.definition->>'visibility'<>'HIDDEN'
+			    case when r.result->'before'='{}'::jsonb and r.result->'after'='{}'::jsonb then r.result::text
+			                 when t.subject=r.subject and t.version=r.type_version and t.deleted_at is null and t.definition->>'visibility'<>'HIDDEN'
 			        and l.version is not distinct from r.link_release and b.version is not distinct from r.target_version
 			        and (b.id is null or (b.deleted_at is null and b.definition->>'visibility'<>'HIDDEN'))
+			        and not exists(select 1 from ont_object_security p where p.enabled and p.type_id in (t.id,b.id))
 			        then r.result::text end as result,
 			    r.creator_id,r.creator,r.create_time,r.updater_id,r.updater,r.update_time
 			"""
@@ -70,7 +74,7 @@ public class JooqActionRunRepository extends AbstractJooqRepository {
 			.get(0, Long.class);
 		var result = db.fetch(SELECT + filter + " order by r.create_time desc,r.id limit ? offset ?", actor.issuer(),
 				actor.subject(), action, action, object, object, object, size, (page - 1) * size);
-		return new AccessPage<>(result.map(this::map), total);
+		return new AccessPage<>(result.map(this::mapActionRun), total);
 	}
 
 	/**
@@ -79,12 +83,12 @@ public class JooqActionRunRepository extends AbstractJooqRepository {
 	 * @param lock 回调时锁定该请求直至提交
 	 * @return 可信的动作记录
 	 */
-	public ActionRunDTO get(AuthenticatedIdentity actor, String requestId, boolean lock) {
+	public ActionRunDTO loadActionRun(AuthenticatedIdentity actor, String requestId, boolean lock) {
 		var row = requireDslContext().fetchOne(SELECT + " and r.id=?" + (lock ? " for update of r" : ""),
 				actor.issuer(), actor.subject(), parseUuid(requestId));
 		if (row == null)
 			throw new BusinessException(404, "ACTION_RUN_MISSING", "动作记录不存在或不可访问");
-		return map(row);
+		return mapActionRun(row);
 	}
 
 	/**
@@ -103,7 +107,7 @@ public class JooqActionRunRepository extends AbstractJooqRepository {
 			return Optional.empty();
 		if (!row.get(0, Boolean.class))
 			throw new BusinessException(409, "ACTION_REQUEST_CONFLICT", "请求标识已被使用，请重新提交");
-		return Optional.of(get(actor, request.requestId(), false));
+		return Optional.of(loadActionRun(actor, request.requestId(), false));
 	}
 
 	/**
@@ -141,22 +145,38 @@ public class JooqActionRunRepository extends AbstractJooqRepository {
 	 */
 	public boolean insert(AuthenticatedIdentity actor, String actionId, ActionRequestDTO request, String status,
 			String message) {
+		ExecutionParentDTO source = ExecutionTracer.current(actor);
 		return requireDslContext().execute(
 				"""
 						insert into ont_action_run(id,issuer,subject,action_id,type_id,type_version,link_release,target_version,release_no,name,
-						    request,object_id,status,message,creator_id,creator,updater_id,updater)
-						select ?,a.issuer,a.subject,a.id,a.type_id,t.version,l.version,b.version,?,a.definition->>'name',
-						    ?::jsonb,?,?,?,?,?,?,?
+						    request,object_id,status,message,creator_id,creator,updater_id,updater,source_trace_id,source_span_id)
+						select ?,a.issuer,?,a.id,a.type_id,t.version,l.version,b.version,?,a.definition->>'name',
+						    ?::jsonb,?,?,?,?,?,?,?,?::uuid,?::uuid
 						from ont_action_type a join ont_object_type t on t.id=a.type_id
 						left join ont_link_type l on a.link_type_id=l.id
 						left join ont_object_type b on b.id=l.target_type_id
-						where a.id=? and a.issuer=? and a.subject=? and a.deleted_at is null
+						where a.id=? and a.issuer=? and a.deleted_at is null and t.issuer=a.issuer and t.subject=a.subject
+						                  and (a.subject=? or (?='PENDING' and exists(select 1 from ont_object_security s where s.type_id=t.id and s.enabled)))
 						on conflict(id) do nothing
 						""",
-				parseUuid(request.requestId()), request.version(), JSON.writeValueAsString(request),
+				parseUuid(request.requestId()), actor.subject(), request.version(), JSON.writeValueAsString(request),
 				request.objectId().isEmpty() ? null : parseUuid(request.objectId()), status, message, actor.subject(),
-				actor.recordName(), actor.subject(), actor.recordName(), parseUuid(actionId), actor.issuer(),
-				actor.subject()) == 1;
+				actor.recordName(), actor.subject(), actor.recordName(), source == null ? null : source.traceId(),
+				source == null ? null : source.spanId(), parseUuid(actionId), actor.issuer(), actor.subject(),
+				status) == 1;
+	}
+
+	/**
+	 * @param actor 发起人
+	 * @param requestId 已验证审批决定的原请求
+	 * @return 提交时的链路位置，无追踪记录时独立开始
+	 */
+	public ExecutionParentDTO executionParent(AuthenticatedIdentity actor, String requestId) {
+		Record row = requireDslContext().fetchOne("""
+				select source_trace_id,source_span_id from ont_action_run
+				where id=? and issuer=? and subject=? and source_trace_id is not null
+				""", parseUuid(requestId), actor.issuer(), actor.subject());
+		return row == null ? null : new ExecutionParentDTO(row.get(0, String.class), row.get(1, String.class));
 	}
 
 	/**
@@ -171,18 +191,25 @@ public class JooqActionRunRepository extends AbstractJooqRepository {
 	public ActionRunDTO finish(AuthenticatedIdentity actor, String requestId, String status, String message,
 			ActionResultDTO result) {
 		var objectId = result == null || result.objectId().isEmpty() ? null : parseUuid(result.objectId());
+		// 受保护写入只保留幂等回执，避免撤权或停用策略后从历史读到旧字段。
+		String json = result == null ? null : JSON.writeValueAsString(result);
 		int updated = requireDslContext().execute("""
-				update ont_action_run set status=?,message=?,result=?::jsonb,object_id=coalesce(?,object_id),
+				update ont_action_run r set status=?,message=?,result=case when exists(
+				                select 1 from ont_action_type a left join ont_link_type l on l.id=a.link_type_id
+				                join ont_object_security s on s.enabled and s.type_id in (r.type_id,l.target_type_id)
+				                where a.id=r.action_id)
+				                then ?::jsonb || '{"before":{},"after":{}}'::jsonb else ?::jsonb end,
+				                object_id=coalesce(?,object_id),
 				    updater_id=?,updater=?,update_time=now()
 				where id=? and issuer=? and subject=? and status='PENDING'
-				""", status, message, result == null ? null : JSON.writeValueAsString(result), objectId,
-				actor.subject(), actor.recordName(), parseUuid(requestId), actor.issuer(), actor.subject());
+				""", status, message, json, json, objectId, actor.subject(), actor.recordName(), parseUuid(requestId),
+				actor.issuer(), actor.subject());
 		if (updated != 1)
 			throw new BusinessException(409, "ACTION_STATE_CHANGED", "动作执行状态已变更，请查看历史");
-		return get(actor, requestId, false);
+		return loadActionRun(actor, requestId, false);
 	}
 
-	private ActionRunDTO map(Record row) {
+	private ActionRunDTO mapActionRun(Record row) {
 		var result = row.get("result", String.class);
 		return new ActionRunDTO(row.get("id", String.class), row.get("action_id", String.class),
 				row.get("name", String.class), row.get("release_no", Long.class), row.get("status", String.class),

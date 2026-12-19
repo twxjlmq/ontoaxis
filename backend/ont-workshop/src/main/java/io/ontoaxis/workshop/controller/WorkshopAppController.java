@@ -10,6 +10,7 @@ import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
+import io.ontoaxis.workshop.dto.WorkshopDetailDTO;
 import io.ontoaxis.workshop.dto.WorkshopSummaryDTO;
 import io.ontoaxis.workshop.service.impl.WorkshopAppService;
 import io.ontoaxis.workshop.vo.WorkshopDetailVO;
@@ -82,8 +83,10 @@ public class WorkshopAppController {
 	@RequiresPermission(value = "workshop:app:read", label = "查看应用")
 	public DataResponse<WorkshopDetailVO> detail(@Parameter(description = "应用标识") @PathVariable String id,
 			@Parameter(description = "发布序号，零为工作定义") @RequestParam(defaultValue = "0") long release) {
-		return DataResponse.success(WorkshopDetailVO
-			.from(this.workshopAppService.detail(this.currentIdentityProvider.getCurrentIdentity(), id, release)));
+		WorkshopDetailDTO workshopDetail = this.workshopAppService
+			.detail(this.currentIdentityProvider.getCurrentIdentity(), id, release);
+		WorkshopDetailVO response = WorkshopDetailVO.from(workshopDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -93,9 +96,11 @@ public class WorkshopAppController {
 	@GetMapping("/{id}/run")
 	@Operation(operationId = "workshopAppRun", summary = "读取当前已发布的应用")
 	@RequiresPermission(value = "workshop:app:run", label = "运行应用")
-	public DataResponse<WorkshopDetailVO> run(@Parameter(description = "应用标识") @PathVariable String id) {
-		return DataResponse.success(WorkshopDetailVO
-			.from(this.workshopAppService.run(this.currentIdentityProvider.getCurrentIdentity(), id)));
+	public DataResponse<WorkshopDetailVO> loadPublishedApp(@Parameter(description = "应用标识") @PathVariable String id) {
+		WorkshopDetailDTO workshopDetail = this.workshopAppService
+			.loadPublishedApp(this.currentIdentityProvider.getCurrentIdentity(), id);
+		WorkshopDetailVO response = WorkshopDetailVO.from(workshopDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -107,8 +112,10 @@ public class WorkshopAppController {
 	@RequiresPermission(value = "workshop:app:create", label = "新建应用")
 	@PermissionDependencies({ "workshop:app:read" })
 	public DataResponse<WorkshopDetailVO> create(@Valid @RequestBody WorkshopWriteVO body) {
-		return DataResponse.success(WorkshopDetailVO.from(this.workshopAppService
-			.create(this.currentIdentityProvider.getCurrentIdentity(), body.version(), body.definition().toDTO())));
+		WorkshopDetailDTO workshopDetail = this.workshopAppService
+			.create(this.currentIdentityProvider.getCurrentIdentity(), body.version(), body.definition().toDTO());
+		WorkshopDetailVO response = WorkshopDetailVO.from(workshopDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -122,8 +129,10 @@ public class WorkshopAppController {
 	@PermissionDependencies({ "workshop:app:read" })
 	public DataResponse<WorkshopDetailVO> update(@Parameter(description = "应用标识") @PathVariable String id,
 			@Valid @RequestBody WorkshopWriteVO body) {
-		return DataResponse.success(WorkshopDetailVO.from(this.workshopAppService
-			.update(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO())));
+		WorkshopDetailDTO workshopDetail = this.workshopAppService
+			.update(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO());
+		WorkshopDetailVO response = WorkshopDetailVO.from(workshopDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -137,8 +146,10 @@ public class WorkshopAppController {
 	@PermissionDependencies({ "workshop:app:read" })
 	public DataResponse<WorkshopDetailVO> publish(@Parameter(description = "应用标识") @PathVariable String id,
 			@Valid @RequestBody WorkshopVersionVO body) {
-		return DataResponse.success(WorkshopDetailVO.from(this.workshopAppService
-			.publish(this.currentIdentityProvider.getCurrentIdentity(), id, body.version())));
+		WorkshopDetailDTO workshopDetail = this.workshopAppService
+			.publish(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		WorkshopDetailVO response = WorkshopDetailVO.from(workshopDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -152,8 +163,10 @@ public class WorkshopAppController {
 	@PermissionDependencies({ "workshop:app:read" })
 	public DataResponse<WorkshopDetailVO> copy(@Parameter(description = "应用标识") @PathVariable String id,
 			@Valid @RequestBody WorkshopVersionVO body) {
-		return DataResponse.success(WorkshopDetailVO
-			.from(this.workshopAppService.copy(this.currentIdentityProvider.getCurrentIdentity(), id, body.version())));
+		WorkshopDetailDTO workshopDetail = this.workshopAppService
+			.copy(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		WorkshopDetailVO response = WorkshopDetailVO.from(workshopDetail);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -167,8 +180,10 @@ public class WorkshopAppController {
 	@PermissionDependencies({ "workshop:app:read" })
 	public DataResponse<WorkshopDetailVO> rollback(@Parameter(description = "应用标识") @PathVariable String id,
 			@Valid @RequestBody WorkshopRollbackVO body) {
-		return DataResponse.success(WorkshopDetailVO.from(this.workshopAppService
-			.rollback(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.release())));
+		WorkshopDetailDTO workshopDetail = this.workshopAppService
+			.rollback(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.release());
+		WorkshopDetailVO response = WorkshopDetailVO.from(workshopDetail);
+		return DataResponse.success(response);
 	}
 
 	/**

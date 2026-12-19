@@ -215,12 +215,17 @@ async function orders(page: Page) {
         deletionCandidate: false,
         audit,
     }))
-    await page.route('**/api/object/type/orders/detail*', (route) =>
+    await page.route('**/api/object/instance/orders/schema*', (route) =>
         route.fulfill({
             json: {
                 code: 200,
                 msg: '成功',
                 data: {
+                    operations: [],
+                    editable: [],
+                    protectedType: false,
+                    searchable: [],
+                    masked: [],
                     summary: type,
                     definition,
                     release: 1,

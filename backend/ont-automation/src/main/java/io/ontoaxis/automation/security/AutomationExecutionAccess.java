@@ -71,6 +71,17 @@ public class AutomationExecutionAccess {
 	}
 
 	/**
+	 * 订阅行锁内仅使用本地权限与停用事实，外部目录在实际执行前单独复核。
+	 * @param actor 订阅人
+	 * @param definition 发布定义
+	 */
+	public void authorizeSampling(AuthenticatedIdentity actor, AutomationDefinitionDTO definition) {
+		if (this.roleAdmissionLookup.isSuspended(actor.issuer(), actor.subject()))
+			throw denied("SUSPENDED");
+		verify(actor, definition, this.authorizationDataProvider.loadAuthorization(actor));
+	}
+
+	/**
 	 * 后台执行及审核回调必须使用原申请人，不能复用审核人的请求授权。
 	 * @param actor 固定执行人
 	 * @param definition 固定版本的规则
@@ -110,9 +121,16 @@ public class AutomationExecutionAccess {
 		};
 		if (!allowed)
 			throw denied("SOURCE");
+		if (definition.usesSavedSet() && !permissions.contains("object:set:read"))
+			throw denied("SAVED_SET");
+		if (definition.readsObjectSets() && !permissions.containsAll(OBJECT))
+			throw denied("FUNCTION_OBJECT_SET");
 		if ((!definition.functionId().isEmpty() || definition.includes("FUNCTION"))
 				&& !permissions.containsAll(FUNCTION))
 			throw denied("FUNCTION");
+		if (definition.includes("AGENT") && !permissions
+			.containsAll(Set.of("aip:agent:read", "aip:agent:execute", "system:llm-provider:execute")))
+			throw denied("AGENT");
 		if ((!definition.actionId().isEmpty() || definition.includes("ACTION")) && !permissions.containsAll(ACTION))
 			throw denied("ACTION");
 		LOG.trace("自动化执行授权通过 triggerType={}", definition.triggerType());
@@ -131,6 +149,8 @@ public class AutomationExecutionAccess {
 		Set<String> sources = new java.util.HashSet<>();
 		if (grant.permissions().containsAll(OBJECT))
 			sources.add("OBJECT");
+		if (grant.permissions().contains("object:set:read"))
+			sources.add("SET");
 		if (grant.permissions().contains("dataset:definition:read"))
 			sources.add("DATASET");
 		return Set.copyOf(sources);

@@ -76,9 +76,9 @@ public class SourceFileMetadataService {
 	/** 按当前身份过滤后分页。 */
 	@Transactional(readOnly = true)
 	public AccessPage<SourceFileDTO> list(AuthenticatedIdentity actor, String query, String folderId,
-			boolean allFolders, int page, int size) {
+			boolean allFolders, boolean pdfOnly, int page, int size) {
 		var data = files().search(actor.issuer(), actor.subject(), query.strip(),
-				allFolders ? null : folder(actor, folderId), allFolders, PageRequest.of(page - 1, size));
+				allFolders ? null : folder(actor, folderId), allFolders, pdfOnly, PageRequest.of(page - 1, size));
 		return new AccessPage<>(data.map(OntSourceFile::view).getContent(), data.getTotalElements());
 	}
 
@@ -148,9 +148,9 @@ public class SourceFileMetadataService {
 
 	private void validateName(String name) {
 		if (name == null || name.length() > 180 || !name.equals(name.strip()) || name.startsWith(".")
-				|| !name.toLowerCase(Locale.ROOT).matches(".+\\.(csv|txt|md)")
+				|| !name.toLowerCase(Locale.ROOT).matches(".+\\.(csv|txt|md|pdf)")
 				|| name.matches("(?s).*[\\\\/:*?\"<>|\\p{Cc}\\p{Cf}].*"))
-			throw new BusinessException(400, "INVALID_FILENAME", "请选择名称合法的 CSV、TXT 或 Markdown 原件");
+			throw new BusinessException(400, "INVALID_FILENAME", "请选择名称合法的 CSV、TXT、Markdown 或 PDF 原件");
 	}
 
 	private String folder(AuthenticatedIdentity actor, String folderId) {

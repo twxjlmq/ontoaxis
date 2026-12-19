@@ -76,18 +76,23 @@ class ObjectSyncServiceTest {
 	private final ObjectSyncRunDTO active = run("RUNNING");
 
 	private ObjectSyncRunDTO run(String status) {
-		return new ObjectSyncRunDTO(id, read, type, 1, dataset, 3, false, "", status, Instant.EPOCH, null, 0, 0, 0, 0,
-				List.of(), null);
+		return run(status, false, "", "");
+	}
+
+	private ObjectSyncRunDTO run(String status, boolean preview, String field, String value) {
+		return new ObjectSyncRunDTO(id, read, type, 1, dataset, 3, preview, "", status, Instant.EPOCH, null, 0, 0, 0, 0,
+				field, value, List.of(), null);
 	}
 
 	@BeforeEach
 	void prepare() {
 		var summary = mock(ObjectTypeSummaryDTO.class);
 		when(summary.version()).thenReturn(1L);
-		when(types.get(actor, type)).thenReturn(summary);
+		when(types.loadTypeSummary(actor, type)).thenReturn(summary);
 		when(types.definition(summary, 1)).thenReturn(definition);
 		when(runs.lock(type, id)).thenReturn(active);
-		when(runs.finish(eq(actor), eq(type), eq(id), any(), any())).thenAnswer(call -> run(call.getArgument(3)));
+		when(runs.finish(eq(actor), eq(type), eq(id), any(), any(), any()))
+			.thenAnswer(call -> run(call.getArgument(3)));
 		when(datasets.columns(actor, dataset, 3)).thenReturn(List.of(new DatasetColumnDTO("id", "integer", "")));
 	}
 
@@ -107,7 +112,7 @@ class ObjectSyncServiceTest {
 	@Test
 	void normalizesBatchesAndCommitsAfterCompleteRead() {
 		twoBatches("2", true);
-		assertThat(service.run(actor, type, 1, id, false, "").status()).isEqualTo("SUCCEEDED");
+		assertThat(service.syncObjects(actor, type, 1, id, false, "").status()).isEqualTo("SUCCEEDED");
 		verify(runs).stage(actor, id, "key", List.of(Map.of("key", "1")), 0);
 		verify(runs).stage(actor, id, "key", List.of(Map.of("key", "2")), 1);
 		verify(authorization).requireExecution(actor);
@@ -117,16 +122,89 @@ class ObjectSyncServiceTest {
 	@Test
 	void truncationDoesNotInferDeletionOrPublishStaging() {
 		twoBatches("2", false);
-		assertThat(service.run(actor, type, 1, id, false, "").status()).isEqualTo("FAILED");
+		assertThat(service.syncObjects(actor, type, 1, id, false, "").status()).isEqualTo("FAILED");
 		verify(runs, never()).publish(any(), any(), any(), anyInt());
+	}
+
+	/** 上一次的整数边界参与本次读取，跨批取最大值，提交实例之后才写进度。 */
+	@Test
+	void commitsIncrementalBoundaryAfterPublishingAllBatches() {
+		var incremental = run("RUNNING", false, "id", "");
+		when(runs.lock(type, id)).thenReturn(incremental);
+		when(runs.lowerBound(type, 1, definition, "id")).thenReturn("1");
+		twoBatches("25", true);
+		service.syncObjects(actor, type, 1, id, false, "", "id");
+		verify(datasets).readBatches(eq(actor), eq(dataset),
+				eq(DatasetQueryDTO.incremental(3, "id", "1", 147_005, read)), eq(87), any());
+		var order = org.mockito.Mockito.inOrder(types, runs);
+		order.verify(types).lockStatus(actor, type);
+		order.verify(runs).lowerBound(type, 1, definition, "id");
+		order.verify(runs).start(actor, type, 1, definition, id, false, "", "id");
+		order.verify(runs).publish(actor, incremental, definition, 2);
+		order.verify(runs).finish(actor, type, id, "SUCCEEDED", List.of(), "25");
+	}
+
+	/** 无新数据的增量运行延续原值，不能把进度退回首次读取。 */
+	@Test
+	void emptyIncrementalReadKeepsPreviousBoundary() {
+		when(runs.lock(type, id)).thenReturn(run("RUNNING", false, "id", ""));
+		when(runs.lowerBound(type, 1, definition, "id")).thenReturn("50");
+		when(datasets.readBatches(eq(actor), eq(dataset), any(), eq(87), any()))
+			.thenReturn(new DatasetReadDTO(read, 0, true, List.of()));
+		service.syncObjects(actor, type, 1, id, false, "", "id");
+		verify(runs).finish(actor, type, id, "SUCCEEDED", List.of(), "50");
+	}
+
+	/** 预览计算相同窗口的差异，绝不把候选边界记为已提交。 */
+	@Test
+	void incrementalPreviewNeverAdvancesBoundary() {
+		when(runs.lock(type, id)).thenReturn(run("RUNNING", true, "id", ""));
+		when(runs.lowerBound(type, 1, definition, "id")).thenReturn("");
+		twoBatches("25", true);
+		service.syncObjects(actor, type, 1, id, true, "", "id");
+		verify(datasets).readBatches(eq(actor), eq(dataset), argThat(query -> query.incremental() && query.preview()
+				&& query.field().equals("id") && query.value().isEmpty()), eq(87), any());
+		verify(runs).finish(actor, type, id, "SUCCEEDED", List.of(), "");
+	}
+
+	/** 已有部分暂存时，后续批次越过下界也要整体失败。 */
+	@Test
+	void invalidIncrementalBatchDoesNotCommitEarlierProgress() {
+		when(runs.lock(type, id)).thenReturn(run("RUNNING", false, "id", ""));
+		when(runs.lowerBound(type, 1, definition, "id")).thenReturn("1");
+		twoBatches("0", true);
+		assertThat(service.syncObjects(actor, type, 1, id, false, "", "id").status()).isEqualTo("FAILED");
+		verify(runs).stage(actor, id, "key", List.of(Map.of("key", "1")), 0);
+		verify(runs, never()).publish(any(), any(), any(), anyInt());
+		verify(runs).finish(eq(actor), eq(type), eq(id), eq("FAILED"), any(), eq(""));
+	}
+
+	/** 幂等重放和失败重试都不能更改增量列或切换为全量。 */
+	@Test
+	void retriesAndReplaysKeepOriginalCursorField() {
+		var failed = run("FAILED", false, "id", "");
+		String next = UUID.randomUUID().toString();
+		when(runs.find(type, id)).thenReturn(Optional.of(failed));
+		assertThat(service.syncObjects(actor, type, 1, id, false, "", "id")).isEqualTo(failed);
+		for (String field : List.of("", "other")) {
+			assertThatThrownBy(() -> service.syncObjects(actor, type, 1, id, false, "", field))
+				.hasMessageContaining("同步参数");
+			assertThatThrownBy(() -> service.syncObjects(actor, type, 1, next, false, id, field))
+				.hasMessageContaining("仅可重试");
+		}
+		verifyNoInteractions(datasets);
+		when(runs.lowerBound(type, 1, definition, "id")).thenReturn("3");
+		assertThat(transactions.begin(actor, type, 1, next, false, id, "id").lowerBound()).isEqualTo("3");
+		verify(runs).start(actor, type, 1, definition, next, false, id, "id");
 	}
 
 	@Test
 	void mappingErrorUsesAbsoluteRowWithoutSourceValue() {
 		twoBatches("sensitive-value", true);
-		assertThat(service.run(actor, type, 1, id, false, "").status()).isEqualTo("FAILED");
+		assertThat(service.syncObjects(actor, type, 1, id, false, "").status()).isEqualTo("FAILED");
 		verify(runs).finish(eq(actor), eq(type), eq(id), eq("FAILED"), argThat(
-				issues -> issues.getFirst().contains("第 2 行") && !issues.getFirst().contains("sensitive-value")));
+				issues -> issues.getFirst().contains("第 2 行") && !issues.getFirst().contains("sensitive-value")),
+				eq(""));
 		verify(runs, never()).publish(any(), any(), any(), anyInt());
 	}
 
@@ -134,8 +212,8 @@ class ObjectSyncServiceTest {
 	void authorizationRevocationPreventsPublicationAndCleansStaging() {
 		twoBatches("2", true);
 		doThrow(new BusinessException(403, "DENIED", "授权已失效")).when(authorization).requireExecution(actor);
-		assertThatThrownBy(() -> service.run(actor, type, 1, id, false, "")).hasMessage("授权已失效");
-		verify(runs).finish(actor, type, id, "FAILED", List.of("授权已失效"));
+		assertThatThrownBy(() -> service.syncObjects(actor, type, 1, id, false, "")).hasMessage("授权已失效");
+		verify(runs).finish(actor, type, id, "FAILED", List.of("授权已失效"), "");
 		verify(runs, never()).publish(any(), any(), any(), anyInt());
 	}
 
@@ -162,16 +240,16 @@ class ObjectSyncServiceTest {
 		order.verify(types).lockStatus(actor, type);
 		order.verify(runs).recoverInterrupted(type);
 		order.verify(runs).find(type, interrupted);
-		order.verify(runs).start(actor, type, 1, definition, id, false, interrupted);
+		order.verify(runs).start(actor, type, 1, definition, id, false, interrupted, "");
 	}
 
 	@Test
 	void replaysExactRequestOnlyAndRejectsRetryOfSuccess() {
 		var success = run("SUCCEEDED");
 		when(runs.find(type, id)).thenReturn(Optional.of(success));
-		assertThat(service.run(actor, type, 1, id, false, "")).isEqualTo(success);
-		assertThatThrownBy(() -> service.run(actor, type, 1, id, true, "")).hasMessageContaining("同步参数");
-		assertThatThrownBy(() -> service.run(actor, type, 1, UUID.randomUUID().toString(), false, id))
+		assertThat(service.syncObjects(actor, type, 1, id, false, "")).isEqualTo(success);
+		assertThatThrownBy(() -> service.syncObjects(actor, type, 1, id, true, "")).hasMessageContaining("同步参数");
+		assertThatThrownBy(() -> service.syncObjects(actor, type, 1, UUID.randomUUID().toString(), false, id))
 			.hasMessageContaining("仅可重试");
 		verifyNoInteractions(datasets);
 	}

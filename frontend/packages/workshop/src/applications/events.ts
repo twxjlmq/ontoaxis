@@ -12,13 +12,34 @@ export const events = {
     COLLAPSE: '折叠分区',
 } satisfies Record<WorkshopEvent['kind'], string>
 
+export const agentOutputPrefix = '$output.'
+export function selectionTargets(w: Widget): Array<[string, string]> {
+    if (w.kind === 'OBJECT_SELECTOR' && w.selection)
+        return [[w.selection, w.id]]
+    if (w.kind !== 'AGENT') return []
+    return Object.entries(w.bindings)
+        .filter(([, expression]) => expression.startsWith(agentOutputPrefix))
+        .map(([name, expression]) => [
+            expression.slice(agentOutputPrefix.length),
+            w.id + ':' + name,
+        ])
+}
+export function usesFunctionVariable(w: Widget, id: string, objectSet = false) {
+    const key = (objectSet ? '$set.' : '$var.') + id
+    return (
+        Object.values(w.bindings).includes(key) ||
+        [w.analysis, ...(w.analysis?.layers ?? [])].some(
+            (layer) =>
+                layer?.function &&
+                Object.values(layer.function.bindings).includes(key)
+        )
+    )
+}
 export function functionInput(d: Definition, v: Variable) {
     return d.pages.some((p) =>
         p.sections.some((s) =>
             s.widgets.some(
-                (w) =>
-                    w.kind === 'FUNCTION' &&
-                    Object.values(w.bindings).includes('$var.' + v.id)
+                (w) => w.kind !== 'AGENT' && usesFunctionVariable(w, v.id)
             )
         )
     )
@@ -72,6 +93,19 @@ export function stepsFor(w: Widget) {
 }
 
 export function validateEvents(d: Definition, w: Widget): string {
+    if (w.resultVariable) {
+        const variable = d.variables.find((v) => v.id === w.resultVariable)
+        if (
+            (w.kind !== 'FUNCTION' && w.kind !== 'AGENT') ||
+            (w.kind === 'AGENT' &&
+                (variable?.kind !== 'STRING' ||
+                    usesFunctionVariable(w, w.resultVariable))) ||
+            !variable ||
+            !['NUMBER', 'STRING', 'BOOLEAN'].includes(variable.kind) ||
+            !isWritable(d, variable)
+        )
+            return '请选择有效的函数结果变量'
+    }
     if (!w.buttons) return validateSteps(d, w.events ?? [])
     for (const button of w.buttons) {
         const reason = validateSteps(d, button.events)

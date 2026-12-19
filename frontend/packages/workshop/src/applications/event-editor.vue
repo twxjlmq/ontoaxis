@@ -136,17 +136,23 @@ const { definition, kind } = defineProps<{
 }>()
 const disabled = useFormDisabled()
 const title = computed(() =>
-    kind === 'TABLE'
-        ? '选中行时'
-        : kind === 'ACTION'
-          ? '动作成功后'
-          : kind === 'BUTTON' || kind === 'BUTTON_GROUP'
-            ? '点击时'
-            : kind === 'LIST' ||
-                kind === 'OBJECT_PICKER' ||
-                kind === 'OBJECT_SELECTOR'
-              ? '选择变化时'
-              : '值变化时'
+    kind === 'AGENT'
+        ? '助手答复后'
+        : kind === 'FUNCTION'
+          ? '函数成功后'
+          : kind === 'TABLE'
+            ? '选中行时'
+            : kind === 'ACTION'
+              ? '动作成功后'
+              : kind === 'BUTTON' || kind === 'BUTTON_GROUP'
+                ? '点击时'
+                : kind === 'XY' ||
+                    kind === 'PIE' ||
+                    kind === 'LIST' ||
+                    kind === 'OBJECT_PICKER' ||
+                    kind === 'OBJECT_SELECTOR'
+                  ? '选择变化时'
+                  : '值变化时'
 )
 const conditions = computed(() =>
     definition.variables.filter((v) => v.kind === 'BOOLEAN')

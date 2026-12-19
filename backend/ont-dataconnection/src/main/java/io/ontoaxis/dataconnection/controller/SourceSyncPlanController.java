@@ -2,6 +2,7 @@ package io.ontoaxis.dataconnection.controller;
 
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.dataconnection.dto.SourceSyncPlanDTO;
 import io.ontoaxis.dataconnection.service.impl.SourceSyncPlanService;
 import io.ontoaxis.dataconnection.vo.SaveSourceSyncPlanVO;
 import io.ontoaxis.dataconnection.vo.SourceSyncPlanVO;
@@ -54,11 +55,13 @@ public class SourceSyncPlanController {
 	@GetMapping
 	@RequiresPermission(value = "dataconnection:data-source:execute", label = "预览与同步来源数据")
 	@Operation(operationId = "sourceSyncPlan", summary = "查看定时同步计划")
-	public DataResponse<SourceSyncPlanVO> get(@Parameter(description = "数据源标识") @PathVariable String id,
+	public DataResponse<SourceSyncPlanVO> getSourceSyncPlan(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Parameter(description = "接口标识") @RequestParam(required = false) String endpointId,
 			@Parameter(description = "接口当前版本") @RequestParam(defaultValue = "0") long endpointVersion) {
-		return DataResponse.success(SourceSyncPlanVO.fromDTO(sourceSyncPlanService
-			.get(currentIdentityProvider.getCurrentIdentity(), id, endpointId, endpointVersion)));
+		SourceSyncPlanDTO sourceSyncPlanResult = sourceSyncPlanService
+			.getSourceSyncPlan(currentIdentityProvider.getCurrentIdentity(), id, endpointId, endpointVersion);
+		SourceSyncPlanVO response = SourceSyncPlanVO.fromDTO(sourceSyncPlanResult);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -72,9 +75,11 @@ public class SourceSyncPlanController {
 	@Operation(operationId = "saveSourceSyncPlan", summary = "保存或停用定时同步计划")
 	public DataResponse<SourceSyncPlanVO> save(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Valid @RequestBody SaveSourceSyncPlanVO body) {
-		return DataResponse.success(SourceSyncPlanVO.fromDTO(sourceSyncPlanService.configure(
-				currentIdentityProvider.getCurrentIdentity(), id, body.endpointId(), body.sourceVersion(),
-				body.endpointVersion(), body.version(), body.intervalMinutes(), body.enabled())));
+		SourceSyncPlanDTO sourceSyncPlan = sourceSyncPlanService.configure(currentIdentityProvider.getCurrentIdentity(),
+				id, body.endpointId(), body.sourceVersion(), body.endpointVersion(), body.version(),
+				body.intervalMinutes(), body.enabled());
+		SourceSyncPlanVO response = SourceSyncPlanVO.fromDTO(sourceSyncPlan);
+		return DataResponse.success(response);
 	}
 
 }

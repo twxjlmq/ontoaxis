@@ -1,5 +1,7 @@
 package io.ontoaxis.core.security.authorization;
 
+import java.util.Set;
+
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 
@@ -17,5 +19,14 @@ public interface AuthorizationDataProvider {
 	 * @return 当前生效的角色、权限及数据范围配置
 	 */
 	EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity);
+
+	/**
+	 * 查询直接分配和群组映射的有效角色主键。未提供稳定标识时不得用角色编码代替。
+	 * @param identity 已验证身份
+	 * @return 当前生效的角色主键集合
+	 */
+	default Set<String> effectiveRoleIds(AuthenticatedIdentity identity) {
+		return Set.of();
+	}
 
 }

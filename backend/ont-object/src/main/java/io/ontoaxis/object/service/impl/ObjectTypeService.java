@@ -18,6 +18,7 @@ import io.ontoaxis.object.dto.ObjectPropertyDTO;
 import io.ontoaxis.object.dto.ObjectTypeDefinitionDTO;
 import io.ontoaxis.object.dto.ObjectTypeDetailDTO;
 import io.ontoaxis.object.dto.ObjectTypeSummaryDTO;
+import io.ontoaxis.object.dto.ObjectTypeVersionDTO;
 import io.ontoaxis.object.enums.ObjectTypeStatus;
 import io.ontoaxis.object.enums.ObjectTypeVisibility;
 import io.ontoaxis.object.repository.impl.JooqObjectTypeRepository;
@@ -72,17 +73,19 @@ public class ObjectTypeService {
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public ObjectTypeDetailDTO detail(AuthenticatedIdentity actor, String id, long release) {
 
-		ObjectTypeSummaryDTO type = this.objectTypeRepository.get(actor, id);
+		ObjectTypeSummaryDTO type = this.objectTypeRepository.loadTypeSummary(actor, id);
 		long selected = release == 0 ? type.version() : release;
-		return new ObjectTypeDetailDTO(type, selected, this.objectTypeRepository.definition(type, selected),
-				this.objectTypeRepository.versions(type), this.objectTypeRepository.references(actor, id));
+		ObjectTypeDefinitionDTO definition = this.objectTypeRepository.definition(type, selected);
+		List<ObjectTypeVersionDTO> versions = this.objectTypeRepository.versions(type);
+		List<String> references = this.objectTypeRepository.references(actor, id);
+		return new ObjectTypeDetailDTO(type, selected, definition, versions, references);
 	}
 
 	/** 新建请求不携带已有版本。 */
 	public ObjectTypeDetailDTO create(AuthenticatedIdentity actor, long version, ObjectTypeDefinitionDTO definition) {
 		if (version != 0)
 			throw new BusinessException(422, "INVALID_TYPE_VERSION", "新建类型版本必须为零");
-		return save(actor, null, version, definition);
+		return saveObjectType(actor, null, version, definition);
 	}
 
 	/** 绑定、替换和移除数据集均由需来源功能权限的入口调用。 */
@@ -99,7 +102,7 @@ public class ObjectTypeService {
 
 	private ObjectTypeDetailDTO edit(AuthenticatedIdentity actor, String id, long version,
 			ObjectTypeDefinitionDTO definition, boolean standalone) {
-		ObjectTypeSummaryDTO type = this.objectTypeRepository.get(actor, id);
+		ObjectTypeSummaryDTO type = this.objectTypeRepository.loadTypeSummary(actor, id);
 		if (type.version() != version)
 			throw new BusinessException(409, "STALE_OBJECT_TYPE", "对象类型已变更，请刷新后重试");
 		ObjectTypeDefinitionDTO previous = this.objectTypeRepository.definition(type, version);
@@ -107,10 +110,10 @@ public class ObjectTypeService {
 			throw new BusinessException(422, "BOUND_OBJECT_TYPE", "已绑定数据集的类型必须通过来源映射入口修改");
 		if (!"EXPERIMENTAL".equals(previous.status()))
 			ObjectTypeCompatibilityUtils.check(previous, definition);
-		return save(actor, type.id(), version, definition);
+		return saveObjectType(actor, type.id(), version, definition);
 	}
 
-	private ObjectTypeDetailDTO save(AuthenticatedIdentity actor, String id, long version,
+	private ObjectTypeDetailDTO saveObjectType(AuthenticatedIdentity actor, String id, long version,
 			ObjectTypeDefinitionDTO definition) {
 		LOG.debug("试跑待保存对象映射 typeId={} version={} revision={}", id, version, definition.revision());
 		ObjectMappingPreviewDTO result = preview(actor, definition);

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { syncDataset, chooseCursor } from './fixtures/sync'
+import { expect, test, type Page } from './fixtures/browser'
 import { configurationWorkspace } from './fixtures/configuration'
 
 const now = '2026-12-18T08:00:00Z'
@@ -79,6 +80,8 @@ const run = {
     revision: 2,
     preview: true,
     retryOf: '',
+    cursorField: '',
+    cursorValue: '',
     status: 'SUCCEEDED',
     startedAt: now,
     finishedAt: now,
@@ -90,9 +93,10 @@ const run = {
     audit,
 }
 
-async function workspace(page: Page, readOnly = false) {
+async function workspace(page: Page, readOnly = false, withSets = false) {
     page.setDefaultTimeout(5000)
-    await configurationWorkspace(page, readOnly)
+    await configurationWorkspace(page, readOnly, false, withSets)
+    await syncDataset(page)
     const queries: string[] = []
     const runs: (typeof run)[] = []
     let schedule = {
@@ -112,6 +116,16 @@ async function workspace(page: Page, readOnly = false) {
             case 'instance/types':
             case 'type/list':
                 return respond({ items: [summary], total: 1 })
+            case 'instance/people/schema':
+                return respond({
+                    summary,
+                    definition,
+                    operations: [],
+                    editable: [],
+                    protectedType: false,
+                    searchable: definition.properties.map((p) => p.code),
+                    masked: [],
+                })
             case 'type/people/detail':
                 return respond({
                     summary,
@@ -152,6 +166,12 @@ async function workspace(page: Page, readOnly = false) {
                     id: body.runId,
                     preview: body.preview,
                     retryOf: body.retryOf,
+                    missing: body.cursorField ? 0 : 2,
+                    cursorField: body.cursorField,
+                    cursorValue:
+                        body.cursorField && !body.preview
+                            ? '9223372036854775807'
+                            : '',
                 })
                 return respond(runs[0])
             }
@@ -322,4 +342,257 @@ test('查询失败时可重试，筛选无结果后可以清空并恢复', async
     await page.getByRole('button', { name: '执行搜索' }).click()
     await expect(title).toBeVisible()
     expect(queries).toHaveLength(2)
+})
+
+test('保存动态和静态集合，修改后读取固定历史版本，读取失败时不扩大查询范围', async ({
+    page,
+}) => {
+    const { queries } = await workspace(page, false, true)
+    const ok = (data: unknown) => ({ json: { code: 200, msg: '成功', data } })
+    type Input = {
+        name: string
+        description: string
+        version: number
+        typeId: string
+        kind: string
+        ids: string[]
+        query: Record<string, unknown>
+    }
+    const writes: Input[] = []
+    function detail(row: Input, id: string) {
+        const { ids, query, ...info } = row
+        return {
+            summary: { ...info, id, version: info.version + 1, audit },
+            ids,
+            query:
+                row.kind === 'DYNAMIC'
+                    ? query
+                    : {
+                          ...query,
+                          expression: [
+                              {
+                                  operator: 'MATCH',
+                                  ids,
+                                  filters: [],
+                                  search: '',
+                              },
+                          ],
+                      },
+        }
+    }
+    const saved = new Map<string, ReturnType<typeof detail>[]>()
+    let failed = false
+    await page.route('**/api/object/set/**', (r) => {
+        const req = r.request(),
+            url = new URL(req.url())
+        const parts = url.pathname.split('/'),
+            op = parts.at(-1),
+            id = parts.at(-2) || ''
+        if (op === 'list') {
+            expect(url.searchParams.get('typeId')).toBe('people')
+            return r.fulfill(
+                ok({
+                    items: [...saved.values()].map(
+                        (entries) => entries[0].summary
+                    ),
+                    total: saved.size,
+                })
+            )
+        }
+        if (op === 'create' || op === 'update') {
+            const input = req.postDataJSON()
+            const key = op === 'create' ? input.kind : id
+            const next = detail(input, key)
+            writes.push(input)
+            saved.set(key, [next, ...(saved.get(key) || [])])
+            return r.fulfill(ok(next))
+        }
+        if (op === 'delete') {
+            expect(req.postDataJSON()).toEqual({ version: 1 })
+            saved.delete(id)
+            return r.fulfill({ json: { code: 200, msg: '成功' } })
+        }
+        const versions = saved.get(id) || []
+        if (op === 'history')
+            return r.fulfill(
+                ok({
+                    items: versions.map((x) => x.summary),
+                    total: versions.length,
+                })
+            )
+        if (op === 'detail') {
+            if (!failed) {
+                failed = true
+                return r.fulfill({ status: 404 })
+            }
+            const version = Number(url.searchParams.get('version'))
+            return r.fulfill(
+                ok(versions.find((x) => x.summary.version === version))
+            )
+        }
+        throw new Error(url.pathname)
+    })
+    const button = (name: string) =>
+        page.getByRole('button', { name, exact: true })
+    await page.goto('/object/explorer')
+    await expect(button('星辰科技')).toBeVisible()
+    const search = page.getByPlaceholder('搜索对象', { exact: true })
+    await search.fill('星辰')
+    await button('执行搜索').click()
+    await button('保存为集合').click()
+    await page.getByPlaceholder('输入集合名称').fill('重点客户')
+    await button('保存集合').click()
+    await expect(page.getByText('集合信息 · 重点客户 · V1')).toBeVisible()
+    expect(writes[0]).toMatchObject({
+        query: { search: '星辰' },
+        kind: 'DYNAMIC',
+        version: 0,
+        ids: [],
+    })
+    await search.fill('科技')
+    await button('执行搜索').click()
+    await button('更新集合').click()
+    await button('保存集合').click()
+    await expect(page.getByText('集合信息 · 重点客户 · V2')).toBeVisible()
+    expect(writes[1]).toMatchObject({ query: { search: '科技' }, version: 1 })
+    await page
+        .locator('.el-select__wrapper')
+        .filter({ has: page.getByRole('combobox', { name: '集合版本' }) })
+        .click()
+    const before = queries.length
+    await page.getByRole('option', { name: /V1/ }).click()
+    await expect(page.getByText(/未能读取集合/)).toBeVisible()
+    expect(queries).toHaveLength(before)
+    await expect(button('星辰科技')).toHaveCount(0)
+    await button('重新读取').click()
+    await expect(search).toHaveValue('星辰')
+    await expect(button('更新集合')).toHaveCount(0)
+    await page
+        .locator('.el-checkbox')
+        .filter({ has: page.getByRole('checkbox', { name: '选择 星辰科技' }) })
+        .click()
+    await button('保存为集合').click()
+    await page.getByPlaceholder('输入集合名称').fill('拜访清单')
+    await button('保存集合').click()
+    await expect(page.getByText('集合信息 · 拜访清单 · V1')).toBeVisible()
+    expect(writes[2]).toMatchObject({
+        kind: 'STATIC',
+        ids: ['first'],
+        query: { search: '', filters: [] },
+    })
+    await expect.poll(() => queries.at(-1)).toContain('"ids":["first"]')
+    await button('添加其他对象').click()
+    await expect.poll(() => queries.at(-1)).not.toContain('"ids"')
+    await expect(
+        page.getByRole('checkbox', { name: '选择 星辰科技' })
+    ).toBeChecked()
+    await button('删除集合').click()
+    await button('确认删除').click()
+    await expect(button('删除集合')).toHaveCount(0)
+    expect(saved.has('STATIC')).toBe(false)
+    await page
+        .locator('.el-select__wrapper')
+        .filter({ has: page.getByRole('combobox', { name: '选择对象集合' }) })
+        .click()
+    await page.getByRole('option', { name: /重点客户/ }).click()
+    await expect(search).toHaveValue('科技')
+})
+test('对象增量按版本列提交，预览不推进，切换列后重试沿用原列', async ({
+    page,
+}) => {
+    const { runs } = await workspace(page)
+    runs.push({
+        ...run,
+        cursorField: 'row_id',
+        status: 'FAILED',
+        preview: false,
+    })
+    await page.goto('/object/explorer')
+    await page.getByRole('button', { name: '对象同步' }).click()
+    await chooseCursor(page, 'row_id')
+    await page.getByRole('button', { name: '预览差异' }).click()
+    await expect(page.getByText('增量预览 · V1')).toBeVisible()
+    expect(runs[0].cursorField).toBe('row_id')
+    await chooseCursor(page, 'changed')
+    await page.getByRole('button', { name: '立即同步' }).click()
+    await expect(page.getByText(/上次预览预计/)).toHaveCount(0)
+    await expect(page.getByText(/按 changed 增量读取/)).toBeVisible()
+    await page.getByRole('button', { name: '取消', exact: true }).click()
+    await page.getByRole('button', { name: '重试', exact: true }).click()
+    await expect(page.getByText(/按 row_id 增量读取/)).toBeVisible()
+    await page.getByRole('button', { name: '开始同步' }).click()
+    await expect(page.getByText('row_id · 9223372036854775807')).toBeVisible()
+    expect(runs[0]).toMatchObject({
+        cursorField: 'row_id',
+        preview: false,
+        retryOf: 'sync-id',
+    })
+    await page.screenshot({
+        path: test.info().outputPath('incremental-object.png'),
+    })
+})
+
+test('仅有浏览权限时使用受限结构，隐藏标题使用实例标识，脱敏列不能排序', async ({
+    page,
+}) => {
+    await workspace(page, true)
+    const queried: string[] = []
+    await page.route('**/api/object/type/**', (route) => {
+        queried.push(route.request().url())
+        return route.abort()
+    })
+    await page.route('**/api/object/instance/people/schema?*', (route) =>
+        route.fulfill({
+            json: {
+                code: 200,
+                msg: '成功',
+                data: {
+                    summary: { ...summary, audit: {} },
+                    definition: {
+                        ...definition,
+                        datasetId: '',
+                        titleProperty: '',
+                        identity: [],
+                        properties: [
+                            { ...definition.properties[1], field: '' },
+                        ],
+                    },
+                    operations: [],
+                    editable: [],
+                    protectedType: true,
+                    masked: ['sales'],
+                    searchable: [],
+                },
+            },
+        })
+    )
+    await page.route('**/api/object/instance/people/query', (route) =>
+        route.fulfill({
+            json: {
+                code: 200,
+                msg: '成功',
+                data: {
+                    items: [
+                        {
+                            ...instance,
+                            title: 'first',
+                            businessKey: '',
+                            properties: { sales: '******' },
+                            audit: {},
+                        },
+                    ],
+                    total: 1,
+                },
+            },
+        })
+    )
+    await page.goto('/object/explorer')
+    await expect(page.getByRole('button', { name: 'first' })).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: '销售金额 · 受限' })
+    ).not.toHaveClass(/is-sortable/)
+    await expect(page.getByText('******', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '对象同步' })).toHaveCount(0)
+    await expect(page.getByText('客户名称')).toHaveCount(0)
+    expect(queried).toEqual([])
 })

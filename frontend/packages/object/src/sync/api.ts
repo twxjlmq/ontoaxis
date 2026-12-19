@@ -21,7 +21,7 @@ const schedulePath = (typeId: string) =>
     '/api/object/instance/' + encodeURIComponent(typeId) + '/schedule'
 export const path = '/object/explorer'
 
-function run(value: unknown): Run {
+function parseSyncRun(value: unknown): Run {
     const r = record(value)
     const status = string(r.status)
     if (
@@ -40,6 +40,8 @@ function run(value: unknown): Run {
         datasetId: string(r.datasetId),
         revision: integer(r.revision),
         preview: boolean(r.preview),
+        cursorField: string(r.cursorField ?? ''),
+        cursorValue: string(r.cursorValue ?? ''),
         retryOf: string(r.retryOf),
         status,
         startedAt: string(r.startedAt),
@@ -58,27 +60,26 @@ export async function fetchRuns(
     page: number,
     signal: AbortSignal
 ) {
-    const r = record(
-        await requestJson(
-            base(typeId) + '/list?pageSize=10&page=' + page,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        base(typeId) + '/list?pageSize=10&page=' + page,
+        undefined,
+        { signal }
     )
-    return { items: list(r.items, run), total: integer(r.total) }
+    const r = record(response)
+    return { items: list(r.items, parseSyncRun), total: integer(r.total) }
 }
 export async function startSync(typeId: string, request: RunRequest) {
-    return run(
-        await requestJson(base(typeId) + '/run', request, { timeoutMs: 240000 })
-    )
+    const response = await requestJson(base(typeId) + '/run', request, {
+        timeoutMs: 240000,
+    })
+    return parseSyncRun(response)
 }
 export async function cancelSync(typeId: string, runId: string) {
-    return run(
-        await requestJson(
-            base(typeId) + '/' + encodeURIComponent(runId) + '/cancel',
-            {}
-        )
+    const response = await requestJson(
+        base(typeId) + '/' + encodeURIComponent(runId) + '/cancel',
+        {}
     )
+    return parseSyncRun(response)
 }
 
 function schedule(value: unknown): Schedule {
@@ -92,10 +93,12 @@ function schedule(value: unknown): Schedule {
     }
 }
 export async function fetchSchedule(typeId: string, signal: AbortSignal) {
-    return schedule(
-        await requestJson(schedulePath(typeId), undefined, { signal })
-    )
+    const response = await requestJson(schedulePath(typeId), undefined, {
+        signal,
+    })
+    return schedule(response)
 }
 export async function saveSchedule(typeId: string, body: ScheduleWrite) {
-    return schedule(await requestJson(schedulePath(typeId) + '/update', body))
+    const response = await requestJson(schedulePath(typeId) + '/update', body)
+    return schedule(response)
 }

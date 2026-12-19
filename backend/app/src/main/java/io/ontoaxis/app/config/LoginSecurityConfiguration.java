@@ -1,5 +1,7 @@
 package io.ontoaxis.app.config;
 
+import io.ontoaxis.mcp.config.McpRequestFilter;
+
 import java.io.IOException;
 import java.util.Optional;
 
@@ -35,6 +37,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
@@ -45,8 +48,8 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
  * 装配本应用的OAuth2登录与安全策略，决定URL边界、安全链顺序及会话/CSRF行为。
  *
  * <p>
- * {@link AdmittedOidcUserService} 完成登录准入，{@link IdentityAdmissionFilter} 逐请求复检。外部 JWT/PAT
- * 尚未实现，独立拒绝链保持默认关闭。通用技术能力由platform提供，准入业务由access实现。
+ * {@link AdmittedOidcUserService} 完成登录准入，{@link IdentityAdmissionFilter} 逐请求复检。 外部
+ * JWT/PAT 走独立的无状态安全链，MCP 仅在明确启用后开放。
  * </p>
  *
  * @author 乌草坡
@@ -70,6 +73,7 @@ public class LoginSecurityConfiguration {
 	/**
 	 * 外部只读接口仅接受受限 Bearer 身份，其他路径默认拒绝。
 	 * @param externalAuthenticationManager 外部凭据验证器
+	 * @param mcpEnabled 与 MCP 服务共用的开关
 	 * @param http 安全配置
 	 * @return 无状态外部安全链
 	 * @throws Exception 安全配置失败
@@ -77,28 +81,38 @@ public class LoginSecurityConfiguration {
 	@Bean
 	@Order(1)
 	SecurityFilterChain externalFilterChain(HttpSecurity http,
-			ExternalAuthenticationManager externalAuthenticationManager) throws Exception {
+			ExternalAuthenticationManager externalAuthenticationManager,
+			@Value("${spring.ai.mcp.server.enabled:false}") boolean mcpEnabled) throws Exception {
+		AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
+			response.setHeader("WWW-Authenticate", "Bearer");
+			writeError(response, 401, "UNAUTHENTICATED");
+		};
 		http.securityMatcher("/api/integration/**", "/mcp", "/mcp/**")
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
 			.requestCache(cache -> cache.requestCache(new NullRequestCache()))
 			.csrf(csrf -> csrf.disable())
-			.oauth2ResourceServer(
-					resource -> resource.authenticationManagerResolver(request -> externalAuthenticationManager)
-						.authenticationEntryPoint((request, response, exception) -> {
-							response.setHeader("WWW-Authenticate", "Bearer");
-							writeError(response, 401, "UNAUTHENTICATED");
-						})
-						.accessDeniedHandler(
-								(request, response, exception) -> writeError(response, 403, "ACCESS_DENIED")))
-			.authorizeHttpRequests(authorize -> authorize
-				.requestMatchers(HttpMethod.GET, "/api/integration/dictionary/{id}/options",
-						"/api/integration/operation-type/options")
-				.access((auth, context) -> new AuthorizationDecision(
-						auth.get() instanceof ExternalAuthentication external && external.isAuthenticated()))
-				.anyRequest()
-				.denyAll())
-			.exceptionHandling(LoginSecurityConfiguration::configureApiErrors);
+			.oauth2ResourceServer(resource -> resource
+				.authenticationManagerResolver(request -> externalAuthenticationManager)
+				.authenticationEntryPoint(unauthorized)
+				.accessDeniedHandler((request, response, exception) -> writeError(response, 403, "ACCESS_DENIED")))
+			.addFilterBefore(
+					new McpRequestFilter(mcpEnabled,
+							(request, response, error) -> writeError(response, 403, error.getMessage())),
+					AuthorizationFilter.class)
+			.authorizeHttpRequests(
+					authorize -> authorize.requestMatchers(HttpMethod.POST, "/mcp")
+						.access((auth, context) -> new AuthorizationDecision(mcpEnabled
+								&& McpRequestFilter.endpoint(context.getRequest())
+								&& auth.get() instanceof ExternalAuthentication external && external.isAuthenticated()))
+						.requestMatchers(HttpMethod.GET, "/api/integration/dictionary/{id}/options",
+								"/api/integration/operation-type/options")
+						.access((auth, context) -> new AuthorizationDecision(
+								auth.get() instanceof ExternalAuthentication external && external.isAuthenticated()))
+						.anyRequest()
+						.denyAll())
+			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized)
+				.accessDeniedHandler((request, response, exception) -> writeError(response, 403, "ACCESS_DENIED")));
 		return http.build();
 	}
 
@@ -161,8 +175,8 @@ public class LoginSecurityConfiguration {
 				.permitAll()
 				.requestMatchers("/api/session/current", "/api/access/**", "/api/system/**", "/api/dataconnection/**",
 						"/api/pipeline/**", "/api/dataset/**", "/api/object/**", "/api/automation/**", "/api/logic/**",
-						"/api/workshop/**", "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html",
-						"/swagger-ui/**")
+						"/api/workshop/**", "/api/wiki/**", "/api/aip/**", "/api/lineage/**", "/v3/api-docs",
+						"/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**")
 				.authenticated()
 				.anyRequest()
 				.denyAll())
@@ -214,7 +228,7 @@ public class LoginSecurityConfiguration {
 	 * @param code 稳定错误编码
 	 * @throws IOException 写入失败
 	 */
-	private static void writeError(HttpServletResponse response, int status, String code) throws IOException {
+	static void writeError(HttpServletResponse response, int status, String code) throws IOException {
 		response.setStatus(status);
 		response.setContentType("application/json;charset=UTF-8");
 		response.setHeader("Cache-Control", "no-store");

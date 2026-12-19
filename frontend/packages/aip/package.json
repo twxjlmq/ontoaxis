@@ -3,7 +3,13 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "exports": "./src/index.ts",
+    "exports": {
+        ".": "./src/index.ts",
+        "./mcp-confirmations": "./src/mcp/index.vue",
+        "./providers": "./src/providers/index.vue",
+        "./studio-chat": "./src/studio/studio-chat.vue",
+        "./observability": "./src/observability/index.vue"
+    },
     "dependencies": {
         "@ontoaxis/contract": "workspace:*",
         "@ontoaxis/web": "workspace:*",

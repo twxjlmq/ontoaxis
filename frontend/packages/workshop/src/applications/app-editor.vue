@@ -17,7 +17,7 @@
                 aria-label="应用名称"
                 maxlength="100"
                 placeholder="应用名称"
-                @keydown.enter="save" />
+                @keydown.enter="saveAppDraft" />
             <strong v-else>{{ definition.name }}</strong>
             <el-tag type="info">
                 {{
@@ -40,7 +40,7 @@
                     <el-button
                         v-if="!release && writable"
                         :disabled="busy || !dirty"
-                        @click="save">
+                        @click="saveAppDraft">
                         保存草稿
                     </el-button>
                     <el-button
@@ -72,7 +72,7 @@
                     <el-button
                         v-else
                         :disabled="busy"
-                        @click="load(0)">
+                        @click="loadAppVersion(0)">
                         返回草稿
                     </el-button>
                     <el-button
@@ -105,7 +105,7 @@
             icon="warning"
             title="应用读取失败">
             <template #extra>
-                <el-button @click="load(0)">重新加载</el-button>
+                <el-button @click="loadAppVersion(0)">重新加载</el-button>
             </template>
         </el-result>
         <el-skeleton
@@ -231,7 +231,7 @@ const dirty = computed(
         JSON.stringify(definition.value) !== saved.value
 )
 onMounted(() => {
-    if (id) void load(0)
+    if (id) void loadAppVersion(0)
 })
 onBeforeUnmount(() => controller.abort())
 const { discard, resolve, canLeave } = useUnsavedChanges(
@@ -253,7 +253,7 @@ async function perform(job: () => Promise<void>) {
         busy.value = false
     }
 }
-function accept(item: Detail, version: number) {
+function applyAppDetail(item: Detail, version: number) {
     if (!version) current.value = item.summary
     snapshot.value = item.summary
     definition.value = item.definition
@@ -262,19 +262,22 @@ function accept(item: Detail, version: number) {
     if (!item.definition.pages.some((p) => p.id === activePage.value))
         activePage.value = item.definition.pages[0]?.id ?? ''
 }
-function load(version: number) {
-    return perform(async () =>
-        accept(
-            await fetchApp(current.value?.id ?? id, version, controller.signal),
-            version
+function loadAppVersion(version: number) {
+    return perform(async () => {
+        const appDetail = await fetchApp(
+            current.value?.id ?? id,
+            version,
+            controller.signal
         )
-    )
+        return applyAppDetail(appDetail, version)
+    })
 }
 async function openVersion(version: number) {
     showVersions.value = false
-    if (version !== release.value && (await canLeave())) await load(version)
+    if (version !== release.value && (await canLeave()))
+        await loadAppVersion(version)
 }
-async function save() {
+async function saveAppDraft() {
     if (!dirty.value) return !!current.value
     const problem = validateDraft(definition.value)
     if (problem) {
@@ -284,7 +287,7 @@ async function save() {
     return perform(async () => {
         const item = await saveApp(definition.value, current.value)
         emit('saved', item.summary.id)
-        accept(item, 0)
+        applyAppDetail(item, 0)
         ElMessage.success('草稿已保存')
     })
 }
@@ -298,10 +301,11 @@ function preparePublish() {
 }
 async function publish() {
     publishing.value = false
-    if (!release.value && !(await save())) return
+    if (!release.value && !(await saveAppDraft())) return
     return perform(async () => {
         if (!current.value) return
-        accept(await publishApp(current.value, release.value), 0)
+        const published = await publishApp(current.value, release.value)
+        applyAppDetail(published, 0)
         emit('saved', current.value.id)
         ElMessage.success('已发布 V' + current.value.release)
     })

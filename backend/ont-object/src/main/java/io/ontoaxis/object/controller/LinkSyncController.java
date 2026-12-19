@@ -4,6 +4,7 @@ import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.object.dto.LinkSyncRunDTO;
 import io.ontoaxis.object.service.impl.LinkSyncService;
 import io.ontoaxis.object.vo.LinkInstanceVO;
 import io.ontoaxis.object.vo.LinkSyncRequestVO;
@@ -54,19 +55,20 @@ public class LinkSyncController {
 	 * 匹配预览或全量同步。
 	 * @param id 关联类型标识
 	 * @param body 写入参数
-	 * @return 匹配预览或全量同步结果
+	 * @return 匹配预览、全量或增量同步结果
 	 */
 	@PostMapping("/{id}/sync")
-	@Operation(operationId = "linkSyncSync", summary = "匹配预览或全量同步")
+	@Operation(operationId = "linkSyncSync", summary = "匹配预览、全量或增量同步")
 	@RequiresPermission(value = "object:link:execute", label = "同步关联实例")
 	@PermissionDependencies({ "object:link:read", "object:type:read", "object:instance:read", "dataset:definition:read",
 			"dataset:definition:execute", "pipeline:flow:read", "dataconnection:data-source:read",
 			"dataconnection:data-source:execute" })
 	public DataResponse<LinkSyncRunVO> sync(@Parameter(description = "关联类型标识") @PathVariable String id,
 			@Valid @RequestBody LinkSyncRequestVO body) {
-		return DataResponse
-			.success(LinkSyncRunVO.from(this.linkSyncService.sync(this.currentIdentityProvider.getCurrentIdentity(), id,
-					body.version(), body.runId(), body.preview())));
+		LinkSyncRunDTO linkSyncRun = this.linkSyncService.sync(this.currentIdentityProvider.getCurrentIdentity(), id,
+				body.version(), body.runId(), body.preview(), body.retryOf(), body.cursorField());
+		LinkSyncRunVO response = LinkSyncRunVO.from(linkSyncRun);
+		return DataResponse.success(response);
 	}
 
 	/**

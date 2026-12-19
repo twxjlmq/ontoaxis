@@ -54,7 +54,7 @@ public class DataSourceService {
 		return this.repository.orElseThrow(() -> new BusinessException(503, "SOURCES_UNAVAILABLE", "数据源存储不可用"));
 	}
 
-	private OntDataSource get(AuthenticatedIdentity actor, String id) {
+	private OntDataSource requireOwnedSource(AuthenticatedIdentity actor, String id) {
 		return sources().findByIdAndIssuerAndSubject(UuidIdentifier.normalize(id), actor.issuer(), actor.subject())
 			.orElseThrow(() -> new BusinessException(404, "SOURCE_MISSING", "数据源不存在"));
 	}
@@ -62,7 +62,7 @@ public class DataSourceService {
 	/** 获取最新详情，始终限定在负责人范围。 */
 	@Transactional(readOnly = true)
 	public DataSourceDTO detail(AuthenticatedIdentity actor, String id) {
-		return view(get(actor, id));
+		return view(requireOwnedSource(actor, id));
 	}
 
 	/**
@@ -123,7 +123,7 @@ public class DataSourceService {
 	 */
 	@Transactional(readOnly = true)
 	public CatalogDTO editableCatalog(AuthenticatedIdentity actor, String id, long version, String connector) {
-		var source = get(actor, id);
+		var source = requireOwnedSource(actor, id);
 		source.checkVersion(version);
 		if (source.isResource() || !view(source).connector().equals(connector))
 			throw new BusinessException(400, "CONNECTOR_CHANGED", "不能更换数据源类型");
@@ -143,7 +143,7 @@ public class DataSourceService {
 	@Transactional
 	public DataSourceDTO update(AuthenticatedIdentity actor, String id, String name, String purpose, long version,
 			CatalogDTO replacement) {
-		var source = get(actor, id);
+		var source = requireOwnedSource(actor, id);
 		source.checkVersion(version);
 		if (replacement != null) {
 			if (source.isResource())
@@ -165,7 +165,7 @@ public class DataSourceService {
 	/** 旧目录重新启用前检查部署配置。 */
 	@Transactional
 	public DataSourceDTO switchEnabled(AuthenticatedIdentity actor, String id, boolean enabled, long version) {
-		var source = get(actor, id);
+		var source = requireOwnedSource(actor, id);
 		source.checkVersion(version);
 		if (enabled && source.connection().connector() == null)
 			this.connections.require(source.connection().catalog());
@@ -180,7 +180,7 @@ public class DataSourceService {
 	/** 测试已保存的非数据库来源前后，检查归属、可用性和版本。 */
 	@Transactional(readOnly = true)
 	public ResourceBindingDTO resource(AuthenticatedIdentity actor, String id, Long version) {
-		var entity = get(actor, id);
+		var entity = requireOwnedSource(actor, id);
 		if (!entity.isResource())
 			throw invalidType();
 		var row = view(entity);
@@ -196,7 +196,8 @@ public class DataSourceService {
 	public DataSourceDTO saveResource(AuthenticatedIdentity actor, String name, String purpose,
 			ResourceBindingDTO binding) {
 		boolean creating = binding.version() == null;
-		var entity = creating ? new OntDataSource(binding.id(), actor, name, purpose) : get(actor, binding.id());
+		var entity = creating ? new OntDataSource(binding.id(), actor, name, purpose)
+				: requireOwnedSource(actor, binding.id());
 		if (!creating) {
 			entity.checkVersion(binding.version());
 			if (!entity.isResource() || !entity.connection().connector().equals(binding.connector()))
@@ -239,7 +240,7 @@ public class DataSourceService {
 	/** 获取当前身份可查询的目录。 */
 	@Transactional(readOnly = true)
 	public CatalogDTO activeCatalog(AuthenticatedIdentity actor, String id) {
-		var entity = get(actor, id);
+		var entity = requireOwnedSource(actor, id);
 		if (entity.isResource())
 			throw invalidType();
 		var source = view(entity);

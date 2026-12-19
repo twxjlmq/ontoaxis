@@ -1,4 +1,5 @@
 export { default as OntIcon } from './icon.vue'
+export { flowAttribution } from './flow-attribution'
 
 export { default as OntListSearch } from './list/list-search.vue'
 export { default as OntListPage } from './list/list-page.vue'

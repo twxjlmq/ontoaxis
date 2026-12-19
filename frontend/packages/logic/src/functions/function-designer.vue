@@ -101,7 +101,7 @@
                 :release="release"
                 :editable="editable"
                 :busy="busy"
-                @run="run" />
+                @run="evaluateFunction" />
         </div>
         <function-settings
             v-if="settings"
@@ -172,7 +172,7 @@ const {
     result,
     dirty,
     load,
-    run,
+    evaluateFunction,
     save,
     publish,
 } = useFunction(id, (savedId) => emit('saved', savedId))

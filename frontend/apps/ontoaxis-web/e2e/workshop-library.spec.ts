@@ -145,3 +145,135 @@ test('组件库搜索、下拉选项和按钮组的独立事件可保存', async
             ],
         })
 })
+
+test('助手组件仅允许回写同类型、未被占用的对象集合', async ({ page: list }) => {
+    await list.setViewportSize({ width: 1560, height: 980 })
+    const context = list.context()
+    await configurationWorkspace(context, false, true)
+    const summary = {
+        id: 'work',
+        name: '工单工作台',
+        description: '',
+        changed: true,
+        release: 0,
+        version: 1,
+        audit: { creator: '小林', createTime: '2026-12-18T00:00:00Z' },
+    }
+    const initial = {
+        name: summary.name,
+        description: '',
+        pages: [
+            {
+                id: 'home',
+                name: '首页',
+                sections: [
+                    { id: 'area', name: '咨询', columns: 2, widgets: [] },
+                ],
+            },
+        ],
+        variables: ['工单集合', '客户集合', '其他工单'].map((name, index) => ({
+            name,
+            id: 'v' + index,
+            kind: 'OBJECT_SET',
+            typeId: index === 1 ? 'customers' : 'tickets',
+            value: '',
+        })),
+    }
+    const agent = {
+        ...summary,
+        id: 'helper',
+        name: '工单助手',
+        release: 1,
+        avatar: '',
+        note: '',
+        changed: false,
+    }
+    const definition = {
+        name: agent.name,
+        description: '',
+        instructions: '查询工单',
+        placeholder: '',
+        temperature: 0,
+        model: 'assistant',
+        providerId: 'p',
+        providerVersion: 0,
+        avatar: '',
+        starters: [],
+        references: [],
+        tools: [],
+        variables: ['工单', '已选'].map((name) => ({
+            name,
+            kind: 'OBJECT_SET',
+            description: '',
+            visible: true,
+            objectTypeId: 'tickets',
+            setId: 's',
+            setVersion: 1,
+            value: '',
+            citationFrom: '工单',
+        })),
+    }
+    const ok = (data: unknown) => ({ json: { code: 200, msg: '成功', data } })
+    let saved: unknown
+    await context.route('**/api/workshop/app/**', (route) => {
+        const action = new URL(route.request().url()).pathname.split('/').pop()
+        if (action === 'list')
+            return route.fulfill(
+                ok({ items: [summary], total: 1, page: 1, pageSize: 20 })
+            )
+        if (action === 'detail')
+            return route.fulfill(ok({ definition: initial, summary }))
+        expect(action).toBe('update')
+        saved = route.request().postDataJSON().definition
+        return route.fulfill(
+            ok({ definition: saved, summary: { ...summary, version: 2 } })
+        )
+    })
+    await context.route('**/api/aip/agent/list*', (route) =>
+        route.fulfill(ok({ items: [agent], total: 1, page: 1, pageSize: 20 }))
+    )
+    await context.route('**/api/aip/agent/helper/detail*', (route) =>
+        route.fulfill(ok({ summary: agent, definition }))
+    )
+    await list.goto('/workshop/apps')
+    const page = await openDesignerTab(list, summary.name)
+    await page
+        .getByRole('button', { name: '添加组件', exact: true })
+        .first()
+        .click()
+    await page
+        .getByRole('dialog', { name: '添加组件' })
+        .getByRole('button', { name: 'AIP Chatbot' })
+        .click()
+    await choose(page, '已发布的助手', agent.name)
+    await choose(page, '工单 · 对象集合输出', '工单集合')
+    const target = page.getByRole('combobox', { name: '已选 · 对象集合输出' })
+    await target.press('ArrowDown')
+    const options = page
+        .locator('#' + (await target.getAttribute('aria-controls')))
+        .getByRole('option')
+    await expect(options).toHaveText(['其他工单'])
+    await options.click()
+    await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+    await expect
+        .poll(() => saved)
+        .toMatchObject({
+            pages: [
+                {
+                    sections: [
+                        {
+                            widgets: [
+                                {
+                                    kind: 'AGENT',
+                                    bindings: {
+                                        工单: '$output.v0',
+                                        已选: '$output.v2',
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        })
+})

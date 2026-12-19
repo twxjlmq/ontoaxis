@@ -3,6 +3,7 @@ package io.ontoaxis.basic.controller;
 import jakarta.validation.Valid;
 
 import io.ontoaxis.basic.capability.RolePermissions;
+import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.service.RoleMemberService;
 import io.ontoaxis.basic.vo.AssignRoleMembersVO;
@@ -84,8 +85,9 @@ public class RoleMemberController {
 			@Valid @RequestBody AssignRoleMembersVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationMetadataContext.requireMatchingTarget(roleId));
-		return DataResponse.success(RoleVO
-			.fromDTO(this.roleMemberService.assignRoleMembers(roleId, request.issuer(), request.subjects(), metadata)));
+		RoleDTO role = this.roleMemberService.assignRoleMembers(roleId, request.issuer(), request.subjects(), metadata);
+		RoleVO response = RoleVO.fromDTO(role);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -104,8 +106,9 @@ public class RoleMemberController {
 			@Valid @RequestBody RoleMemberVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationMetadataContext.requireMatchingTarget(roleId));
-		return DataResponse.success(RoleVO
-			.fromDTO(this.roleMemberService.revokeRoleMember(roleId, request.issuer(), request.subject(), metadata)));
+		RoleDTO role = this.roleMemberService.revokeRoleMember(roleId, request.issuer(), request.subject(), metadata);
+		RoleVO response = RoleVO.fromDTO(role);
+		return DataResponse.success(response);
 	}
 
 }

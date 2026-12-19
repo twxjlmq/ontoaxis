@@ -17,10 +17,10 @@
                     <el-form-item
                         v-for="p in draft.inputs"
                         :key="keyOf(p)"
-                        required>
+                        :required="p.type !== 'OBJECT_SET'">
                         <template #label>
                             <ont-form-label
-                                :label="p.name + ' · ' + types[p.type]"
+                                :label="p.name + ' · ' + inputTypes[p.type]"
                                 :description="p.description" />
                         </template>
                         <value-input
@@ -124,8 +124,8 @@
                         <el-form-item
                             v-for="p in draft.inputs"
                             :key="keyOf(p)"
-                            :label="p.name + ' · ' + types[p.type]"
-                            required>
+                            :label="p.name + ' · ' + inputTypes[p.type]"
+                            :required="p.type !== 'OBJECT_SET'">
                             <value-input
                                 v-model="example.inputs[p.name]"
                                 :label="'测试输入 ' + p.name"
@@ -184,7 +184,7 @@ import {
 } from 'element-plus'
 import { OntIcon, OntFormLabel, usePermissions } from '@ontoaxis/ui'
 import { type Definition, type Result, path } from './api'
-import { keyOf, types, values } from './operators'
+import { keyOf, types, inputTypes, values } from './operators'
 import ValueInput from './value-input.vue'
 defineProps<{
     release: number

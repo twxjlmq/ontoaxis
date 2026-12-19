@@ -20,7 +20,7 @@ public class TaskSchedulingConfiguration {
 
 	/** 同步完成后再等待下一次调度，避免执行积压。 */
 	@Scheduled(fixedDelay = 2000)
-	public void process() {
+	public void runNextTask() {
 		this.worker.runNext();
 	}
 

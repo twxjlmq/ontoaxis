@@ -57,7 +57,9 @@ public final class RoleManagementAuthorization {
 	 * @return 调用者是否覆盖目标有效权限
 	 */
 	public boolean covers(String roleId) {
-		return permissions().containsAll(resource(roleId).permissionCodes());
+		Set<String> current = this.authorizationService.currentPermissions();
+		PermissionResourceDTO role = loadRolePermissions(roleId);
+		return current.containsAll(role.permissionCodes());
 	}
 
 	/**
@@ -65,7 +67,8 @@ public final class RoleManagementAuthorization {
 	 * @return 是否允许委派
 	 */
 	public boolean grant(List<String> codes) {
-		return permissions().containsAll(PermissionDelegationUtils.validatedCodes(codes));
+		Set<String> current = this.authorizationService.currentPermissions();
+		return current.containsAll(PermissionDelegationUtils.validatedCodes(codes));
 	}
 
 	/**
@@ -75,8 +78,8 @@ public final class RoleManagementAuthorization {
 	 */
 	public boolean revoke(String roleId, List<String> codes) {
 		Set<String> existing = new HashSet<>(PermissionDelegationUtils.validatedCodes(codes));
-		existing.retainAll(resource(roleId).permissionCodes());
-		return permissions().containsAll(existing);
+		existing.retainAll(loadRolePermissions(roleId).permissionCodes());
+		return this.authorizationService.currentPermissions().containsAll(existing);
 	}
 
 	/**
@@ -95,23 +98,17 @@ public final class RoleManagementAuthorization {
 	 * @return 是否允许管理成员
 	 */
 	public boolean members(String roleId, String issuer) {
-		PermissionResourceDTO target = resource(roleId);
-		return permissions().containsAll(target.permissionCodes()) && (!target.builtin() || administrator())
+		PermissionResourceDTO target = loadRolePermissions(roleId);
+		return this.authorizationService.currentPermissions().containsAll(target.permissionCodes())
+				&& (!target.builtin() || administrator())
 				&& (issuer == null || this.identityProviders.getObject().isTrustedIssuer(issuer));
-	}
-
-	/**
-	 * @return 当前请求有效权限，不自行刷新
-	 */
-	private Set<String> permissions() {
-		return this.authorizationService.currentPermissions();
 	}
 
 	/**
 	 * @param roleId 目标角色
 	 * @return 模块公开的只读角色事实
 	 */
-	private PermissionResourceDTO resource(String roleId) {
+	private PermissionResourceDTO loadRolePermissions(String roleId) {
 		return this.roleResources.getObject().getResource(roleId);
 	}
 

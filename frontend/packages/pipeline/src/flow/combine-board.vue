@@ -10,7 +10,7 @@
             :disabled="!!problem(draft) || loading || !!error || previewing"
             :maxlength="128"
             @cancel="emit('cancel')"
-            @apply="run('apply')" />
+            @apply="handleCombineAction('apply')" />
         <div class="ont-config">
             <el-form
                 label-position="top"
@@ -204,7 +204,9 @@
                         :loading="previewing"
                         :disabled="!!previewProblem"
                         :disabled-text="previewProblem"
-                        @run="run($event ? 'preview' : 'inspect')"
+                        @run="
+                            handleCombineAction($event ? 'preview' : 'inspect')
+                        "
                         @cancel="cancelPreview" />
                     <div
                         v-if="!target && !join && schemas.length"
@@ -326,7 +328,7 @@ const columns = computed(() => {
 const {
     loading,
     error,
-    run: readInputs,
+    requestLatest: readInputs,
     cancel: cancelInputs,
 } = useFlowRequest()
 
@@ -393,7 +395,7 @@ async function load() {
     if (views.some((view) => !view.fields.length))
         error.value = '请先完成上游节点配置。'
 }
-function run(action: PreviewAction) {
+function handleCombineAction(action: PreviewAction) {
     if (action === 'apply') show('')
     void runBoard(action, draft.value, target.value || props.rule.id)
 }

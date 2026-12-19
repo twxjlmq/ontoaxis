@@ -15,15 +15,20 @@
                 <action-menu
                     v-if="
                         detail &&
+                        (!detail.protectedType ||
+                            detail.operations.length > 0) &&
                         active === 'results' &&
                         canOperate(actionPath, 'execute')
                     "
                     :type-id="type.id"
                     :model="detail.definition"
+                    :policy="detail"
                     @changed="changed" />
                 <el-button
                     v-if="
-                        detail?.definition.datasetId && can('object:sync:read')
+                        detail?.definition.datasetId &&
+                        !detail.protectedType &&
+                        can('object:sync:read')
                     "
                     @click="sync = true">
                     <template #icon>
@@ -60,6 +65,8 @@
                     :type-id="type.id"
                     :definition="detail.definition"
                     :refresh="generation"
+                    :searchable="detail.searchable"
+                    :masked="detail.masked"
                     @open="open" />
             </el-tab-pane>
             <el-tab-pane
@@ -74,7 +81,7 @@
                 <object-view
                     :key="selection.id + ':' + generation"
                     :type-id="type.id"
-                    :current-properties="detail.definition.properties"
+                    :schema="detail"
                     :id="selection.id"
                     @changed="changed" />
             </el-tab-pane>
@@ -103,8 +110,8 @@ import {
 } from 'element-plus'
 import { OntIcon, OntManagementDialog, usePermissions } from '@ontoaxis/ui'
 import { failureMessage } from '@ontoaxis/web'
-import { fetchDetail, type Detail, type Summary } from '../types/api'
-import type { Instance } from './api'
+import { type Summary } from '../types/api'
+import { fetchSchema, type Instance } from './api'
 import ObjectResults from './object-results.vue'
 import ObjectView from './object-view.vue'
 import ActionMenu from '../actions/action-menu.vue'
@@ -112,7 +119,7 @@ import { path as actionPath } from '../actions/api'
 import SyncPanel from '../sync/sync-panel.vue'
 const { type } = defineProps<{ type: Summary }>()
 const { can, canOperate } = usePermissions()
-const detail = ref<Detail>(),
+const detail = ref<Awaited<ReturnType<typeof fetchSchema>>>(),
     error = ref(''),
     active = ref('results'),
     selection = ref<Instance>()
@@ -122,7 +129,7 @@ const controller = new AbortController()
 async function load() {
     error.value = ''
     try {
-        detail.value = await fetchDetail(type.id, 0, controller.signal)
+        detail.value = await fetchSchema(type.id, 0, controller.signal)
     } catch (e) {
         error.value = failureMessage(e)
     }

@@ -1,6 +1,9 @@
 <template>
     <el-select
-        v-if="property.type === 'BOOLEAN' || property.type === 'ENUM'"
+        v-if="
+            property.type === 'BOOLEAN' ||
+            (property.type === 'ENUM' && property.options.length)
+        "
         :model-value="value || undefined"
         clearable
         :aria-label="property.name"
@@ -27,7 +30,7 @@
         :aria-label="property.name"
         @update:model-value="update" />
     <resource-select
-        v-else-if="property.type === 'REFERENCE'"
+        v-else-if="property.type === 'REFERENCE' && property.referenceTypeId"
         :key="property.referenceTypeId"
         :placeholder="'选择' + property.name"
         :value="value || ''"
@@ -39,7 +42,11 @@
         v-model="value"
         clearable
         :aria-label="property.name"
-        :placeholder="'输入' + types[property.type]"
+        :placeholder="
+            property.type === 'REFERENCE'
+                ? '输入关联对象的业务主键'
+                : '输入' + types[property.type]
+        "
         :inputmode="
             property.type === 'INTEGER' || property.type === 'DECIMAL'
                 ? 'decimal'

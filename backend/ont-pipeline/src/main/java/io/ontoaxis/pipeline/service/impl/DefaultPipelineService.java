@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 
 import io.ontoaxis.core.config.DataReadProperties;
 import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.core.inference.TextModelGateway;
+import io.ontoaxis.llm.service.TextModelGateway;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.dataconnection.dto.QueryResultDTO;
@@ -128,7 +128,7 @@ public class DefaultPipelineService implements PipelineService {
 			if (!execute)
 				return new FlowPreviewDTO(flow.fields(), flow.sql(), List.of(), false, started, List.of(), List.of(),
 						List.of(), 0);
-			return readSample(actor, flow, started).preview();
+			return readPreviewRows(actor, flow, started).preview();
 		}
 		catch (BusinessException ex) {
 			if (!"INVALID_FLOW".equals(ex.code()))
@@ -144,11 +144,11 @@ public class DefaultPipelineService implements PipelineService {
 				node -> this.dataConnectionService.resolve(actor, node.sourceId(), node.tableId(), live), this.models);
 	}
 
-	private FlowRead readSample(AuthenticatedIdentity actor, CompiledFlow flow, Instant started) {
-		return read(actor, flow, flow.inference() == null ? 20 : 3, started);
+	private FlowRead readPreviewRows(AuthenticatedIdentity actor, CompiledFlow flow, Instant started) {
+		return queryFlowRows(actor, flow, flow.inference() == null ? 20 : 3, started);
 	}
 
-	private FlowRead read(AuthenticatedIdentity actor, CompiledFlow flow, int limit, Instant started) {
+	private FlowRead queryFlowRows(AuthenticatedIdentity actor, CompiledFlow flow, int limit, Instant started) {
 		LOG.debug("执行清洗查询 sources={} parameters={} limit={}", flow.sources().size(), flow.parameters().size(), limit);
 		QueryResultDTO result = this.dataConnectionService.query(actor, flow.sources(), flow.readSql(),
 				flow.parameters(), limit);
@@ -177,28 +177,44 @@ public class DefaultPipelineService implements PipelineService {
 		if (query.limit() < 1 || query.limit() > 500
 				|| (query.field() != null && !query.field().isEmpty() && query.value() == null))
 			throw new BusinessException(400, "INVALID_FLOW_INPUT", "读取范围或筛选参数无效");
-		Execution execution = run(actor, plan.flowId(), plan.release(), plan.outputId(), plan,
-				(flow, started) -> read(actor, flow.select(query), query.limit(), started));
-		return result(execution);
+		Execution execution = executePublishedFlow(actor, plan.flowId(), plan.release(), plan.outputId(), plan,
+				(flow, started) -> {
+					CompiledFlow selected = flow.select(query);
+					return queryFlowRows(actor, selected, query.limit(), started);
+				});
+		return requireAcceptedResult(execution);
 	}
 
 	@Override
 	public PipelineResultDTO executeBatches(AuthenticatedIdentity actor, PipelinePlanDTO plan, String field,
 			String value, int batchSize, int maxRows, Consumer<List<List<String>>> consumer) {
+		return batches(actor, plan, field, value, batchSize, maxRows, consumer, false);
+	}
+
+	@Override
+	public PipelineResultDTO executeIncremental(AuthenticatedIdentity actor, PipelinePlanDTO plan, String field,
+			String value, int batchSize, int maxRows, Consumer<List<List<String>>> consumer) {
+		return batches(actor, plan, field, value, batchSize, maxRows, consumer, true);
+	}
+
+	private PipelineResultDTO batches(AuthenticatedIdentity actor, PipelinePlanDTO plan, String field, String value,
+			int batchSize, int maxRows, Consumer<List<List<String>>> consumer, boolean incremental) {
 		if (batchSize < 1 || batchSize > 500 || maxRows < 1 || maxRows > this.dataReadProperties.maxRows()
 				|| consumer == null || (field != null && !field.isBlank() && value == null))
 			throw new BusinessException(400, "INVALID_FLOW_INPUT", "分批读取范围或筛选参数无效");
-		return result(run(actor, plan.flowId(), plan.release(), plan.outputId(), plan, (compiled, started) -> {
-			CompiledFlow flow = compiled.filtered(field, value);
-			FlowBatchReceiver batches = new FlowBatchReceiver(flow, started, consumer);
-			LOG.debug("分批执行清洗查询 sources={} batchSize={} maxRows={}", flow.sources().size(), batchSize, maxRows);
-			boolean truncated = this.dataConnectionService.queryBatches(actor, flow.sources(), flow.readSql(),
-					flow.parameters(), batchSize, maxRows, batches);
-			return batches.finish(truncated);
-		}));
+		Execution execution = executePublishedFlow(actor, plan.flowId(), plan.release(), plan.outputId(), plan,
+				(compiled, started) -> {
+					CompiledFlow flow = incremental ? compiled.window(field, value) : compiled.filtered(field, value);
+					FlowBatchReceiver batches = new FlowBatchReceiver(flow, started, consumer);
+					LOG.debug("分批执行清洗查询 sources={} batchSize={} maxRows={}", flow.sources().size(), batchSize, maxRows);
+					boolean truncated = this.dataConnectionService.queryBatches(actor, flow.sources(), flow.readSql(),
+							flow.parameters(), batchSize, maxRows, batches);
+					return batches.finish(truncated);
+				});
+		return requireAcceptedResult(execution);
 	}
 
-	private PipelineResultDTO result(Execution execution) {
+	private PipelineResultDTO requireAcceptedResult(Execution execution) {
 		if (execution.read().rejected())
 			throw new BusinessException(422, "QUALITY_REJECTED", "质量门禁未通过，请检查管道质量问题");
 		FlowPreviewDTO result = execution.read().preview();
@@ -214,8 +230,9 @@ public class DefaultPipelineService implements PipelineService {
 	 * @return 本次查询的样例和质量结果
 	 */
 	public FlowPreviewDTO previewPublished(AuthenticatedIdentity actor, String id, long release, String outputId) {
-		return run(actor, id, release, outputId, null, (flow, started) -> readSample(actor, flow, started)).read()
-			.preview();
+		Execution execution = executePublishedFlow(actor, id, release, outputId, null,
+				(flow, started) -> readPreviewRows(actor, flow, started));
+		return execution.read().preview();
 	}
 
 	/**
@@ -228,7 +245,7 @@ public class DefaultPipelineService implements PipelineService {
 	 * @param execute 有界读取操作
 	 * @return 运行标识及质量检查结果
 	 */
-	private Execution run(AuthenticatedIdentity actor, String id, long release, String outputId,
+	private Execution executePublishedFlow(AuthenticatedIdentity actor, String id, long release, String outputId,
 			PipelinePlanDTO expected, BiFunction<CompiledFlow, Instant, FlowRead> execute) {
 		PublishedFlowDTO snapshot = expected == null ? this.flowRepository.visibleDeployment(actor, id, release)
 				: this.flowRepository.published(actor, id, release);

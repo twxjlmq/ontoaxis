@@ -98,21 +98,23 @@ export function useFunction(id: string, onSaved: (id: string) => void) {
             if (!current.value || dirty.value || release.value) return
             error.value = validate(draft.value, true)
             if (error.value) return
-            accept(await publishFunction(current.value))
+            const published = await publishFunction(current.value)
+            accept(published)
             onSaved(current.value.id)
             ElMessage.success('已发布 V' + current.value.release)
         })
     }
-    function run(test = false) {
+    function evaluateFunction(test = false) {
         return perform(async () => {
             result.value = undefined
             error.value = validate(draft.value, true)
             if (error.value || !current.value) return
             const mode = release.value ? 'execute' : test ? 'test' : 'preview'
+            const argumentsByName = values(draft.value, inputs.value)
             result.value = await evaluate(
                 current.value,
                 draft.value,
-                values(draft.value, inputs.value),
+                argumentsByName,
                 mode,
                 release.value
             )
@@ -131,6 +133,6 @@ export function useFunction(id: string, onSaved: (id: string) => void) {
         load,
         save,
         publish,
-        run,
+        evaluateFunction,
     }
 }

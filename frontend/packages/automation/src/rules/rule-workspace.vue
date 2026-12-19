@@ -72,13 +72,13 @@
             <el-button
                 v-if="!current && !editing"
                 link
-                @click="load(0)">
+                @click="loadRuleVersion(0)">
                 重新加载
             </el-button>
         </el-alert>
         <template
             v-for="resource in warnings"
-            :key="resource.label">
+            :key="resource.key">
             <el-alert
                 v-if="resource.error"
                 type="warning"
@@ -98,7 +98,7 @@
             :owner="current?.owner"
             :busy="busy"
             @cancel="back"
-            @save="save" />
+            @save="saveRuleDraft" />
         <el-tabs
             v-else-if="current"
             v-model="tab">
@@ -111,7 +111,7 @@
                             :disabled="busy"
                             :model-value="release"
                             aria-label="查看版本"
-                            @change="load">
+                            @change="loadRuleVersion">
                             <el-option
                                 label="当前草稿"
                                 :value="0" />
@@ -176,7 +176,9 @@
             :title="confirm === 'publish' ? '发布并启用' : '停用自动化'"
             :message="
                 confirm === 'publish'
-                    ? '以执行人身份按当前已保存的草稿处理发布后的新事件，可能产生实际业务变更。'
+                    ? draft.steps.some((s) => s.kind === 'AGENT')
+                        ? '此版本将按照保存的助手版本和参数绑定自动向模型发送消息及授权上下文，可能产生调用费用。请核对摘要后启用。'
+                        : '以执行人身份按当前已保存的草稿处理发布后的新事件，可能产生实际业务变更。'
                     : '停止接收新事件，已创建的运行仍按原版本继续。'
             "
             :confirm-text="confirm === 'publish' ? '确认发布' : '确认停用'"
@@ -256,6 +258,7 @@ const refs = useReferences(draft.value)
 const warnings = computed(() => {
     const errors = [
         {
+            key: 'source',
             label: '来源',
             error: refs.source.error,
             refresh: refs.source.refresh,
@@ -265,16 +268,35 @@ const warnings = computed(() => {
         const item =
             step.kind === 'FUNCTION'
                 ? refs.logic(step)
-                : step.kind === 'ACTION'
-                  ? refs.action(step)
-                  : undefined
+                : step.kind === 'AGENT'
+                  ? refs.agent(step)
+                  : step.kind === 'ACTION'
+                    ? refs.action(step)
+                    : undefined
         if (item?.error)
             errors.push({
+                key: 'step.' + step.key,
                 label: '步骤 ' + (i + 1) + ' · ' + step.name,
                 error: item.error,
                 refresh: item.refresh,
             })
     })
+    for (const [id, type] of refs.types) {
+        if (!type.error) continue
+        const names = draft.value.steps.flatMap(
+            (step) =>
+                refs
+                    .logic(step)
+                    ?.data?.inputs.filter((p) => p.typeId === id)
+                    .map((p) => p.name) ?? []
+        )
+        errors.push({
+            label: '集合参数 ' + names.join('、'),
+            error: type.error,
+            refresh: type.refresh,
+            key: id,
+        })
+    }
     return errors
 })
 const confirm = ref<'publish' | 'disable'>()
@@ -286,7 +308,7 @@ const dirty = computed(
 )
 const controller = new AbortController()
 onMounted(() => {
-    if (id) void load(0)
+    if (id) void loadRuleVersion(0)
 })
 onBeforeUnmount(() => controller.abort())
 const { discard, resolve, canLeave } = useUnsavedChanges(
@@ -294,7 +316,7 @@ const { discard, resolve, canLeave } = useUnsavedChanges(
     busy,
     registerLeaveGuard
 )
-function accept(detail: Detail, version = 0) {
+function applyRuleDetail(detail: Detail, version = 0) {
     if (!version) current.value = detail.summary
     snapshot.value = detail.summary
     release.value = version
@@ -314,20 +336,18 @@ async function perform(job: () => Promise<void>) {
         busy.value = false
     }
 }
-function load(version: number) {
-    return perform(async () =>
-        accept(
-            await fetchRule(
-                current.value?.id ?? id,
-                version,
-                controller.signal
-            ),
-            version
+function loadRuleVersion(version: number) {
+    return perform(async () => {
+        const ruleDetail = await fetchRule(
+            current.value?.id ?? id,
+            version,
+            controller.signal
         )
-    )
+        return applyRuleDetail(ruleDetail, version)
+    })
 }
 async function edit() {
-    if (release.value) await load(0)
+    if (release.value) await loadRuleVersion(0)
     if (!release.value) {
         editing.value = true
         tab.value = 'summary'
@@ -341,11 +361,11 @@ async function back() {
         error.value = ''
     } else emit('close')
 }
-function save() {
+function saveRuleDraft() {
     return perform(async () => {
         const detail = await saveRule(draft.value, current.value)
         emit('saved', detail.summary.id)
-        accept(detail)
+        applyRuleDetail(detail)
         editing.value = false
         ElMessage.success('草稿已保存')
     })
@@ -360,7 +380,8 @@ function toggle() {
     confirm.value = undefined
     return perform(async () => {
         if (!current.value) return
-        accept(await setEnabled(current.value, enabled))
+        const updatedRule = await setEnabled(current.value, enabled)
+        applyRuleDetail(updatedRule)
         emit('saved', current.value.id)
         ElMessage.success(enabled ? '已发布并启用' : '已停用')
     })

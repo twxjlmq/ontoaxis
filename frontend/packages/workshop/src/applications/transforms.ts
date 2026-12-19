@@ -31,6 +31,8 @@ export function isStatic(d: Definition, v: Variable) {
                     s.widgets.some(
                         (w) =>
                             w.control?.variable === v.id ||
+                            w.resultVariable === v.id ||
+                            w.control?.endVariable === v.id ||
                             w.selection === v.id ||
                             stepsFor(w).some(
                                 (e) =>
@@ -47,7 +49,9 @@ export function inputs(t: Transform, options: Variable[], left?: Variable) {
     const type = operations[t.kind][2]
     return options.filter(
         (v) =>
-            (type === 'SCALAR' ? v.kind !== 'OBJECT_SET' : v.kind === type) &&
+            (type === 'SCALAR'
+                ? v.kind !== 'OBJECT_SET' && v.kind !== 'STRING_ARRAY'
+                : v.kind === type) &&
             (!left || (v.kind === left.kind && v.typeId === left.typeId))
     )
 }
@@ -58,6 +62,14 @@ export function validateVariables(variables: Variable[]): string {
     const counts = new Map<string, number>()
     const active = new Set<string>()
     function visit(v: Variable): string {
+        if (
+            (v.savedSetId || v.savedSetVersion) &&
+            (v.kind !== 'OBJECT_SET' ||
+                v.transform ||
+                !v.savedSetId ||
+                !v.savedSetVersion)
+        )
+            return '请检查已保存集合与固定版本'
         const t = v.transform
         if (!t || counts.has(v.id)) return ''
         if (active.has(v.id)) return '变量“' + v.name + '”存在循环依赖'
@@ -96,7 +108,11 @@ export function validateTransforms(d: Definition): string {
     if (error) return error
     const values = calculate(d.variables, {})
     for (const v of d.variables) {
-        if (v.kind !== 'OBJECT_SET' && !Object.hasOwn(values, v.id))
+        if (
+            v.kind !== 'OBJECT_SET' &&
+            v.kind !== 'STRING_ARRAY' &&
+            !Object.hasOwn(values, v.id)
+        )
             return '变量“' + v.name + '”计算失败，请检查输入和结果长度'
         if (!isStatic(d, v) && functionInput(d, v)) {
             return '函数只能引用静态变量，请调整“' + v.name + '”的绑定'
@@ -164,7 +180,7 @@ export function calculate(
         if (visited.has(id)) return result[id]
         visited.add(id)
         const v = index.get(id)
-        if (!v || v.kind === 'OBJECT_SET') return
+        if (!v || v.kind === 'OBJECT_SET' || v.kind === 'STRING_ARRAY') return
         const t = v.transform
         let value: string | undefined = Object.hasOwn(values, id)
             ? values[id]

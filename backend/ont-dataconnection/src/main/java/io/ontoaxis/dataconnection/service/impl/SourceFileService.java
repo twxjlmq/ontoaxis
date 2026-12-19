@@ -56,6 +56,8 @@ public class SourceFileService {
 			try (var input = store.open(receipt.key())) {
 				if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".csv"))
 					CsvContentValidator.validate(input);
+				else if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf"))
+					validatePdf(input, bytes);
 				else
 					validateText(input);
 			}
@@ -72,6 +74,23 @@ public class SourceFileService {
 				throw business;
 			throw unavailable();
 		}
+	}
+
+	/**
+	 * 上传阶段只验证格式边界。原件下载保持附件语义，不在服务端执行文档脚本。
+	 * @param input 已核对摘要的隔离文件流
+	 * @param bytes 已校验的原件长度
+	 * @throws IOException 读取原件失败
+	 */
+	private static void validatePdf(InputStream input, long bytes) throws IOException {
+		var encoding = java.nio.charset.StandardCharsets.ISO_8859_1;
+		if (bytes >= 16 && new String(input.readNBytes(8), encoding).matches("%PDF-(1\\.[0-7]|2\\.0)")) {
+			input.skipNBytes(Math.max(0, bytes - 8 - 1024));
+			if (new String(input.readNBytes(1024), encoding).stripTrailing().endsWith("%%EOF"))
+				return;
+		}
+		logger.warn("PDF 原件格式校验未通过 bytes={} code=INVALID_PDF", bytes);
+		throw new BusinessException(422, "INVALID_PDF", "请选择完整的 PDF 原件");
 	}
 
 	/** 纯文本和 Markdown 只校验 UTF-8 内容，不在页面渲染原文。 */

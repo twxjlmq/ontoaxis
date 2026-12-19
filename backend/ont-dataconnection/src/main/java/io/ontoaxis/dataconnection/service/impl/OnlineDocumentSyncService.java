@@ -9,6 +9,8 @@ import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.dataconnection.dto.OnlineDocumentContentDTO;
 import io.ontoaxis.dataconnection.dto.OnlineDocumentRecordDTO;
 import io.ontoaxis.dataconnection.dto.OnlineDocumentRequestDTO;
+import io.ontoaxis.dataconnection.dto.RemoteAuthDTO;
+import io.ontoaxis.dataconnection.dto.RemoteDocumentDTO;
 import io.ontoaxis.dataconnection.dto.ResourceBindingDTO;
 import io.ontoaxis.dataconnection.integration.RemoteSourceClient;
 import io.ontoaxis.dataconnection.integration.SourceCredentials;
@@ -60,7 +62,7 @@ public class OnlineDocumentSyncService {
 	 */
 	public OnlineDocumentContentDTO preview(AuthenticatedIdentity actor, String id, long version) {
 		ResourceBindingDTO binding = this.onlineDocumentService.active(actor, id, version);
-		OnlineDocumentContentDTO content = fetch(binding);
+		OnlineDocumentContentDTO content = fetchDocumentContent(binding);
 		this.onlineDocumentService.active(actor, id, version);
 		return content;
 	}
@@ -80,7 +82,7 @@ public class OnlineDocumentSyncService {
 		ResourceBindingDTO binding = request.source();
 		LOG.debug("在线文档同步开始 sourceId={} sourceVersion={} scheduled={}", binding.id(), version, scheduled);
 		try {
-			OnlineDocumentContentDTO content = fetch(binding);
+			OnlineDocumentContentDTO content = fetchDocumentContent(binding);
 			OnlineDocumentRecordDTO result = this.onlineDocumentService.store(actor, request, content, scheduled,
 					elapsed(start));
 			LOG.info("在线文档同步完成 sourceId={} recordId={} changed={} bytes={} elapsedMs={}", binding.id(), result.id(),
@@ -111,11 +113,13 @@ public class OnlineDocumentSyncService {
 	 * @param binding 当前来源的可信地址与认证绑定
 	 * @return 经受控客户端验证的文档
 	 */
-	private OnlineDocumentContentDTO fetch(ResourceBindingDTO binding) {
+	private OnlineDocumentContentDTO fetchDocumentContent(ResourceBindingDTO binding) {
 		if (binding.authType() == RemoteAuthType.FEISHU)
 			return OnlineDocumentContentDTO.fromRemote(feishuDocumentService.read(binding));
-		return OnlineDocumentContentDTO.fromRemote(
-				this.remoteSourceClient.fetchDocument(binding.target(), this.sourceCredentials.openRemote(binding)));
+		String target = binding.target();
+		RemoteAuthDTO credentials = this.sourceCredentials.openRemote(binding);
+		RemoteDocumentDTO document = this.remoteSourceClient.fetchDocument(target, credentials);
+		return OnlineDocumentContentDTO.fromRemote(document);
 	}
 
 	/**

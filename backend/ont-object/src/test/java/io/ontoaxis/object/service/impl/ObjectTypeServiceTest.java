@@ -124,7 +124,7 @@ class ObjectTypeServiceTest {
 				null);
 		var original = new ObjectTypeSummaryDTO("type", "Order", "订单", "", "负责人", 1, 1, "ACTIVE", "NORMAL", "", "",
 				null);
-		when(repository.get(ACTOR, "type")).thenReturn(original, summary);
+		when(repository.loadTypeSummary(ACTOR, "type")).thenReturn(original, summary);
 		publications.save(ACTOR, "type", 1, ORDER, "{}");
 		verify(datasets).retain(ACTOR, "orders", 1, "type", "Order", 2);
 		verify(repository).replaceReferences(ACTOR, "type", 2, ORDER);

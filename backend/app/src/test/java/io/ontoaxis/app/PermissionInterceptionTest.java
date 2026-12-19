@@ -276,7 +276,7 @@ class PermissionInterceptionTest {
 				Map.entry("RoleController.create", RolePermissions.CREATE_PERMISSION),
 				Map.entry("RoleController.update", RolePermissions.UPDATE_PERMISSION),
 				Map.entry("RoleController.delete", RolePermissions.DELETE_PERMISSION),
-				Map.entry("RoleDataScopeController.get", RolePermissions.MANAGE_PERMISSION),
+				Map.entry("RoleDataScopeController.getRoleDataScope", RolePermissions.MANAGE_PERMISSION),
 				Map.entry("RoleDataScopeController.save", RolePermissions.MANAGE_PERMISSION),
 				Map.entry("RoleMemberController.list", RolePermissions.MEMBERS_PERMISSION),
 				Map.entry("RoleMemberController.assign", RolePermissions.MEMBERS_PERMISSION),

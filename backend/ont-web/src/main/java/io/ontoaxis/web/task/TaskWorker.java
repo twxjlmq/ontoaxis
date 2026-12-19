@@ -19,11 +19,11 @@ public class TaskWorker {
 
 	/** 领取一项任务或立即返回。 */
 	public void runNext() {
-		this.tasks.claim().ifPresent(this::execute);
+		this.tasks.claim().ifPresent(this::executeLeasedTask);
 	}
 
 	/** 每个阶段之间检查租约和取消。 */
-	private void execute(TaskLease lease) {
+	private void executeLeasedTask(TaskLease lease) {
 		var handler = this.tasks.handler(lease).orElse(null);
 		if (handler == null) {
 			this.tasks.checkpoint(lease, TaskState.FAILED, "任务版本已失效", 0, "INVALID_INPUT", null);

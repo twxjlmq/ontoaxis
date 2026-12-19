@@ -33,6 +33,12 @@ export const sources = {
     OBJECT_SET: '对象集合',
     TIME: '定时触发',
 }
+export const memberModes = {
+    COUNT: '对象数量',
+    ENTER: '对象加入集合',
+    EXIT: '对象离开集合',
+    EACH: '集合中的每个对象',
+}
 export const frequencies = {
     INTERVAL: '固定间隔',
     DAILY: '每天',
@@ -44,12 +50,14 @@ export const missedModes = {
 }
 export const effectNames = {
     FUNCTION: '运行 Logic 函数',
+    AGENT: '调用助手函数',
     ACTION: '提交动作',
     NOTIFY: '发送站内通知',
     APPROVAL: '请求审批',
 }
 export const effectIcons = {
     FUNCTION: 'lucide:square-function',
+    AGENT: 'lucide:bot',
     ACTION: 'lucide:zap',
     NOTIFY: 'lucide:bell',
     APPROVAL: 'lucide:user-check',
@@ -62,6 +70,7 @@ export const events = {
     MISSING: '标记待删除',
     RESTORE: '恢复对象',
     PUBLISH: '发布数据集版本',
+    QUALITY: '质量告警或失败',
     TIME: '定时触发',
     OBJECT_SET: '评估对象集合',
 }
@@ -75,6 +84,12 @@ export const comparisons = {
 }
 export const operators = { ALWAYS: '不附加条件', ...comparisons }
 export const modes = { EVERY: '每次满足条件', ENTER: '从不满足变为满足' }
+export const runEvents = {
+    ...events,
+    SET_EACH: memberModes.EACH,
+    SET_ENTER: memberModes.ENTER,
+    SET_EXIT: memberModes.EXIT,
+}
 export const states = {
     QUEUED: '已排队',
     RUNNING: '执行中',
@@ -98,6 +113,8 @@ export const actions = {
     CREATE: '创建对象',
     EDIT: '修改对象',
     DELETE: '删除对象',
+    LINK: '建立关联',
+    UNLINK: '解除关联',
 }
 export function message(e: unknown) {
     if (e instanceof HttpError) {
@@ -152,6 +169,10 @@ function schedule(value: unknown): Schedule | undefined {
         missed: choice(missedModes, r.missed),
         thresholdOperator: choice(comparisons, r.thresholdOperator),
         threshold: integer(r.threshold),
+        memberMode:
+            r.memberMode == null ? 'COUNT' : choice(memberModes, r.memberMode),
+        setId: r.setId == null ? '' : string(r.setId),
+        setVersion: r.setVersion == null ? 0 : integer(r.setVersion),
     }
 }
 function effect(value: unknown): Step {
@@ -160,6 +181,8 @@ function effect(value: unknown): Step {
         key: string(r.key),
         name: string(r.name),
         kind: choice(effectNames, r.kind),
+        agentConfirmed:
+            r.agentConfirmed == null ? false : boolean(r.agentConfirmed),
         refId: string(r.refId),
         version: integer(r.version),
         bindings: bindings(r.bindings),
@@ -199,7 +222,7 @@ function detail(v: unknown): Detail {
         },
     }
 }
-function run(v: unknown): Run {
+function parseAutomationRun(v: unknown): Run {
     const r = record(v)
     return {
         id: string(r.id),
@@ -207,7 +230,7 @@ function run(v: unknown): Run {
         release: integer(r.release),
         eventId: string(r.eventId),
         eventVersion: integer(r.eventVersion),
-        kind: choice(events, r.kind),
+        kind: choice(runEvents, r.kind),
         status: choice(states, r.status),
         message: string(r.message),
         attempts: integer(r.attempts),
@@ -239,9 +262,10 @@ async function paged<T>(
         page: String(page),
         pageSize: '20',
     })
-    const r = record(
-        await requestJson(url + '?' + params, undefined, { signal })
-    )
+    const response = await requestJson(url + '?' + params, undefined, {
+        signal,
+    })
+    const r = record(response)
     return { items: list(r.items, parse), total: integer(r.total) }
 }
 export function fetchRules(
@@ -264,39 +288,42 @@ export function fetchRuns(
     page: number,
     signal: AbortSignal
 ) {
-    return paged(endpoint(id) + '/runs', { status }, page, signal, run)
+    return paged(
+        endpoint(id) + '/runs',
+        { status },
+        page,
+        signal,
+        parseAutomationRun
+    )
 }
 export async function fetchRule(
     id: string,
     release: number,
     signal: AbortSignal
 ) {
-    return detail(
-        await requestJson(
-            endpoint(id) + '/detail?release=' + release,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        endpoint(id) + '/detail?release=' + release,
+        undefined,
+        { signal }
     )
+    return detail(response)
 }
 export async function saveRule(definition: Definition, row?: Summary) {
-    return detail(
-        await requestJson(
-            row ? endpoint(row.id) + '/update' : base + '/create',
-            {
-                version: row?.version ?? 0,
-                definition,
-            } satisfies Schema['AutomationWriteVO']
-        )
+    const response = await requestJson(
+        row ? endpoint(row.id) + '/update' : base + '/create',
+        {
+            version: row?.version ?? 0,
+            definition,
+        } satisfies Schema['AutomationWriteVO']
     )
+    return detail(response)
 }
 export async function setEnabled(row: Summary, enable: boolean) {
-    return detail(
-        await requestJson(
-            endpoint(row.id) + (enable ? '/publish' : '/disable'),
-            { version: row.version } satisfies Schema['AutomationVersionVO']
-        )
+    const response = await requestJson(
+        endpoint(row.id) + (enable ? '/publish' : '/disable'),
+        { version: row.version } satisfies Schema['AutomationVersionVO']
     )
+    return detail(response)
 }
 export function deleteRule(row: Summary) {
     return requestJson(endpoint(row.id) + '/delete', {
@@ -304,22 +331,17 @@ export function deleteRule(row: Summary) {
     } satisfies Schema['AutomationVersionVO'])
 }
 export async function retryRun(row: Run) {
-    return run(
-        await requestJson(
-            endpoint(row.ruleId) +
-                '/runs/' +
-                encodeURIComponent(row.id) +
-                '/retry',
-            {}
-        )
+    const response = await requestJson(
+        endpoint(row.ruleId) + '/runs/' + encodeURIComponent(row.id) + '/retry',
+        {}
     )
+    return parseAutomationRun(response)
 }
 export async function previewRule(row: Summary): Promise<Preview> {
-    const r = record(
-        await requestJson(endpoint(row.id) + '/preview', {
-            version: row.version,
-        } satisfies Schema['AutomationVersionVO'])
-    )
+    const response = await requestJson(endpoint(row.id) + '/preview', {
+        version: row.version,
+    } satisfies Schema['AutomationVersionVO'])
+    const r = record(response)
     return {
         matched: boolean(r.matched),
         message: string(r.message),
@@ -331,9 +353,10 @@ export async function previewRule(row: Summary): Promise<Preview> {
 }
 
 const catalogs = {
-    OBJECT: '/api/object/type',
+    OBJECT: '/api/object/instance',
     DATASET: '/api/dataset/definition',
     FUNCTION: '/api/logic/function',
+    AGENT: '/api/aip/agent',
     ACTION: '/api/object/action',
 }
 export type Catalog = keyof typeof catalogs
@@ -343,9 +366,21 @@ export function fetchOptions(
     page: number,
     signal: AbortSignal
 ) {
+    const listPath =
+        kind === 'ACTION'
+            ? '/available'
+            : kind === 'OBJECT'
+              ? '/types'
+              : '/list'
     return paged(
-        catalogs[kind] + '/list',
-        kind === 'ACTION' ? { q: query } : { query },
+        catalogs[kind] + listPath,
+        kind === 'AGENT'
+            ? { q: query, published: 'true' }
+            : kind === 'ACTION'
+              ? { q: query }
+              : kind === 'OBJECT'
+                ? { keyword: query }
+                : { query },
         page,
         signal,
         (v) => {
@@ -381,7 +416,9 @@ export function fetchOptions(
                 disabled: !version || r.visibility === 'HIDDEN',
                 label:
                     string(r.name) +
-                    (kind === 'DATASET' ? '' : ' · ' + string(r.code)) +
+                    (kind === 'DATASET' || kind === 'AGENT'
+                        ? ''
+                        : ' · ' + string(r.code)) +
                     (version ? ' · V' + version : ' · 未发布'),
             }
         }
@@ -395,20 +432,88 @@ async function read(
     signal: AbortSignal
 ) {
     const versionKey = kind === 'DATASET' ? 'revision' : 'release'
-    return record(
-        await requestJson(
-            catalogs[kind] +
+    const route =
+        kind === 'ACTION'
+            ? '/available?'
+            : kind === 'OBJECT'
+              ? '/schema?'
+              : '/detail?'
+    const response = await requestJson(
+        catalogs[kind] +
+            '/' +
+            encodeURIComponent(id) +
+            route +
+            versionKey +
+            '=' +
+            version,
+        undefined,
+        { signal }
+    )
+    return record(response)
+}
+export function fetchAgentVersions(
+    id: string,
+    page: number,
+    signal: AbortSignal
+) {
+    return paged(
+        catalogs.AGENT + '/' + encodeURIComponent(id) + '/versions',
+        {},
+        page,
+        signal,
+        (v) => {
+            const r = record(v)
+            return {
+                version: integer(r.version),
+                release: integer(r.release),
+                note: string(r.note),
+            }
+        }
+    )
+}
+export async function fetchAgent(
+    id: string,
+    version: number,
+    signal: AbortSignal
+) {
+    const [detail, raw] = await Promise.all([
+        read('AGENT', id, version, signal),
+        requestJson(
+            catalogs.AGENT +
                 '/' +
                 encodeURIComponent(id) +
-                '/detail?' +
-                versionKey +
-                '=' +
+                '/function?release=' +
                 version,
             undefined,
             { signal }
-        )
+        ),
+    ])
+    const def = record(detail.definition)
+    const row = record(raw)
+    if (
+        integer(row.release) !== version ||
+        integer(record(detail.summary).version) !== version
     )
+        throw new Error('助手版本已变化')
+    const inputs = [
+        { name: '消息', code: 'question', type: 'STRING', required: true },
+        ...list(row.inputs, string).map((name) => ({
+            name,
+            code: 'var.' + name,
+            type: 'STRING',
+            required: false,
+        })),
+    ]
+    return {
+        name: string(def.name),
+        model: string(def.model),
+        inputs,
+        enabled: boolean(row.enabled),
+        tools: list(def.tools, (item) => string(record(item).name)),
+        references: list(def.references, record).length,
+    }
 }
+
 export async function fetchSource(
     kind: 'OBJECT' | 'DATASET',
     id: string,
@@ -420,15 +525,10 @@ export async function fetchSource(
     const row = record(r.summary)
     const release = integer(row.publishedVersion)
     if (!release) throw new Error('Object type not published')
-    const visible = new Set(
-        list(record(r.definition).properties, record)
-            .filter((p) => p.display !== 'HIDDEN')
-            .map((p) => string(p.code))
-    )
-    const latest = await read(kind, id, release, signal)
+    const visible = new Set(list(r.searchable, string))
     return {
-        name: string(record(latest.summary).name),
-        fields: list(record(latest.definition).properties, record)
+        name: string(row.name),
+        fields: list(record(r.definition).properties, record)
             .filter(
                 (p) => p.display !== 'HIDDEN' && visible.has(string(p.code))
             )
@@ -443,6 +543,13 @@ export async function fetchSource(
             }),
     }
 }
+export async function fetchTypeName(typeId: string, signal: AbortSignal) {
+    const row = record((await read('OBJECT', typeId, 0, signal)).summary)
+    if (!integer(row.publishedVersion) || row.visibility === 'HIDDEN')
+        throw new Error('Object type unavailable')
+    return string(row.name)
+}
+
 export async function fetchFunction(
     id: string,
     version: number,
@@ -464,6 +571,8 @@ export async function fetchFunction(
                 code: string(p.name),
                 name: string(p.name),
                 type: string(p.type),
+                typeId: p.type === 'OBJECT_SET' ? string(p.typeId) : undefined,
+                description: string(p.description ?? ''),
                 required: true,
             }
         }),
@@ -480,40 +589,79 @@ export async function fetchAction(
     const required = list(d.required, string),
         defaults = bindings(d.defaults)
     const [type, current] = await Promise.all([
-        fetchSource('OBJECT', typeId, signal),
+        read('OBJECT', typeId, 0, signal),
         read('ACTION', id, 0, signal),
     ])
+    const fields = list(record(type.definition).properties, record).filter(
+        (field) => field.display !== 'HIDDEN'
+    )
+
+    const effect = choice(actions, d.effect)
+    const relation = effect === 'LINK' || effect === 'UNLINK'
+    // 关联动作使用独立的端点参数，不把它们当成对象属性。
+    const parameters = relation
+        ? [
+              {
+                  code: '$targetId',
+                  name: '目标对象标识',
+                  type: 'UUID',
+                  required: true,
+              },
+              {
+                  code: '$targetVersion',
+                  name: '目标对象版本',
+                  type: 'INTEGER',
+                  required: true,
+              },
+          ]
+        : list(d.parameters, string).map((code) => {
+              const p = fields.find((f) => f.code === code)
+              if (!p) throw new Error('动作参数不可用')
+              return {
+                  code,
+                  name: string(p.name),
+                  type: string(p.type),
+                  required: required.includes(code) && !defaults[code]?.trim(),
+              }
+          })
+    if (effect === 'UNLINK')
+        parameters.push(
+            {
+                code: '$linkId',
+                name: '关联实例标识',
+                type: 'UUID',
+                required: true,
+            },
+            {
+                code: '$linkVersion',
+                name: '关联实例版本',
+                type: 'INTEGER',
+                required: true,
+            }
+        )
     return {
         latest: integer(current.version),
         name: string(d.name),
         typeName: string(r.typeName),
         typeId,
-        effect: choice(actions, d.effect),
+        effect,
         review: !!string(d.reviewer),
-        parameters: list(d.parameters, string).map((code) => {
-            const p = type.fields.find((f) => f.code === code)
-            return {
-                code,
-                name: p?.name ?? code,
-                type: p?.type ?? '',
-                required: required.includes(code) && !defaults[code]?.trim(),
-            }
-        }),
+        relation,
+        forwardName: string(r.forwardName ?? ''),
+        parameters,
     }
 }
 export async function fetchReviewers(
     q: string,
     signal: AbortSignal
 ): Promise<Schema['ReviewerVO'][]> {
-    return list(
-        await requestJson(
-            '/api/automation/approval/reviewers?' + new URLSearchParams({ q }),
-            undefined,
-            { signal }
-        ),
-        (value) => {
-            const r = record(value)
-            return { name: string(r.name), subject: string(r.subject) }
-        }
+    const response = await requestJson(
+        '/api/automation/approval/reviewers?' + new URLSearchParams({ q }),
+        undefined,
+        { signal }
     )
+    return list(response, (value) => {
+        const r = record(value)
+        return { name: string(r.name), subject: string(r.subject) }
+    })
 }

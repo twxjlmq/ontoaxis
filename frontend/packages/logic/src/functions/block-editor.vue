@@ -36,10 +36,11 @@
                         @focus="original = p.name"
                         @change="rename(p)" />
                     <el-select
-                        v-model="p.type"
-                        aria-label="输入类型">
+                        :model-value="p.type"
+                        aria-label="输入类型"
+                        @change="changeInputType(p, $event)">
                         <el-option
-                            v-for="(name, type) in types"
+                            v-for="(name, type) in inputTypes"
                             :key="type"
                             :value="type"
                             :label="name" />
@@ -53,6 +54,27 @@
                         <ont-icon name="lucide:x" />
                     </el-button>
                 </div>
+                <template v-if="p.type === 'OBJECT_SET'">
+                    <object-type-picker
+                        :selected="p.typeId"
+                        :current="typeLabel(p)"
+                        @select="changeObjectType(p, $event)" />
+                    <el-alert
+                        v-if="p.typeId && metadata.get(p.typeId)?.error"
+                        :title="metadata.get(p.typeId)?.error"
+                        type="error"
+                        :closable="false">
+                        <el-button
+                            link
+                            @click="load(p.typeId)">
+                            重新加载属性
+                        </el-button>
+                    </el-alert>
+                    <el-skeleton
+                        v-else-if="p.typeId && !metadata.has(p.typeId)"
+                        :rows="1"
+                        animated />
+                </template>
                 <el-input
                     v-model="p.description"
                     aria-label="输入说明"
@@ -109,7 +131,7 @@
                     v-model="block.operator"
                     filterable
                     aria-label="选择运算"
-                    @change="block.arguments = argumentsFor(block.operator)">
+                    @change="changeOperator(block, i)">
                     <el-option-group
                         v-for="(items, category) in groups"
                         :key="category"
@@ -121,51 +143,65 @@
                             :label="name + ' · ' + op" />
                     </el-option-group>
                 </el-select>
-                <div
-                    class="ont-argument"
-                    v-for="(arg, j) in block.arguments"
-                    :key="keyOf(arg)">
-                    <small>{{ labels(block.operator)[j] }}</small>
-                    <div class="ont-row">
-                        <el-select
-                            v-model="arg.kind"
-                            aria-label="参数来源"
-                            class="ont-kind"
-                            @change="arg.value = ''">
-                            <el-option
-                                label="引用"
-                                value="REF" />
-                            <el-option
-                                v-for="(name, type) in types"
-                                :key="type"
-                                :value="type"
-                                :label="name" />
-                        </el-select>
-                        <el-select
-                            v-if="arg.kind === 'REF'"
-                            v-model="arg.value"
-                            aria-label="选择引用"
-                            filterable
-                            placeholder="选择输入或步骤"
-                            no-data-text="请先添加输入或使用常量">
-                            <el-option
-                                v-for="p in draft.inputs"
-                                :key="keyOf(p)"
-                                :label="p.name + ' · ' + types[p.type]"
-                                :value="p.name" />
-                            <el-option
-                                v-for="prior in draft.blocks.slice(0, i)"
-                                :key="keyOf(prior)"
-                                :label="prior.name + ' · 步骤'"
-                                :value="prior.name" />
-                        </el-select>
-                        <value-input
-                            v-else
-                            v-model="arg.value"
-                            :type="arg.kind"
-                            :label="labels(block.operator)[j] + '常量'" />
+                <p v-if="block.operator === 'AGGREGATE_2D'">
+                    横轴键和数值按顺序配对。两个列表须等长，横轴键不能重复。
+                </p>
+                <p v-if="block.operator === 'AGGREGATE_3D'">
+                    三个列表按顺序配对，长度须一致。每个横轴键与分段键的组合只能出现一次。
+                </p>
+                <set-arguments
+                    v-if="setOperator(block.operator)"
+                    :inputs="sets"
+                    :operator="block.operator"
+                    :fields="setFields(block)"
+                    v-model="block.arguments" />
+                <template v-else>
+                    <div
+                        class="ont-argument"
+                        v-for="(arg, j) in block.arguments"
+                        :key="keyOf(arg)">
+                        <small>{{ labels(block.operator)[j] }}</small>
+                        <div class="ont-row">
+                            <el-select
+                                v-model="arg.kind"
+                                aria-label="参数来源"
+                                class="ont-kind"
+                                @change="arg.value = ''">
+                                <el-option
+                                    label="引用"
+                                    value="REF" />
+                                <el-option
+                                    v-for="(name, type) in constants"
+                                    :key="type"
+                                    :value="type"
+                                    :label="name" />
+                            </el-select>
+                            <el-select
+                                v-if="arg.kind === 'REF'"
+                                v-model="arg.value"
+                                aria-label="选择引用"
+                                filterable
+                                placeholder="选择输入或步骤"
+                                no-data-text="请先添加输入或使用常量">
+                                <el-option
+                                    v-for="p in scalarInputs"
+                                    :key="keyOf(p)"
+                                    :label="p.name + ' · ' + inputTypes[p.type]"
+                                    :value="p.name" />
+                                <el-option
+                                    v-for="prior in draft.blocks.slice(0, i)"
+                                    :key="keyOf(prior)"
+                                    :label="prior.name + ' · 步骤'"
+                                    :value="prior.name" />
+                            </el-select>
+                            <value-input
+                                v-else
+                                v-model="arg.value"
+                                :type="arg.kind"
+                                :label="labels(block.operator)[j] + '常量'" />
+                        </div>
                     </div>
-                </div>
+                </template>
             </el-card>
             <el-button
                 v-if="editable"
@@ -204,7 +240,10 @@
     </el-card>
 </template>
 <script lang="ts" setup>
+import { computed } from 'vue'
 import {
+    ElAlert,
+    ElSkeleton,
     ElCard,
     ElButton,
     ElDivider,
@@ -217,12 +256,82 @@ import {
     ElTag,
 } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
-import type { Definition } from './api'
-import { groups, types, labels, argumentsFor, values, keyOf } from './operators'
+import type { Block, Definition } from './api'
+import {
+    groups,
+    constants,
+    setArguments,
+    setOperator,
+    types,
+    inputTypes,
+    labels,
+    argumentsFor,
+    values,
+    keyOf,
+} from './operators'
+import SetArguments from './set-arguments.vue'
+import ObjectTypePicker from './object-type-picker.vue'
+import { useObjectTypes } from './use-object-types'
 import ValueInput from './value-input.vue'
 defineProps<{ editable: boolean }>()
 const draft = defineModel<Definition>({ required: true })
 const inputs = defineModel<Record<string, string>>('inputs', { required: true })
+type Input = Definition['inputs'][number]
+const sets = computed(() =>
+    draft.value.inputs.filter((p) => p.type === 'OBJECT_SET')
+)
+const scalarInputs = computed(() =>
+    draft.value.inputs.filter((p) => p.type !== 'OBJECT_SET')
+)
+const { types: metadata, load } = useObjectTypes(() => sets.value)
+function typeLabel(input: Input) {
+    const type = input.typeId ? metadata.get(input.typeId) : undefined
+    return type?.error ? '类型不可用' : type?.name
+}
+function setFields(block: Block) {
+    const input = sets.value.find((p) => p.name === block.arguments[0]?.value)
+    return metadata.get(input?.typeId ?? '')?.fields ?? []
+}
+
+function changeInputType(input: Input, type: Input['type']) {
+    if (type === input.type) return
+    if (type === 'OBJECT_SET' || input.type === 'OBJECT_SET') {
+        delete input.typeId
+        for (const block of draft.value.blocks) {
+            if (
+                setOperator(block.operator) &&
+                block.arguments[0]?.value === input.name
+            ) {
+                block.arguments = setArguments(block.operator, '')
+            } else {
+                for (const arg of block.arguments)
+                    if (arg.kind === 'REF' && arg.value === input.name)
+                        arg.value = ''
+            }
+        }
+        clearSearch(input.name)
+    }
+    input.type = type
+}
+
+function clearSearch(name: string) {
+    inputs.value[name] = ''
+    for (const test of draft.value.tests) test.inputs[name] = ''
+}
+
+function changeObjectType(input: Input, typeId: string) {
+    if (typeId === input.typeId) return
+    if (input.typeId) clearSearch(input.name)
+    input.typeId = typeId
+    for (const block of draft.value.blocks) {
+        if (
+            setOperator(block.operator) &&
+            block.arguments[0]?.value === input.name
+        )
+            block.arguments = setArguments(block.operator, input.name)
+    }
+}
+
 let original = ''
 function unique(prefix: string) {
     const names = [...draft.value.inputs, ...draft.value.blocks].map(
@@ -240,10 +349,54 @@ function addInput() {
     })
     syncInputs()
 }
+function changeOperator(block: Block, index: number) {
+    if (setOperator(block.operator)) {
+        const selected =
+            sets.value.find((p) => p.name === block.arguments[0]?.value) ??
+            sets.value[0]
+        const args = setArguments(block.operator, selected?.name ?? '')
+        const old = block.arguments
+        if (
+            selected &&
+            old[0]?.value === selected.name &&
+            old.length >= 4 &&
+            args.length >= 4
+        ) {
+            args[1] = old[1]
+            args.splice(-2, 2, ...old.slice(-2))
+        }
+        block.arguments = args
+    } else block.arguments = argumentsFor(block.operator)
+    if (index !== draft.value.blocks.length - 1) return
+    if (block.operator === 'SET_COUNT') draft.value.outputType = 'NUMBER'
+    if (
+        block.operator === 'AGGREGATE_2D' ||
+        block.operator === 'SET_AGGREGATE_2D'
+    )
+        draft.value.outputType = 'AGGREGATION_2D'
+    if (
+        block.operator === 'AGGREGATE_3D' ||
+        block.operator === 'SET_AGGREGATE_3D'
+    )
+        draft.value.outputType = 'AGGREGATION_3D'
+}
 function addBlock() {
+    if (
+        !draft.value.blocks.length &&
+        sets.value.length &&
+        !scalarInputs.value.length
+    ) {
+        draft.value.blocks.push({
+            name: unique('step'),
+            operator: 'SET_COUNT',
+            arguments: setArguments('SET_COUNT', sets.value[0].name),
+        })
+        draft.value.outputType = 'NUMBER'
+        return
+    }
     const args = argumentsFor('VALUE')
     args[0].value =
-        draft.value.blocks.at(-1)?.name ?? draft.value.inputs[0]?.name ?? ''
+        draft.value.blocks.at(-1)?.name ?? scalarInputs.value[0]?.name ?? ''
     draft.value.blocks.push({
         name: unique('step'),
         operator: 'VALUE',

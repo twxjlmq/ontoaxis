@@ -2,6 +2,7 @@ package io.ontoaxis.basic.controller;
 
 import jakarta.validation.Valid;
 
+import io.ontoaxis.basic.dto.MenuDTO;
 import io.ontoaxis.core.enums.MenuType;
 import io.ontoaxis.core.enums.EnumUtils;
 import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
@@ -94,7 +95,9 @@ public class MenuController {
 	@RequiresPermission(value = MenuPermissions.CREATE_PERMISSION, label = "新增菜单")
 	public DataResponse<MenuVO> create(@Valid @RequestBody SaveMenuVO command) {
 		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
-		return DataResponse.success(MenuVO.fromDTO(this.menuService.create(command.toDTO(), metadata)));
+		MenuDTO menu = this.menuService.create(command.toDTO(), metadata);
+		MenuVO response = MenuVO.fromDTO(menu);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -111,7 +114,9 @@ public class MenuController {
 			@Valid @RequestBody SaveMenuVO command) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationContext.requireMatchingTarget(id));
-		return DataResponse.success(MenuVO.fromDTO(this.menuService.update(id, command.toDTO(), metadata)));
+		MenuDTO menu = this.menuService.update(id, command.toDTO(), metadata);
+		MenuVO response = MenuVO.fromDTO(menu);
+		return DataResponse.success(response);
 	}
 
 	/**

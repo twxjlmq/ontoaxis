@@ -4,7 +4,9 @@ import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.dataset.dto.DatasetPreviewDTO;
 import io.ontoaxis.dataset.dto.DatasetPublishDTO;
+import io.ontoaxis.dataset.dto.DatasetSummaryDTO;
 import io.ontoaxis.dataset.service.impl.DatasetCatalogService;
 import io.ontoaxis.dataset.service.impl.DefaultDatasetService;
 import io.ontoaxis.dataset.vo.DatasetChangeVO;
@@ -137,8 +139,10 @@ public class DatasetController {
 	@PostMapping("/{id}/update")
 	public DataResponse<DatasetSummaryVO> update(@Parameter(description = "数据集标识") @PathVariable String id,
 			@RequestBody DatasetReleaseVO request) {
-		return DataResponse.success(
-				DatasetSummaryVO.from(this.catalog.update(this.identities.getCurrentIdentity(), id, input(request))));
+		DatasetSummaryDTO datasetSummary = this.catalog.update(this.identities.getCurrentIdentity(), id,
+				input(request));
+		DatasetSummaryVO response = DatasetSummaryVO.from(datasetSummary);
+		return DataResponse.success(response);
 	}
 
 	/** 删除不会影响上游管道或来源。 */
@@ -159,8 +163,10 @@ public class DatasetController {
 	@PostMapping("/{id}/preview")
 	public DataResponse<DatasetPreviewVO> preview(@Parameter(description = "数据集标识") @PathVariable String id,
 			@RequestBody DatasetQueryVO request) {
-		return DataResponse.success(
-				DatasetPreviewVO.from(this.queries.read(this.identities.getCurrentIdentity(), id, request.toDTO())));
+		DatasetPreviewDTO datasetPreviewResult = this.queries.read(this.identities.getCurrentIdentity(), id,
+				request.toDTO());
+		DatasetPreviewVO response = DatasetPreviewVO.from(datasetPreviewResult);
+		return DataResponse.success(response);
 	}
 
 	/** 受控导出指定版本的有界数据。 */
@@ -171,8 +177,10 @@ public class DatasetController {
 	@PostMapping("/{id}/export")
 	public DataResponse<DatasetPreviewVO> export(@Parameter(description = "数据集标识") @PathVariable String id,
 			@RequestBody DatasetQueryVO request) {
-		return DataResponse.success(
-				DatasetPreviewVO.from(this.queries.export(this.identities.getCurrentIdentity(), id, request.toDTO())));
+		DatasetPreviewDTO datasetPreview = this.queries.export(this.identities.getCurrentIdentity(), id,
+				request.toDTO());
+		DatasetPreviewVO response = DatasetPreviewVO.from(datasetPreview);
+		return DataResponse.success(response);
 	}
 
 	/** 取消本人正在进行的数据集读取。 */

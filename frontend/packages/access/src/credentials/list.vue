@@ -4,7 +4,7 @@
         :description="
             machine
                 ? '登记需要调用本枢接口的外部应用，为每个应用配置独立的 Keycloak 服务账号、业务角色和访问范围。密钥在 Keycloak 轮换，访问令牌最长有效 5 分钟。'
-                : '用于脚本调用外部只读接口，权限随本人当前授权变化。令牌仅在创建或轮换时显示一次。'
+                : '用于外部 API 和 MCP，权限随本人当前授权变化。令牌仅在创建或轮换时显示一次。'
         "
         :loading="loading"
         :error="error"
@@ -99,13 +99,22 @@
             </credential-column>
             <ont-record-columns />
             <credential-column
-                v-if="!machine || canManage('update')"
                 label="操作"
                 fixed="right"
-                :width="machine ? 282 : 154">
+                :width="machine ? (canManage('update') ? 350 : 92) : 154">
                 <template #default="{ row }">
                     <el-button
                         v-if="machine"
+                        link
+                        type="primary"
+                        @click="mcp = row">
+                        <template #icon>
+                            <ont-icon name="lucide:plug" />
+                        </template>
+                        MCP
+                    </el-button>
+                    <el-button
+                        v-if="machine && canManage('update')"
                         link
                         type="primary"
                         @click="editor = row">
@@ -134,6 +143,12 @@
             </credential-column>
         </ont-data-table>
         <template #overlays>
+            <machine-policy
+                v-if="mcp"
+                :entry="mcp"
+                :editable="canManage('update')"
+                @close="mcp = undefined"
+                @saved="savedPolicy" />
             <credential-editor
                 v-if="editor"
                 :machine="machine"
@@ -209,6 +224,13 @@ import {
     type Action,
 } from './api'
 import CredentialEditor from './edit.vue'
+import MachinePolicy from '../mcp/machine-policy.vue'
+const mcp = ref<Credential>()
+function savedPolicy() {
+    mcp.value = undefined
+    ElMessage.success('MCP 授权已保存')
+    void load(page.value)
+}
 const props = defineProps<{ machine: boolean; administrator: boolean }>()
 const CredentialColumn = ElTableColumn<Credential>
 const { canOperate } = usePermissions()
@@ -269,6 +291,15 @@ function scopeLabel(code: string) {
             {
                 'system:dictionary:read': '启用的字典项',
                 'system:operation-type:read': '启用的操作类型',
+                'object:type:read': '查看对象类型',
+                'object:instance:read': '查看对象实例',
+                'object:link:read': '查看对象关联',
+                'logic:function:read': '查看函数',
+                'logic:function:execute': '执行只读函数',
+                'object:action:read': '查看动作类型',
+                'object:action:execute': '预检动作（不执行）',
+                'wiki:article:read': '查看知识词条',
+                'mcp:action:execute': '发起动作（需本人确认）',
             } as Record<string, string>
         )[code] ?? '已下线范围'
     )
@@ -280,6 +311,7 @@ function active(row: Credential) {
     )
 }
 function actions(row: Credential): Action[] {
+    if (props.machine && !canManage('update')) return []
     if (props.machine)
         return row.revokedAt ? ['enable'] : ['invalidate', 'disable']
     return active(row) ? ['rotate', 'revoke'] : []

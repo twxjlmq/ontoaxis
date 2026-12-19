@@ -11,7 +11,7 @@ import java.util.Map;
  */
 public record AutomationStepDTO(String key, String name, String kind, String refId, long version,
 		Map<String, String> bindings, boolean requireTrue, String text, List<String> reviewers, String condition,
-		String expected) {
+		String expected, boolean agentConfirmed) {
 	/** 保存不可变参数与审核顺序。 */
 	public AutomationStepDTO {
 		bindings = Map.copyOf(bindings);

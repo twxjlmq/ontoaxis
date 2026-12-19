@@ -42,9 +42,11 @@ export async function fetchUnreadCount() {
     return integer(await requestJson(`${base}/unread-count`))
 }
 export async function readMessage(id: string) {
-    return parseMessage(
-        await requestJson(`${base}/${encodeURIComponent(id)}/read`, {})
+    const response = await requestJson(
+        `${base}/${encodeURIComponent(id)}/read`,
+        {}
     )
+    return parseMessage(response)
 }
 export async function readAllMessages() {
     await requestJson(`${base}/read-all`, {})

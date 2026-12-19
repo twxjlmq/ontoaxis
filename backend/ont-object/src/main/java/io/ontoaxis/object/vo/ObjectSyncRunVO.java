@@ -30,6 +30,8 @@ public record ObjectSyncRunVO(@Schema(description = "同步运行标识", requir
 		@Schema(description = "变化或恢复对象数", requiredMode = Schema.RequiredMode.REQUIRED) int updated,
 		@Schema(description = "未改变的来源对象数", requiredMode = Schema.RequiredMode.REQUIRED) int unchanged,
 		@Schema(description = "新标记为待删除的对象数", requiredMode = Schema.RequiredMode.REQUIRED) int missing,
+		@Schema(description = "增量同步列，全量为空串", requiredMode = Schema.RequiredMode.REQUIRED) String cursorField,
+		@Schema(description = "正式提交的增量边界，无进度时为空串", requiredMode = Schema.RequiredMode.REQUIRED) String cursorValue,
 		@Schema(description = "质量问题或失败原因，最多二十条", requiredMode = Schema.RequiredMode.REQUIRED) List<String> issues,
 		@Schema(description = "运行审计信息", nullable = true) RecordAuditDTO audit){
 
@@ -42,7 +44,7 @@ public record ObjectSyncRunVO(@Schema(description = "同步运行标识", requir
 		return new ObjectSyncRunVO(value.id(), value.readId(), value.typeId(), value.release(), value.datasetId(),
 				value.revision(), value.preview(), value.retryOf(), value.status(), value.startedAt(),
 				value.finishedAt(), value.created(), value.updated(), value.unchanged(), value.missing(),
-				value.issues(), value.audit());
+				value.cursorField(), value.cursorValue(), value.issues(), value.audit());
 	}
 
 }

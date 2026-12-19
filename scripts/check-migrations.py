@@ -41,24 +41,32 @@ print(f"PASS: {len(files)} 个迁移版本全局唯一且主版本连续，建�
 creation = {"creator_id", "creator", "create_time"}
 mutation = creation | {"updater_id", "updater", "update_time"}
 managed = {
+    "ont_aip_mcp_confirmation",
+    "ont_object_security", "ont_aip_execution_span", "ont_workshop_lineage_branch",
+    "ont_aip_agent_eval", "ont_aip_logic_eval", "ont_aip_logic_run", "ont_aip_eval_suite",
     "sys_role", "sys_permission", "sys_identity", "sys_menu", "sys_operation_type", "sys_dictionary",
     "sys_parameter", "sys_role_data_scope", "sys_role_data_scope_target", "ont_access_credential",
     "ont_source_folder", "ont_source_file", "ont_data_source", "ont_api_endpoint", "ont_online_document",
     "ont_source_sync_plan", "ont_raw_table", "ont_pipeline_flow", "ont_dataset_manifest",
-    "ont_dataset_mapping", "ont_object_type", "ont_llm_provider",
+    "ont_dataset_mapping", "ont_dataset_quality_rule", "ont_object_type", "ont_llm_provider",
     "ont_object_sync_run", "ont_object_instance", "ont_object_schedule",
     "ont_link_type", "ont_link_instance", "ont_link_sync_run", "ont_graph_projection",
     "ont_action_type", "ont_action_run", "ont_action_review", "ont_logic_function",
-    "ont_automation_rule", "ont_automation_run", "ont_automation_step", "ont_automation_approval", "ont_workshop_app",
+    "ont_automation_rule", "ont_automation_run", "ont_automation_step", "ont_automation_approval", "ont_workshop_app", "ont_wiki_entry",
+    "ont_automation_membership", "ont_aip_agent", "ont_aip_agent_run", "ont_aip_logic", "ont_aip_chat", "ont_aip_confirmation", "ont_object_set",
 }
 immutable = {
+    "ont_mcp_call",
+    "ont_workshop_lineage_view",
+    "ont_wiki_chunk",
+    "ont_aip_agent_eval_run", "ont_aip_logic_eval_run", "ont_aip_eval_suite_run",
     "sys_role_group", "ont_task", "ont_source_activity", "ont_source_version", "ont_online_document_record",
     "ont_raw_table_reference", "ont_pipeline_release", "ont_pipeline_run", "ont_dataset_definition",
     "ont_dataset_run", "ont_object_type_release", "ont_object_type_reference",
     "ont_object_event", "ont_object_sync_stage",
-    "ont_link_type_release", "ont_link_sync_stage", "ont_graph_event",
+    "ont_link_type_release", "ont_link_sync_stage", "ont_graph_event", "ont_graph_view",
     "ont_action_type_release", "ont_logic_release", "ont_logic_run",
-    "ont_automation_release", "ont_workshop_release",
+    "ont_automation_release", "ont_workshop_release", "ont_wiki_release", "ont_aip_agent_revision", "ont_aip_logic_revision", "ont_aip_message", "ont_wiki_source", "ont_object_set_version",
 }
 # 复合关联追随父资源，事件、系统设施按事实检查，不虚构独立操作人。
 special = {

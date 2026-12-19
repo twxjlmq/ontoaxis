@@ -265,7 +265,8 @@
                     v-model="widget"
                     :definition="draft"
                     @create="editVariable(undefined, true)"
-                    @create-selection="createSelection" />
+                    @create-selection="createSelection"
+                    @add-set="draft.variables.push($event)" />
                 <section-settings
                     v-else-if="section"
                     :key="section.id"
@@ -340,7 +341,8 @@
             :readonly="readonly"
             :binding-kind="
                 editing.bind && widget
-                    ? (controlType(widget.kind) ?? 'OBJECT_SET')
+                    ? (controlType(widget.kind, widget.control?.multiple) ??
+                      'OBJECT_SET')
                     : undefined
             "
             @close="editing = undefined"
@@ -376,11 +378,13 @@ import {
     type Definition,
     type Section,
     type Summary,
+    type LayerFunction,
 } from './api'
 import {
     icons,
     isReferenced,
     newId,
+    newObjectSet,
     newPage,
     newSection,
     newWidget,
@@ -518,9 +522,13 @@ function addWidget(kind: Widget['kind']) {
     if (!s || isFull.value) return
     const w = newWidget(kind)
     const sets = draft.value.variables.filter((v) => v.kind === 'OBJECT_SET')
-    if (usesObjects(kind) && sets.length === 1) w.source = sets[0].id
+    if (usesObjects(kind) && kind !== 'FUNCTION' && sets.length === 1)
+        w.source = sets[0].id
     s.widgets.push(w)
     select(s, w)
+}
+function copyFunction(fn: LayerFunction | undefined) {
+    return fn && { ...fn, bindings: { ...fn.bindings } }
 }
 function duplicate() {
     if (!section.value || !widget.value || isFull.value) return
@@ -532,13 +540,30 @@ function duplicate() {
         bindings: { ...w.bindings },
         events: w.events?.map((event) => ({ ...event })),
         control: w.control
-            ? { ...w.control, options: [...w.control.options] }
+            ? {
+                  ...w.control,
+                  options: [...w.control.options],
+                  dateTime: w.control.dateTime
+                      ? { ...w.control.dateTime }
+                      : undefined,
+              }
             : undefined,
         buttons: w.buttons?.map((button) => ({
             ...button,
             events: button.events.map((step) => ({ ...step })),
         })),
-        analysis: w.analysis ? { ...w.analysis } : undefined,
+        analysis: w.analysis
+            ? {
+                  ...w.analysis,
+                  function: copyFunction(w.analysis.function),
+                  layers: w.analysis.layers?.map((layer) => ({
+                      ...layer,
+                      function: copyFunction(layer.function),
+                      fields: [...layer.fields],
+                  })),
+                  series: w.analysis.series?.map((item) => ({ ...item })),
+              }
+            : undefined,
         selection: w.kind === 'OBJECT_SELECTOR' ? '' : undefined,
     }
     section.value.widgets.splice(index.value + 1, 0, copy)
@@ -638,19 +663,13 @@ function createSelection() {
     const vars = draft.value.variables
     const source = vars.find((v) => v.id === w?.source)
     if (!w || !source?.typeId || vars.length >= 50) return
-    let suffix = 1
-    const base = source.name.slice(0, 80) + '（已选）'
-    let name = base
-    while (vars.some((v) => v.name === name)) name = base + ' ' + ++suffix
-    const id = newId()
-    vars.push({
-        id,
-        name,
-        kind: 'OBJECT_SET',
-        typeId: source.typeId,
-        value: '',
-    })
-    w.selection = id
+    const variable = newObjectSet(
+        vars,
+        source.typeId,
+        source.name.slice(0, 80) + '（已选）'
+    )
+    vars.push(variable)
+    w.selection = variable.id
 }
 function editVariable(current: Variable | undefined, bind: boolean) {
     editing.value = { current, bind }
@@ -663,7 +682,9 @@ function saveVariable(v: Variable) {
     if (editing.value?.bind && widget.value) {
         const w = widget.value
         const control = w.control ?? widgetOptions(w.kind).control
-        if (control) w.control = { ...control, variable: v.id }
+        if (control?.range && control.variable && !control.endVariable)
+            w.control = { ...control, endVariable: v.id }
+        else if (control) w.control = { ...control, variable: v.id }
         else setSource(widget.value, v.id)
     }
     editing.value = undefined

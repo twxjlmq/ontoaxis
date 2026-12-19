@@ -1,3 +1,3 @@
-export { default as FilesPage } from './files/index.vue'
-export { default as DataSourcesPage } from './source/index.vue'
-export { default as RawTablesPage } from './raw-table/index.vue'
+export const loadFilesPage = () => import('./files/index.vue')
+export const loadDataSourcesPage = () => import('./source/index.vue')
+export const loadRawTablesPage = () => import('./raw-table/index.vue')

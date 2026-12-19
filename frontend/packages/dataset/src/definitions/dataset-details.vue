@@ -4,6 +4,12 @@
             v-model="section"
             aria-label="详情视图">
             <el-radio-button value="架构">架构</el-radio-button>
+            <el-radio-button value="质量检查">质量检查</el-radio-button>
+            <el-radio-button
+                v-if="upstream"
+                value="字段血缘">
+                字段血缘
+            </el-radio-button>
             <el-radio-button
                 v-if="upstream"
                 value="作业规范">
@@ -77,6 +83,15 @@
                     min-width="108" />
             </ont-data-table>
         </template>
+        <field-lineage
+            v-if="section === '字段血缘' && upstream"
+            :key="detail.summary.id + ':' + detail.revision"
+            :detail="detail" />
+        <dataset-quality
+            v-if="section === '质量检查'"
+            :key="detail.revision"
+            :id="detail.summary.id"
+            :revision="detail.revision" />
         <template v-if="section === '作业规范' && upstream">
             <h3>{{ detail.plan.name }} · V{{ detail.plan.release }}</h3>
             <pre>{{ detail.plan.sql }}</pre>
@@ -134,6 +149,8 @@
 </template>
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import FieldLineage from './field-lineage.vue'
+import DatasetQuality from './dataset-quality.vue'
 import {
     ElRadioButton,
     ElRadioGroup,
@@ -160,7 +177,8 @@ const mappings = ref<string[]>([]),
 watch(
     [section, reload, () => can('object:type:read'), () => upstream],
     async (_, __, cleanup) => {
-        if (section.value === '作业规范' && !upstream) section.value = '架构'
+        if (['作业规范', '字段血缘'].includes(section.value) && !upstream)
+            section.value = '架构'
         if (section.value !== '对象映射') return
         if (!can('object:type:read')) {
             section.value = '架构'

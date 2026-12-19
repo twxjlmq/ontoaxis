@@ -69,7 +69,19 @@ public enum LogicOperator {
 	/** 求和。 */
 	SUM(1),
 	/** 平均数。 */
-	AVERAGE(1);
+	AVERAGE(1),
+	/** 将数值追加到已有数值集合，便于汇集前序计算结果。 */
+	APPEND_NUMBER(2),
+	/** 按顺序组合横轴键和数值。 */
+	AGGREGATE_2D(2),
+	/** 按顺序组合横轴键、分段键和数值。 */
+	AGGREGATE_3D(3),
+	/** 统计筛选后对象的总数。 */
+	SET_COUNT(1),
+	/** 对完整集合分组聚合。 */
+	SET_AGGREGATE_2D(4),
+	/** 对完整集合分组并按第二属性分段聚合。 */
+	SET_AGGREGATE_3D(5);
 
 	private final int arity;
 

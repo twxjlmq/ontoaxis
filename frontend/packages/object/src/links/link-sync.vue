@@ -11,18 +11,25 @@
                 <el-button
                     :disabled="disabled"
                     :loading="pending === 'preview'"
-                    @click="execute(true)">
+                    @click="execute(true, cursorField)">
                     预览匹配
                 </el-button>
                 <el-button
                     :disabled="disabled"
                     :loading="pending === 'sync'"
                     type="primary"
-                    @click="confirm = true">
+                    @click="confirm = { field: cursorField, retryOf: '' }">
                     同步关联
                 </el-button>
             </template>
         </div>
+        <cursor-picker
+            v-if="editable"
+            v-model="cursorField"
+            :dataset-id="supportsCursor ? type.definition.datasetId : ''"
+            :revision="type.definition.revision"
+            :disabled="disabled || !!confirm"
+            relation />
         <el-alert
             v-if="!pending && rows.some((r) => r.status === 'RUNNING')"
             type="info"
@@ -37,7 +44,7 @@
                 v-if="uncertain && editable"
                 link
                 :disabled="!!pending"
-                @click="execute(uncertain.preview)">
+                @click="submit(uncertain)">
                 用原运行号重试
             </el-button>
         </el-alert>
@@ -63,12 +70,10 @@
             row-key="id"
             :empty-text="loading ? '正在读取…' : '暂无同步记录'">
             <column
-                label="操作"
+                label="任务"
                 min-width="136">
                 <template #default="{ row }">
-                    {{ row.preview ? '预览匹配' : '同步关联' }} · V{{
-                        row.release
-                    }}
+                    {{ task(row) }} · V{{ row.release }}
                 </template>
             </column>
             <column
@@ -86,6 +91,12 @@
                         {{ status[row.status] }}
                     </el-tag>
                 </template>
+            </column>
+            <column
+                label="游标列与进度"
+                min-width="215"
+                show-overflow-tooltip>
+                <template #default="{ row }">{{ progress(row) }}</template>
             </column>
             <column
                 v-for="field in counts"
@@ -123,8 +134,8 @@
                 </template>
             </column>
             <column
-                label="详情"
-                width="85"
+                label="操作"
+                width="118"
                 fixed="right">
                 <template #default="{ row }">
                     <el-button
@@ -132,6 +143,19 @@
                         type="primary"
                         @click="selected = row">
                         查看
+                    </el-button>
+                    <el-button
+                        v-if="
+                            editable &&
+                            row.status === 'FAILED' &&
+                            row.release === type.version &&
+                            (!row.cursorField || supportsCursor)
+                        "
+                        link
+                        type="primary"
+                        :disabled="disabled"
+                        @click="retry(row)">
+                        重试
                     </el-button>
                 </template>
             </column>
@@ -148,19 +172,23 @@
             v-if="confirm"
             title="同步关联"
             width="min(94vw,500px)"
-            @close="confirm = false">
+            @close="confirm = undefined">
             <p v-if="lastPreview">
                 上次预览匹配 {{ lastPreview.matched }}，新增
-                {{ lastPreview.created }}，结束 {{ lastPreview.ended }}。
+                {{ lastPreview.created
+                }}{{ confirm.field ? '' : '，结束 ' + lastPreview.ended }}。
             </p>
-            将按 V{{ type.version }}
-            重新读取并匹配，失效关联将转入历史。同步结果可能与预览不同。
+            将按 V{{ type.version }} 重新读取并匹配。{{
+                syncNotice(confirm.field, true)
+            }}{{
+                confirm.field ? '' : '失效关联将转入历史。'
+            }}同步结果可能与预览不同。
             <template #footer>
-                <el-button @click="confirm = false">取消</el-button>
+                <el-button @click="confirm = undefined">取消</el-button>
                 <el-button
                     type="primary"
                     :disabled="disabled"
-                    @click="execute(false)">
+                    @click="execute(false, confirm.field, confirm.retryOf)">
                     确认同步
                 </el-button>
             </template>
@@ -171,11 +199,13 @@
             width="min(94vw,620px)"
             @close="selected = undefined">
             <p>运行号 {{ selected.id }}</p>
+            <p v-if="selected.retryOf">重试来源 {{ selected.retryOf }}</p>
+            <p v-if="selected.cursorField">
+                游标列与进度 {{ progress(selected) }}
+            </p>
             <p>
-                {{ selected.preview ? '预览匹配' : '同步关联' }} · V{{
-                    selected.release
-                }}
-                · {{ status[selected.status] }}
+                {{ task(selected) }} · V{{ selected.release }} ·
+                {{ status[selected.status] }}
             </p>
             <p v-if="selected.status === 'SUCCEEDED'">
                 匹配 {{ selected.matched }} · 新增 {{ selected.created }} · 结束
@@ -203,9 +233,18 @@ import {
 } from 'element-plus'
 import { OntManagementDialog, OntDataTable, usePermissions } from '@ontoaxis/ui'
 import { HttpError, failureMessage, requestKey } from '@ontoaxis/web'
-import { fetchRuns, path, sync, type LinkType, type Run } from './api'
+import {
+    fetchRuns,
+    path,
+    sync,
+    type LinkType,
+    type RunRequest,
+    type Run,
+} from './api'
 import { useObjectPage } from '../use-object-page'
 import { date } from '../types/api'
+import CursorPicker from '../sync/cursor-picker.vue'
+import { progress, syncNotice } from '../sync/cursor'
 const { type } = defineProps<{ type: LinkType }>()
 const Column = ElTableColumn<Run>
 const counts = [
@@ -226,27 +265,42 @@ const { page, total, rows, error, loading, load } = useObjectPage((p, signal) =>
 const pending = ref(''),
     writeError = ref(''),
     selected = ref<Run>(),
-    confirm = ref(false)
-const uncertain = ref<{ preview: boolean; id: string }>()
+    confirm = ref<{ field: string; retryOf: string }>(),
+    cursorField = ref('')
+const supportsCursor = computed(
+    () =>
+        type.definition.mode === 'DATASET' &&
+        type.definition.cardinality === 'MANY_TO_MANY'
+)
+const uncertain = ref<RunRequest>()
 const disabled = computed(
     () => !!(pending.value || uncertain.value || loading.value)
 )
 const issues = computed(() =>
     page.value === 1 ? [...new Set(rows.value[0]?.issues)] : []
 )
-const lastPreview = computed(() =>
-    page.value === 1
-        ? rows.value.find(
-              (r) =>
-                  r.preview &&
-                  r.status === 'SUCCEEDED' &&
-                  r.release === type.version
-          )
-        : undefined
-)
+const lastPreview = computed(() => {
+    const row = rows.value[0]
+    if (
+        page.value === 1 &&
+        row?.preview &&
+        row.status === 'SUCCEEDED' &&
+        row.release === type.version &&
+        row.cursorField === confirm.value?.field
+    )
+        return row
+})
+function task(row: Run) {
+    if (row.cursorField) return row.preview ? '增量预览' : '增量同步'
+    return row.preview ? '预览匹配' : '同步关联'
+}
+function retry(row: Run) {
+    if (row.preview) void execute(true, row.cursorField, row.id)
+    else confirm.value = { field: row.cursorField, retryOf: row.id }
+}
 let disposed = false
 watch(rows, (items, _, cleanup) => {
-    if (uncertain.value && items.some((r) => r.id === uncertain.value?.id)) {
+    if (uncertain.value && items.some((r) => r.id === uncertain.value?.runId)) {
         uncertain.value = undefined
         writeError.value = ''
     }
@@ -255,21 +309,30 @@ watch(rows, (items, _, cleanup) => {
         cleanup(() => clearTimeout(timer))
     }
 })
-async function execute(preview: boolean) {
+function execute(preview: boolean, field: string, retryOf = '') {
+    if (disabled.value || (field && !supportsCursor.value)) return
+    confirm.value = undefined
+    void submit({
+        version: type.version,
+        runId: requestKey(),
+        preview,
+        cursorField: field,
+        retryOf,
+    })
+}
+async function submit(request: RunRequest) {
     if (pending.value || !editable.value) return
-    confirm.value = false
     writeError.value = ''
-    pending.value = preview ? 'preview' : 'sync'
-    const id = uncertain.value?.id ?? requestKey()
+    pending.value = request.preview ? 'preview' : 'sync'
     try {
-        await sync(type, preview, id)
+        await sync(type.id, request)
         uncertain.value = undefined
     } catch (e) {
         if (e instanceof HttpError && e.status < 500) {
             writeError.value = failureMessage(e)
             uncertain.value = undefined
         } else {
-            uncertain.value = { id, preview }
+            uncertain.value = request
             writeError.value = '未收到执行结果，请核对同步历史或重试原运行。'
         }
     } finally {
@@ -288,6 +351,9 @@ onBeforeUnmount(() => {
     gap: 12px;
     flex-wrap: wrap;
     margin: 12px 0;
+}
+p {
+    overflow-wrap: anywhere;
 }
 strong {
     margin-right: auto;

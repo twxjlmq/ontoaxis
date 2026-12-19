@@ -58,7 +58,7 @@
             <column
                 label="操作"
                 fixed="right"
-                width="122">
+                :width="can('wiki:article:read') ? 207 : 122">
                 <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
@@ -66,6 +66,13 @@
                             type="primary"
                             @click="emit('design', row.id)">
                             打开
+                        </el-button>
+                        <el-button
+                            v-if="can('wiki:article:read')"
+                            link
+                            type="primary"
+                            @click="emit('knowledge', row.id)">
+                            相关知识
                         </el-button>
                         <el-button
                             link
@@ -123,8 +130,8 @@ import { fetchFunctions, deleteFunction, path, type Summary } from './api'
 import { useLogicPage } from './use-logic-page'
 defineOptions({ name: 'LogicFunctionsPage', inheritAttrs: false })
 const Column = ElTableColumn<Summary>
-const emit = defineEmits<{ design: [id?: string] }>()
-const { canOperate } = usePermissions()
+const emit = defineEmits<{ design: [id?: string]; knowledge: [id: string] }>()
+const { canOperate, can } = usePermissions()
 const keyword = ref(''),
     removing = ref<Summary>()
 const busy = ref(false),

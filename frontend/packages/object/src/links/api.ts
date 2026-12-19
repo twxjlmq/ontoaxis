@@ -13,6 +13,7 @@ type Schema = components['schemas']
 export type LinkType = Schema['LinkTypeVO']
 export type Link = Schema['LinkInstanceVO']
 export type Run = Schema['LinkSyncRunVO']
+export type RunRequest = Schema['LinkSyncRequestVO']
 export type Projection = Schema['GraphProjectionVO']
 export type PathResult = Schema['GraphResultVO']
 export type GraphQuery = Schema['GraphQueryVO']
@@ -105,6 +106,9 @@ function parseRun(value: unknown): Run {
         release: integer(r.release),
         status,
         preview: boolean(r.preview),
+        cursorField: string(r.cursorField ?? ''),
+        retryOf: string(r.retryOf ?? ''),
+        cursorValue: string(r.cursorValue ?? ''),
         matched: integer(r.matched),
         created: integer(r.created),
         ended: integer(r.ended),
@@ -126,7 +130,8 @@ async function paged<T>(
         pageSize: '20',
         ...params,
     })
-    const r = record(await requestJson(url + '?' + q, undefined, { signal }))
+    const response = await requestJson(url + '?' + q, undefined, { signal })
+    const r = record(response)
     return { items: list(r.items, parse), total: integer(r.total) }
 }
 export function fetchLinks(
@@ -153,21 +158,19 @@ export async function fetchLink(
     release: number,
     signal: AbortSignal
 ) {
-    return parseType(
-        await requestJson(
-            endpoint(id) + '/detail?release=' + release,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        endpoint(id) + '/detail?release=' + release,
+        undefined,
+        { signal }
     )
+    return parseType(response)
 }
 export async function saveLink(id: string, body: Schema['LinkTypeWriteVO']) {
-    return parseType(
-        await requestJson(
-            id ? endpoint(id) + '/update' : links + '/create',
-            body
-        )
+    const response = await requestJson(
+        id ? endpoint(id) + '/update' : links + '/create',
+        body
     )
+    return parseType(response)
 }
 export function removeLink(type: LinkType) {
     return requestJson(endpoint(type.id) + '/delete', { version: type.version })
@@ -198,27 +201,23 @@ export function unlink(instance: Link) {
 export function fetchRuns(id: string, page: number, signal: AbortSignal) {
     return paged(endpoint(id) + '/runs', page, signal, {}, parseRun)
 }
-export async function sync(type: LinkType, preview: boolean, runId: string) {
-    return parseRun(
-        await requestJson(
-            endpoint(type.id) + '/sync',
-            { version: type.version, runId, preview },
-            { timeoutMs: 240000 }
-        )
-    )
+export async function sync(typeId: string, request: RunRequest) {
+    const response = await requestJson(endpoint(typeId) + '/sync', request, {
+        timeoutMs: 240000,
+    })
+    return parseRun(response)
 }
 
 export async function projection(
     rebuild: boolean,
     signal?: AbortSignal
 ): Promise<Projection> {
-    const r = record(
-        await requestJson(
-            graph + (rebuild ? '/rebuild' : '/status'),
-            rebuild ? {} : undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        graph + (rebuild ? '/rebuild' : '/status'),
+        rebuild ? {} : undefined,
+        { signal }
     )
+    const r = record(response)
     const status = string(r.status)
     if (
         status !== 'DISABLED' &&
@@ -240,7 +239,8 @@ export async function fetchPaths(
     query: GraphQuery,
     signal: AbortSignal
 ): Promise<PathResult> {
-    const r = record(await requestJson(graph + '/paths', query, { signal }))
+    const response = await requestJson(graph + '/paths', query, { signal })
+    const r = record(response)
     const plan = string(r.plan)
     if (plan !== 'NEO4J' && plan !== 'POSTGRESQL')
         throw new Error('Invalid traversal plan')
@@ -258,9 +258,61 @@ export async function fetchPaths(
                 }
             })
             const edgeIds = list(path.edgeIds, string)
-            if (nodes.length !== 4 || edgeIds.length !== 3)
+            if (
+                nodes.length !== query.linkTypeIds.length + 1 ||
+                edgeIds.length !== query.linkTypeIds.length ||
+                nodes[0]?.id !== query.startId ||
+                (query.targetId && nodes.at(-1)?.id !== query.targetId)
+            )
                 throw new Error('Invalid path')
             return { nodes, edgeIds }
         }),
     }
+}
+export type GraphView = Schema['GraphViewVO']
+const views = graph + '/views'
+function parseView(value: unknown): GraphView {
+    const r = record(value)
+    const view = {
+        id: string(r.id),
+        name: string(r.name),
+        table: boolean(r.table),
+        audit: audit(r.audit),
+    }
+    if (r.query == null) return { ...view, query: null }
+    const q = record(r.query)
+    const linkTypeIds = list(q.linkTypeIds, string),
+        reverse = list(q.reverse, boolean)
+    if (
+        linkTypeIds.length < 1 ||
+        linkTypeIds.length > 3 ||
+        reverse.length !== linkTypeIds.length
+    )
+        throw new Error('Invalid path definition')
+    return {
+        ...view,
+        query: {
+            startId: string(q.startId),
+            linkTypeIds,
+            reverse,
+            page: integer(q.page),
+            pageSize: integer(q.pageSize),
+            targetId: string(q.targetId ?? ''),
+            search: string(q.search ?? ''),
+        },
+    }
+}
+export async function fetchViews(startId: string, signal: AbortSignal) {
+    const response = await requestJson(
+        views + '?startId=' + encodeURIComponent(startId),
+        undefined,
+        { signal }
+    )
+    return list(response, parseView)
+}
+export async function saveView(body: Schema['GraphViewSaveVO']) {
+    return parseView(await requestJson(views + '/create', body))
+}
+export function deleteView(id: string) {
+    return requestJson(views + '/' + encodeURIComponent(id) + '/delete', {})
 }

@@ -43,7 +43,7 @@ final class DirectoryDisplayLookup {
 	 * @return 成员展示信息
 	 */
 	IdentityDTO member(IdentityDTO cached) {
-		return resolve(cached.issuer(), cached, () -> {
+		return resolveDirectoryEntry(cached.issuer(), cached, () -> {
 			DirectoryUser user = this.identityPlatformDirectory.getUser(cached.subject());
 			return new IdentityDTO(cached.issuer(), cached.subject(), user.username(), user.displayName(),
 					cached.audit());
@@ -59,12 +59,13 @@ final class DirectoryDisplayLookup {
 	RoleDataScopeTargetsDTO targets(String issuer, RoleDataScopeTargetsDTO cached) {
 		List<DirectoryUser> users = cached.users()
 			.stream()
-			.map(user -> resolve(issuer, user, () -> this.identityPlatformDirectory.getUser(user.id()),
+			.map(user -> resolveDirectoryEntry(issuer, user, () -> this.identityPlatformDirectory.getUser(user.id()),
 					() -> new DirectoryUser(user.id(), "", user.displayName() + "（已失效）", false)))
 			.toList();
 		List<DirectoryDepartment> departments = cached.departments()
 			.stream()
-			.map(dept -> resolve(issuer, dept, () -> this.identityPlatformDirectory.getDepartment(dept.id()),
+			.map(dept -> resolveDirectoryEntry(issuer, dept,
+					() -> this.identityPlatformDirectory.getDepartment(dept.id()),
 					() -> new DirectoryDepartment(dept.id(), null, dept.name() + "（已失效）", dept.path() + "（已失效）",
 							false)))
 			.toList();
@@ -80,7 +81,7 @@ final class DirectoryDisplayLookup {
 	 * @param missing 失效引用
 	 * @return 展示结果
 	 */
-	private <T> T resolve(String issuer, T cached, Supplier<T> current, Supplier<T> missing) {
+	private <T> T resolveDirectoryEntry(String issuer, T cached, Supplier<T> current, Supplier<T> missing) {
 		if (this.unavailable) {
 			return cached;
 		}
@@ -109,7 +110,7 @@ final class DirectoryDisplayLookup {
 	 * @return 最新展示数据
 	 */
 	RoleGroupDTO group(RoleGroupDTO cached) {
-		String path = resolve(cached.issuer(), cached.path() + "（缓存）",
+		String path = resolveDirectoryEntry(cached.issuer(), cached.path() + "（缓存）",
 				() -> this.identityPlatformDirectory.getDepartment(cached.groupId()).path(),
 				() -> cached.path() + "（已失效）");
 		return new RoleGroupDTO(cached.id(), cached.roleId(), cached.issuer(), cached.groupId(), path, cached.audit());

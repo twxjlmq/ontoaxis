@@ -87,7 +87,7 @@ class ExternalAuthenticationTest {
 			var identity = new AuthenticatedIdentity(ISSUER, "robot", "sync");
 			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 			var mapping = new CredentialIdentityDTO("id", ISSUER, "robot", "reader", "sync", Set.of(PERMISSION),
-					OffsetDateTime.ofInstant(now.minusSeconds(5), ZoneOffset.UTC), null, 0);
+					OffsetDateTime.ofInstant(now.minusSeconds(5), ZoneOffset.UTC), null, 0, Set.of(), Set.of());
 			when(credentials.findMachine(ISSUER, "sync")).thenReturn(mapping);
 			when(directory.issuer()).thenReturn(ISSUER);
 			when(directory.getServiceAccountSubject("sync")).thenReturn("robot");

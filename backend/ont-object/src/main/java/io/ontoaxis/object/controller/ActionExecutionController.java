@@ -2,8 +2,12 @@ package io.ontoaxis.object.controller;
 
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
+import io.ontoaxis.core.service.ComponentExecution;
+import io.ontoaxis.core.vo.ComponentOriginVO;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.object.dto.ActionResultDTO;
+import io.ontoaxis.object.dto.ActionRunDTO;
 import io.ontoaxis.object.service.impl.ActionTransactionService;
 import io.ontoaxis.object.service.impl.DefaultActionExecutionService;
 import io.ontoaxis.object.vo.ActionRequestVO;
@@ -35,6 +39,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "ActionExecution", description = "动作预检、提交与历史")
 public class ActionExecutionController {
 
+	private final ComponentExecution componentExecution;
+
 	private final CurrentIdentityProvider identity;
 
 	private final ActionTransactionService transactions;
@@ -45,9 +51,11 @@ public class ActionExecutionController {
 	 * @param identity 当前可信身份
 	 * @param transactions 只读预览及历史
 	 * @param execution 命令及执行结果
+	 * @param componentExecution 组件来源校验及执行追踪
 	 */
 	public ActionExecutionController(CurrentIdentityProvider identity, ActionTransactionService transactions,
-			DefaultActionExecutionService execution) {
+			DefaultActionExecutionService execution, ComponentExecution componentExecution) {
+		this.componentExecution = componentExecution;
 		this.identity = identity;
 		this.transactions = transactions;
 		this.execution = execution;
@@ -64,8 +72,9 @@ public class ActionExecutionController {
 	@PermissionDependencies({ "object:action:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionResultVO> preview(@Parameter(description = "动作标识") @PathVariable String id,
 			@Valid @RequestBody ActionRequestVO body) {
-		return DataResponse
-			.success(ActionResultVO.from(transactions.preview(identity.getCurrentIdentity(), id, body.toDTO())));
+		ActionResultDTO actionResult = transactions.preview(identity.getCurrentIdentity(), id, body.toDTO());
+		ActionResultVO response = ActionResultVO.from(actionResult);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -80,8 +89,10 @@ public class ActionExecutionController {
 	@PermissionDependencies({ "object:action:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionRunVO> execute(@Parameter(description = "动作标识") @PathVariable String id,
 			@Valid @RequestBody ActionRequestVO body) {
-		return DataResponse
-			.success(ActionRunVO.from(execution.execute(identity.getCurrentIdentity(), id, body.toDTO())));
+		var actor = this.identity.getCurrentIdentity();
+		var result = this.componentExecution.call(actor, ComponentOriginVO.from(body.origin()), "ACTION", id,
+				body.version(), () -> this.execution.execute(actor, id, body.toDTO()));
+		return DataResponse.success(ActionRunVO.from(result));
 	}
 
 	/**
@@ -111,8 +122,11 @@ public class ActionExecutionController {
 	@Operation(operationId = "actionExecutionRun", summary = "按请求标识查询动作结果")
 	@RequiresPermission(value = "object:action:read", label = "查看动作类型")
 	@PermissionDependencies({ "object:type:read", "object:instance:read", "object:link:read" })
-	public DataResponse<ActionRunVO> run(@Parameter(description = "动作请求标识") @PathVariable String requestId) {
-		return DataResponse.success(ActionRunVO.from(execution.detail(identity.getCurrentIdentity(), requestId)));
+	public DataResponse<ActionRunVO> getActionResult(
+			@Parameter(description = "动作请求标识") @PathVariable String requestId) {
+		ActionRunDTO actionRun = execution.detail(identity.getCurrentIdentity(), requestId);
+		ActionRunVO response = ActionRunVO.from(actionRun);
+		return DataResponse.success(response);
 	}
 
 }

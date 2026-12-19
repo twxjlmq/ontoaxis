@@ -95,6 +95,10 @@ test('登记外部应用时按名称选择负责人和业务角色，支持停�
         code: 'system:operation-type:read',
         name: '读取启用的操作类型',
     }
+    const execute = {
+        code: 'logic:function:execute',
+        name: '执行只读函数',
+    }
     let created = false,
         disabled = false
     const machine = {
@@ -136,7 +140,11 @@ test('登记外部应用时按名称选择负责人和业务角色，支持停�
                     disabledReason: '未配置外部接口读取权限',
                     scopes: [],
                 },
-                { id: 'reader', name: '读取人员', scopes: [scope, extra] },
+                {
+                    id: 'reader',
+                    name: '读取人员',
+                    scopes: [scope, extra, execute],
+                },
             ]
         else if (path.endsWith('/owners'))
             data = {
@@ -189,6 +197,9 @@ test('登记外部应用时按名称选择负责人和业务角色，支持停�
     await expect(
         dialog.getByRole('checkbox', { name: scope.name })
     ).toBeChecked()
+    await expect(
+        dialog.getByRole('checkbox', { name: execute.name })
+    ).not.toBeChecked()
     await dialog.getByText(extra.name).click()
     await dialog.getByRole('button', { name: '保存应用' }).click()
     await expect(page.getByText('李明', { exact: true })).toBeVisible()

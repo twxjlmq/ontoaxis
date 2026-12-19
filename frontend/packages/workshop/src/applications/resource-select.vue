@@ -10,6 +10,9 @@
         :disabled="disabled"
         @visible-change="toggle"
         @change="choose">
+        <template #label="{ label: selectedLabel }">
+            {{ current || selectedLabel }}
+        </template>
         <el-option
             v-if="
                 selection &&

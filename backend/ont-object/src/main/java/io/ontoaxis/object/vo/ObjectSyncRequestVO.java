@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 请求一次全量同步。调用方重发原请求使用相同标识，重新读取则分配新标识。
+ * 请求一次全量或增量同步。调用方重发原请求使用相同标识，重新读取则分配新标识。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -21,7 +21,9 @@ public record ObjectSyncRequestVO(
 				requiredMode = Schema.RequiredMode.REQUIRED) String runId,
 		@NotNull @Schema(description = "仅预览差异，实际同步将重新读取", requiredMode = Schema.RequiredMode.REQUIRED) Boolean preview,
 		@NotNull @Size(max = 36) @Schema(description = "重试来源 UUID，首次为空串",
-				requiredMode = Schema.RequiredMode.REQUIRED) String retryOf) {
+				requiredMode = Schema.RequiredMode.REQUIRED) String retryOf,
+		@Size(max = 255) @Schema(description = "单调递增的整数列，留空执行全量同步",
+				requiredMode = Schema.RequiredMode.NOT_REQUIRED) String cursorField) {
 
 	/**
 	 * 拒绝外部指派运行主体或篡改取数范围。

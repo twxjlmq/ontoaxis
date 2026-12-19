@@ -1,4 +1,15 @@
 spring:
+  ai:
+    mcp:
+      server:
+        enabled: ${ONTOAXIS_MCP_ENABLED:false}
+        name: ontoaxis
+        protocol: STATELESS
+        type: SYNC
+        capabilities:
+          resource: false
+          prompt: false
+          completion: false
   config:
     # 共享包内接口分组。本机配置使用 Spring Boot 默认路径 ./config/application.properties。
     import: classpath:openapi.yaml
@@ -104,7 +115,10 @@ ontoaxis:
     masking-enabled: ${ONTOAXIS_LOGGING_MASKING_ENABLED:true}
     # 追加敏感日志字段名，逗号分隔。
     sensitive-fields: ${ONTOAXIS_LOGGING_SENSITIVE_FIELDS:}
+  lineage:
+    max-nodes-per-module: ${ONTOAXIS_LINEAGE_MAX_NODES_PER_MODULE:500}
   automation:
+    member-limit: ${ONTOAXIS_AUTOMATION_MEMBER_LIMIT:1000}
     poll-ms: ${ONTOAXIS_AUTOMATION_POLL_MS:2000}
     batch-size: ${ONTOAXIS_AUTOMATION_BATCH_SIZE:20}
     lease-seconds: ${ONTOAXIS_AUTOMATION_LEASE_SECONDS:90}
@@ -118,7 +132,19 @@ ontoaxis:
     max-concurrency: ${ONTOAXIS_LOGIC_MAX_CONCURRENCY:8}
   tasks:
     enabled: ${ONTOAXIS_TASKS_ENABLED:true}
+  wiki:
+    retrieval:
+      dimensions: ${ONTOAXIS_WIKI_EMBEDDING_DIMENSIONS:1536}
+      # 单个知识版本允许的分块数，也是本次建立索引的模型调用上限（1 至 64）。
+      max-chunks: ${ONTOAXIS_WIKI_MAX_CHUNKS:16}
+      minimum-similarity: ${ONTOAXIS_WIKI_MINIMUM_SIMILARITY:0.2}
   aip:
+    logic:
+      # 进程中断后，将超过此时长的未完成调用识别为超时，不中断正在执行的模型请求。
+      run-timeout-seconds: ${ONTOAXIS_AI_LOGIC_RUN_TIMEOUT_SECONDS:900}
+    agent:
+      max-calls: ${ONTOAXIS_AGENT_MAX_CALLS:5}
+      run-timeout-seconds: ${ONTOAXIS_AGENT_RUN_TIMEOUT_SECONDS:180}
     presets:
       openai:
         name: OpenAI

@@ -6,6 +6,7 @@ import io.ontoaxis.automation.dto.AutomationDefinitionDTO;
 import io.ontoaxis.automation.dto.AutomationDetailDTO;
 import io.ontoaxis.automation.dto.AutomationSummaryDTO;
 import io.ontoaxis.automation.enums.AutomationStatus;
+import io.ontoaxis.automation.service.AutomationDraftService;
 import io.ontoaxis.automation.repository.impl.JooqAutomationCatalogRepository;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @since 0.1.0
  */
 @Service
-public class AutomationCatalogService {
+public class AutomationCatalogService implements AutomationDraftService {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(AutomationCatalogService.class);
 
@@ -80,6 +81,7 @@ public class AutomationCatalogService {
 	 * @param release 发布序号，零为工作定义
 	 * @return 规则详情
 	 */
+	@Override
 	public AutomationDetailDTO detail(AuthenticatedIdentity actor, String id, long release) {
 		if (release < 0) {
 			throw new BusinessException(422, "AUTOMATION_VERSION", "发布序号不能为负数");
@@ -106,6 +108,7 @@ public class AutomationCatalogService {
 	 * @param definition 工作定义，保存时允许未配置完触发器和效果
 	 * @return 保存后的规则
 	 */
+	@Override
 	@Transactional
 	public AutomationDetailDTO save(AuthenticatedIdentity actor, String id, long version,
 			AutomationDefinitionDTO definition) {
@@ -144,11 +147,14 @@ public class AutomationCatalogService {
 		if (draft.summary().enabled()) {
 			var previous = detail(actor, id, draft.summary().release()).definition();
 			boolean same = previous.triggerType().equals(draft.definition().triggerType())
-					&& previous.sourceId().equalsIgnoreCase(draft.definition().sourceId());
+					&& previous.sourceId().equalsIgnoreCase(draft.definition().sourceId())
+					&& (!"DATASET".equals(previous.triggerType())
+							|| previous.eventKind().equals(draft.definition().eventKind()));
 			this.automationQueueService.beforeSwitch(actor, id, draft.summary().release(), previous,
 					same ? cursor : this.automationTriggerService.head(actor, previous));
 		}
 		this.jooqAutomationCatalogRepository.publish(actor, id, version, cursor);
+		this.automationQueueService.baseline(actor, id, draft.summary().release() + 1, draft.definition());
 		AutomationDetailDTO updated = detail(actor, id, 0);
 		LOG.info("发布自动化规则 ruleId={} release={} cursor={}", id, updated.summary().release(), cursor);
 		return updated;

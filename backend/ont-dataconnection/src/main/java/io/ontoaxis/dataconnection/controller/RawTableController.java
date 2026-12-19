@@ -3,6 +3,7 @@ package io.ontoaxis.dataconnection.controller;
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.dataconnection.dto.RawTableDTO;
 import io.ontoaxis.dataconnection.service.impl.RawTableService;
 import io.ontoaxis.dataconnection.service.impl.RawTableSyncService;
 import io.ontoaxis.dataconnection.vo.DeleteRawTableVO;
@@ -90,8 +91,9 @@ public class RawTableController {
 	@RequiresPermission(value = "dataconnection:data-source:update", label = "修改或启停数据源")
 	public DataResponse<RawTableVO> pull(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Valid @RequestBody RawTablePullVO body) {
-		return DataResponse
-			.success(RawTableVO.fromDTO(this.sync.pull(this.identities.getCurrentIdentity(), sourceId, body.toDTO())));
+		RawTableDTO rawTable = this.sync.pull(this.identities.getCurrentIdentity(), sourceId, body.toDTO());
+		RawTableVO response = RawTableVO.fromDTO(rawTable);
+		return DataResponse.success(response);
 	}
 
 	/** 删除本地原始表登记，源库不受影响。 */

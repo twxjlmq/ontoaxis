@@ -1,6 +1,14 @@
 package io.ontoaxis.automation.repository.impl;
 
 import java.util.Optional;
+import io.ontoaxis.object.service.SavedSetReferences;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import io.ontoaxis.core.dto.LineageInputDTO;
+import io.ontoaxis.core.dto.LineageNodeDTO;
+import io.ontoaxis.core.dto.LineageEventDTO;
 import java.util.UUID;
 
 import io.ontoaxis.automation.dto.AutomationDefinitionDTO;
@@ -12,6 +20,7 @@ import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.automation.service.AutomationAgentReferences;
 import io.ontoaxis.core.util.SafeLogger;
 import org.jooq.DSLContext;
 import org.jooq.Record;
@@ -27,11 +36,75 @@ import org.springframework.stereotype.Repository;
  * @since 0.1.0
  */
 @Repository
-public class JooqAutomationCatalogRepository extends AbstractJooqRepository {
+public class JooqAutomationCatalogRepository extends AbstractJooqRepository
+		implements SavedSetReferences, AutomationAgentReferences {
+
+	@Override
+	public boolean usesAgent(AuthenticatedIdentity actor, String id) {
+		return requireDslContext().fetchSingle("""
+				select exists(select 1 from ont_automation_rule a join ont_automation_release r on r.rule_id=a.id
+				cross join lateral jsonb_array_elements(r.definition->'steps') step
+				where a.issuer=? and a.subject=? and a.deleted_at is null
+				and step->>'kind'='AGENT' and lower(step->>'refId')=?
+				and ((a.enabled and r.release_no=a.latest_release) or exists(
+				select 1 from ont_automation_run q where q.rule_id=r.rule_id and q.release_no=r.release_no
+				and q.status in ('QUEUED','RUNNING','PENDING','RETRY'))))
+				""", actor.issuer(), actor.subject(), parseUuid(id).toString()).get(0, Boolean.class);
+	}
+
+	@Override
+	public boolean usesSavedSet(AuthenticatedIdentity actor, String id) {
+		return requireDslContext().fetchSingle("""
+				select exists(select 1 from ont_automation_rule a
+				    join ont_automation_release r on r.rule_id=a.id
+				    where a.issuer=? and a.subject=? and a.deleted_at is null
+				    and lower(r.definition->'schedule'->>'setId')=?
+				    and ((a.enabled and r.release_no=a.latest_release) or exists(
+				        select 1 from ont_automation_run q where q.rule_id=r.rule_id and q.release_no=r.release_no
+				        and q.status in ('QUEUED','RUNNING','PENDING','RETRY'))))
+				""", actor.issuer(), actor.subject(), parseUuid(id).toString()).get(0, Boolean.class);
+	}
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(JooqAutomationCatalogRepository.class);
 
 	private static final JsonMapper JSON = new JsonMapper();
+
+	/**
+	 * 逐条提取最新发布版的引用，未发布时读取工作稿。完整定义仅在本域内解析。
+	 * @param actor 当前负责人
+	 * @param limit 最大资源数量
+	 * @param dependencies 提取权限范围内的依赖
+	 * @return 自动化名称、版本及直接依赖
+	 */
+	public List<LineageNodeDTO> lineage(AuthenticatedIdentity actor, int limit,
+			Function<AutomationDefinitionDTO, List<LineageInputDTO>> dependencies) {
+		var nodes = new ArrayList<LineageNodeDTO>();
+		try (var rows = requireDslContext()
+			.resultQuery(
+					"""
+							select h.id,coalesce(r.release_no,h.version) as version,coalesce(r.definition,h.definition)::text as definition,
+							    case when r.release_no is null then 'DRAFT' when h.enabled then 'ACTIVE' else 'PAUSED' end as status
+							from ont_automation_rule h left join ont_automation_release r on r.rule_id=h.id and r.release_no=h.latest_release
+							where h.issuer=? and h.subject=? and h.deleted_at is null
+							order by h.update_time desc,h.id limit ?
+							""",
+					actor.issuer(), actor.subject(), limit)
+			.fetchSize(16)
+			.fetchLazy()) {
+			for (Record row : rows) {
+				var definition = JSON.readValue(row.get("definition", String.class), AutomationDefinitionDTO.class);
+				var node = new LineageNodeDTO("AUTOMATION", row.get("id", String.class), definition.name(),
+						row.get("version", Long.class), row.get("status", String.class),
+						dependencies.apply(definition));
+				if ("OBJECT".equals(definition.triggerType())) {
+					String field = "ALWAYS".equals(definition.operator()) ? "" : definition.field();
+					node = node.withEvent(new LineageEventDTO(definition.sourceId(), definition.eventKind(), field));
+				}
+				nodes.add(node);
+			}
+		}
+		return List.copyOf(nodes);
+	}
 
 	private static final String SUMMARY = """
 			select r.id,r.definition->>'name' as name,r.definition->>'description' as description,
@@ -138,6 +211,8 @@ public class JooqAutomationCatalogRepository extends AbstractJooqRepository {
 	 * @param definition 工作定义
 	 */
 	public void save(AuthenticatedIdentity actor, String id, long version, AutomationDefinitionDTO definition) {
+		if (definition.usesSavedSet())
+			parseUuid(definition.schedule().setId());
 		String json = JSON.writeValueAsString(definition);
 		if (json.contains("\\u0000")) {
 			throw new BusinessException(422, "AUTOMATION_INVALID", "规则定义不能包含空字符");
@@ -181,6 +256,7 @@ public class JooqAutomationCatalogRepository extends AbstractJooqRepository {
 				""", cursor, actor.subject(), actor.recordName(), parseUuid(id), actor.issuer(), actor.subject(),
 				version);
 		recordChange(affected, actor, id, "PUBLISH");
+		requireDslContext().execute("delete from ont_automation_membership where rule_id=?", parseUuid(id));
 	}
 
 	/**
@@ -197,6 +273,7 @@ public class JooqAutomationCatalogRepository extends AbstractJooqRepository {
 				where id=? and issuer=? and subject=? and version=? and enabled and deleted_at is null
 				""", actor.subject(), actor.recordName(), parseUuid(id), actor.issuer(), actor.subject(), version);
 		recordChange(affected, actor, id, "DISABLE");
+		requireDslContext().execute("delete from ont_automation_membership where rule_id=?", parseUuid(id));
 	}
 
 	/**
@@ -251,6 +328,22 @@ public class JooqAutomationCatalogRepository extends AbstractJooqRepository {
 			throw new BusinessException(409, "AUTOMATION_CONFLICT", "规则状态或版本已变更，请刷新后重试");
 		}
 		this.resourceAuditService.record(actor, "AUTOMATION_RULE", id, operation);
+	}
+
+	/**
+	 * @param actor 执行记录查询主体
+	 * @param ids 已执行的资源标识
+	 * @return 未删除且仍有权查看的资源名称
+	 */
+	public Map<String, String> executionNames(AuthenticatedIdentity actor, List<String> ids) {
+		return requireDslContext().fetch("""
+				select h.id,coalesce(r.definition,h.definition)->>'name'
+				from ont_automation_rule h left join ont_automation_release r
+				    on r.rule_id=h.id and r.release_no=h.latest_release
+				where h.issuer=? and h.subject=? and h.deleted_at is null
+				    and h.id in (select value::uuid from jsonb_array_elements_text(?::jsonb))
+				""", actor.issuer(), actor.subject(), JSON.writeValueAsString(ids))
+			.intoMap(row -> row.get(0, String.class), row -> row.get(1, String.class));
 	}
 
 }

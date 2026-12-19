@@ -84,7 +84,8 @@ public class DefaultRoleDataScopeService implements RoleDataScopeService {
 			throw new BusinessException(403, "BUILTIN_ROLE", "内置角色的数据权限由系统维护");
 		if (mode == null || version < 0 || version == Long.MAX_VALUE)
 			invalid("数据范围或版本不合法");
-		List<String> users = validateIds(userIds), departments = validateIds(departmentIds);
+		List<String> users = validateIds(userIds);
+		List<String> departments = validateIds(departmentIds);
 		if (mode != DataScopeMode.CUSTOM && (!users.isEmpty() || !departments.isEmpty()))
 			invalid("仅部分可见模式可以指定用户和部门");
 		if (mode == DataScopeMode.CUSTOM && users.isEmpty() && departments.isEmpty())

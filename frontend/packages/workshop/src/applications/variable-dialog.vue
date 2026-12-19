@@ -24,7 +24,9 @@
                         :label="title" />
                 </el-select>
             </el-form-item>
-            <el-form-item label="值的来源">
+            <el-form-item
+                v-if="draft.kind !== 'STRING_ARRAY'"
+                label="值的来源">
                 <el-select
                     :model-value="draft.transform ? 'transform' : 'fixed'"
                     :disabled="locked"
@@ -120,6 +122,43 @@
                 </el-button>
             </el-form-item>
             <el-form-item
+                v-if="
+                    draft.kind === 'OBJECT_SET' &&
+                    !draft.transform &&
+                    draft.typeId &&
+                    (can('object:set:read') || useSaved)
+                "
+                label="对象范围">
+                <el-radio-group
+                    v-model="useSaved"
+                    @change="changeScope">
+                    <el-radio-button :value="false">按类型查询</el-radio-button>
+                    <el-radio-button
+                        :value="true"
+                        :disabled="!can('object:set:read')">
+                        已保存集合
+                    </el-radio-button>
+                </el-radio-group>
+                <template v-if="useSaved">
+                    <p>固定所选版本，仍按使用者的权限读取成员。</p>
+                    <component
+                        v-if="can('object:set:read')"
+                        :is="api.SavedSetPicker"
+                        :key="draft.id + ':' + draft.typeId"
+                        :type-id="draft.typeId"
+                        :initial-id="draft.savedSetId"
+                        :initial-version="draft.savedSetVersion"
+                        @picked="pickSet"
+                        @pending="resolved = false"
+                        @error="resolved = false" />
+                    <el-alert
+                        v-else
+                        title="没有读取已保存集合的权限。"
+                        :closable="false"
+                        type="warning" />
+                </template>
+            </el-form-item>
+            <el-form-item
                 label="变量名称"
                 required>
                 <el-input
@@ -140,6 +179,14 @@
                         value="false"
                         label="假" />
                 </el-select>
+                <template v-else-if="draft.kind === 'STRING_ARRAY'">
+                    <el-input
+                        v-model="arrayText"
+                        type="textarea"
+                        :rows="5"
+                        placeholder="每行一个值" />
+                    <small>最多 100 个不同的值，每个值最多 256 个字符。</small>
+                </template>
                 <el-input
                     v-else
                     v-model="draft.value"
@@ -169,6 +216,7 @@
                 link
                 type="primary"
                 :disabled="definition.variables.length >= 50"
+                v-if="draft.kind !== 'STRING_ARRAY'"
                 @click="copy(true)">
                 基于当前变量新建
             </el-button>
@@ -204,8 +252,15 @@ import {
     ElInput,
     ElSelect,
     ElOption,
+    ElRadioGroup,
+    ElRadioButton,
 } from 'element-plus'
-import { OntManagementDialog, OntConfirmDialog } from '@ontoaxis/ui'
+import {
+    OntManagementDialog,
+    OntConfirmDialog,
+    usePermissions,
+} from '@ontoaxis/ui'
+import type { SavedSet } from '../runtime'
 import {
     variables,
     type Definition,
@@ -246,6 +301,22 @@ const draft = ref<Variable>(
               name: '',
           }
 )
+const arrayText = ref(draft.value.values?.join('\n') ?? '')
+const { can } = usePermissions()
+const useSaved = ref(!!draft.value.savedSetId),
+    resolved = ref(false)
+function pickSet(set?: SavedSet) {
+    resolved.value = !!set
+    draft.value.savedSetId = set?.summary.id
+    draft.value.savedSetVersion = set?.summary.version
+}
+function changeScope() {
+    pickSet()
+}
+function resetScope() {
+    useSaved.value = false
+    pickSet()
+}
 const current = computed(() =>
     variable?.id === draft.value.id ? variable : undefined
 )
@@ -303,6 +374,7 @@ function leftChanged() {
         candidates.value.find((v) => v.id === t.left)?.typeId ?? ''
 }
 function setOperation(kind: Transform['kind']) {
+    resetScope()
     draft.value.transform = { kind, left: '', right: '' }
     draft.value.value = ''
     leftChanged()
@@ -323,6 +395,9 @@ function copy(derived: boolean) {
     }
     warning.value = ''
     selected.value = ''
+    arrayText.value = parent.values?.join('\n') ?? ''
+    useSaved.value = !!parent.savedSetId
+    resolved.value = false
     if (!derived) return
     const operation = available.value.find(
         (k) => operations[k][2] === parent.kind
@@ -344,13 +419,17 @@ const { data, error, refresh } = useLoad((signal) =>
         : undefined
 )
 function choose(id: string, _version: number, name: string) {
+    if (draft.value.typeId !== id) resetScope()
     if (!draft.value.name.trim() || draft.value.name === selected.value)
         draft.value.name = name
     draft.value.typeId = id
     selected.value = name
 }
 function reset() {
+    resetScope()
     draft.value.transform = undefined
+    delete draft.value.values
+    arrayText.value = ''
     warning.value = ''
     selected.value = ''
     draft.value.typeId = ''
@@ -359,6 +438,28 @@ function reset() {
 function save() {
     if (readonly) return
     const v = draft.value
+    if (
+        useSaved.value &&
+        (!resolved.value || !v.savedSetId || !v.savedSetVersion)
+    ) {
+        warning.value = '请选择可读取的对象集合版本'
+        return
+    }
+    if (v.kind === 'STRING_ARRAY') {
+        const values = arrayText.value
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean)
+        if (values.length > 100 || values.some((item) => item.length > 256)) {
+            warning.value = '最多 100 个值，每个值最多 256 个字符'
+            return
+        }
+        if (new Set(values).size !== values.length) {
+            warning.value = '请删除重复的值'
+            return
+        }
+        v.values = values
+    }
     const issue = validateVariables(proposed.value)
     if (issue) warning.value = issue
     else if (

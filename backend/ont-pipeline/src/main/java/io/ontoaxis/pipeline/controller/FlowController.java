@@ -5,7 +5,9 @@ import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.pipeline.dto.FlowDetailDTO;
 import io.ontoaxis.pipeline.dto.FlowIssueDTO;
+import io.ontoaxis.pipeline.dto.FlowPreviewDTO;
 import io.ontoaxis.pipeline.vo.FlowFieldVO;
 import io.ontoaxis.pipeline.vo.FlowOutputVO;
 import io.ontoaxis.pipeline.dto.FlowSummaryDTO;
@@ -84,8 +86,10 @@ public class FlowController {
 	@RequiresPermission(value = "pipeline:flow:read", label = "查看数据管道")
 	public DataResponse<FlowDetailVO> detail(@Parameter(description = "管道标识") @PathVariable String id,
 			@Parameter(description = "历史部署版本") @RequestParam(required = false) Long release) {
-		return DataResponse.success(FlowDetailVO
-			.fromDTO(this.flowCatalogService.detail(this.currentIdentityProvider.getCurrentIdentity(), id, release)));
+		FlowDetailDTO flowDetail = this.flowCatalogService.detail(this.currentIdentityProvider.getCurrentIdentity(), id,
+				release);
+		FlowDetailVO response = FlowDetailVO.fromDTO(flowDetail);
+		return DataResponse.success(response);
 	}
 
 	/** 创建本人可编辑的规则图。 */
@@ -93,8 +97,10 @@ public class FlowController {
 	@Operation(operationId = "pipelineFlowCreate", summary = "创建管道")
 	@RequiresPermission(value = "pipeline:flow:create", label = "创建数据管道")
 	public DataResponse<FlowDetailVO> create(@Valid @RequestBody SaveFlowVO body) {
-		return DataResponse.success(FlowDetailVO.fromDTO(
-				this.flowCatalogService.save(this.currentIdentityProvider.getCurrentIdentity(), null, body.toDTO())));
+		FlowDetailDTO flowDetail = this.flowCatalogService.save(this.currentIdentityProvider.getCurrentIdentity(), null,
+				body.toDTO());
+		FlowDetailVO response = FlowDetailVO.fromDTO(flowDetail);
+		return DataResponse.success(response);
 	}
 
 	/** 保存编辑，不修改历史部署版本。 */
@@ -103,8 +109,10 @@ public class FlowController {
 	@RequiresPermission(value = "pipeline:flow:update", label = "修改数据管道")
 	public DataResponse<FlowDetailVO> update(@Parameter(description = "管道标识") @PathVariable String id,
 			@Valid @RequestBody SaveFlowVO body) {
-		return DataResponse.success(FlowDetailVO.fromDTO(
-				this.flowCatalogService.save(this.currentIdentityProvider.getCurrentIdentity(), id, body.toDTO())));
+		FlowDetailDTO flowDetail = this.flowCatalogService.save(this.currentIdentityProvider.getCurrentIdentity(), id,
+				body.toDTO());
+		FlowDetailVO response = FlowDetailVO.fromDTO(flowDetail);
+		return DataResponse.success(response);
 	}
 
 	/** 校验字段并编译参数化 SQL，不取数。 */
@@ -126,9 +134,10 @@ public class FlowController {
 	}
 
 	private DataResponse<FlowPreviewVO> preview(FlowPreviewRequestVO body, boolean execute) {
-		return DataResponse.success(
-				FlowPreviewVO.fromDTO(this.pipelineService.preview(this.currentIdentityProvider.getCurrentIdentity(),
-						body.nodes().stream().map(FlowNodeVO::toDTO).toList(), body.nodeId(), execute)));
+		FlowPreviewDTO flowPreview = this.pipelineService.preview(this.currentIdentityProvider.getCurrentIdentity(),
+				body.nodes().stream().map(FlowNodeVO::toDTO).toList(), body.nodeId(), execute);
+		FlowPreviewVO response = FlowPreviewVO.fromDTO(flowPreview);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -144,8 +153,10 @@ public class FlowController {
 	public DataResponse<FlowPreviewVO> previewRelease(@Parameter(description = "管道标识") @PathVariable String id,
 			@Parameter(description = "已部署版本") @RequestParam long release,
 			@Parameter(description = "输出节点标识") @RequestParam String outputId) {
-		return DataResponse.success(FlowPreviewVO.fromDTO(this.pipelineService
-			.previewPublished(this.currentIdentityProvider.getCurrentIdentity(), id, release, outputId)));
+		FlowPreviewDTO flowPreview = this.pipelineService
+			.previewPublished(this.currentIdentityProvider.getCurrentIdentity(), id, release, outputId);
+		FlowPreviewVO response = FlowPreviewVO.fromDTO(flowPreview);
+		return DataResponse.success(response);
 	}
 
 	/**

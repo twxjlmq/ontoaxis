@@ -6,8 +6,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.trace.ExecutionTracer;
 import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.logic.dto.LogicAssertionDTO;
 import io.ontoaxis.logic.dto.LogicDefinitionDTO;
@@ -18,6 +20,7 @@ import io.ontoaxis.logic.dto.LogicRunDTO;
 import io.ontoaxis.logic.enums.LogicCaller;
 import io.ontoaxis.logic.security.LogicExecutionAccess;
 import io.ontoaxis.logic.service.FunctionRegistry;
+import io.ontoaxis.object.dto.ObjectQueryDTO;
 
 import org.springframework.stereotype.Service;
 
@@ -32,6 +35,8 @@ public class DefaultFunctionRegistry implements FunctionRegistry {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(DefaultFunctionRegistry.class);
 
+	private final ExecutionTracer executionTracer;
+
 	private final LogicCatalogService logicCatalogService;
 
 	private final LogicExecutionAccess logicExecutionAccess;
@@ -45,9 +50,11 @@ public class DefaultFunctionRegistry implements FunctionRegistry {
 	 * @param logicExecutionAccess 实时执行资格
 	 * @param logicEngine 受控计算
 	 * @param logicRunService 运行历史
+	 * @param executionTracer 记录实际执行及上游调用
 	 */
 	public DefaultFunctionRegistry(LogicCatalogService logicCatalogService, LogicExecutionAccess logicExecutionAccess,
-			LogicEngine logicEngine, LogicRunService logicRunService) {
+			LogicEngine logicEngine, LogicRunService logicRunService, ExecutionTracer executionTracer) {
+		this.executionTracer = executionTracer;
 		this.logicCatalogService = logicCatalogService;
 		this.logicExecutionAccess = logicExecutionAccess;
 		this.logicEngine = logicEngine;
@@ -57,22 +64,40 @@ public class DefaultFunctionRegistry implements FunctionRegistry {
 	@Override
 	public String validateInputs(AuthenticatedIdentity actor, String id, long release, Set<String> names,
 			Map<String, String> constants) {
+		return validateInputs(actor, id, release, names, constants, Map.of());
+	}
+
+	@Override
+	public String validateInputs(AuthenticatedIdentity actor, String id, long release, Set<String> names,
+			Map<String, String> constants, Map<String, String> setTypes) {
 		if (release < 1)
 			throw new BusinessException(422, "LOGIC_RELEASE_REQUIRED", "请选择已发布的函数版本");
-		this.logicExecutionAccess.requireExecution(actor);
+		EffectiveAuthorizationDTO grant = this.logicExecutionAccess.grant(actor);
 		LogicDefinitionDTO definition = this.logicCatalogService.detail(actor, id, release).definition();
-		this.logicEngine.validateInputs(definition, names, constants);
+		this.logicExecutionAccess.policy(grant, definition);
+		this.logicEngine.validateInputs(actor, definition, names, constants, setTypes);
 		return definition.outputType();
 	}
 
 	@Override
 	public LogicResultDTO execute(AuthenticatedIdentity actor, String id, long release, Map<String, String> inputs,
 			LogicCaller caller) {
+		return execute(actor, id, release, inputs, caller, Map.of());
+	}
+
+	@Override
+	public LogicResultDTO execute(AuthenticatedIdentity actor, String id, long release, Map<String, String> inputs,
+			LogicCaller caller, Map<String, ObjectQueryDTO> objectSets) {
+		if (objectSets == null || (!objectSets.isEmpty() && caller != LogicCaller.WORKSHOP
+				&& caller != LogicCaller.AUTOMATION && caller != LogicCaller.AIP))
+			throw new BusinessException(422, "LOGIC_INVALID", "当前调用来源不支持指定对象集合");
 		if (release < 1 || caller == null)
 			throw new BusinessException(422, "LOGIC_RELEASE_REQUIRED", "请选择已发布的函数版本并指定调用来源");
-		String policy = this.logicExecutionAccess.requireExecution(actor);
+		EffectiveAuthorizationDTO grant = this.logicExecutionAccess.grant(actor);
 		LogicDetailDTO fixed = this.logicCatalogService.detail(actor, id, release);
-		return run(actor, policy, fixed, "EXECUTE", caller, release, inputs);
+		String policy = this.logicExecutionAccess.policy(grant, fixed.definition());
+		return executeFunctionVersion(actor, policy, fixed, "EXECUTE", caller, release, inputs,
+				caller == LogicCaller.LOGIC ? null : objectSets);
 	}
 
 	/**
@@ -85,10 +110,11 @@ public class DefaultFunctionRegistry implements FunctionRegistry {
 	 */
 	public LogicResultDTO preview(AuthenticatedIdentity actor, String id, long version, LogicDefinitionDTO definition,
 			Map<String, String> inputs) {
-		String policy = this.logicExecutionAccess.requireExecution(actor);
+		EffectiveAuthorizationDTO grant = this.logicExecutionAccess.grant(actor);
+		String policy = this.logicExecutionAccess.policy(grant, definition);
 		LogicDetailDTO current = this.logicCatalogService.current(actor, id, version);
-		return run(actor, policy, new LogicDetailDTO(current.summary(), definition), "PREVIEW", LogicCaller.LOGIC, 0,
-				inputs);
+		LogicDetailDTO draft = new LogicDetailDTO(current.summary(), definition);
+		return executeFunctionVersion(actor, policy, draft, "PREVIEW", LogicCaller.LOGIC, 0, inputs, null);
 	}
 
 	/**
@@ -99,10 +125,11 @@ public class DefaultFunctionRegistry implements FunctionRegistry {
 	 * @return 逐个断言的结果
 	 */
 	public LogicResultDTO test(AuthenticatedIdentity actor, String id, long version, LogicDefinitionDTO definition) {
-		String policy = this.logicExecutionAccess.requireExecution(actor);
+		EffectiveAuthorizationDTO grant = this.logicExecutionAccess.grant(actor);
+		String policy = this.logicExecutionAccess.policy(grant, definition);
 		LogicDetailDTO current = this.logicCatalogService.current(actor, id, version);
-		return run(actor, policy, new LogicDetailDTO(current.summary(), definition), "TEST", LogicCaller.LOGIC, 0,
-				Map.of());
+		LogicDetailDTO draft = new LogicDetailDTO(current.summary(), definition);
+		return executeFunctionVersion(actor, policy, draft, "TEST", LogicCaller.LOGIC, 0, Map.of(), null);
 	}
 
 	/**
@@ -113,12 +140,22 @@ public class DefaultFunctionRegistry implements FunctionRegistry {
 	 * @param mode 运行方式
 	 * @param caller 可信调用方
 	 * @param release 固定发布号，草稿为零
+	 * @param objectSets 集合查询，Logic 试算和执行时由搜索词生成
 	 * @param inputs 实参
 	 * @return 执行摘要和计算结果
 	 */
-	private LogicResultDTO run(AuthenticatedIdentity actor, String policy, LogicDetailDTO function, String mode,
-			LogicCaller caller, long release, Map<String, String> inputs) {
+	private LogicResultDTO executeFunctionVersion(AuthenticatedIdentity actor, String policy, LogicDetailDTO function,
+			String mode, LogicCaller caller, long release, Map<String, String> inputs,
+			Map<String, ObjectQueryDTO> objectSets) {
 		String runId = UUID.randomUUID().toString();
+		return this.executionTracer.call(actor, "FUNCTION", function.summary().id(), release, runId,
+				() -> evaluate(actor, policy, function, mode, caller, release, inputs, objectSets, runId));
+	}
+
+	/** 同一运行标识用于执行链路及函数历史，不记录参数值或断言内容。 */
+	private LogicResultDTO evaluate(AuthenticatedIdentity actor, String policy, LogicDetailDTO function, String mode,
+			LogicCaller caller, long release, Map<String, String> inputs, Map<String, ObjectQueryDTO> objectSets,
+			String runId) {
 		String id = function.summary().id();
 		long version = function.summary().version();
 		LOG.debug("开始函数计算 runId={} functionId={} release={} caller={} mode={}", runId, id, release, caller, mode);
@@ -129,10 +166,11 @@ public class DefaultFunctionRegistry implements FunctionRegistry {
 			if ("TEST".equals(mode)) {
 				if (function.definition().tests().isEmpty())
 					throw new BusinessException(422, "LOGIC_NO_TESTS", "请先添加测试用例");
-				assertions = this.logicEngine.test(function.definition());
+				assertions = this.logicEngine.test(actor, function.definition());
 			}
 			else {
-				result = this.logicEngine.evaluate(function.definition(), inputs, "PREVIEW".equals(mode));
+				result = this.logicEngine.evaluate(actor, objectSets, function.definition(), inputs,
+						"PREVIEW".equals(mode));
 			}
 		}
 		catch (RuntimeException failure) {
@@ -158,6 +196,8 @@ public class DefaultFunctionRegistry implements FunctionRegistry {
 			throw failure;
 		}
 		long failed = assertions.stream().filter(item -> !item.passed()).count();
+		if (failed != 0)
+			ExecutionTracer.failed("LOGIC_ASSERTION_FAILED");
 		String summary = "TEST".equals(mode) ? "通过 " + (assertions.size() - failed) + " / " + assertions.size()
 				: "运行成功";
 		LogicRunDTO run = this.logicRunService.append(actor, policy, new LogicRunDTO(runId, id, version, release, mode,

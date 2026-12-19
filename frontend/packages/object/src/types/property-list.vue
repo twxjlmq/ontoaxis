@@ -23,6 +23,17 @@
             min-width="150">
             <template #default="{ row }">
                 {{ row.name }}
+                <el-button
+                    v-if="
+                        id &&
+                        row.display !== 'HIDDEN' &&
+                        can('wiki:article:read')
+                    "
+                    link
+                    type="primary"
+                    @click="emit('knowledge', id, row.code)">
+                    相关知识
+                </el-button>
                 <div class="ont-meta">{{ row.code }}</div>
             </template>
         </column>
@@ -137,10 +148,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElButton, ElTableColumn, ElInput, ElTag } from 'element-plus'
-import { OntDataTable, OntRowActions, OntConfirmDialog } from '@ontoaxis/ui'
+import {
+    OntDataTable,
+    OntRowActions,
+    OntConfirmDialog,
+    usePermissions,
+} from '@ontoaxis/ui'
 import type { Definition, Dataset, Property } from './api'
 import { types, sources, displays } from './rules'
 import PropertyDialog from './property-dialog.vue'
+const emit = defineEmits<{ knowledge: [id: string, property: string] }>()
+const { can } = usePermissions()
 const definition = defineModel<Definition>({ required: true })
 const { lockedProperties } = defineProps<{
     id?: string

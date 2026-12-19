@@ -79,8 +79,8 @@ public class JooqLinkMatchingRepository extends AbstractJooqRepository {
 	 * @return 按来源行号排序的前二十项诊断
 	 */
 	public List<String> issues(LinkSyncRunDTO run, LinkDefinitionDTO definition) {
-		// 对象同步仅将源中消失的对象标记为待删除，关联同步不能代替人工确认该删除。
-		if (requireDslContext().fetchSingle("""
+		// 仅全量同步会关闭本次未返回的边。增量只检查窗口内的端点，匹配时已排除待删除对象。
+		if (run.cursorField().isEmpty() && requireDslContext().fetchSingle("""
 				select exists(select 1 from ont_link_instance e
 				join ont_object_instance s on s.id=e.source_id
 				join ont_object_instance t on t.id=e.target_id
@@ -133,11 +133,11 @@ public class JooqLinkMatchingRepository extends AbstractJooqRepository {
 						         (? and create_action_id is not null) as manual from ont_link_instance where type_id=? and valid_to is null)
 						 select count(r.ordinal),
 						 count(*) filter(where r.ordinal is not null and (a.id is null or (not a.manual and a.properties<>r.properties))),
-						 count(*) filter(where a.id is not null and not a.manual and (r.ordinal is null or a.properties<>r.properties))
+						 count(*) filter(where a.id is not null and not a.manual and ((? and r.ordinal is null) or a.properties<>r.properties))
 						 from incoming r full join active a using(source_id,target_id)
 						""",
 				parseUuid(definition.sourceTypeId()), parseUuid(definition.targetTypeId()), parseUuid(run.id()),
-				"DATASET".equals(definition.mode()), parseUuid(run.typeId()));
+				"DATASET".equals(definition.mode()), parseUuid(run.typeId()), run.cursorField().isEmpty());
 		if (row.get(0, Integer.class) != expected)
 			throw incomplete();
 		return new int[] { row.get(1, Integer.class), row.get(2, Integer.class) };
@@ -157,14 +157,16 @@ public class JooqLinkMatchingRepository extends AbstractJooqRepository {
 		var id = parseUuid(run.id());
 		var type = parseUuid(run.typeId());
 		OffsetDateTime at = db.fetchSingle("select clock_timestamp()").get(0, OffsetDateTime.class);
+		// 端点对是稳定键，增量只关闭同一端点对属性已变化的旧区间，未返回的边原样保留。
 		int ended = db.execute(
 				MATCHES + """
 						 update ont_link_instance a set valid_to=?::timestamptz,version=version+1,updater_id=?,updater=?,update_time=?::timestamptz
 						 where a.type_id=? and a.valid_to is null and (not ? or a.create_action_id is null) and not exists(
 						  select 1 from incoming r where r.source_id=a.source_id and r.target_id=a.target_id and r.properties=a.properties)
+						 and (? or exists(select 1 from incoming r where r.source_id=a.source_id and r.target_id=a.target_id))
 						""",
 				source, target, id, at, actor.subject(), actor.recordName(), at, type,
-				"DATASET".equals(definition.mode()));
+				"DATASET".equals(definition.mode()), run.cursorField().isEmpty());
 		int created = db.execute(
 				MATCHES + """
 						 insert into ont_link_instance(id,type_id,run_id,release_no,source_id,target_id,properties,valid_from,creator_id,creator,updater_id,updater)

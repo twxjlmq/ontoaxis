@@ -4,11 +4,14 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.logic.enums.LogicValueType;
+import io.ontoaxis.object.dto.ObjectBucketDTO;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -66,6 +69,7 @@ record LogicValue(LogicValueType type, String text, List<String> items) {
 				}
 			}
 			case NUMBER_LIST, STRING_LIST -> parseList(type, raw, budget);
+			case AGGREGATION_2D, AGGREGATION_3D -> throw invalid("聚合结果只能由计算步骤生成");
 		};
 	}
 
@@ -192,11 +196,65 @@ record LogicValue(LogicValueType type, String text, List<String> items) {
 	}
 
 	/**
+	 * 空度量表示该组没有有效数值，不用零替代。
+	 * @param buckets 对象服务返回的授权分组
+	 * @param type 由分组维度确定的聚合类型
+	 * @param budget 单次执行预算
+	 * @return 与列表聚合相同的分组格式
+	 */
+	static LogicValue fromObjects(List<ObjectBucketDTO> buckets, LogicValueType type, LogicBudget budget) {
+		budget.checkItems(buckets.size());
+		List<Bucket> result = new ArrayList<>(buckets.size());
+		for (ObjectBucketDTO bucket : buckets) {
+			if (!bucket.value().isEmpty())
+				result.add(new Bucket(bucket.keys(), bucket.value()));
+		}
+		return new LogicValue(type, JSON.writeValueAsString(result), List.of());
+	}
+
+	/**
+	 * @param columns 按横轴、可选分段、数值排列的同长列
+	 * @param budget 单次执行预算
+	 * @return 按输入顺序排列的聚合结果，保留数值的十进制表示
+	 */
+	static LogicValue aggregation(List<LogicValue> columns, LogicBudget budget) {
+		List<String> values = columns.getLast().items();
+		boolean segmented = columns.size() == 3;
+		if (columns.stream().anyMatch(column -> column.items().size() != values.size())) {
+			throw invalid("横轴、分段和数值列表长度必须一致");
+		}
+		Set<List<String>> seen = new HashSet<>();
+		List<Bucket> result = new ArrayList<>(values.size());
+		for (int i = 0; i < values.size(); i++) {
+			budget.checkItems(i + 1);
+			String x = columns.getFirst().items().get(i);
+			List<String> keys = segmented ? List.of(x, columns.get(1).items().get(i)) : List.of(x);
+			if (!seen.add(keys)) {
+				throw invalid(segmented ? "横轴和分段的组合不能重复" : "横轴值不能重复");
+			}
+			result.add(new Bucket(keys, values.get(i)));
+		}
+		LogicValueType type = segmented ? LogicValueType.AGGREGATION_3D : LogicValueType.AGGREGATION_2D;
+		return new LogicValue(type, JSON.writeValueAsString(result), List.of());
+	}
+
+	/**
 	 * @param message 不含用户数据的提示
 	 * @return 类型校验错误
 	 */
 	private static BusinessException invalid(String message) {
 		return new BusinessException(422, "LOGIC_INVALID", message);
+	}
+
+	/**
+	 * 聚合结果的一行。
+	 *
+	 * @param keys 横轴键和可选分段键
+	 * @param value 十进制数值
+	 * @author 乌草坡
+	 * @since 0.1.0
+	 */
+	private record Bucket(List<String> keys, String value) {
 	}
 
 }

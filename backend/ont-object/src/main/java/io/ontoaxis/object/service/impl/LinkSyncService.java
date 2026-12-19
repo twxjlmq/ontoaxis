@@ -8,6 +8,7 @@ import io.ontoaxis.core.repository.UuidIdentifier;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.dataset.dto.DatasetQueryDTO;
+import io.ontoaxis.dataset.dto.DatasetColumnDTO;
 import io.ontoaxis.dataset.service.DatasetService;
 import io.ontoaxis.object.dto.LinkInstanceDTO;
 import io.ontoaxis.object.dto.LinkMappingDTO;
@@ -17,6 +18,7 @@ import io.ontoaxis.object.dto.LinkSyncStartDTO;
 import io.ontoaxis.object.repository.impl.JooqLinkInstanceRepository;
 import io.ontoaxis.object.repository.impl.JooqLinkSyncRepository;
 import io.ontoaxis.object.repository.impl.JooqLinkTypeRepository;
+import io.ontoaxis.object.service.LinkInstanceReader;
 import io.ontoaxis.object.service.ObjectSyncAuthorization;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @since 0.1.0
  */
 @Service
-public class LinkSyncService {
+public class LinkSyncService implements LinkInstanceReader {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(LinkSyncService.class);
 
@@ -53,6 +55,8 @@ public class LinkSyncService {
 
 	private final JooqLinkInstanceRepository jooqLinkInstanceRepository;
 
+	private final ObjectSecurityService security;
+
 	/**
 	 * 使用独立事务服务隔离远程取数、分批暂存与原子发布。
 	 * @param linkSyncTransactionService 具有独立事务边界的执行服务
@@ -62,12 +66,15 @@ public class LinkSyncService {
 	 * @param dataReadProperties 服务端读取限额
 	 * @param jooqLinkTypeRepository 类型目录及引用锁
 	 * @param jooqLinkSyncRepository 运行和暂存仓储
+	 * @param security 对象端点授权
 	 * @param jooqLinkInstanceRepository 双向查询与解除仓储
 	 */
 	public LinkSyncService(LinkSyncTransactionService linkSyncTransactionService, LinkMappingService linkMappingService,
 			DatasetService datasetService, ObjectSyncAuthorization objectSyncAuthorization,
 			DataReadProperties dataReadProperties, JooqLinkTypeRepository jooqLinkTypeRepository,
-			JooqLinkSyncRepository jooqLinkSyncRepository, JooqLinkInstanceRepository jooqLinkInstanceRepository) {
+			JooqLinkSyncRepository jooqLinkSyncRepository, JooqLinkInstanceRepository jooqLinkInstanceRepository,
+			ObjectSecurityService security) {
+		this.security = security;
 		this.linkSyncTransactionService = linkSyncTransactionService;
 		this.linkMappingService = linkMappingService;
 		this.datasetService = datasetService;
@@ -85,20 +92,44 @@ public class LinkSyncService {
 	 * @param version 期望版本，创建时为零
 	 * @param runId 幂等运行号
 	 * @param preview 仅试算差异，不写入事实
+	 * @param cursorField 递增的整数列，空串时进行全量同步
 	 * @return 本次或重放的运行报告
 	 */
-	public LinkSyncRunDTO sync(AuthenticatedIdentity actor, String typeId, long version, String runId,
-			boolean preview) {
+	public LinkSyncRunDTO sync(AuthenticatedIdentity actor, String typeId, long version, String runId, boolean preview,
+			String cursorField) {
+		return sync(actor, typeId, version, runId, preview, "", cursorField);
+	}
+
+	/**
+	 * 重试需要新的幂等号，仍以本类型已提交的进度作为起点。
+	 * @param actor 当前操作人
+	 * @param typeId 关联类型
+	 * @param version 期望的关联版本
+	 * @param runId 本次运行号
+	 * @param preview 是否仅预览
+	 * @param retryOf 原失败运行号，首次为空串
+	 * @param cursorField 增量列，空串表示全量
+	 * @return 同步或重放结果
+	 */
+	public LinkSyncRunDTO sync(AuthenticatedIdentity actor, String typeId, long version, String runId, boolean preview,
+			String retryOf, String cursorField) {
 		var start = linkSyncTransactionService.begin(actor, UuidIdentifier.normalize(typeId), version,
-				UuidIdentifier.normalize(runId), preview);
+				UuidIdentifier.normalize(runId), preview, retryOf.isEmpty() ? "" : UuidIdentifier.normalize(retryOf),
+				cursorField);
 		if (start.definition() == null)
 			return start.run();
-		LOG.info("开始关联同步 typeId={} runId={} preview={}", typeId, runId, preview);
+		LOG.info("开始关联同步 typeId={} runId={} preview={} incremental={}", typeId, runId, preview, !cursorField.isEmpty());
 		try {
-			int count = "DATASET".equals(start.definition().mode())
-					? read(actor, start, linkMappingService.resolve(actor, start.definition())) : 0;
+			int count = 0;
+			String candidate = "";
+			if ("DATASET".equals(start.definition().mode())) {
+				var mapping = linkMappingService.resolve(actor, start.definition());
+				var cursor = new SyncCursor(mapping.columns(), cursorField, start.lowerBound());
+				count = readLinkBatches(actor, start, mapping, cursor);
+				candidate = cursor.value();
+			}
 			objectSyncAuthorization.requireLinkExecution(actor);
-			var result = linkSyncTransactionService.commit(actor, start, count);
+			var result = linkSyncTransactionService.commit(actor, start, count, candidate);
 			LOG.info("关联同步结束 runId={} status={} matched={} created={} ended={}", runId, result.status(),
 					result.matched(), result.created(), result.ended());
 			return result;
@@ -127,7 +158,7 @@ public class LinkSyncService {
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public AccessPage<LinkSyncRunDTO> runs(AuthenticatedIdentity actor, String typeId, int page, int size) {
 		PageRequest.validateSearch("", page, size);
-		return jooqLinkSyncRepository.list(jooqLinkTypeRepository.get(actor, typeId, false).id(), page, size);
+		return jooqLinkSyncRepository.list(jooqLinkTypeRepository.loadLinkType(actor, typeId, false).id(), page, size);
 	}
 
 	/**
@@ -142,12 +173,14 @@ public class LinkSyncService {
 	 * @return 当前或历史的关系页
 	 */
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	@Override
 	public AccessPage<LinkInstanceDTO> instances(AuthenticatedIdentity actor, String typeId, String objectId,
 			boolean outgoingOnly, boolean history, int page, int size) {
 		PageRequest.validateSearch("", page, size);
 		if ((outgoingOnly || typeId.isBlank()) && objectId.isBlank())
 			throw new BusinessException(422, "LINK_SCOPE", "请选择关联类型或对象");
-		return jooqLinkInstanceRepository.list(actor, typeId, objectId, outgoingOnly, history, page, size);
+		return jooqLinkInstanceRepository.list(actor, typeId, objectId, outgoingOnly, history, page, size,
+				security.authorized(actor));
 	}
 
 	/**
@@ -167,13 +200,16 @@ public class LinkSyncService {
 	 * @param actor 可信入口解析的负责人
 	 * @param start 已领取的运行及固定定义
 	 * @param mapping 本次匹配的列序及业务键
+	 * @param cursor 跨批校验本次读取范围
 	 * @return 完整交付的行数
 	 */
-	private int read(AuthenticatedIdentity actor, LinkSyncStartDTO start, LinkMappingDTO mapping) {
+	private int readLinkBatches(AuthenticatedIdentity actor, LinkSyncStartDTO start, LinkMappingDTO mapping,
+			SyncCursor cursor) {
 		var definition = start.definition();
-		var query = new DatasetQueryDTO(definition.revision(), "", "", dataReadProperties.maxRows(), start.readId(),
-				"");
-		var receiver = new LinkBatch(actor, start, mapping);
+		String field = start.run().cursorField();
+		var query = DatasetQueryDTO.sync(definition.revision(), field, start.lowerBound(), dataReadProperties.maxRows(),
+				start.readId(), start.run().preview());
+		var receiver = new LinkBatch(actor, start, mapping, cursor);
 		var result = datasetService.readBatches(actor, definition.datasetId(), query, dataReadProperties.batchSize(),
 				receiver);
 		if (!result.complete() || !result.issues().isEmpty() || !start.readId().equals(result.id())
@@ -196,6 +232,10 @@ public class LinkSyncService {
 
 		private final LinkMappingDTO mapping;
 
+		private final List<String> columns;
+
+		private final SyncCursor cursor;
+
 		private int offset;
 
 		/**
@@ -203,17 +243,21 @@ public class LinkSyncService {
 		 * @param actor 可信入口解析的负责人
 		 * @param start 已领取的运行及固定定义
 		 * @param mapping 本次匹配的列序及业务键
+		 * @param cursor 候选同步进度
 		 */
-		private LinkBatch(AuthenticatedIdentity actor, LinkSyncStartDTO start, LinkMappingDTO mapping) {
+		private LinkBatch(AuthenticatedIdentity actor, LinkSyncStartDTO start, LinkMappingDTO mapping,
+				SyncCursor cursor) {
 			this.actor = actor;
 			this.start = start;
 			this.mapping = mapping;
+			this.columns = mapping.columns().stream().map(DatasetColumnDTO::name).toList();
+			this.cursor = cursor;
 		}
 
 		@Override
 		public void accept(List<List<String>> rows) {
 			var definition = start.definition();
-			var columns = mapping.columns();
+			this.cursor.accept(rows);
 			var batch = new ArrayList<LinkStageDTO>();
 			for (var row : rows) {
 				if (row.size() != columns.size())

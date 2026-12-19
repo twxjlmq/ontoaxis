@@ -41,8 +41,9 @@ public class ObjectScheduleService {
 	 * @param typeId 对象类型标识
 	 * @return 当前配置或默认关闭状态
 	 */
-	public ObjectScheduleDTO get(AuthenticatedIdentity actor, String typeId) {
-		return jooqObjectScheduleRepository.get(typeId, jooqObjectTypeRepository.get(actor, typeId).version());
+	public ObjectScheduleDTO getObjectSchedule(AuthenticatedIdentity actor, String typeId) {
+		long release = this.jooqObjectTypeRepository.loadTypeSummary(actor, typeId).version();
+		return this.jooqObjectScheduleRepository.loadSyncSchedule(typeId, release);
 	}
 
 	/**
@@ -56,7 +57,7 @@ public class ObjectScheduleService {
 	 */
 	@Transactional
 	public ObjectScheduleDTO save(AuthenticatedIdentity actor, String typeId, long release, long version, int minutes) {
-		var type = jooqObjectTypeRepository.get(actor, typeId);
+		var type = jooqObjectTypeRepository.loadTypeSummary(actor, typeId);
 		if (minutes != 0 && (minutes < 15 || minutes > 10080
 				|| jooqObjectTypeRepository.definition(type, 0).datasetId().isBlank())) {
 			LOG.warn("对象同步计划配置无效 typeId={} interval={}", typeId, minutes);
@@ -64,7 +65,7 @@ public class ObjectScheduleService {
 		}
 		jooqObjectScheduleRepository.save(actor, typeId, release, version, minutes);
 		LOG.info("设置对象同步计划 typeId={} release={} minutes={}", typeId, release, minutes);
-		return jooqObjectScheduleRepository.get(typeId, release);
+		return jooqObjectScheduleRepository.loadSyncSchedule(typeId, release);
 	}
 
 }

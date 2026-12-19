@@ -1,25 +1,31 @@
 package io.ontoaxis.object.repository.impl;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.object.config.GraphProperties;
+import io.ontoaxis.object.dto.ObjectSecurityPlanDTO;
 import io.ontoaxis.object.dto.GraphCheckpointDTO;
 import io.ontoaxis.object.dto.GraphNodeDTO;
 import io.ontoaxis.object.dto.GraphPathDTO;
 import io.ontoaxis.object.dto.GraphQueryDTO;
 import io.ontoaxis.object.dto.GraphTraversalDTO;
+import io.ontoaxis.object.dto.GraphViewDTO;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 三跳遍历先核对类型链与可见范围，再在 PG 中批量取回路径和当前可见标题。 混合计划使用图库候选边的主键联查，PG 独立计划使用端点查找，均采用同一时点与相同权限条件。
+ * 一至三跳遍历先核对类型链与可见范围，再在 PG 中批量取回路径和当前可见标题。 混合计划使用图库候选边的主键联查，PG 独立计划使用端点查找，均采用同一时点与相同权限条件。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -30,41 +36,33 @@ public class JooqGraphQueryRepository extends AbstractJooqRepository {
 	private static final JsonMapper JSON = new JsonMapper();
 
 	private static final String PATHS = """
-			with allowed as (
+			allowed as (
 			 select id,definition->>'titleProperty' as title_code from ont_object_type
 			 where issuer=? and subject=? and deleted_at is null and definition->>'visibility'<>'HIDDEN'
 			), settings as (
-			 select ?::boolean r1,?::boolean r2,?::boolean r3,?::timestamptz at_time,
-			   ?::uuid k1,?::uuid k2,?::uuid k3,?::uuid start_id,?::jsonb candidates
+			 select ?::timestamptz at_time,?::jsonb candidates
 			)
-			select a.id,a.type_id,coalesce(nullif(a.properties->>ta.title_code,''),a.business_key),
-			b.id,b.type_id,coalesce(nullif(b.properties->>tb.title_code,''),b.business_key),
-			c.id,c.type_id,coalesce(nullif(c.properties->>tc.title_code,''),c.business_key),
-			d.id,d.type_id,coalesce(nullif(d.properties->>td.title_code,''),d.business_key),
-			x.id,y.id,z.id
+			select n0.id,n0.type_id,coalesce(nullif(n0.properties->>t0.title_code,''),n0.business_key)
+			%s
 			from settings s
-			join ont_object_instance a on a.id=s.start_id
-			join allowed ta on ta.id=a.type_id
+			join endpoints n0 on n0.id=? and n0.type_id=? and n0.deleted_at is null
+			join allowed t0 on t0.id=n0.type_id
 			left join lateral jsonb_array_elements(s.candidates) path on true
-			join ont_link_instance x on x.type_id=s.k1 and (s.candidates is null or x.id=(path.value->>0)::uuid)
-			 and a.id=case when s.r1 then x.target_id else x.source_id end
-			join ont_object_instance b on b.id=case when s.r1 then x.source_id else x.target_id end
-			join allowed tb on tb.id=b.type_id
-			join ont_link_instance y on y.type_id=s.k2 and (s.candidates is null or y.id=(path.value->>1)::uuid)
-			 and b.id=case when s.r2 then y.target_id else y.source_id end
-			join ont_object_instance c on c.id=case when s.r2 then y.source_id else y.target_id end
-			join allowed tc on tc.id=c.type_id
-			join ont_link_instance z on z.type_id=s.k3 and (s.candidates is null or z.id=(path.value->>2)::uuid)
-			 and c.id=case when s.r3 then z.target_id else z.source_id end
-			join ont_object_instance d on d.id=case when s.r3 then z.source_id else z.target_id end
-			join allowed td on td.id=d.type_id
-			where a.deleted_at is null and b.deleted_at is null and c.deleted_at is null and d.deleted_at is null
-			and x.id<>y.id and y.id<>z.id and x.id<>z.id
-			and x.valid_from<=s.at_time and (x.valid_to is null or s.at_time<x.valid_to)
-			and y.valid_from<=s.at_time and (y.valid_to is null or s.at_time<y.valid_to)
-			and z.valid_from<=s.at_time and (z.valid_to is null or s.at_time<z.valid_to)
-			and a.type_id=? and b.type_id=? and c.type_id=? and d.type_id=?
+			%s
 			limit ?
+			""";
+
+	private static final String STEP_FIELDS = """
+			,e%1$s.id,n%1$s.id,n%1$s.type_id,coalesce(nullif(n%1$s.properties->>t%1$s.title_code,''),n%1$s.business_key)
+			""";
+
+	// 仅替换受控的步序和固定端点列名，所有业务参数仍通过占位符绑定。
+	private static final String STEP_JOINS = """
+			join ont_link_instance e%1$s on e%1$s.type_id=? and e%1$s.%3$s=n%2$s.id
+			 and (s.candidates is null or e%1$s.id=(path.value->>%2$s)::uuid)
+			 and e%1$s.valid_from<=s.at_time and (e%1$s.valid_to is null or s.at_time<e%1$s.valid_to)
+			join endpoints n%1$s on n%1$s.id=e%1$s.%4$s and n%1$s.type_id=? and n%1$s.deleted_at is null
+			join allowed t%1$s on t%1$s.id=n%1$s.type_id
 			""";
 
 	private final GraphProperties graphProperties;
@@ -80,84 +78,193 @@ public class JooqGraphQueryRepository extends AbstractJooqRepository {
 
 	/**
 	 * @param actor 可信负责人
-	 * @param query 三跳类型与方向
+	 * @param query 关联类型链与逐跳方向
 	 * @param checkpoint 同一快照中的投影状态
+	 * @param plans 当前对象行策略
 	 * @param at 第一次查询用数据库时间，二次验证沿用该时点
 	 * @return 端点与关系类型全部通过范围检查的遍历
 	 */
 	public GraphTraversalDTO validate(AuthenticatedIdentity actor, GraphQueryDTO query, GraphCheckpointDTO checkpoint,
-			Long at) {
+			Long at, Map<String, ObjectSecurityPlanDTO> plans) {
 		var db = requireDslContext();
 		UUID start = parseUuid(query.startId());
 		var links = query.linkTypeIds().stream().map(this::parseUuid).toList();
+		var args = new ArrayList<Object>();
+		var cte = ObjectEndpointScope.endpoints(db, plans, args);
+		java.util.Collections.addAll(args, start, actor.issuer(), actor.subject());
 		var row = db.fetchOne(
-				"""
-						select i.type_id,(extract(epoch from statement_timestamp())*1000000)::bigint
-						from ont_object_instance i join ont_object_type t on i.type_id=t.id
-						where i.id=? and i.deleted_at is null and t.issuer=? and t.subject=? and t.deleted_at is null and t.definition->>'visibility'<>'HIDDEN'
-						""",
-				start, actor.issuer(), actor.subject());
+				"with " + cte
+						+ """
+								select i.type_id,(extract(epoch from statement_timestamp())*1000000)::bigint
+								from endpoints i join ont_object_type t on i.type_id=t.id
+								where i.id=? and i.deleted_at is null and t.issuer=? and t.subject=? and t.deleted_at is null and t.definition->>'visibility'<>'HIDDEN'
+								""",
+				args.toArray());
 		if (row == null)
 			throw missing();
-		var types = new ArrayList<String>();
-		types.add(row.get(0, String.class));
-		var definitions = db
-			.fetch("""
-					select l.id,l.source_type_id,l.target_type_id
-					from ont_link_type l join ont_object_type a on l.source_type_id=a.id
-					join ont_object_type b on l.target_type_id=b.id
-					where l.issuer=? and l.subject=? and l.id in (?,?,?) and l.deleted_at is null
-					and a.issuer=l.issuer and a.subject=l.subject and a.deleted_at is null and a.definition->>'visibility'<>'HIDDEN'
-					and b.issuer=l.issuer and b.subject=l.subject and b.deleted_at is null and b.definition->>'visibility'<>'HIDDEN'
-					""",
-					actor.issuer(), actor.subject(), links.get(0), links.get(1), links.get(2))
-			.intoMap(0);
-		for (int i = 0; i < 3; i++) {
-			var link = definitions.get(links.get(i));
-			boolean reverse = query.reverse().get(i);
-			if (link == null || !types.getLast().equals(link.get(reverse ? 2 : 1, String.class)))
-				throw missing();
-			types.add(link.get(reverse ? 1 : 2, String.class));
-		}
+		var types = typeChain(row.get(0, String.class), links, query.reverse(), linkTypes(actor, links));
+		if (types.isEmpty())
+			throw missing();
 		return new GraphTraversalDTO(start, links, types, query.reverse(), at == null ? row.get(1, Long.class) : at,
 				checkpoint);
 	}
 
 	/**
+	 * 共同起点与所有指定终点只查询一次，所有路径共用已授权的关联类型；无需访问对象业务属性。
+	 * @param actor 可信负责人
+	 * @param startId 共同起点
+	 * @param plans 当前对象行策略
+	 * @param views 同一快照下当前负责人保存的视图
+	 * @return 仍可打开的视图标识
+	 */
+	public Set<String> accessibleViews(AuthenticatedIdentity actor, String startId, List<GraphViewDTO> views,
+			Map<String, ObjectSecurityPlanDTO> plans) {
+		var start = parseUuid(startId);
+		var objects = new HashSet<UUID>();
+		var links = new HashSet<UUID>();
+		objects.add(start);
+		for (var view : views) {
+			var query = view.query();
+			query.linkTypeIds().forEach(id -> links.add(parseUuid(id)));
+			if (!query.targetId().isEmpty())
+				objects.add(parseUuid(query.targetId()));
+		}
+		var args = new ArrayList<Object>();
+		var cte = ObjectEndpointScope.endpoints(requireDslContext(), plans, args);
+		java.util.Collections.addAll(args, JSON.writeValueAsString(objects), actor.issuer(), actor.subject());
+		var instances = requireDslContext().fetch("with " + cte + """
+				select i.id,i.type_id from endpoints i join ont_object_type t on i.type_id=t.id
+				where i.id in (select value::uuid from jsonb_array_elements_text(?::jsonb))
+				and i.deleted_at is null and t.issuer=? and t.subject=? and t.deleted_at is null
+				and t.definition->>'visibility'<>'HIDDEN'
+				""", args.toArray()).intoMap(0);
+		if (!instances.containsKey(start))
+			return Set.of();
+		var startType = instances.get(start).get(1, String.class);
+		var definitions = linkTypes(actor, links);
+		var accessible = new HashSet<String>();
+		for (var view : views) {
+			var query = view.query();
+			var path = query.linkTypeIds().stream().map(this::parseUuid).toList();
+			var types = typeChain(startType, path, query.reverse(), definitions);
+			if (types.isEmpty())
+				continue;
+			if (!query.targetId().isEmpty()) {
+				var target = instances.get(parseUuid(query.targetId()));
+				if (target == null || !types.getLast().equals(target.get(1, String.class)))
+					continue;
+			}
+			accessible.add(view.id());
+		}
+		return accessible;
+	}
+
+	private Map<?, Record> linkTypes(AuthenticatedIdentity actor, Collection<UUID> links) {
+		return requireDslContext()
+			.fetch("""
+					select l.id,l.source_type_id,l.target_type_id
+					from ont_link_type l join ont_object_type a on l.source_type_id=a.id
+					join ont_object_type b on l.target_type_id=b.id
+					where l.issuer=? and l.subject=? and l.deleted_at is null
+					and l.id in (select value::uuid from jsonb_array_elements_text(?::jsonb))
+					and a.issuer=l.issuer and a.subject=l.subject and a.deleted_at is null and a.definition->>'visibility'<>'HIDDEN'
+					and b.issuer=l.issuer and b.subject=l.subject and b.deleted_at is null and b.definition->>'visibility'<>'HIDDEN'
+					""",
+					actor.issuer(), actor.subject(), JSON.writeValueAsString(links))
+			.intoMap(0);
+	}
+
+	private List<String> typeChain(String startType, List<UUID> links, List<Boolean> directions,
+			Map<?, Record> definitions) {
+		var types = new ArrayList<String>();
+		types.add(startType);
+		for (int i = 0; i < links.size(); i++) {
+			var link = definitions.get(links.get(i));
+			boolean reverse = directions.get(i);
+			if (link == null || !types.getLast().equals(link.get(reverse ? 2 : 1, String.class)))
+				return List.of();
+			types.add(link.get(reverse ? 1 : 2, String.class));
+		}
+		return types;
+	}
+
+	/**
+	 * 保存视图不能记录无权访问的对象标识，终点不要求当前恰好有边可达。
+	 * @param traversal 同一快照中已授权的类型链
+	 * @param plans 当前对象行策略
+	 * @param targetId 视图中指定的终点
+	 */
+	public void requireTarget(GraphTraversalDTO traversal, String targetId, Map<String, ObjectSecurityPlanDTO> plans) {
+		var args = new ArrayList<Object>();
+		var cte = ObjectEndpointScope.endpoints(requireDslContext(), plans, args);
+		args.add(parseUuid(targetId));
+		args.add(parseUuid(traversal.types().getLast()));
+		if (requireDslContext().fetchOne(
+				"with " + cte + "select id from endpoints where id=? and type_id=? and deleted_at is null",
+				args.toArray()) == null)
+			throw missing();
+	}
+
+	/**
 	 * @param actor 当前负责人
 	 * @param traversal 已授权的类型链
+	 * @param plans 当前对象行策略
 	 * @param candidates 传入图中候选边列表，null 表示直接执行 PG 计划
 	 * @return 已批量读取展示属性的候选路径
 	 */
 	public List<GraphPathDTO> paths(AuthenticatedIdentity actor, GraphTraversalDTO traversal,
-			List<List<String>> candidates) {
+			List<List<String>> candidates, Map<String, ObjectSecurityPlanDTO> plans) {
 		var reverse = traversal.reverse();
 		var links = traversal.links();
 		var types = traversal.types().stream().map(this::parseUuid).toList();
 		long at = traversal.at();
 		var time = java.time.Instant.ofEpochSecond(Math.floorDiv(at, 1000000), Math.floorMod(at, 1000000) * 1000L)
 			.atOffset(java.time.ZoneOffset.UTC);
+		var fields = new StringBuilder();
+		var joins = new StringBuilder();
+		List<Object> arguments = new ArrayList<>();
+		var cte = ObjectEndpointScope.endpoints(requireDslContext(), plans, arguments);
+		arguments.add(actor.issuer());
+		arguments.add(actor.subject());
+		arguments.add(time);
+		arguments.add(candidates == null ? null : JSON.writeValueAsString(candidates));
+		arguments.add(traversal.start());
+		arguments.add(types.getFirst());
+		for (int i = 0; i < links.size(); i++) {
+			boolean backwards = reverse.get(i);
+			fields.append(STEP_FIELDS.formatted(i + 1));
+			String fromColumn = backwards ? "target_id" : "source_id";
+			String toColumn = backwards ? "source_id" : "target_id";
+			String stepJoin = STEP_JOINS.formatted(i + 1, i, fromColumn, toColumn);
+			joins.append(stepJoin);
+			// 与 Neo4j 保持一致，允许重访节点，但同一条边不能在路径中出现两次。
+			for (int previous = 1; previous <= i; previous++)
+				joins.append(" and e").append(i + 1).append(".id<>e").append(previous).append(".id\n");
+			arguments.add(links.get(i));
+			arguments.add(types.get(i + 1));
+		}
+		arguments.add(this.graphProperties.maxPaths() + 1);
 		return requireDslContext()
-			.resultQuery(PATHS, actor.issuer(), actor.subject(), reverse.get(0), reverse.get(1), reverse.get(2), time,
-					links.get(0), links.get(1), links.get(2), traversal.start(),
-					candidates == null ? null : JSON.writeValueAsString(candidates), types.get(0), types.get(1),
-					types.get(2), types.get(3), graphProperties.maxPaths() + 1)
+			.resultQuery("with " + cte + ", " + PATHS.formatted(fields, joins), arguments.toArray())
 			.queryTimeout(graphProperties.timeoutSeconds())
 			.fetch()
 			.map(this::path);
 	}
 
 	/**
-	 * @param row 已限定的四个节点与三条边
-	 * @return 业务路径
+	 * @param row 起点三列，随后每一步包含边标识及下一节点三列
+	 * @return 已核验的业务路径
 	 */
 	private GraphPathDTO path(Record row) {
 		var nodes = new ArrayList<GraphNodeDTO>();
-		for (int i = 0; i < 12; i += 3)
+		var edges = new ArrayList<String>();
+		for (int i = 0; i < row.size(); i += 4) {
+			if (i > 0)
+				edges.add(row.get(i - 1, String.class));
 			nodes.add(new GraphNodeDTO(row.get(i, String.class), row.get(i + 1, String.class),
 					row.get(i + 2, String.class)));
-		return new GraphPathDTO(nodes,
-				List.of(row.get(12, String.class), row.get(13, String.class), row.get(14, String.class)));
+		}
+		return new GraphPathDTO(nodes, edges);
 	}
 
 	/**

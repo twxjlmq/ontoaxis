@@ -3,6 +3,7 @@ package io.ontoaxis.object.service.impl;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.UuidIdentifier;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.trace.ExecutionTracer;
 import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.object.dto.ActionDefinitionDTO;
 import io.ontoaxis.object.dto.ActionRequestDTO;
@@ -25,6 +26,8 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(DefaultActionExecutionService.class);
 
+	private final ExecutionTracer executionTracer;
+
 	private final JooqActionRunRepository runs;
 
 	private final CurrentObjectAuthorization authorization;
@@ -38,9 +41,11 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 	 * @param authorization 有效授权复核
 	 * @param transactions 原子命令
 	 * @param approvals 审核人资格和决定
+	 * @param executionTracer 跨动作及审核恢复的执行链路
 	 */
 	public DefaultActionExecutionService(JooqActionRunRepository runs, CurrentObjectAuthorization authorization,
-			ActionTransactionService transactions, ActionApprovalGate approvals) {
+			ActionTransactionService transactions, ActionApprovalGate approvals, ExecutionTracer executionTracer) {
+		this.executionTracer = executionTracer;
 		this.runs = runs;
 		this.authorization = authorization;
 		this.transactions = transactions;
@@ -50,7 +55,7 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 	@Override
 	public ActionRunDTO automatedRun(AuthenticatedIdentity actor, String actionId, long version, String requestId) {
 		this.authorization.requireActionExecution(actor);
-		ActionRunDTO run = this.runs.get(actor, requestId, false);
+		ActionRunDTO run = this.runs.loadActionRun(actor, requestId, false);
 		if (!run.actionId().equalsIgnoreCase(actionId) || run.version() != version)
 			throw new BusinessException(409, "ACTION_REQUEST_CONFLICT", "动作审核记录的动作标识或版本不匹配");
 		return run;
@@ -65,9 +70,7 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 	@Override
 	public ActionDefinitionDTO requireDefinition(AuthenticatedIdentity actor, String actionId, long version) {
 		this.authorization.requireActionExecution(actor);
-		var definition = requireReviewer(actor, actionId, version);
-		this.transactions.validateBinding(actor, definition);
-		return definition;
+		return requireReviewer(actor, actionId, version);
 	}
 
 	@Override
@@ -80,11 +83,7 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 	public ActionRunDTO submitAutomated(AuthenticatedIdentity actor, String actionId, ActionRequestDTO request) {
 		this.authorization.requireActionExecution(actor);
 		String id = UuidIdentifier.normalize(actionId);
-		return this.runs.replay(actor, id, request).orElseGet(() -> {
-			requireReviewer(actor, id, request.version());
-			LOG.debug("自动化提交动作 actionId={} requestId={}", id, request.requestId());
-			return this.transactions.submit(actor, id, request);
-		});
+		return this.runs.replay(actor, id, request).orElseGet(() -> submit(actor, id, request));
 	}
 
 	/**
@@ -104,8 +103,9 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 	 * @param requestId 请求标识
 	 * @return 已保存的动作状态
 	 */
+	@Override
 	public ActionRunDTO detail(AuthenticatedIdentity actor, String requestId) {
-		return runs.get(actor, requestId, false);
+		return runs.loadActionRun(actor, requestId, false);
 	}
 
 	/**
@@ -114,15 +114,15 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 	 * @param request 请求参数和预期版本
 	 * @return 当前执行记录，重复提交时返回原记录
 	 */
+	@Override
 	public ActionRunDTO execute(AuthenticatedIdentity actor, String actionId, ActionRequestDTO request) {
 		var id = UuidIdentifier.normalize(actionId);
+		this.authorization.requireActionExecution(actor);
 		var prior = runs.replay(actor, id, request);
 		if (prior.isPresent())
 			return prior.get();
 		try {
-			requireReviewer(actor, id, request.version());
-			authorization.requireActionExecution(actor);
-			return transactions.submit(actor, id, request);
+			return submit(actor, id, request);
 		}
 		catch (BusinessException ex) {
 			LOG.warn("动作被拒绝 actionId={} requestId={} code={}", id, request.requestId(), ex.code(), ex);
@@ -134,6 +134,15 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 			recordFailure(actor, id, request, "执行异常，请按请求标识检查服务日志", ex);
 			throw ex;
 		}
+	}
+
+	/** 只跟踪实际提交，已完成请求的幂等重放不产生第二次动作。 */
+	private ActionRunDTO submit(AuthenticatedIdentity actor, String id, ActionRequestDTO request) {
+		return this.executionTracer.call(actor, "ACTION", id, request.version(), request.requestId(), () -> {
+			requireReviewer(actor, id, request.version());
+			LOG.debug("提交动作 actionId={} requestId={}", id, request.requestId());
+			return this.transactions.submit(actor, id, request);
+		});
 	}
 
 	private void recordFailure(AuthenticatedIdentity actor, String id, ActionRequestDTO request, String message,
@@ -149,7 +158,7 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 
 	@Override
 	public ActionRunDTO resume(AuthenticatedIdentity actor, String requestId) {
-		var prior = runs.get(actor, requestId, false);
+		var prior = runs.loadActionRun(actor, requestId, false);
 		if (!"PENDING".equals(prior.status()))
 			return prior;
 		var decision = approvals.decision(actor, requestId);
@@ -160,7 +169,9 @@ public class DefaultActionExecutionService implements ActionExecutionService {
 				this.approvals.requireApplicant(actor, prior);
 				authorization.requireActionExecution(actor);
 			}
-			return transactions.resume(actor, requestId, decision);
+			return this.executionTracer.call(actor, "ACTION", prior.actionId(), prior.version(), requestId,
+					this.runs.executionParent(actor, requestId),
+					() -> this.transactions.resume(actor, requestId, decision));
 		}
 		catch (BusinessException ex) {
 			LOG.warn("审核后动作无法执行 requestId={} code={}", requestId, ex.code(), ex);

@@ -72,8 +72,8 @@ public class AuditLogController {
 			@Parameter(description = "起始时间，含") @RequestParam(required = false) OffsetDateTime start,
 			@Parameter(description = "结束时间，不含") @RequestParam(required = false) OffsetDateTime end,
 			@Valid @ModelAttribute PageRequest pageRequest) {
-		return page(this.dataScopeService.getCurrentUserDataScope(OPERATION_READ), AuditCategory.OPERATION, q, start,
-				end, pageRequest);
+		return queryAuditPage(this.dataScopeService.getCurrentUserDataScope(OPERATION_READ), AuditCategory.OPERATION, q,
+				start, end, pageRequest);
 	}
 
 	/**
@@ -91,8 +91,8 @@ public class AuditLogController {
 			@Parameter(description = "起始时间，含") @RequestParam(required = false) OffsetDateTime start,
 			@Parameter(description = "结束时间，不含") @RequestParam(required = false) OffsetDateTime end,
 			@Valid @ModelAttribute PageRequest pageRequest) {
-		return page(this.dataScopeService.getCurrentUserDataScope(LOGIN_READ), AuditCategory.LOGIN, q, start, end,
-				pageRequest);
+		return queryAuditPage(this.dataScopeService.getCurrentUserDataScope(LOGIN_READ), AuditCategory.LOGIN, q, start,
+				end, pageRequest);
 	}
 
 	/**
@@ -111,8 +111,8 @@ public class AuditLogController {
 			@Parameter(description = "起始时间，含") @RequestParam(required = false) OffsetDateTime start,
 			@Parameter(description = "结束时间，不含") @RequestParam(required = false) OffsetDateTime end,
 			@Valid @ModelAttribute PageRequest pageRequest) {
-		return page(this.dataScopeService.getCurrentUserDataScope(SECURITY_READ), AuditCategory.SECURITY, q, start, end,
-				pageRequest);
+		return queryAuditPage(this.dataScopeService.getCurrentUserDataScope(SECURITY_READ), AuditCategory.SECURITY, q,
+				start, end, pageRequest);
 	}
 
 	/**
@@ -125,7 +125,7 @@ public class AuditLogController {
 	 * @param request 分页
 	 * @return 当前页及匹配条数
 	 */
-	private PageResponse<AuditEntryVO> page(UserDataScopeDTO scope, AuditCategory category, String q,
+	private PageResponse<AuditEntryVO> queryAuditPage(UserDataScopeDTO scope, AuditCategory category, String q,
 			OffsetDateTime start, OffsetDateTime end, PageRequest request) {
 		AccessPage<AuditEntryDTO> result = this.auditQueryService.findEntries(scope, category, q, start, end,
 				request.getPage(), request.getPageSize());

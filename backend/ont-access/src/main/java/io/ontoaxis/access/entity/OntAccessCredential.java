@@ -64,6 +64,40 @@ public class OntAccessCredential extends AbstractRecordEntity {
 	@Column(name = "last_used_at", comment = "最后一次通过身份及授权校验的时刻")
 	private OffsetDateTime lastUsedAt;
 
+	@Column(name = "mcp_tools", length = 1024, nullable = false, comment = "允许的 MCP 工具")
+	private String mcpTools = "";
+
+	@Column(name = "mcp_resources", columnDefinition = "text", nullable = false, comment = "允许的 MCP 资源")
+	private String mcpResources = "";
+
+	/**
+	 * @return 应用工具清单
+	 */
+	public String getMcpTools() {
+		return mcpTools;
+	}
+
+	/**
+	 * @param tools 校验通过的工具清单
+	 */
+	public void setMcpTools(String tools) {
+		this.mcpTools = tools;
+	}
+
+	/**
+	 * @return 应用资源范围
+	 */
+	public String getMcpResources() {
+		return mcpResources;
+	}
+
+	/**
+	 * @param resources 校验通过的资源范围
+	 */
+	public void setMcpResources(String resources) {
+		this.mcpResources = resources;
+	}
+
 	@Version
 	@Column(name = "version", nullable = false, comment = "管理变更版本")
 	private long version;

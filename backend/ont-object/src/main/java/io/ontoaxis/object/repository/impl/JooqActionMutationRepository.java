@@ -4,13 +4,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import io.ontoaxis.core.dto.ExecutionParentDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.trace.ExecutionTracer;
 import io.ontoaxis.object.dto.ActionRequestDTO;
 import io.ontoaxis.object.dto.LinkTypeDTO;
 import io.ontoaxis.object.dto.ObjectInstanceDTO;
 import io.ontoaxis.object.dto.ObjectTypeSummaryDTO;
+import io.ontoaxis.object.dto.ObjectSecurityPlanDTO;
 import org.jooq.DSLContext;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -32,6 +35,47 @@ public class JooqActionMutationRepository extends AbstractJooqRepository {
 	 */
 	public JooqActionMutationRepository(Optional<DSLContext> context) {
 		super(context, () -> new BusinessException(503, "ACTION_UNAVAILABLE", "动作存储不可用"));
+	}
+
+	/**
+	 * 动作事务内部使用原值判定变更前后范围。只读已授权的行，调用方必须对输出重新投影。
+	 * @param typeId 已授权的目标类型
+	 * @param id 本次变更的实例
+	 * @param plan 当前主体的行范围
+	 * @return 未脱敏的事实值
+	 */
+	public ObjectInstanceDTO current(String typeId, String id, ObjectSecurityPlanDTO plan) {
+		var row = requireDslContext().selectFrom("ont_object_instance")
+			.where("type_id=? and id=? and deleted_at is null", parseUuid(typeId), parseUuid(id))
+			.and(plan.rows())
+			.fetchOne();
+		if (row == null)
+			throw new BusinessException(404, "INSTANCE_MISSING", "对象实例不存在");
+		var values = new java.util.LinkedHashMap<String, String>();
+		JSON.readTree(row.get("properties", String.class)).properties().forEach(entry -> {
+			if (!entry.getValue().isNull())
+				values.put(entry.getKey(), entry.getValue().asString());
+		});
+		return new ObjectInstanceDTO(id, row.get("business_key", String.class), row.get("title", String.class), values,
+				row.get("version", Long.class), "", row.get("release_no", Long.class),
+				row.get("deletion_candidate", Boolean.class), recordAudit(row));
+	}
+
+	/**
+	 * 按固定顺序锁定动作涉及的类型，随后以真实执行人重新解析策略。
+	 * @param actor 执行人
+	 * @param source 动作类型
+	 * @param target 关联目标或相同类型
+	 */
+	public void lockTypes(AuthenticatedIdentity actor, String source, String target) {
+		var first = parseUuid(source);
+		var second = parseUuid(target);
+		var rows = requireDslContext().fetch("""
+				select id from ont_object_type where issuer=? and id in (?,?) and deleted_at is null
+				and definition->>'visibility'<>'HIDDEN' order by id for update
+				""", actor.issuer(), first, second);
+		if (rows.size() != (first.equals(second) ? 1 : 2))
+			throw new BusinessException(404, "OBJECT_TYPE_MISSING", "动作目标不可用");
 	}
 
 	/**
@@ -64,6 +108,7 @@ public class JooqActionMutationRepository extends AbstractJooqRepository {
 				join ont_object_type t on t.id=p.value::uuid
 				join ont_object_instance i on i.type_id=t.id and i.business_key=(?::jsonb)->>p.key
 				where t.issuer=? and t.subject=? and t.deleted_at is null and t.definition->>'visibility'<>'HIDDEN'
+				  and not exists (select 1 from ont_object_security guard where guard.type_id=t.id and guard.enabled)
 				  and i.deleted_at is null and not i.deletion_candidate order by i.id
 				""";
 		if (requireDslContext()
@@ -71,6 +116,33 @@ public class JooqActionMutationRepository extends AbstractJooqRepository {
 					JSON.writeValueAsString(patch), actor.issuer(), actor.subject())
 			.size() != references.size())
 			throw conflict("引用对象不存在或已不可访问");
+	}
+
+	/**
+	 * 不允许先改写受保护关系的外键，再依靠同步建立或移除边。
+	 * @param typeId 外键所在类型
+	 * @param changes 新建或实际改变的属性
+	 * @param authorizedLink 已按两端校验过的关联类型，普通动作传空串
+	 */
+	public void checkProtectedKeys(String typeId, java.util.Collection<String> changes, String authorizedLink) {
+		if (changes.isEmpty())
+			return;
+		var type = parseUuid(typeId);
+		boolean forbidden = requireDslContext()
+			.fetchSingle(
+					"""
+							select exists(select 1 from ont_link_type l
+							    where l.deleted_at is null and l.definition->>'mode'='FOREIGN_KEY'
+							                         and l.id is distinct from nullif(?,'')::uuid
+							    and exists(select 1 from ont_object_security s where s.enabled and s.type_id in(l.source_type_id,l.target_type_id))
+							    and case when l.definition->>'cardinality'='ONE_TO_MANY'
+							        then l.target_type_id=? and jsonb_exists(?::jsonb,l.definition->>'targetField')
+							        else l.source_type_id=? and jsonb_exists(?::jsonb,l.definition->>'sourceField') end)
+							""",
+					authorizedLink, type, JSON.writeValueAsString(changes), type, JSON.writeValueAsString(changes))
+			.get(0, Boolean.class);
+		if (forbidden)
+			throw new BusinessException(403, "OBJECT_WRITE_DENIED", "请通过关联动作修改受保护关系的外键");
 	}
 
 	/**
@@ -121,6 +193,7 @@ public class JooqActionMutationRepository extends AbstractJooqRepository {
 
 	/**
 	 * @param actor 执行人
+	 * @param id 新对象主键
 	 * @param requestId 已绑定的动作请求标识
 	 * @param type 当前模型版本
 	 * @param key 业务主键
@@ -128,9 +201,8 @@ public class JooqActionMutationRepository extends AbstractJooqRepository {
 	 * @param values 初始属性
 	 * @return 已写入的对象标识
 	 */
-	public String create(AuthenticatedIdentity actor, String requestId, ObjectTypeSummaryDTO type, String key,
+	public String create(AuthenticatedIdentity actor, UUID id, String requestId, ObjectTypeSummaryDTO type, String key,
 			String title, Map<String, String> values) {
-		var id = UUID.randomUUID();
 		requireDslContext().execute(
 				"""
 						insert into ont_object_instance(id,type_id,business_key,title,properties,version,release_no,creator_id,creator,updater_id,updater)
@@ -173,12 +245,14 @@ public class JooqActionMutationRepository extends AbstractJooqRepository {
 	 * @param kind 事件类型
 	 */
 	private void event(AuthenticatedIdentity actor, String requestId, UUID id, String kind) {
-		requireDslContext().execute(
-				"""
-						insert into ont_object_event(id,instance_id,action_request_id,version,kind,properties,creator_id,creator)
-						select gen_random_uuid(),id,?,version,?,properties,?,? from ont_object_instance where id=?
-						""",
-				parseUuid(requestId), kind, actor.subject(), actor.recordName(), id);
+		ExecutionParentDTO source = ExecutionTracer.current(actor);
+		requireDslContext().execute("""
+				insert into ont_object_event(id,instance_id,action_request_id,version,kind,properties,
+				    creator_id,creator,source_trace_id,source_span_id)
+				select gen_random_uuid(),id,?,version,?,properties,?,?,?::uuid,?::uuid
+				from ont_object_instance where id=?
+				""", parseUuid(requestId), kind, actor.subject(), actor.recordName(),
+				source == null ? null : source.traceId(), source == null ? null : source.spanId(), id);
 	}
 
 	/**
@@ -215,12 +289,13 @@ public class JooqActionMutationRepository extends AbstractJooqRepository {
 
 	/**
 	 * @param actor 执行人
+	 * @param id 新关联主键，解除时忽略
 	 * @param type 已锁定的关联类型
 	 * @param request 已验证的端点和关联版本
 	 * @param attributes 由外键端可见属性映射而来
 	 * @return 建立或结束的关联标识
 	 */
-	public String changeLink(AuthenticatedIdentity actor, LinkTypeDTO type, ActionRequestDTO request,
+	public String changeLink(AuthenticatedIdentity actor, UUID id, LinkTypeDTO type, ActionRequestDTO request,
 			Map<String, String> attributes) {
 		var db = requireDslContext();
 		var action = parseUuid(request.requestId());
@@ -236,7 +311,6 @@ public class JooqActionMutationRepository extends AbstractJooqRepository {
 				throw conflict("关联版本已变化，请刷新后重新提交");
 			return request.linkId();
 		}
-		var id = UUID.randomUUID();
 		db.execute(
 				"""
 						insert into ont_link_instance(id,type_id,release_no,source_id,target_id,properties,valid_from,create_action_id,

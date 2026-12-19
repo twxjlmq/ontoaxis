@@ -34,7 +34,9 @@
             v-if="action && source?.model && !issue"
             :is="api.ActionForm"
             :action="action"
+            :origin="origin(widget.id)"
             :model="source.model"
+            :policy="source.policy"
             :instance="
                 action.definition.effect === 'CREATE'
                     ? undefined
@@ -49,22 +51,34 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { ElButton, ElAlert } from 'element-plus'
 import { OntIcon, usePermissions } from '@ontoaxis/ui'
 import { failureMessage } from '@ontoaxis/web'
-import { executeFunction } from './api'
+import { executeFunction, useFunctionAccess } from './api'
 import { useWidgetContext, type ObjectSet } from './use-workshop-state'
 import type { Widget } from '../applications/api'
 const { widget, source } = defineProps<{ widget: Widget; source?: ObjectSet }>()
-const { mode, api, current, refresh, execute } = useWidgetContext()
-const { can, canOperate } = usePermissions()
+const {
+    mode,
+    api,
+    origin,
+    current,
+    refresh,
+    execute,
+    functionSets,
+    completeFunction,
+} = useWidgetContext()
+const { canOperate } = usePermissions()
+const functionAccess = useFunctionAccess()
 const error = ref(''),
     loading = ref(false)
 const action = shallowRef<Awaited<ReturnType<typeof api.fetchAction>>>()
 const result = shallowRef<Awaited<ReturnType<typeof executeFunction>>>()
+const sets = computed(() => functionSets(widget.bindings))
 const issue = computed(() => {
     if (!widget.refId || !widget.version) return '请绑定已发布版本'
     if (mode === 'design') return '编辑模式'
     if (widget.kind === 'FUNCTION') {
-        if (!can('workshop:app:run')) return '无应用运行权限'
-        if (!canOperate('/logic/functions', 'execute')) return '无函数执行权限'
+        const denied = functionAccess()
+        if (denied) return denied
+        if (sets.value.issue) return sets.value.issue
         if (current().unsaved || !current().appId) return '保存草稿后可试算函数'
         if (
             !source?.selected &&
@@ -93,6 +107,8 @@ watch(
     [
         () => widget.refId,
         () => widget.version,
+        () => widget.resultVariable,
+        () => sets.value.key,
         () => source?.selected,
         () => source?.typeId,
         issue,
@@ -100,7 +116,7 @@ watch(
     discard
 )
 onBeforeUnmount(discard)
-async function run(task: (signal: AbortSignal) => Promise<void>) {
+async function runWidgetRequest(task: (signal: AbortSignal) => Promise<void>) {
     if (loading.value || issue.value) return
     discard()
     const controller = (active = new AbortController())
@@ -115,22 +131,28 @@ async function run(task: (signal: AbortSignal) => Promise<void>) {
 }
 function compute() {
     const { appId, release, version } = current()
-    return run(async (signal) => {
+    return runWidgetRequest(async (signal) => {
         const value = await executeFunction(
             appId,
             {
                 release,
                 version,
                 widgetId: widget.id,
+                objectSets: sets.value.objectSets,
                 objectId: source?.selected?.id ?? '',
             },
             signal
         )
-        if (!signal.aborted) result.value = value
+        if (signal.aborted) return
+        if (!completeFunction(widget, value)) {
+            error.value = '函数结果和可写变量不匹配，未执行后续事件。'
+            return
+        }
+        result.value = value
     })
 }
 function open() {
-    return run(async (signal) => {
+    return runWidgetRequest(async (signal) => {
         const value = await api.fetchAction(
             widget.refId,
             widget.version,

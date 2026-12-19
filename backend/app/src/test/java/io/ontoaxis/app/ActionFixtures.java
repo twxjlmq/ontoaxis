@@ -181,6 +181,15 @@ final class ActionFixtures {
 		prepareReviewer(actor);
 		assertThat(http(context, REVIEW + "/reviewers?q=selected", null, 200)).contains("selected");
 		String reviewed = define("ReviewedChange", "EDIT", type, "", "selected", "draft");
+		String check = "/api/lineage/permissions?actionId=" + reviewed.substring(reviewed.lastIndexOf('/') + 1);
+		assertThat(call(check, null).at("/action/status").asString()).isEqualTo("UNKNOWN");
+		String selected = check + "&objectId=" + order;
+		var diagnosis = call(selected, null).get("action");
+		assertThat(diagnosis.get("status").asString()).isEqualTo("PASSED");
+		assertThat(diagnosis.get("requiresReview").asBoolean()).isTrue();
+		assertThat(diagnosis.toString()).doesNotContain("draft", "selected", order);
+		http(context, selected + "&subject=selected", null, 422);
+		assertThat(call(check + "&subject=selected", null).at("/action/status").asString()).isEqualTo("BLOCKED");
 		String pending = request(order, 2, Map.of("client", "approved"));
 		var submitted = call(reviewed + "/execute", pending);
 		assertThat(submitted.get("status").asString()).isEqualTo("PENDING");
@@ -204,6 +213,7 @@ final class ActionFixtures {
 		login.accept(actor.subject());
 		assertThat(call(ACTION + "/runs/" + rejected, null).get("message").asString()).contains("退回");
 		assertThat(call(detail, null).at("/instance/properties/client").asString()).isEqualTo("approved");
+		assertThat(call(selected, null).at("/action/status").asString()).isEqualTo("BLOCKED");
 		http(context, reviewed + "/preview", request(order, 3, Map.of("client", "retry")), 409);
 		assertThat(
 				call(edit + "/execute", request(order, 3, Map.of("client", ""))).at("/result/objectVersion").asLong())
@@ -265,7 +275,14 @@ final class ActionFixtures {
 				new ActionRequestDTO(UUID.randomUUID().toString(), 1, object, version, "", 0, "", 0, values));
 	}
 
-	private String linkRequest(String object, long version, String target, String link) {
+	/**
+	 * @param object 来源实例
+	 * @param version 来源实例版本
+	 * @param target 初始版本的目标实例
+	 * @param link 关联标识，创建时传空串
+	 * @return 带两端版本及独立幂等键的关联命令
+	 */
+	String linkRequest(String object, long version, String target, String link) {
 		return JSON.writeValueAsString(new ActionRequestDTO(UUID.randomUUID().toString(), 1, object, version, target, 1,
 				link, link.isEmpty() ? 0 : 1, Map.of()));
 	}

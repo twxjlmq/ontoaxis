@@ -1,5 +1,7 @@
 package io.ontoaxis.automation.service.impl;
 
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 import io.ontoaxis.automation.dto.AutomationDefinitionDTO;
@@ -71,14 +73,61 @@ public class DefaultActionApprovalGate implements ActionApprovalGate {
 	 * @param rule 触发时的规则
 	 */
 	private void requireSource(AuthenticatedIdentity owner, AutomationDefinitionDTO rule) {
-		if ("TIME".equals(rule.triggerType()))
-			return;
-		if ("DATASET".equals(rule.triggerType())) {
+		if ("DATASET".equals(rule.triggerType()))
 			this.datasetPublicationReader.latest(owner, rule.sourceId());
-			return;
+		if ("OBJECT".equals(rule.triggerType()) || "OBJECT_SET".equals(rule.triggerType())) {
+			Set<String> visible = this.objectEventFeed.properties(owner, rule.sourceId());
+			AutomationPlanService.requireVisible(rule, visible);
+			// 已生成的命令没有保留来源行与属性的授权证明，不能用字段仍可见推断原行仍可读。
+			if (this.objectEventFeed.restrictedHistory(owner, rule.sourceId()))
+				throw denied();
 		}
-		Set<String> visible = this.objectEventFeed.properties(owner, rule.sourceId());
-		AutomationPlanService.requireVisible(rule, visible);
+		for (String type : actionSources(rule))
+			if (this.objectEventFeed.restrictedHistory(owner, type))
+				throw denied();
+	}
+
+	/** 动作审批独立于规则步骤恢复；按原绑定回溯输入、分支和提前结束条件，时间规则也可能读取其他对象集合。 */
+	private Set<String> actionSources(AutomationDefinitionDTO rule) {
+		Set<String> dependencies = new HashSet<>();
+		Set<String> types = new HashSet<>();
+		collect(rule.parameters(), dependencies, types);
+		if (rule.steps().isEmpty()) {
+			if (rule.requireTrue() || rule.parameters().containsValue("$result"))
+				collect(rule.inputs(), dependencies, types);
+			return types;
+		}
+		boolean found = false;
+		for (var step : rule.steps().reversed()) {
+			if (!found && "ACTION".equals(step.kind()) && rule.actionId().equalsIgnoreCase(step.refId())
+					&& rule.actionVersion() == step.version() && rule.parameters().equals(step.bindings())) {
+				found = true;
+			}
+			else if (!found || (!dependencies.remove(step.key()) && !step.requireTrue()))
+				continue;
+			// 发布校验禁止模型直接或间接影响动作，旧定义同样不能沿审批回调绕过校验。
+			if ("AGENT".equals(step.kind()))
+				throw denied();
+			if (!step.condition().isEmpty())
+				dependencies.add(step.condition());
+			collect(step.bindings(), dependencies, types);
+		}
+		if (!found || !dependencies.isEmpty())
+			throw denied();
+		return types;
+	}
+
+	private void collect(Map<String, String> bindings, Set<String> dependencies, Set<String> types) {
+		for (String value : bindings.values()) {
+			if (value.startsWith("$step."))
+				dependencies.add(value.substring(6));
+			if (value.startsWith("$all."))
+				types.add(value.substring(5));
+		}
+	}
+
+	private BusinessException denied() {
+		return new BusinessException(403, "AUTOMATION_HISTORY_DENIED", "无法按当前对象权限复核已提交动作的历史输入，请重新发起运行");
 	}
 
 	@Override

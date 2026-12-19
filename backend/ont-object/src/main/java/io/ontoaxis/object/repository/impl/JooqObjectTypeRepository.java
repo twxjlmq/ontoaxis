@@ -1,5 +1,6 @@
 package io.ontoaxis.object.repository.impl;
 
+import io.ontoaxis.object.security.ObjectApplicationScope;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -36,14 +37,16 @@ public class JooqObjectTypeRepository extends AbstractJooqRepository {
 
 	private static final JsonMapper JSON = new JsonMapper();
 
-	private static final String SUMMARY = """
+	private static final String TYPE_FIELDS = """
 			select id, code, definition->>'name' as name, definition->>'description' as description,
 			       owner_name, version, update_time, definition->>'status' as status,
 			       definition->>'visibility' as visibility,definition->>'icon' as icon,definition->>'color' as color,
 			         creator_id,creator,create_time,updater_id,updater
 			from ont_object_type
-			where issuer=? and subject=? and deleted_at is null
+			where issuer=? and deleted_at is null
 			""";
+
+	private static final String SUMMARY = TYPE_FIELDS + " and subject=? ";
 
 	private static final String FILTER = """
 			and (?='' or definition->>'status'=?)
@@ -83,26 +86,36 @@ public class JooqObjectTypeRepository extends AbstractJooqRepository {
 	}
 
 	/** 浏览器在计数与分页前排除隐藏类型，并优先列出突出显示的类型。 */
-	public AccessPage<ObjectTypeSummaryDTO> explore(AuthenticatedIdentity actor, String keyword, int page, int size) {
+	public AccessPage<ObjectTypeSummaryDTO> explore(AuthenticatedIdentity actor, String keyword, int page, int size,
+			Set<String> shared) {
 		DSLContext db = requireDslContext();
-		String visible = SUMMARY + """
+		var owner = ObjectApplicationScope.current() == null ? actor.subject() : null;
+		var granted = shared.stream().map(this::parseUuid).toArray(UUID[]::new);
+		String visible = TYPE_FIELDS + """
+				            and (id=any(?::uuid[]) or (subject=? and not exists (
+				                select 1 from ont_object_security s where s.type_id=ont_object_type.id and s.enabled)))
 				and definition->>'visibility' <> 'HIDDEN'
 				and position(lower(?) in lower(code || ' ' || (definition->>'name'))) > 0
 				""";
 		long total = db
-			.fetchSingle("select count(*) from (" + visible + ") visible_types", actor.issuer(), actor.subject(),
+			.fetchSingle("select count(*) from (" + visible + ") visible_types", actor.issuer(), granted, owner,
 					keyword)
 			.get(0, Long.class);
 		var items = db.fetch(visible + """
 				order by (definition->>'visibility'='PROMINENT') desc, name, id limit ? offset ?
-				""", actor.issuer(), actor.subject(), keyword, size, (page - 1) * size).map(this::summary);
+				""", actor.issuer(), granted, owner, keyword, size, (page - 1) * size).map(this::summary);
 		return new AccessPage<>(items, total);
 	}
 
 	/** 未找到或负责人不匹配时统一拒绝。 */
-	public ObjectTypeSummaryDTO get(AuthenticatedIdentity actor, String id) {
+	public ObjectTypeSummaryDTO loadTypeSummary(AuthenticatedIdentity actor, String id) {
 		return summary(
 				requireDslContext().fetchOne(SUMMARY + " and id=?", actor.issuer(), actor.subject(), parseUuid(id)));
+	}
+
+	/** 仅用于已通过类型实例授权的查询，定义管理始终按负责人独立校验。 */
+	public ObjectTypeSummaryDTO authorizedType(AuthenticatedIdentity actor, String id) {
+		return summary(requireDslContext().fetchOne(TYPE_FIELDS + " and id=?", actor.issuer(), parseUuid(id)));
 	}
 
 	private ObjectTypeSummaryDTO summary(Record row) {
@@ -150,6 +163,10 @@ public class JooqObjectTypeRepository extends AbstractJooqRepository {
 				    or exists(select 1 from ont_object_sync_run where type_id=? and status='RUNNING')
 				""", parseUuid(id), parseUuid(id)).get(0, Boolean.class))
 			references.add("对象实例或正在执行的同步");
+		if (db.fetchSingle("""
+				select exists(select 1 from ont_object_set where type_id=? and issuer=? and deleted_at is null)
+				""", parseUuid(id), actor.issuer()).get(0, Boolean.class))
+			references.add("已保存的对象集合");
 		references.addAll(db.fetch("""
 				select code,version from ont_action_type where issuer=? and subject=? and deleted_at is null
 				and type_id=? order by code limit 100
@@ -243,6 +260,14 @@ public class JooqObjectTypeRepository extends AbstractJooqRepository {
 		// 等锁时若出现新路径，继续追加行锁会破坏统一的加锁顺序。
 		if (!locked.containsAll(reachable))
 			throw new BusinessException(409, "STALE_TYPE_REFERENCE", "对象类型引用已变更，请刷新后重试");
+	}
+
+	/** 仅防止个人集合建引用时发生删除或撤权。调用者在锁内按最新策略验证查询和成员，不授予类型管理权限。 */
+	public void lockForSet(AuthenticatedIdentity actor, String id) {
+		if (requireDslContext().fetchOne("""
+				select id from ont_object_type where issuer=? and id=? and deleted_at is null for share
+				""", actor.issuer(), parseUuid(id)) == null)
+			throw missing();
 	}
 
 	/** 锁定类型并返回当前状态，防止删除检查期间状态或引用变更。 */

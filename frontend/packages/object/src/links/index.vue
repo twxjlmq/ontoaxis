@@ -87,7 +87,7 @@
             <ont-record-columns />
             <column
                 label="操作"
-                width="76"
+                :width="can('wiki:article:read') ? 161 : 76"
                 fixed="right">
                 <template #default="{ row }">
                     <ont-row-actions>
@@ -96,6 +96,13 @@
                             link
                             @click="editing = { id: row.id }">
                             详情
+                        </el-button>
+                        <el-button
+                            v-if="can('wiki:article:read')"
+                            link
+                            type="primary"
+                            @click="emit('knowledge', row.id)">
+                            相关知识
                         </el-button>
                     </ont-row-actions>
                 </template>
@@ -125,7 +132,8 @@ import LinkWorkspace from './link-workspace.vue'
 import GraphProjection from './graph-projection.vue'
 defineOptions({ name: 'LinkTypesPage' })
 const Column = ElTableColumn<LinkType>
-const { canOperate } = usePermissions()
+const emit = defineEmits<{ knowledge: [id: string] }>()
+const { canOperate, can } = usePermissions()
 const keyword = ref(''),
     editing = ref<{ id: string }>(),
     showProjection = ref(false)

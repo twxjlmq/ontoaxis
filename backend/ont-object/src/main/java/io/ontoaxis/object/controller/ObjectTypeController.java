@@ -7,6 +7,8 @@ import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.object.dto.ObjectMappingPreviewDTO;
+import io.ontoaxis.object.dto.ObjectTypeDetailDTO;
 import io.ontoaxis.object.dto.ObjectTypeSummaryDTO;
 import io.ontoaxis.object.enums.ObjectTypeStatus;
 import io.ontoaxis.object.enums.ObjectTypeVisibility;
@@ -75,8 +77,10 @@ public class ObjectTypeController {
 	@RequiresPermission(value = "object:type:read", label = "查看对象类型")
 	public DataResponse<ObjectTypeDetailVO> detail(@Parameter(description = "对象类型标识") @PathVariable String id,
 			@Parameter(description = "保存版本，零表示当前版本") @RequestParam(defaultValue = "0") long release) {
-		return DataResponse.success(ObjectTypeDetailVO
-			.from(this.objectTypeService.detail(this.currentIdentityProvider.getCurrentIdentity(), id, release)));
+		ObjectTypeDetailDTO objectTypeDetailResult = this.objectTypeService
+			.detail(this.currentIdentityProvider.getCurrentIdentity(), id, release);
+		ObjectTypeDetailVO response = ObjectTypeDetailVO.from(objectTypeDetailResult);
+		return DataResponse.success(response);
 	}
 
 	/** 新建对象类型。 */
@@ -86,8 +90,10 @@ public class ObjectTypeController {
 	@PermissionDependencies({ "object:type:execute", "dataset:definition:read", "dataset:definition:execute",
 			"pipeline:flow:read", "dataconnection:data-source:read", "dataconnection:data-source:execute" })
 	public DataResponse<ObjectTypeDetailVO> create(@Valid @RequestBody ObjectTypeWriteVO body) {
-		return DataResponse.success(ObjectTypeDetailVO.from(this.objectTypeService
-			.create(this.currentIdentityProvider.getCurrentIdentity(), body.version(), body.definition().toDTO())));
+		ObjectTypeDetailDTO objectTypeDetail = this.objectTypeService
+			.create(this.currentIdentityProvider.getCurrentIdentity(), body.version(), body.definition().toDTO());
+		ObjectTypeDetailVO response = ObjectTypeDetailVO.from(objectTypeDetail);
+		return DataResponse.success(response);
 	}
 
 	/** 修改对象类型。 */
@@ -98,8 +104,10 @@ public class ObjectTypeController {
 			"pipeline:flow:read", "dataconnection:data-source:read", "dataconnection:data-source:execute" })
 	public DataResponse<ObjectTypeDetailVO> update(@Parameter(description = "对象类型标识") @PathVariable String id,
 			@Valid @RequestBody ObjectTypeWriteVO body) {
-		return DataResponse.success(ObjectTypeDetailVO.from(this.objectTypeService
-			.update(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO())));
+		ObjectTypeDetailDTO objectTypeDetail = this.objectTypeService
+			.update(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO());
+		ObjectTypeDetailVO response = ObjectTypeDetailVO.from(objectTypeDetail);
+		return DataResponse.success(response);
 	}
 
 	/** 试跑对象映射与质量检查。 */
@@ -109,8 +117,10 @@ public class ObjectTypeController {
 	@PermissionDependencies({ "dataset:definition:read", "dataset:definition:execute", "pipeline:flow:read",
 			"dataconnection:data-source:read", "dataconnection:data-source:execute" })
 	public DataResponse<ObjectMappingPreviewVO> preview(@Valid @RequestBody ObjectTypeWriteVO body) {
-		return DataResponse.success(ObjectMappingPreviewVO.from(this.objectTypeService
-			.preview(this.currentIdentityProvider.getCurrentIdentity(), body.definition().toDTO())));
+		ObjectMappingPreviewDTO objectMappingPreview = this.objectTypeService
+			.preview(this.currentIdentityProvider.getCurrentIdentity(), body.definition().toDTO());
+		ObjectMappingPreviewVO response = ObjectMappingPreviewVO.from(objectMappingPreview);
+		return DataResponse.success(response);
 	}
 
 	/** 仅移除无活动引用的对象类型，类型标识不会复用。 */

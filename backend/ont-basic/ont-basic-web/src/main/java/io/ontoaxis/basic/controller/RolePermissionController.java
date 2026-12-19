@@ -3,6 +3,7 @@ package io.ontoaxis.basic.controller;
 import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 
+import io.ontoaxis.basic.dto.RoleDTO;
 import io.ontoaxis.core.security.context.AuthorizationMetadataContext;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.web.DataResponse;
@@ -83,8 +84,10 @@ public class RolePermissionController {
 			@Valid @RequestBody ReplaceRolePermissionsVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
-		return DataResponse.success(RoleVO.fromDTO(this.rolePermissionService.replaceRolePermissions(roleId,
-				request.permissionCodes(), request.version(), metadata)));
+		RoleDTO role = this.rolePermissionService.replaceRolePermissions(roleId, request.permissionCodes(),
+				request.version(), metadata);
+		RoleVO response = RoleVO.fromDTO(role);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -103,8 +106,9 @@ public class RolePermissionController {
 			@Valid @RequestBody RolePermissionDeltaVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
-		return DataResponse.success(RoleVO
-			.fromDTO(this.rolePermissionService.grantRolePermissions(roleId, request.permissionCodes(), metadata)));
+		RoleDTO role = this.rolePermissionService.grantRolePermissions(roleId, request.permissionCodes(), metadata);
+		RoleVO response = RoleVO.fromDTO(role);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -123,8 +127,9 @@ public class RolePermissionController {
 			@Valid @RequestBody RolePermissionDeltaVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
-		return DataResponse.success(RoleVO
-			.fromDTO(this.rolePermissionService.revokeRolePermissions(roleId, request.permissionCodes(), metadata)));
+		RoleDTO role = this.rolePermissionService.revokeRolePermissions(roleId, request.permissionCodes(), metadata);
+		RoleVO response = RoleVO.fromDTO(role);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -143,8 +148,10 @@ public class RolePermissionController {
 			@Valid @RequestBody RolePermissionChangeVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
-		return DataResponse.success(RoleVO.fromDTO(this.rolePermissionService.changeRolePermissions(roleId,
-				request.grantedPermissionCodes(), request.revokedPermissionCodes(), metadata)));
+		RoleDTO role = this.rolePermissionService.changeRolePermissions(roleId, request.grantedPermissionCodes(),
+				request.revokedPermissionCodes(), metadata);
+		RoleVO response = RoleVO.fromDTO(role);
+		return DataResponse.success(response);
 	}
 
 }

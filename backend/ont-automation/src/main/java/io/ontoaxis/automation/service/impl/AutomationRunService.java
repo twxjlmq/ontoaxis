@@ -76,6 +76,10 @@ public class AutomationRunService {
 		var run = this.jooqAutomationRunRepository.find(actor, id, runId);
 		var rule = this.automationCatalogService.detail(actor, id, run.release()).definition();
 		this.automationEffectService.authorize(actor, rule);
+		if (rule.usesSavedSet()) {
+			this.automationEffectService.reserve(actor, rule.schedule().setId());
+			this.automationEffectService.scope(actor, rule);
+		}
 		this.jooqAutomationRunRepository.retry(actor, id, runId, run.attempts());
 		LOG.info("人工重试自动化 ruleId={} runId={} release={}", id, runId, run.release());
 		return this.jooqAutomationRunRepository.find(actor, id, runId);

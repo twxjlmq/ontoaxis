@@ -3,43 +3,65 @@
         v-for="p in fields"
         :key="p.code"
         :required="p.required"
-        :label="p.name + (p.type ? ' · ' + p.type : '')">
-        <div class="ont-binding">
+        :label="
+            p.name +
+            (p.type === 'OBJECT_SET'
+                ? ' · 对象集合'
+                : p.type
+                  ? ' · ' + p.type
+                  : '')
+        ">
+        <set-binding
+            v-if="p.type === 'OBJECT_SET'"
+            :input="p"
+            :value="bindings[p.code]"
+            :d="d"
+            :refs="refs"
+            @change="set(p.code, $event)" />
+        <div
+            v-else
+            class="ont-binding">
             <el-select
                 :model-value="source(p.code)"
                 :aria-label="p.name + ' 参数来源'"
                 @change="setSource(p.code, $event)">
                 <el-option
                     v-if="!p.required"
-                    label="使用动作默认值"
+                    :label="agent ? '使用助手默认值' : '使用动作默认值'"
                     value="DEFAULT" />
                 <el-option
                     label="常量"
                     value="VALUE" />
-                <el-option
-                    label="事件标识"
-                    value="$id" />
-                <el-option
-                    label="事件版本"
-                    value="$version" />
-                <el-option
-                    v-if="d.schedule"
-                    label="计划时间（UTC）"
-                    value="$time" />
-                <el-option
-                    v-if="d.triggerType === 'OBJECT_SET'"
-                    label="满足条件的对象数量"
-                    value="$count" />
-                <el-option
-                    v-for="f in previous"
-                    :key="f.key"
-                    :label="'Logic 函数结果 · ' + f.label"
-                    :value="'$step.' + f.key" />
-                <el-option
-                    v-if="invalid(bindings[p.code])"
-                    label="前序步骤已失效，请重新选择"
-                    disabled
-                    :value="bindings[p.code]" />
+                <template v-if="!relation">
+                    <el-option
+                        :label="eventIdLabel(d.eventKind, perObject(d))"
+                        value="$id" />
+                    <el-option
+                        :label="versionLabel(d)"
+                        value="$version" />
+                    <el-option
+                        v-if="d.schedule"
+                        label="计划时间（UTC）"
+                        value="$time" />
+                    <el-option
+                        v-if="d.triggerType === 'OBJECT_SET' && !perObject(d)"
+                        label="满足条件的对象数量 · 首次取样"
+                        value="$count" />
+                    <el-option
+                        v-for="f in previous"
+                        :key="f.key"
+                        :label="
+                            (f.kind === 'AGENT'
+                                ? '助手回复 · '
+                                : 'Logic 函数结果 · ') + f.label
+                        "
+                        :value="'$step.' + f.key" />
+                    <el-option
+                        v-if="invalid(bindings[p.code])"
+                        label="前序步骤已失效，请重新选择"
+                        disabled
+                        :value="bindings[p.code]" />
+                </template>
                 <el-option
                     v-if="attributes.length"
                     label="对象属性"
@@ -49,8 +71,14 @@
                 v-if="source(p.code) === 'VALUE'"
                 :model-value="literal(p.code)"
                 :aria-label="p.name + ' 常量'"
-                placeholder="请输入常量"
-                :maxlength="action ? 4000 : 8192"
+                :placeholder="
+                    relation
+                        ? p.type === 'UUID'
+                            ? '输入 UUID'
+                            : '输入正整数版本'
+                        : '请输入常量'
+                "
+                :maxlength="agent ? 2000 : action ? 4000 : 8192"
                 @update:model-value="
                     set(p.code, $event.startsWith('$') ? '$' + $event : $event)
                 " />
@@ -71,16 +99,38 @@
     </el-form-item>
 </template>
 <script setup lang="ts">
+import { computed } from 'vue'
+import SetBinding from './set-binding.vue'
 import { ElFormItem, ElInput, ElSelect, ElOption } from 'element-plus'
-import type { References, priorFunctions } from './rule-state'
-import type { Definition, fetchFunction } from './api'
-const { previous } = defineProps<{
-    fields: Awaited<ReturnType<typeof fetchFunction>>['inputs']
-    attributes: NonNullable<References['source']['data']>['fields']
+import {
+    eventIdLabel,
+    versionLabel,
+    perObject,
+    type References,
+    type priorFunctions,
+} from './rule-state'
+import type { Definition } from './api'
+const { previous, d, refs } = defineProps<{
+    fields: {
+        code: string
+        name: string
+        type: string
+        typeId?: string
+        required: boolean
+        description?: string
+    }[]
+    refs: References
     previous: ReturnType<typeof priorFunctions>
     d: Definition
     action?: boolean
+    relation?: boolean
+    agent?: boolean
 }>()
+const attributes = computed(() =>
+    d.triggerType === 'OBJECT' || perObject(d)
+        ? (refs.source.data?.fields ?? [])
+        : []
+)
 const bindings = defineModel<Record<string, string>>({ required: true })
 function invalid(value: string | undefined) {
     return (

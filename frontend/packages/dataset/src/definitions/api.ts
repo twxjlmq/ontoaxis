@@ -71,7 +71,7 @@ function field(value: unknown): Schemas['DatasetFieldVO'] {
         unique: boolean(row.unique),
     }
 }
-function run(value: unknown): Schemas['DatasetRunVO'] {
+function parseDatasetRun(value: unknown): Schemas['DatasetRunVO'] {
     const row = record(value)
     return {
         id: string(row.id),
@@ -156,19 +156,18 @@ export async function findDatasets(
     page: number,
     signal: AbortSignal
 ) {
-    const response = record(
-        await requestJson(
-            base +
-                '/list?' +
-                new URLSearchParams({
-                    query,
-                    page: String(page),
-                    pageSize: '20',
-                }),
-            undefined,
-            { signal }
-        )
+    const responseData = await requestJson(
+        base +
+            '/list?' +
+            new URLSearchParams({
+                query,
+                page: String(page),
+                pageSize: '20',
+            }),
+        undefined,
+        { signal }
     )
+    const response = record(responseData)
     return {
         items: list(response.items, summary),
         total: integer(response.total),
@@ -181,16 +180,20 @@ export async function loadDetail(
     withLogic = false
 ) {
     const endpoint = withLogic ? '/logic?revision=' : '/detail?revision='
-    return detail(
-        await requestJson(url(id) + endpoint + revision, undefined, {
+    const response = await requestJson(
+        url(id) + endpoint + revision,
+        undefined,
+        {
             signal,
-        })
+        }
     )
+    return detail(response)
 }
 export async function update(id: string, body: Release) {
-    return summary(
-        await requestJson(url(id) + '/update', body, { timeoutMs: 90000 })
-    )
+    const response = await requestJson(url(id) + '/update', body, {
+        timeoutMs: 90000,
+    })
+    return summary(response)
 }
 export function deleteDataset(row: Summary) {
     return requestJson(url(row.id) + '/delete', {
@@ -198,16 +201,14 @@ export function deleteDataset(row: Summary) {
     } satisfies Schemas['DatasetChangeVO'])
 }
 export async function loadRuns(id: string, signal: AbortSignal) {
-    return list(
-        await requestJson(url(id) + '/runs', undefined, { signal }),
-        run
-    )
+    const response = await requestJson(url(id) + '/runs', undefined, { signal })
+    return list(response, parseDatasetRun)
 }
 export async function loadMappings(id: string, signal: AbortSignal) {
-    return list(
-        await requestJson(url(id) + '/mappings', undefined, { signal }),
-        string
-    )
+    const response = await requestJson(url(id) + '/mappings', undefined, {
+        signal,
+    })
+    return list(response, string)
 }
 export async function read(
     id: string,
@@ -215,18 +216,126 @@ export async function read(
     download: boolean,
     signal: AbortSignal
 ) {
-    return preview(
-        await requestJson(url(id) + (download ? '/export' : '/preview'), body, {
+    const response = await requestJson(
+        url(id) + (download ? '/export' : '/preview'),
+        body,
+        {
             signal,
             timeoutMs: 100000,
-        })
+        }
     )
+    return preview(response)
 }
 export async function cancel(id: string, requestId: string) {
-    return boolean(
-        await requestJson(
-            url(id) + '/cancel/' + encodeURIComponent(requestId),
-            {}
-        )
+    const response = await requestJson(
+        url(id) + '/cancel/' + encodeURIComponent(requestId),
+        {}
     )
+    return boolean(response)
+}
+
+export type Quality = Schemas['DatasetQualityVO']
+export type QualityRule = Schemas['DatasetQualityRuleVO']
+export type QualityReport = Schemas['DatasetQualityReportVO']
+export const qualityStatuses = {
+    PASSED: '通过',
+    WARNING: '告警',
+    FAILED: '失败',
+}
+function qualityData(value: unknown, revision: number): Quality {
+    const data = record(value),
+        r = record(data.rule)
+    if (integer(r.revision) !== revision)
+        throw new Error('Unexpected quality revision')
+    return {
+        rule: {
+            revision,
+            version: integer(r.version),
+            minimumRows: integer(r.minimumRows),
+            maximumRows: integer(r.maximumRows),
+            changePercent: integer(r.changePercent),
+        },
+        reports: list(data.reports, (item): QualityReport => {
+            const report = record(item),
+                status = string(report.status)
+            if (
+                integer(report.revision) !== revision ||
+                !Object.hasOwn(qualityStatuses, status)
+            )
+                throw new Error('Unexpected quality report')
+            return {
+                id: string(report.id),
+                revision,
+                ruleVersion: integer(report.ruleVersion),
+                rowCount: integer(report.rowCount),
+                status: status as keyof typeof qualityStatuses,
+                reason: string(report.reason),
+                startedAt: string(report.startedAt),
+            }
+        }),
+    }
+}
+export async function loadQuality(
+    id: string,
+    revision: number,
+    signal: AbortSignal
+) {
+    const data = await requestJson(
+        url(id) + '/quality?revision=' + revision,
+        undefined,
+        { signal }
+    )
+    return qualityData(data, revision)
+}
+export async function saveQuality(id: string, body: QualityRule) {
+    const response = await requestJson(url(id) + '/quality', body)
+    return qualityData(response, body.revision)
+}
+
+export type FieldTrace = Schemas['DatasetFieldLineageVO']
+export type FieldImpact = Schemas['ObjectFieldImpactVO']
+export async function loadFieldTrace(
+    id: string,
+    revision: number,
+    signal: AbortSignal
+) {
+    const data = await requestJson(
+        url(id) + '/field-lineage?revision=' + revision,
+        undefined,
+        { signal }
+    )
+    return list(data, (value): FieldTrace => {
+        const r = record(value)
+        return {
+            field: string(r.field),
+            type: string(r.type),
+            complete: boolean(r.complete),
+            sources: list(r.sources, string),
+            nodes: list(r.nodes, string),
+        }
+    })
+}
+export async function loadFieldImpact(
+    id: string,
+    revision: number,
+    signal: AbortSignal
+) {
+    const query = new URLSearchParams({
+        datasetId: id,
+        revision: String(revision),
+    })
+    const data = await requestJson(
+        '/api/object/type/field-impact?' + query,
+        undefined,
+        { signal }
+    )
+    return list(data, (value): FieldImpact => {
+        const r = record(value)
+        return {
+            field: string(r.field),
+            typeCode: string(r.typeCode),
+            property: string(r.property),
+            release: integer(r.release),
+        }
+    })
 }

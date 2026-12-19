@@ -48,8 +48,11 @@ public class DefaultDatasetService implements DatasetService {
 
 	private final DataReadProperties dataReadProperties;
 
+	private final DatasetQualityService datasetQualityService;
+
 	public DefaultDatasetService(DatasetRepository repository, PipelineService pipelines,
-			DataReadProperties dataReadProperties) {
+			DataReadProperties dataReadProperties, DatasetQualityService datasetQualityService) {
+		this.datasetQualityService = datasetQualityService;
 		this.dataReadProperties = dataReadProperties;
 		this.repository = repository;
 		this.pipelines = pipelines;
@@ -83,12 +86,12 @@ public class DefaultDatasetService implements DatasetService {
 
 	@Override
 	public DatasetPreviewDTO read(AuthenticatedIdentity actor, String id, DatasetQueryDTO query) {
-		return execute(actor, id, query, false, null, 0).preview();
+		return executeDatasetQuery(actor, id, query, false, null, 0).preview();
 	}
 
 	/** 独立授权的限量导出，不创建长期缓存或下载链接。 */
 	public DatasetPreviewDTO export(AuthenticatedIdentity actor, String id, DatasetQueryDTO query) {
-		return execute(actor, id, query, true, null, 0).preview();
+		return executeDatasetQuery(actor, id, query, true, null, 0).preview();
 	}
 
 	@Override
@@ -96,7 +99,7 @@ public class DefaultDatasetService implements DatasetService {
 			Consumer<List<List<String>>> receiver) {
 		if (batchSize < 1 || batchSize > 500 || receiver == null)
 			throw new BusinessException(422, "INVALID_BATCH", "请指定批次大小和消费方");
-		var execution = execute(actor, id, query, false, receiver, batchSize);
+		var execution = executeDatasetQuery(actor, id, query, false, receiver, batchSize);
 		var result = execution.preview();
 		return new DatasetReadDTO(result.id(), execution.count(), !result.truncated() && result.issues().isEmpty(),
 				result.issues());
@@ -120,33 +123,43 @@ public class DefaultDatasetService implements DatasetService {
 				&& def.fields().stream().anyMatch(f -> f.name().equals(query.sortField()));
 	}
 
-	private Execution execute(AuthenticatedIdentity actor, String id, DatasetQueryDTO query, boolean export,
+	private Execution executeDatasetQuery(AuthenticatedIdentity actor, String id, DatasetQueryDTO query, boolean export,
 			Consumer<List<List<String>>> receiver, int batchSize) {
 		var summary = this.repository.get(actor, id);
 		var def = this.repository.definition(id, query.revision());
 		var batches = receiver == null ? null
 				: new BatchQuality(def.fields(), this.dataReadProperties.maxUniqueValues(), receiver);
-		String field = query.field(), value = query.value();
+		String field = query.field();
+		String value = query.value();
 		if (query.limit() < 1 || query.limit() > (batches == null ? 500 : this.dataReadProperties.maxRows())
-				|| field == null || value == null || value.length() > 256 || (field.isEmpty() && query.exclude())
-				|| !validSort(def, query) || (batches != null && (query.exclude() || !query.sortField().isEmpty()))
+				|| field == null || value == null || (query.incremental() && (batches == null || field.isBlank()))
+				|| value.length() > 256 || (field.isEmpty() && query.exclude()) || !validSort(def, query)
+				|| (batches != null && (query.exclude() || !query.sortField().isEmpty()))
 				|| (field.isEmpty() ? !value.isEmpty() : def.fields().stream().noneMatch(f -> f.name().equals(field))))
 			throw new BusinessException(422, "INVALID_SCOPE", "请检查筛选字段和读取范围");
 		String run = UuidIdentifier.normalize(query.requestId());
 		String key = summary.id() + ":" + run;
-		String scope = field.isEmpty() ? "全部" : (query.exclude() ? "排除 " : "等值筛选 ") + field;
+		String scope = query.incremental() ? "增量读取 " + field
+				: field.isEmpty() ? "全部" : (query.exclude() ? "排除 " : "等值筛选 ") + field;
 		if (!query.sortField().isEmpty())
 			scope += " · 排序 " + query.sortField() + " " + query.sortDirection();
 		scope += " · 最多 " + query.limit() + " 行";
 		Instant started = Instant.now();
-		String purpose = batches != null ? "BATCH" : export ? "EXPORT" : "PREVIEW";
+		boolean formalBatch = batches != null && !query.preview();
+		String purpose = formalBatch ? "BATCH" : export ? "EXPORT" : "PREVIEW";
+		var check = !formalBatch ? null
+				: this.datasetQualityService.snapshot(actor, id, query.revision(), run, started, field.isEmpty());
 		this.repository.start(actor, id, query.revision(), run, purpose, scope, BatchQuality.digest(value),
 				query.retryOf());
 		var task = new FutureTask<>(() -> batches == null
 				? this.pipelines.execute(actor, def.plan(),
 						new PipelineQueryDTO(field, value, query.exclude(), query.sortField(), query.sortDirection(),
 								query.limit()))
-				: this.pipelines.executeBatches(actor, def.plan(), field, value, batchSize, query.limit(), batches));
+				: query.incremental()
+						? this.pipelines.executeIncremental(actor, def.plan(), field, value, batchSize, query.limit(),
+								batches)
+						: this.pipelines.executeBatches(actor, def.plan(), field, value, batchSize, query.limit(),
+								batches));
 		this.running.put(key, task);
 		try {
 			LOG.debug("开始数据集读取 datasetId={} revision={} runId={} limit={}", id, query.revision(), run, query.limit());
@@ -158,14 +171,28 @@ public class DefaultDatasetService implements DatasetService {
 			int count = batches == null ? preview.rows().size() : batches.count();
 			if (export && (preview.truncated() || !preview.issues().isEmpty()))
 				throw new BusinessException(422, "INCOMPLETE_EXPORT", "结果超出上限或存在质量问题，请缩小范围并核对数据");
-			this.repository.finish(run, "SUCCEEDED", count, preview.truncated(),
-					"质量提示 " + preview.issues().size() + " 项");
+			if (check != null)
+				this.datasetQualityService.complete(actor, check, count, preview.truncated(), preview.issues().size(),
+						"");
+			else
+				this.repository.finish(run, "SUCCEEDED", count, preview.truncated(),
+						"质量提示 " + preview.issues().size() + " 项");
 			LOG.info("数据集读取结束 datasetId={} runId={} count={} truncated={}", id, run, count, preview.truncated());
 			return new Execution(preview, count);
 		}
 		catch (RuntimeException failure) {
 			String code = failure instanceof BusinessException error ? error.code() : "EXECUTION_FAILED";
-			this.repository.finish(run, code.equals("QUERY_CANCELLED") ? "CANCELLED" : "FAILED", 0, false, code);
+			try {
+				if (check != null && !"QUERY_CANCELLED".equals(code))
+					this.datasetQualityService.complete(actor, check, batches.count(), false, 0, code);
+				else
+					this.repository.finish(run, code.equals("QUERY_CANCELLED") ? "CANCELLED" : "FAILED", 0, false,
+							code);
+			}
+			catch (RuntimeException reportFailure) {
+				failure.addSuppressed(reportFailure);
+				LOG.error("保存数据集读取结果失败 datasetId={} runId={}", id, run, reportFailure);
+			}
 			LOG.warn("数据集读取未完成 datasetId={} runId={} code={}", id, run, code, failure);
 			throw failure;
 		}

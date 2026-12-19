@@ -57,17 +57,43 @@ public class ObjectSyncTransactionService {
 	@Transactional
 	public ObjectSyncStartDTO begin(AuthenticatedIdentity actor, String typeId, long release, String id,
 			boolean preview, String retryOf) {
+		return claim(actor, typeId, release, id, preview, retryOf, "");
+	}
+
+	/**
+	 * 在领取时锁定上一次成功提交的适用边界，不接受客户端指定游标值。
+	 * @param actor 已授权的类型负责人
+	 * @param typeId 对象类型标识
+	 * @param release 映射发布版本
+	 * @param id 运行请求号
+	 * @param preview 是否仅计算差异
+	 * @param retryOf 失败或取消的原运行号
+	 * @param cursorField 需与原请求和重试来源一致的增量列
+	 * @return 领取结果，含本轮读取下界
+	 */
+	@Transactional
+	public ObjectSyncStartDTO begin(AuthenticatedIdentity actor, String typeId, long release, String id,
+			boolean preview, String retryOf, String cursorField) {
+		return claim(actor, typeId, release, id, preview, retryOf, cursorField);
+	}
+
+	private ObjectSyncStartDTO claim(AuthenticatedIdentity actor, String typeId, long release, String id,
+			boolean preview, String retryOf, String cursorField) {
+		if (cursorField.length() > 255 || cursorField.indexOf(0) >= 0
+				|| !cursorField.isEmpty() && cursorField.isBlank())
+			throw new BusinessException(422, "SYNC_CURSOR_INVALID", "请指定有效的增量同步列");
 		this.jooqObjectTypeRepository.lockStatus(actor, typeId);
 		if (this.jooqObjectSyncRepository.recoverInterrupted(typeId) > 0)
 			LOG.warn("已恢复本类型中断的对象同步 typeId={}", typeId);
 		Optional<ObjectSyncRunDTO> existing = this.jooqObjectSyncRepository.find(typeId, id);
 		if (existing.isPresent()) {
 			ObjectSyncRunDTO run = existing.get();
-			if (run.release() != release || run.preview() != preview || !run.retryOf().equals(retryOf))
+			if (run.release() != release || run.preview() != preview || !run.retryOf().equals(retryOf)
+					|| !run.cursorField().equals(cursorField))
 				throw new BusinessException(409, "SYNC_MISMATCH", "同一请求号不能改变同步参数");
-			return new ObjectSyncStartDTO(run, null);
+			return new ObjectSyncStartDTO(run, null, "");
 		}
-		ObjectTypeSummaryDTO type = this.jooqObjectTypeRepository.get(actor, typeId);
+		ObjectTypeSummaryDTO type = this.jooqObjectTypeRepository.loadTypeSummary(actor, typeId);
 		if (type.version() != release)
 			throw stale();
 		ObjectTypeDefinitionDTO definition = this.jooqObjectTypeRepository.definition(type, release);
@@ -75,12 +101,14 @@ public class ObjectSyncTransactionService {
 			throw new BusinessException(422, "SYNC_UNBOUND", "请先绑定数据集并保存对象类型");
 		if (!retryOf.isEmpty()) {
 			this.jooqObjectSyncRepository.find(typeId, retryOf)
-				.filter(r -> r.release() == release && r.preview() == preview
+				.filter(r -> r.release() == release && r.preview() == preview && r.cursorField().equals(cursorField)
 						&& ("FAILED".equals(r.status()) || "CANCELLED".equals(r.status())))
-				.orElseThrow(() -> new BusinessException(409, "SYNC_RETRY_INVALID", "仅可重试同版本失败或取消的运行"));
+				.orElseThrow(() -> new BusinessException(409, "SYNC_RETRY_INVALID", "仅可重试版本和同步范围一致的失败或取消运行"));
 		}
-		this.jooqObjectSyncRepository.start(actor, typeId, release, definition, id, preview, retryOf);
-		return new ObjectSyncStartDTO(this.jooqObjectSyncRepository.lock(typeId, id), definition);
+		String lowerBound = cursorField.isEmpty() ? ""
+				: this.jooqObjectSyncRepository.lowerBound(typeId, release, definition, cursorField);
+		this.jooqObjectSyncRepository.start(actor, typeId, release, definition, id, preview, retryOf, cursorField);
+		return new ObjectSyncStartDTO(this.jooqObjectSyncRepository.lock(typeId, id), definition, lowerBound);
 	}
 
 	/**
@@ -112,14 +140,36 @@ public class ObjectSyncTransactionService {
 	@Transactional
 	public ObjectSyncRunDTO commit(AuthenticatedIdentity actor, ObjectSyncRunDTO run,
 			ObjectTypeDefinitionDTO definition, int count) {
+		return complete(actor, run, definition, count, "");
+	}
+
+	/**
+	 * @param actor 已授权的类型负责人
+	 * @param run 已领取的运行
+	 * @param definition 固定版本的映射定义
+	 * @param count 完整读取行数
+	 * @param cursorValue 服务端根据本轮全部行计算的候选进度
+	 * @return 与对象及事件一起提交的运行摘要
+	 */
+	@Transactional
+	public ObjectSyncRunDTO commit(AuthenticatedIdentity actor, ObjectSyncRunDTO run,
+			ObjectTypeDefinitionDTO definition, int count, String cursorValue) {
+		return complete(actor, run, definition, count, cursorValue);
+	}
+
+	private ObjectSyncRunDTO complete(AuthenticatedIdentity actor, ObjectSyncRunDTO run,
+			ObjectTypeDefinitionDTO definition, int count, String cursorValue) {
 		this.jooqObjectTypeRepository.lockStatus(actor, run.typeId());
 		ObjectSyncRunDTO current = this.jooqObjectSyncRepository.lock(run.typeId(), run.id());
 		if (!"RUNNING".equals(current.status()))
 			return current;
-		if (this.jooqObjectTypeRepository.get(actor, current.typeId()).version() != current.release())
+		if (this.jooqObjectTypeRepository.loadTypeSummary(actor, current.typeId()).version() != current.release())
 			throw stale();
+		if (!current.cursorField().isEmpty() && count > 0 && cursorValue.isEmpty())
+			throw new BusinessException(422, "SYNC_CURSOR_INVALID", "增量同步未取得有效进度");
 		this.jooqObjectSyncRepository.publish(actor, current, definition, count);
-		return this.jooqObjectSyncRepository.finish(actor, run.typeId(), run.id(), "SUCCEEDED", List.of());
+		return this.jooqObjectSyncRepository.finish(actor, run.typeId(), run.id(), "SUCCEEDED", List.of(),
+				current.preview() ? "" : cursorValue);
 	}
 
 	/**
@@ -134,11 +184,11 @@ public class ObjectSyncTransactionService {
 	@Transactional
 	public ObjectSyncRunDTO stop(AuthenticatedIdentity actor, String typeId, String id, boolean cancel,
 			List<String> issues) {
-		this.jooqObjectTypeRepository.get(actor, typeId);
+		this.jooqObjectTypeRepository.loadTypeSummary(actor, typeId);
 		ObjectSyncRunDTO current = this.jooqObjectSyncRepository.lock(typeId, id);
 		if (!"RUNNING".equals(current.status()))
 			return current;
-		return this.jooqObjectSyncRepository.finish(actor, typeId, id, cancel ? "CANCELLED" : "FAILED", issues);
+		return this.jooqObjectSyncRepository.finish(actor, typeId, id, cancel ? "CANCELLED" : "FAILED", issues, "");
 	}
 
 	/**

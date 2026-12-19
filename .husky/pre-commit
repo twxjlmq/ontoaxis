@@ -1,5 +1,6 @@
 if git diff --cached --name-only | grep -Eq '^backend/.*/(db/migration/.*[.]sql|entity/.*[.]java)$|^scripts/check-migrations[.]py$'; then
     python scripts/check-migrations.py || exit 1
 fi
-pnpm --dir frontend format:staged
-pnpm --dir frontend typecheck
+pnpm --dir frontend format:staged || exit 1
+pnpm --dir frontend check:readability --staged || exit 1
+node frontend/tools/check-staged.mjs || exit 1

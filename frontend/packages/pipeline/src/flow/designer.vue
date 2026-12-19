@@ -42,9 +42,9 @@ const emit = defineEmits<{
     dataset: [id: string]
 }>()
 const flow = shallowRef<Flow>()
-const { loading, error, run } = useFlowRequest()
+const { loading, error, requestLatest } = useFlowRequest()
 async function load() {
-    flow.value = await run((signal) => fetchFlow(id, signal))
+    flow.value = await requestLatest((signal) => fetchFlow(id, signal))
 }
 if (id) void load()
 else

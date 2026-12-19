@@ -53,13 +53,27 @@ const previewHeight = computed(() => {
 function rememberHeight(_index: number, sizes: number[]) {
     preferred.value = Math.max(minPreview, Math.round(sizes[1]))
 }
+// 首次挂载就确定高度，避免在尺寸通知中创建带有自身观察器的表单控件。
+let frame: number | undefined
 const observer = new ResizeObserver(([entry]) => {
-    height.value = entry.contentRect.height
+    const nextHeight = entry.contentRect.height
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    if (nextHeight === height.value) return
+    frame = requestAnimationFrame(() => {
+        frame = undefined
+        height.value = nextHeight
+    })
 })
 onMounted(() => {
-    if (container.value) observer.observe(container.value)
+    const element = container.value
+    if (!element) return
+    height.value = element.getBoundingClientRect().height
+    observer.observe(element)
 })
-onBeforeUnmount(() => observer.disconnect())
+onBeforeUnmount(() => {
+    observer.disconnect()
+    if (frame !== undefined) cancelAnimationFrame(frame)
+})
 </script>
 <style scoped>
 .ont-split-view {

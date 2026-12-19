@@ -3,7 +3,7 @@ import {
     managementNavigation,
     configuredMenus,
 } from './fixtures/workspace'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures/browser'
 
 // 浏览器模拟接口验证交互；后端的数据范围执行另由集成测试验证。
 async function setup(

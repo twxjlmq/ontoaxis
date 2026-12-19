@@ -175,7 +175,7 @@ class WorkshopAppServiceTest {
 	@Test
 	void resolvesCurrentReleaseOnly() {
 		when(repository.getRelease(actor, "app", 0)).thenThrow(new BusinessException(404, "MISSING", "未发布"));
-		assertThatThrownBy(() -> apps.run(actor, "app")).hasMessage("未发布");
+		assertThatThrownBy(() -> apps.loadPublishedApp(actor, "app")).hasMessage("未发布");
 		verify(repository).getRelease(actor, "app", 0);
 		verifyNoMoreInteractions(repository);
 	}

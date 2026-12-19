@@ -8,6 +8,6 @@ package io.ontoaxis.workshop.enums;
  */
 public enum WorkshopAnalysisDisplay {
 
-	TABLE, BAR, LINE, AREA, PIE, DONUT
+	TABLE, BAR, LINE, AREA, SCATTER, PIE, DONUT
 
 }

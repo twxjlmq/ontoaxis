@@ -58,7 +58,8 @@ import { computed, ref } from 'vue'
 import { ElButton } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
 import { variables, type Variable, type Definition } from './api'
-import { references, widgets } from './layout'
+import { references } from './layout'
+import { linkedInputs } from './widget-library'
 import { operations } from './transforms'
 
 const { definition, draft } = defineProps<{
@@ -73,15 +74,13 @@ const focus = ref('')
 const active = computed(
     () => nodes.value.find((v) => v.id === focus.value) ?? draft
 )
-const selector = computed(() =>
-    widgets(definition).find((w) => w.selection === active.value.id)
-)
+const linked = computed(() => linkedInputs(definition).get(active.value.id))
 const upstream = computed(() =>
     nodes.value.filter(
         (v) =>
             v.id === active.value.transform?.left ||
             v.id === active.value.transform?.right ||
-            v.id === selector.value?.source
+            linked.value?.has(v.id)
     )
 )
 const downstream = computed(() =>

@@ -3,7 +3,7 @@ package io.ontoaxis.object.dto;
 import java.util.List;
 
 /**
- * 按行走顺序返回的三个关联及四个对象。
+ * 按行走顺序返回的一至三个关联及沿途对象。
  *
  * @param nodes 授权对象
  * @param edgeIds 关联实例标识

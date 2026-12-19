@@ -80,7 +80,7 @@ class LoginSecurityTest {
 
 	private MockMvc mockMvc;
 
-	private static final String PERSONAL = PersonalToken.generate();
+	static final String PERSONAL = PersonalToken.generate();
 
 	@Autowired
 	private org.springframework.test.context.event.ApplicationEvents applicationEvents;
@@ -174,6 +174,11 @@ class LoginSecurityTest {
 		this.mockMvc.perform(get("/api/access/personal-token/list").header("Authorization", "Bearer example"))
 			.andExpect(status().isUnauthorized());
 		this.mockMvc.perform(get("/mcp")).andExpect(status().isUnauthorized());
+		this.mockMvc
+			.perform(post("/mcp").header("Authorization", "Bearer " + PERSONAL)
+				.contentType("application/json")
+				.content("{}"))
+			.andExpect(status().isForbidden());
 	}
 
 	/** 验证 Bearer 解析、无状态读取和无隐式身份回退。 */
@@ -299,11 +304,11 @@ class LoginSecurityTest {
 			var directory = org.mockito.Mockito.mock(IdentityPlatformDirectory.class);
 			var service = org.mockito.Mockito.mock(CredentialService.class);
 			String issuer = "https://idp.invalid";
-			var scope = Set.of("system:operation-type:read");
+			var scope = Set.of("system:operation-type:read", "object:type:read", "object:instance:read");
 			var time = OffsetDateTime.now();
 			org.mockito.Mockito.when(service.findToken(PersonalToken.digest(PERSONAL)))
-				.thenReturn(
-						new CredentialIdentityDTO("one", issuer, "user", null, null, scope, time, time.plusDays(7), 0));
+				.thenReturn(new CredentialIdentityDTO("one", issuer, "user", null, null, scope, time, time.plusDays(7),
+						0, Set.of(), Set.of()));
 			org.mockito.Mockito.when(directory.issuer()).thenReturn(issuer);
 			org.mockito.Mockito.when(directory.getUser("user"))
 				.thenReturn(new DirectoryUser("user", "user", "用户", true));

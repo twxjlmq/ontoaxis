@@ -90,11 +90,14 @@ export async function fetchEndpoints(
         page: String(page),
         pageSize: '20',
     })
-    const result = record(
-        await requestJson(root(source) + '/list?' + params, undefined, {
+    const response = await requestJson(
+        root(source) + '/list?' + params,
+        undefined,
+        {
             signal,
-        })
+        }
     )
+    const result = record(response)
     return {
         items: list(result.items, parseEndpoint),
         total: integer(result.total),

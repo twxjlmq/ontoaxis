@@ -8,6 +8,6 @@ package io.ontoaxis.workshop.enums;
  */
 public enum WorkshopVariableKind {
 
-	OBJECT_SET, STRING, NUMBER, BOOLEAN
+	OBJECT_SET, STRING, STRING_ARRAY, NUMBER, BOOLEAN
 
 }

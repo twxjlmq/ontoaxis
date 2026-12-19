@@ -20,6 +20,9 @@ export type SectionLayout = Schema['WorkshopLayoutVO']
 export type WidgetButton = Schema['WorkshopButtonVO']
 export type Control = Schema['WorkshopControlVO']
 export type Analysis = Schema['WorkshopAnalysisVO']
+export type ChartLayer = Schema['WorkshopLayerVO']
+export type LayerFunction = NonNullable<Analysis['function']>
+export type ChartMetric = Schema['WorkshopSeriesVO']
 export type Variable = Schema['WorkshopVariableVO']
 export type Page = Schema['WorkshopPageVO']
 export type Section = Schema['WorkshopSectionVO']
@@ -51,12 +54,14 @@ export const kinds = {
     CHART: '柱状图',
     GRAPH: '关系图',
     TEXT: '文本',
+    AGENT: 'AIP Chatbot',
     FUNCTION: 'Logic 函数',
     ACTION: '动作',
 } satisfies Record<Widget['kind'], string>
 export const variables = {
     OBJECT_SET: '对象集合',
     STRING: '字符串',
+    STRING_ARRAY: '字符串数组',
     NUMBER: '数字',
     BOOLEAN: '布尔值',
 } satisfies Record<Variable['kind'], string>
@@ -168,6 +173,21 @@ function button(value: unknown): WidgetButton {
         events: list(r.events, event),
     }
 }
+function optionalString(value: unknown) {
+    return value == null ? undefined : string(value)
+}
+function dateTime(value: unknown): NonNullable<Control['dateTime']> {
+    const r = record(value)
+    return {
+        zone: string(r.zone),
+        editable: boolean(r.editable),
+        precision: choice(
+            { MINUTE: '', SECOND: '', MILLISECOND: '' },
+            r.precision
+        ),
+        hour12: boolean(r.hour12),
+    }
+}
 function control(value: unknown): Control {
     const r = record(value)
     return {
@@ -175,9 +195,25 @@ function control(value: unknown): Control {
         placeholder: string(r.placeholder),
         multiline: boolean(r.multiline),
         options: list(r.options, string),
+        dateTime: r.dateTime == null ? undefined : dateTime(r.dateTime),
+        range: r.range == null ? undefined : boolean(r.range),
+        endVariable: optionalString(r.endVariable),
+        multiple: r.multiple == null ? undefined : boolean(r.multiple),
+        optionsVariable: optionalString(r.optionsVariable),
+        optionsSource: optionalString(r.optionsSource),
+        optionsProperty: optionalString(r.optionsProperty),
+        presentation:
+            r.presentation == null
+                ? undefined
+                : choice({ DROPDOWN: '', INLINE: '' }, r.presentation),
+        filterSource: optionalString(r.filterSource),
+        filterProperty: optionalString(r.filterProperty),
     }
 }
-function analysis(value: unknown): Analysis {
+function axis(value: unknown) {
+    return choice({ LEFT: '', RIGHT: '' }, value)
+}
+function metric(value: unknown): ChartMetric {
     const r = record(value)
     return {
         operator: choice(
@@ -185,8 +221,63 @@ function analysis(value: unknown): Analysis {
             r.operator
         ),
         measure: string(r.measure),
+        axis: r.axis == null ? undefined : axis(r.axis),
+    }
+}
+function binding(value: unknown): LayerFunction {
+    const row = record(value)
+    return {
+        refId: string(row.refId),
+        version: integer(row.version),
+        bindings: Object.fromEntries(
+            Object.entries(record(row.bindings)).map(([k, v]) => [k, string(v)])
+        ),
+    }
+}
+function scale(value: unknown) {
+    return value == null
+        ? undefined
+        : choice({ LINEAR: '', LOGARITHMIC: '' }, value)
+}
+function layer(value: unknown): ChartLayer {
+    const r = record(value)
+    return {
+        ...metric(r),
+        function: r.function == null ? undefined : binding(r.function),
+        name: string(r.name),
+        source: string(r.source),
+        fields: list(r.fields, string),
         display: choice(
-            { TABLE: '', BAR: '', LINE: '', AREA: '', PIE: '', DONUT: '' },
+            { BAR: '', LINE: '', AREA: '', SCATTER: '' },
+            r.display
+        ),
+        axis: axis(r.axis),
+        filterSource: optionalString(r.filterSource),
+    }
+}
+function analysis(value: unknown): Analysis {
+    const r = record(value)
+    return {
+        ...metric(r),
+        function: r.function == null ? undefined : binding(r.function),
+        filterSource: optionalString(r.filterSource),
+        layerName: optionalString(r.layerName),
+        layers: r.layers == null ? undefined : list(r.layers, layer),
+        leftScale: scale(r.leftScale),
+        rightScale: scale(r.rightScale),
+        leftTitle: optionalString(r.leftTitle),
+        rightTitle: optionalString(r.rightTitle),
+        series: r.series == null ? undefined : list(r.series, metric),
+        display: choice(
+            {
+                TABLE: '',
+                BAR: '',
+                LINE: '',
+                AREA: '',
+                SCATTER: '',
+                PIE: '',
+                DONUT: '',
+            },
             r.display
         ),
     }
@@ -196,6 +287,7 @@ function widget(value: unknown): Widget {
     return {
         ...named(row),
         kind: choice(kinds, row.kind),
+        resultVariable: optionalString(row.resultVariable),
         ...(row.control == null ? {} : { control: control(row.control) }),
         ...(row.analysis == null ? {} : { analysis: analysis(row.analysis) }),
         ...(row.buttons == null ? {} : { buttons: list(row.buttons, button) }),
@@ -204,11 +296,7 @@ function widget(value: unknown): Widget {
         source: string(row.source),
         fields: list(row.fields, string),
         text: string(row.text),
-        refId: string(row.refId),
-        version: integer(row.version),
-        bindings: Object.fromEntries(
-            Object.entries(record(row.bindings)).map(([k, v]) => [k, string(v)])
-        ),
+        ...binding(row),
     }
 }
 function detail(value: unknown): Detail {
@@ -224,6 +312,13 @@ function detail(value: unknown): Detail {
                 return {
                     ...named(r),
                     kind: choice(variables, r.kind),
+                    savedSetId: optionalString(r.savedSetId),
+                    savedSetVersion:
+                        r.savedSetVersion == null
+                            ? undefined
+                            : integer(r.savedSetVersion),
+                    values:
+                        r.values == null ? undefined : list(r.values, string),
                     ...(r.transform == null
                         ? {}
                         : { transform: transform(r.transform) }),
@@ -258,9 +353,10 @@ export async function fetchApps(q: string, page: number, signal: AbortSignal) {
         page: String(page),
         pageSize: '20',
     })
-    const r = record(
-        await requestJson(base + '/list?' + params, undefined, { signal })
-    )
+    const response = await requestJson(base + '/list?' + params, undefined, {
+        signal,
+    })
+    const r = record(response)
     return { items: list(r.items, summary), total: integer(r.total) }
 }
 export async function fetchApp(
@@ -268,29 +364,28 @@ export async function fetchApp(
     release: number,
     signal: AbortSignal
 ) {
-    return detail(
-        await requestJson(
-            endpoint(id) + '/detail?release=' + release,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        endpoint(id) + '/detail?release=' + release,
+        undefined,
+        { signal }
     )
+    return detail(response)
 }
 export async function runApp(id: string, signal: AbortSignal) {
-    return detail(
-        await requestJson(endpoint(id) + '/run', undefined, { signal })
-    )
+    const response = await requestJson(endpoint(id) + '/run', undefined, {
+        signal,
+    })
+    return detail(response)
 }
 export async function saveApp(definition: Definition, current?: Summary) {
-    return detail(
-        await requestJson(
-            current ? endpoint(current.id) + '/update' : base + '/create',
-            {
-                version: current?.version ?? 0,
-                definition,
-            } satisfies Schema['WorkshopWriteVO']
-        )
+    const response = await requestJson(
+        current ? endpoint(current.id) + '/update' : base + '/create',
+        {
+            version: current?.version ?? 0,
+            definition,
+        } satisfies Schema['WorkshopWriteVO']
     )
+    return detail(response)
 }
 export async function publishApp(row: Summary, release: number) {
     const body = release
@@ -299,19 +394,17 @@ export async function publishApp(row: Summary, release: number) {
               release,
           } satisfies Schema['WorkshopRollbackVO'])
         : ({ version: row.version } satisfies Schema['WorkshopVersionVO'])
-    return detail(
-        await requestJson(
-            endpoint(row.id) + (release ? '/rollback' : '/publish'),
-            body
-        )
+    const response = await requestJson(
+        endpoint(row.id) + (release ? '/rollback' : '/publish'),
+        body
     )
+    return detail(response)
 }
 export async function copyApp(row: Summary) {
-    return detail(
-        await requestJson(endpoint(row.id) + '/copy', {
-            version: row.version,
-        } satisfies Schema['WorkshopVersionVO'])
-    )
+    const response = await requestJson(endpoint(row.id) + '/copy', {
+        version: row.version,
+    } satisfies Schema['WorkshopVersionVO'])
+    return detail(response)
 }
 export function deleteApp(row: Summary) {
     return requestJson(endpoint(row.id) + '/delete', {

@@ -26,9 +26,9 @@ public interface SourceFileRepository extends Repository<OntSourceFile, String> 
 	/** 同批文件调整随事务统一刷新。 */
 	OntSourceFile save(OntSourceFile file);
 
-	@Query("select f from OntSourceFile f where f.issuer=:issuer and f.subject=:subject and f.state<>REMOVED and (:allFolders=true or f.folderId=:folderId or (:folderId is null and f.folderId is null)) and locate(lower(:term),lower(coalesce(f.displayName,f.name)))>0 order by f.createdAt desc,f.id desc")
+	@Query("select f from OntSourceFile f where f.issuer=:issuer and f.subject=:subject and f.state<>REMOVED and (:allFolders=true or f.folderId=:folderId or (:folderId is null and f.folderId is null)) and (:pdfOnly=false or (lower(f.name) like '%.pdf' and f.state in (READY,BOUND))) and locate(lower(:term),lower(coalesce(f.displayName,f.name)))>0 order by f.createdAt desc,f.id desc")
 	Page<OntSourceFile> search(String issuer, String subject, String term, String folderId, boolean allFolders,
-			Pageable page);
+			boolean pdfOnly, Pageable page);
 
 	boolean existsByFolderId(String folderId);
 

@@ -2,6 +2,7 @@ package io.ontoaxis.dataconnection.integration;
 
 import io.ontoaxis.dataconnection.dto.RemoteDocumentDTO;
 import java.util.Map;
+import java.util.StringJoiner;
 import java.nio.charset.StandardCharsets;
 import tools.jackson.databind.JsonNode;
 import java.io.IOException;
@@ -105,6 +106,17 @@ public class RemoteSourceClient implements AutoCloseable {
 		});
 	}
 
+	/** 保留字段顺序，对参数名与值分别进行表单编码。 */
+	private static String encodeFormFields(Map<String, String> fields) {
+		StringJoiner encoded = new StringJoiner("&");
+		fields.forEach((key, value) -> {
+			String name = RemoteAuthorization.form(key);
+			String content = RemoteAuthorization.form(value);
+			encoded.add(name + "=" + content);
+		});
+		return encoded.toString();
+	}
+
 	/**
 	 * 飞书换码只使用内置端点，共用受信主机、并发、时限及禁止跳转策略。
 	 * @param fields 授权码或刷新令牌表单
@@ -115,10 +127,7 @@ public class RemoteSourceClient implements AutoCloseable {
 		if (!capacity.tryAcquire())
 			throw new BusinessException(429, "SOURCE_BUSY", "远程请求繁忙");
 		try {
-			var body = fields.entrySet()
-				.stream()
-				.map(e -> RemoteAuthorization.form(e.getKey()) + "=" + RemoteAuthorization.form(e.getValue()))
-				.collect(java.util.stream.Collectors.joining("&"));
+			String body = encodeFormFields(fields);
 			var request = HttpRequest.newBuilder(uri)
 				.timeout(Duration.ofSeconds(6))
 				.header("Content-Type", "application/x-www-form-urlencoded")
@@ -173,11 +182,7 @@ public class RemoteSourceClient implements AutoCloseable {
 		if (!"GET".equals(method) && !"POST".equals(method))
 			throw invalid("resource", "INVALID_METHOD", null);
 		if (query != null && !query.isEmpty()) {
-			String params = query.entrySet()
-				.stream()
-				.map(entry -> RemoteAuthorization.form(entry.getKey()) + "="
-						+ RemoteAuthorization.form(entry.getValue()))
-				.collect(java.util.stream.Collectors.joining("&"));
+			String params = encodeFormFields(query);
 			if (params.length() > 8192)
 				throw invalid("resource", "QUERY_LIMIT", null);
 			uri = URI.create(uri.toASCIIString() + "?" + params);

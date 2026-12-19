@@ -50,7 +50,8 @@ export async function documentHistory(
 
 export async function syncDocument(source: Source, signal: AbortSignal) {
     const path = endpoint(source) + '/sync?version=' + source.version
-    return parseSync(await requestJson(path, {}, { signal, timeoutMs: 50000 }))
+    const response = await requestJson(path, {}, { signal, timeoutMs: 50000 })
+    return parseSync(response)
 }
 
 export async function readDocument(
@@ -59,9 +60,11 @@ export async function readDocument(
     signal: AbortSignal
 ): Promise<Content> {
     const path = endpoint(source) + '/' + mode + '?version=' + source.version
-    return parseContent(
-        await requestJson(path, undefined, { signal, timeoutMs: 50000 })
-    )
+    const response = await requestJson(path, undefined, {
+        signal,
+        timeoutMs: 50000,
+    })
+    return parseContent(response)
 }
 export function parseContent(value: unknown): Content {
     const row = record(value)

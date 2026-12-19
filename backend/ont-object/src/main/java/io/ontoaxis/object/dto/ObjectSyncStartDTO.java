@@ -5,8 +5,9 @@ package io.ontoaxis.object.dto;
  *
  * @param run 本次领取或重放的运行
  * @param definition 仅供新启动运行读取的定义，重放时为空
+ * @param lowerBound 已提交且同范围的增量读取下界，全量或首次读取为空串
  * @author 乌草坡
  * @since 0.1.0
  */
-public record ObjectSyncStartDTO(ObjectSyncRunDTO run, ObjectTypeDefinitionDTO definition) {
+public record ObjectSyncStartDTO(ObjectSyncRunDTO run, ObjectTypeDefinitionDTO definition, String lowerBound) {
 }

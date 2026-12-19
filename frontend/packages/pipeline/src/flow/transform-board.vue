@@ -10,7 +10,7 @@
             :disabled="!canReadSource || previewing"
             :maxlength="512"
             @cancel="emit('cancel')"
-            @apply="run('apply')">
+            @apply="handleTransformAction('apply')">
             <el-select
                 :options="inputs"
                 v-model="input"
@@ -164,7 +164,7 @@
                     :can-run="canExecute"
                     :busy="applying"
                     :loading="previewing"
-                    @run="run($event ? 'preview' : 'inspect')"
+                    @run="handleTransformAction($event ? 'preview' : 'inspect')"
                     @cancel="cancelPreview">
                     <el-select
                         v-if="split"
@@ -403,7 +403,7 @@ const columns = shallowRef<Option[]>([])
 const {
     loading,
     error: columnError,
-    run: readColumns,
+    requestLatest: readColumns,
     cancel: cancelColumns,
 } = useFlowRequest()
 async function loadColumns() {
@@ -443,7 +443,7 @@ watch(
 const branch = ref('true')
 const expanded = ref(true)
 watch([input, label, branch, steps, parameters], clearPreview, { deep: true })
-function run(action: PreviewAction) {
+function handleTransformAction(action: PreviewAction) {
     error.value = ''
     if (!input.value || !steps.value.length) {
         error.value = '请选择上游节点并配置转换步骤。'

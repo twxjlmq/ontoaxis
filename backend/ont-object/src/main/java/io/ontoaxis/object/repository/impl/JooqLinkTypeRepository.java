@@ -1,5 +1,6 @@
 package io.ontoaxis.object.repository.impl;
 
+import java.util.Set;
 import io.ontoaxis.core.audit.ResourceAuditService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
@@ -25,19 +26,39 @@ public class JooqLinkTypeRepository extends AbstractJooqRepository {
 
 	private static final JsonMapper JSON = new JsonMapper();
 
-	private static final String SCOPE = """
+	private static final String ENDPOINTS = """
 			from ont_link_type l join ont_object_type s on s.id=l.source_type_id
 			join ont_object_type t on t.id=l.target_type_id
-			where l.issuer=? and l.subject=? and l.deleted_at is null
+			where l.issuer=? and l.deleted_at is null
 			and s.issuer=l.issuer and s.subject=l.subject and s.deleted_at is null
 			and t.issuer=l.issuer and t.subject=l.subject and t.deleted_at is null
 			""";
 
-	private static final String SELECT = """
+	private static final String SCOPE = ENDPOINTS + " and l.subject=? ";
+
+	private static final String FIELDS = """
 			select l.id,l.version,l.definition::text as definition,s.definition->>'name' as source_name,
 			 t.definition->>'name' as target_name,l.creator_id,l.creator,l.create_time,l.updater_id,l.updater,l.update_time
-			"""
-			+ SCOPE;
+			""";
+
+	private static final String SELECT = FIELDS + SCOPE;
+
+	/**
+	 * 只供执行已发布动作时解析关联。两端的写入资格由动作服务分别复核。
+	 * @param actor 当前执行者
+	 * @param id 动作绑定的关联
+	 * @param source 动作来源类型
+	 * @param lock 是否锁定关联
+	 * @return 关联元数据
+	 */
+	public LinkTypeDTO forAction(AuthenticatedIdentity actor, String id, String source, boolean lock) {
+		var row = requireDslContext().fetchOne(
+				FIELDS + ENDPOINTS + " and l.id=? and s.id=? " + (lock ? " for update of l" : ""), actor.issuer(),
+				parseUuid(id), parseUuid(source));
+		if (row == null)
+			throw missing();
+		return mapLinkType(row);
+	}
 
 	private final ResourceAuditService resourceAuditService;
 
@@ -77,7 +98,7 @@ public class JooqLinkTypeRepository extends AbstractJooqRepository {
 		var items = db
 			.fetch(SELECT + criteria + " order by l.update_time desc,l.id limit ? offset ?", actor.issuer(),
 					actor.subject(), endpoint, endpoint, outgoingOnly ? null : endpoint, query, size, (page - 1) * size)
-			.map(this::map);
+			.map(this::mapLinkType);
 		return new AccessPage<>(items, total);
 	}
 
@@ -88,12 +109,12 @@ public class JooqLinkTypeRepository extends AbstractJooqRepository {
 	 * @param lock 是否锁定目录行
 	 * @return 当前关联类型
 	 */
-	public LinkTypeDTO get(AuthenticatedIdentity actor, String id, boolean lock) {
+	public LinkTypeDTO loadLinkType(AuthenticatedIdentity actor, String id, boolean lock) {
 		var row = requireDslContext().fetchOne(SELECT + " and l.id=?" + (lock ? " for update of l" : ""),
 				actor.issuer(), actor.subject(), parseUuid(id));
 		if (row == null)
 			throw missing();
-		return map(row);
+		return mapLinkType(row);
 	}
 
 	/**
@@ -213,7 +234,7 @@ public class JooqLinkTypeRepository extends AbstractJooqRepository {
 	 * @param row 已校验范围的查询结果
 	 * @return 当前投影的业务数据
 	 */
-	private LinkTypeDTO map(Record row) {
+	private LinkTypeDTO mapLinkType(Record row) {
 		return new LinkTypeDTO(row.get("id", String.class), row.get("version", Long.class),
 				row.get("source_name", String.class), row.get("target_name", String.class),
 				JSON.readValue(row.get("definition", String.class), LinkDefinitionDTO.class), recordAudit(row));
@@ -233,6 +254,40 @@ public class JooqLinkTypeRepository extends AbstractJooqRepository {
 	 */
 	private BusinessException conflict() {
 		return new BusinessException(409, "LINK_CONFLICT", "关联版本已变更或 API 名称重复");
+	}
+
+	/**
+	 * 按指定对象类型查询可浏览的关联，先检查两端类型再分页。
+	 * @param actor 当前执行人
+	 * @param typeId 指定端点类型
+	 * @param linkIds 允许的关联类型，个人调用传 null
+	 * @param objectTypes 允许的对象类型，个人调用传 null
+	 * @param page 从一开始的页码
+	 * @param size 单页条数
+	 * @param readable 受保护且当前主体可读取的类型
+	 * @return 可见的关联目录及总量
+	 */
+	public AccessPage<LinkTypeDTO> browse(AuthenticatedIdentity actor, String typeId, Set<String> linkIds,
+			Set<String> objectTypes, int page, int size, Set<String> readable) {
+		var db = requireDslContext();
+		var endpoint = parseUuid(typeId);
+		String scope = """
+				and (s.id=? or t.id=?) and s.definition->>'visibility'<>'HIDDEN' and t.definition->>'visibility'<>'HIDDEN'
+				and not exists(select 1 from ont_object_security p where p.enabled and p.type_id in (s.id,t.id)
+				    and not jsonb_exists(?::jsonb, p.type_id::text))
+				and (?::jsonb is null or jsonb_exists(?::jsonb, l.id::text))
+				and (?::jsonb is null or (jsonb_exists(?::jsonb, s.id::text) and jsonb_exists(?::jsonb, t.id::text)))
+				""";
+		String shared = JSON.writeValueAsString(readable);
+		String links = linkIds == null ? null : JSON.writeValueAsString(linkIds);
+		String types = objectTypes == null ? null : JSON.writeValueAsString(objectTypes);
+		long total = db
+			.fetchSingle("select count(*) " + SCOPE + scope, actor.issuer(), actor.subject(), endpoint, endpoint,
+					shared, links, links, types, types, types)
+			.get(0, Long.class);
+		var rows = db.fetch(SELECT + scope + " order by l.id limit ? offset ?", actor.issuer(), actor.subject(),
+				endpoint, endpoint, shared, links, links, types, types, types, size, (page - 1L) * size);
+		return new AccessPage<>(rows.map(this::mapLinkType), total);
 	}
 
 }

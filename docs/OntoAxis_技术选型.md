@@ -88,7 +88,7 @@ flowchart TB
 
   subgraph SYS["② 本系统（独立前后端镜像 + 四个组件，首期含 Neo4j）"]
     TRINO["Trino coordinator（单节点）<br/>catalog: erp / portal / wms<br/>支持的算子按连接器能力下推，其余由 Trino 执行"]
-    APP["ontoaxis-app（一个 jar · 一个进程）<br/>ont-core · ont-web · ont-access · ont-basic-service<br/>ont-dataconnection · ont-pipeline · ont-dataset<br/>ont-object · ont-logic · ont-automation<br/>ont-wiki · ont-workshop · ont-aip<br/>仅后端代码与依赖"]
+    APP["ontoaxis-app（一个 jar · 一个进程）<br/>ont-core · ont-web · ont-access · ont-basic-service<br/>ont-dataconnection · ont-pipeline · ont-dataset<br/>ont-object · ont-logic · ont-automation<br/>ont-wiki · ont-workshop · ont-aip<br/>ont-llm · ont-mcp<br/>仅后端代码与依赖"]
     WEB["前端 Nginx · 独立 dist<br/>静态页面 + 同源 API/认证代理"]
     PG[("PostgreSQL 18<br/>类型 / 实例 / 关联 / 事件 / 日志 / 数据集定义 / 词条+pgvector")]
     NEO[("Neo4j 轻量级图投影<br/>实例标识 / 关系 / 必要的索引属性")]
@@ -126,14 +126,16 @@ flowchart TB
 | `ont-access` | 身份接入与访问执行：登录准入、权限上下文、请求/方法拦截与数据范围执行 | 实现platform的权限执行及身份目录端口 | core、platform；不依赖system或其它业务模块 |
 | `ont-basic-service` | 系统数据：角色、授权关系、身份映射、数据范围配置、菜单、字典、参数、偏好与通知 | 管理用例及platform授权数据提供端口实现 | core、platform；不依赖access或业务实现 |
 | `ont-dataconnection` | Data Connection 数据连接与接入：Trino 查询、连接器、原始表结构、读取批次、来源与时间 | `DataConnectionService` | core、platform 中立契约 |
-| `ont-pipeline` | Pipeline 数据管道：清洗与转换、识别规则、状态映射、去重与合并、规则版本 | `PipelineService` | core、platform、system、dataconnection 接口 |
+| `ont-llm` | 模型注册、凭据保护、文本生成、流式对话、向量与用量回执 | TextModelGateway、ChatModelGateway、EmbeddingGateway 和模型管理 API | core、web |
+| `ont-mcp` | 无状态 MCP 协议、工具注册、调用授权、结果限制与调用审计 | McpToolProvider、McpTool、McpResource、McpMachineScope | core、access |
+| `ont-pipeline` | Pipeline 数据管道：清洗与转换、识别规则、状态映射、去重与合并、规则版本 | `PipelineService` | core、platform、system、dataconnection、llm 接口 |
 | `ont-dataset` | 逻辑数据集，输出结构、字段口径、参数化 SQL、定义版本与按需查询 | `DatasetService` | core、platform、dataconnection、pipeline 接口 |
 | `ont-object` | 本体对象：类型定义、对象与关联、实例同步、统一查询、轻量级图投影、动作执行 | `ObjectService` / `ActionService` | core、platform、system、dataset 接口 |
 | `ont-logic` | Logic 函数：注册、入参校验、沙箱执行、结果缓存 | `FunctionRegistry` | core、platform、object 接口 |
 | `ont-automation` | 自动化及审批子域：规则、事件、效果、审批请求/待办、流程适配与恢复 | `AutomationService` / `ApprovalService`；object 审批门禁端口的适配 | core、platform、system、object、logic 公开接口 |
-| `ont-wiki` | LLM Wiki：语义知识、候选提炼、审核发布、版本、检索与引用 | `WikiService` / `KnowledgeSearchService`；模型能力扩展接口 | core、platform、object/logic 公开接口；不依赖 aip |
+| `ont-wiki` | LLM Wiki：语义知识、候选提炼、审核发布、版本、检索与引用 | `WikiService` / `KnowledgeSearchService` | core、platform、llm、object/logic 公开接口；不依赖 aip |
 | `ont-workshop` | 业务应用后端：页面配置、视图聚合 | 页面/应用公开服务及本模块 HTTP 适配 | core、platform、前序模块公开接口；不依赖 aip |
-| `ont-aip` | AI 产品：模型连接、会话/编排、工具/MCP；通过 Wiki 服务使用知识 | 自身 HTTP 接口、MCP 及模型端口适配，不拥有全局管理 API | core、platform、wiki 及所需前序模块公开接口 |
+| `ont-aip` | AI 产品会话、助手编排、评估、具体 MCP 工具及动作确认 | 自身产品 HTTP 接口、MCP 工具提供者及确认 API | core、platform、llm、mcp、object、logic、wiki 等公开接口 |
 | `app` | 唯一启动与装配：注册模块、最终安全链与URL策略、适配器及跨模块入口，不承载业务规则 | 唯一 main()、汇总 OpenAPI 与部署产物 | 各功能与基础模块的公开接口 |
 
 命名对照：ont-dataconnection / packages/dataconnection 对标 Data Connection，
@@ -147,7 +149,7 @@ Pipeline 首期覆盖清洗、转换、关联、去重、质量检查与发布�
 新增后端模块时在父 pom 的 modules 中注册，并按本表声明依赖；前端模块接入按 §3.3 执行。
 独立模块接入保持现有业务页面稳定，跨模块流程通过 app 的公开入口编排。
 
-`app` 是唯一启动与装配模块，依赖各功能模块，不承载业务实现；总计 14 个 Maven 模块，不含父聚合工程。
+`app` 是唯一启动与装配模块，依赖各功能模块，不承载业务实现；总计 17 个 Maven 模块，不含聚合工程。
 
 `ont-access`是访问执行模块，`ont-basic-service`是系统授权数据及配置拥有模块，两者不相互依赖。
 platform仅声明中立授权数据、身份与执行契约，app完成两端装配；业务模块以中立注解声明权限，不调用access具体类或跨模块查表。
@@ -239,7 +241,9 @@ frontend/
 
 模块注册入口导出 `routes`、`menu`、`permissions`。app 组合流程确需复用的组件或语义函数，通过受控 `exports` 子路径导出；不得导出 DAO、内部状态或整个源码目录。
 
-数据管道的流程编辑器采用 Vue Flow 2（`@xyflow/vue`），仅在 pipeline 业务包引用，按路由加载。画布交互、依赖审查及发布边界见[数据管道与逻辑数据集](design/pipeline-and-datasets.md)。
+数据管道的流程编辑器采用 Vue Flow 2（`@xyflow/vue`），Pipeline、对象关系图和应用层的跨模块血缘视图复用同一版本，按路由加载。画布交互、依赖审查及发布边界见[数据管道与逻辑数据集](design/pipeline-and-datasets.md)。
+
+工作流血缘沿用 Vue Flow，跨模块工作区在应用层组合各模块公开的 LineageProvider。PostgreSQL 中的资源定义与运行记录分别提供静态引用及实际调用证据，血缘图不写入实例图投影。工作流视图与有限范围的变更提案在 PostgreSQL 中按身份和版本保存。跨应用、自动化的函数引用合并通过模块服务在同一事务更新工作稿，发布独立确认。实际执行链路通过核心模块的 ScopedValue 和可选记录接口传递，AIP 独立事务记录执行段，异步来源随业务事件持久化。授权由各资源模块按执行候选标识复核，与图面节点上限解耦。AIP 可观测性按执行人和资源可见范围在聚合、分页前过滤，复用已采集的 Trace，父链复制的助手片段不得重复计入整体用量。详见[工作流血缘对照](design/workflow-lineage-checklist.md)和[执行历史查询与计量](design/aip-observability.md)。
 
 ### 3.3 五条包纪律
 
@@ -445,11 +449,11 @@ ont_wiki_entry        词条：正文、向量、责任人、变更记录，由 
 - **混合检索**：PG 全文检索（`tsvector`）+ 向量融合；中文分词与混合排序须用样本评估，不能直接相加未归一化分值。几十到几千条词条的规模下，比引专用向量库划算得多。
 - **何时换**：召回率、延迟或资源经测量无法满足目标时再评估专用向量库，不把 500 万条当通用分界线。**现在不换的理由不是"装不上"，是规模不匹配。**
 
-### 5.5 Spring AI —— 三件事，一个风险
+### 5.5 通用模型服务与 Spring AI MCP
 
-- **用途**：① **MCP 工具暴露**：对象查询、动作执行封装为 MCP tool；② **词条嵌入**：EmbeddingModel 仅返回向量，由 ont-wiki 的 jOOQ DAO 管持久化与检索；③ **AIP 问答**：ChatClient + tool calling，让模型按类型定义生成查询而不是猜字段。
+- **用途**：Spring AI 负责发布 MCP 工具。Pipeline 与 Wiki 使用模型服务完成文本处理，Wiki 自行保存和检索向量。AIP 负责构造对话、选择可用工具及校验调用意图。对象、关联、函数、知识库和动作的 MCP 工具均在 AIP 实现，调用相应业务模块的公开服务。MCP 客户端无需配置系统内的模型。
 - **存储边界**：不默认接入 PgVectorStore 的表写入/自动建表；知识、正文/片段、版本与向量只有 Wiki 一条受控存取路径，改变需 ADR。
-- **接线**：MCP 用官方 server starter（stdio 与 HTTP 两种传输共用一套 tool 定义）；嵌入与对话走统一的 `ChatModel` / `EmbeddingModel` 抽象，供应商通过配置切换，**代码不出现具体厂商 SDK**。
+- **接线**：MCP 用官方 server starter，以[无状态 HTTP](adr/0048-stateless-mcp.md) 接入，当前不开放 stdio；模型连接由 `ont-llm` 统一管理。各业务模块通过文本、对话和向量接口调用模型，供应商通过配置切换。详见[通用模块边界](adr/0049-shared-llm-mcp.md)。
 - **风险**：**必须核对具体 Spring AI 发布线对 Boot 4.2 的支持，不能沿用旧版本印象或仅凭 main 分支推断发布版兼容。** 一旦 starter 的自动配置引用了旧版 API，启动就报 `NoSuchMethodError`。**所以 M0 的第一件事是跑一次依赖解析验证，而不是先写业务代码。**
 - **降级**：若不兼容——MCP 优先使用兼容的官方 SDK 或调整至已验证发布组合，不自行重写协议栈；嵌入更换接口实现，向量与知识仍由 ont-wiki 校验并持久化。**不让一个库的版本节奏绑架架构。**
 
@@ -494,7 +498,7 @@ ont_wiki_entry        词条：正文、向量、责任人、变更记录，由 
 |---|---|---|
 | 流程 | **动作状态机 + 审批适配接口** | 简单固定审核可用状态与待办；多级、条件分支、会签等优先评估嵌入式 Flowable，详见 §5.12。 |
 | 事件 | **PG outbox + 事件表** | 事件与业务写在同一事务；同时充当 Neo4j 投影与重建依据。 |
-| 对外接口 | **REST + OpenAPI**，MCP（stdio / HTTP） | REST 给系统集成，MCP 给模型调用，共用同一套对象服务。 |
+| 对外接口 | **REST + OpenAPI**，MCP（无状态 HTTP） | REST 给系统集成，MCP 给模型调用，共用同一套对象服务。 |
 | 迁移 | **Flyway** | PG 侧版本化迁移；Neo4j 侧版本化管理约束、索引与投影格式，可通过重建迁移；不能因可重建而忽略升级路径。 |
 | 测试 | **JUnit + Testcontainers** | 首期覆盖 PG 核心场景、真实 Neo4j 投影、跨库一致性与故障恢复 |
 | 可观测 | Micrometer、结构化日志和健康检查 | 仅对已启用的图库检查健康和投影延迟，单独报告加速能力状态 |
@@ -535,7 +539,7 @@ ADR 放在 `docs/adr/`，记录背景、候选方案、决定、代价、验证�
 SQL/Cypher 参数值绑定；类型名、字段名、排序及动态 label/关系类型由类型注册表白名单解析，不能直接拼用户输入。
 规则编译器限制算子、结果规模、执行时间与关联深度；跨模块 Service 提供批量查询，避免 N+1。
 HTTP 重试只用于可安全重试的查询或有幂等保障的命令；不能对所有 POST 自动重试。
-MCP 与 REST 共用授权与动作执行入口；模型调用不绕过身份校验、参数验证与审计。
+MCP 与 REST 共用[对象行权限、属性读写和字段脱敏](design/object-data-security.md)与动作执行入口；模型调用不绕过身份校验、参数验证与审计。
 Logic 的语言与执行隔离方式按 §10.6 确认，未完成资源和逃逸验证前不开放用户任意代码执行。
 
 ### 5.11 证据与版本锁定
@@ -672,9 +676,9 @@ LLM Wiki 使用 ont-wiki 与 packages/wiki 独立开发，拥有知识目录、�
 具体功能与验收见 [LLM Wiki 需求](requirements/wiki.md#llm-wiki-独立模块语义补充与知识沉淀)，
 架构决定见 [ADR-0002](adr/0002-independent-llm-wiki.md) 与 [ADR-0008](adr/0008-review-boundary-alignment.md)。
 
-- ont-wiki 依赖 core/platform，可通过 object/logic 公开接口校验业务引用，不依赖 ont-aip。
+- ont-wiki 依赖 core/platform 与 llm，可通过 object/logic 公开接口校验业务引用，不依赖 ont-aip。
   aip 调用 Wiki 的检索与候选服务，不能直接读取或更新 wiki 表、索引或缓存。
-- Wiki 声明候选提炼与嵌入能力接口，AIP 或其他模型适配器实现，由 app 装配；
+- Wiki 通过 ont-llm 的文本与嵌入接口提炼候选和生成向量，由 app 装配；
   适配器只返回结果，不负责 Wiki 持久化。未知或不可用模型能力返回明确状态，不影响人工知识管理。
 - 若对象、函数或动作页面要展示相关知识，app/Workshop 组合服务完成关联，不让前序业务模块反向依赖 Wiki。
   跨模块来源引用经公开接口校验与授权，源撤权/删除时同步收紧知识与引用可见性。
@@ -954,6 +958,7 @@ ontoaxis/
 ├── backend/
 │   ├── pom.xml                          Java25 / Boot BOM / 模块聚合
 │   ├── ont-core/  ont-web/  ont-access/  ont-basic-service/
+│   ├── ont-llm/  ont-mcp/
 │   ├── ont-dataconnection/  ont-pipeline/  ont-dataset/
 │   ├── ont-object/  ont-logic/  ont-automation/
 │   ├── ont-wiki/  ont-workshop/  ont-aip/

@@ -23,6 +23,8 @@ import io.ontoaxis.core.dto.RecordAuditDTO;
  * @param updated 变化与恢复数
  * @param unchanged 无变化的来源行数
  * @param missing 新标记待删除的实例数
+ * @param cursorField 单调递增的整数列，全量时为空串
+ * @param cursorValue 正式成功提交的游标值，无进度时为空串
  * @param issues 安全提示，最多二十条
  * @param audit 发起与完成审计信息
  * @author 乌草坡
@@ -30,5 +32,5 @@ import io.ontoaxis.core.dto.RecordAuditDTO;
  */
 public record ObjectSyncRunDTO(String id, String readId, String typeId, long release, String datasetId, long revision,
 		boolean preview, String retryOf, String status, Instant startedAt, Instant finishedAt, int created, int updated,
-		int unchanged, int missing, List<String> issues, RecordAuditDTO audit) {
+		int unchanged, int missing, String cursorField, String cursorValue, List<String> issues, RecordAuditDTO audit) {
 }

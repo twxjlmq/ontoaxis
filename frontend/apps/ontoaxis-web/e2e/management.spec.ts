@@ -4,7 +4,7 @@ import {
     configuredMenus,
     operationTypes,
 } from './fixtures/workspace'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures/browser'
 import {
     expectActionIcons,
     expectButtonContentCentered,

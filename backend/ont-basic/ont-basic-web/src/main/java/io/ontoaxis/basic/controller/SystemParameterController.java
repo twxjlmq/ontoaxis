@@ -3,6 +3,7 @@ package io.ontoaxis.basic.controller;
 import jakarta.validation.Valid;
 
 import io.ontoaxis.basic.capability.SystemParameterPermissions;
+import io.ontoaxis.basic.dto.SystemParameterDTO;
 import io.ontoaxis.basic.dto.WriteMetadataDTO;
 import io.ontoaxis.basic.service.SystemParameterService;
 import io.ontoaxis.basic.vo.SystemParameterVO;
@@ -73,8 +74,9 @@ public class SystemParameterController {
 			@Valid @RequestBody UpdateSystemParameterVO command) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationMetadataContext.requireCurrent());
-		return DataResponse
-			.success(SystemParameterVO.fromDTO(this.systemParameterService.update(id, command.value(), metadata)));
+		SystemParameterDTO systemParameter = this.systemParameterService.update(id, command.value(), metadata);
+		SystemParameterVO response = SystemParameterVO.fromDTO(systemParameter);
+		return DataResponse.success(response);
 	}
 
 }

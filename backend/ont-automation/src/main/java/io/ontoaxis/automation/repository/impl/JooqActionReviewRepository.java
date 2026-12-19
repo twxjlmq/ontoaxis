@@ -67,8 +67,7 @@ public class JooqActionReviewRepository extends AbstractJooqRepository {
 				var rule = JSON.readValue(row.get(0, String.class), AutomationDefinitionDTO.class);
 				String key = row.get(1, String.class);
 				if (key != null) {
-					var step = rule.steps().stream().filter(item -> key.equals(item.key())).findFirst().orElseThrow();
-					rule = rule.effect(step, step.bindings());
+					rule = rule.approvalEffect(key);
 				}
 				if (!actionId.equalsIgnoreCase(rule.actionId()))
 					throw new BusinessException(409, "AUTOMATION_VERSION", "动作请求与自动化绑定不一致");

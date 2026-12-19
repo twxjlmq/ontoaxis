@@ -2,7 +2,9 @@ package io.ontoaxis.object.vo;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import io.ontoaxis.object.dto.ActionRequestDTO;
+import io.ontoaxis.core.vo.ComponentOriginVO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -22,6 +24,7 @@ import java.util.Map;
  * @param linkId 待解除关联标识，不适用时为空串
  * @param linkVersion 对应预期版本，不适用时为零
  * @param values 调用方填写的参数值
+ * @param origin 应用运行页调用组件位置，可省略
  * @author 乌草坡
  * @since 0.1.0
  */
@@ -44,7 +47,8 @@ public record ActionRequestVO(
 				requiredMode = Schema.RequiredMode.REQUIRED) long linkVersion,
 		@NotNull @Size(max = 100) @Schema(description = "调用方填写的参数值",
 				requiredMode = Schema.RequiredMode.REQUIRED) Map<@NotBlank @Size(max = 64) String, @NotNull @Size(
-						max = 4000) String> values) {
+						max = 4000) String> values,
+		@Valid @Schema(description = "应用运行页调用组件位置") ComponentOriginVO origin) {
 
 	/**
 	 * @return 动作服务使用的输入

@@ -10,6 +10,8 @@
 
 requestJson(path, body?, options?)保持原有两参数兼容；无body为GET，有body为POST。body保持原有JSON.stringify语义，包含JSON字符串作为值时不将其误当JSON对象。成功响应先校验整型code、字符串msg并确认code与HTTP状态一致，再统一解包data为unknown，由功能API使用contract类型及校验器解析；基础响应无data时返回undefined。
 
+流式 POST 通过 `requestStream` 复用同一 Axios 实例、地址校验、取消与 CSRF。响应采用换行分隔的 JSON，每帧均须完整换行，按 UTF-8 增量解码。单次上限 1 MiB，默认超时 60 秒。调用方检查终止帧，断流不得重放写请求。前端停止接收不代表已提交的操作回滚。
+
 RequestOptions仅开放signal和timeoutMs，不允许业务覆盖地址、适配器、Cookie或CSRF策略。默认每次网络请求30秒，可覆盖为1至300000毫秒正整数；CSRF查询和业务请求分别受此限额，不是整个组合用例的总期限。signal同时传给CSRF与业务请求。没有自动重试，尤其不重放写入命令。
 
 ## 同源与安全行为

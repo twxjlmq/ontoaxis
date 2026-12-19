@@ -38,7 +38,7 @@ public class ActionReviewCallbackService {
 	 * @param approve 是否通过
 	 * @param comment 审核意见
 	 */
-	public void handle(AuthenticatedIdentity actor, String id, boolean approve, String comment) {
+	public void applyReviewDecision(AuthenticatedIdentity actor, String id, boolean approve, String comment) {
 		var decision = actionReviewService.decide(actor, id, approve, comment);
 		if (!"PENDING".equals(decision.executionStatus())) {
 			LOG.debug("动作审核重复提交 requestId={}", id);

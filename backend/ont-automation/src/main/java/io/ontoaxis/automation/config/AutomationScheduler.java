@@ -43,7 +43,7 @@ public class AutomationScheduler {
 
 	/** 由数据库租约协调多实例，存储不可用时等待下一轮。 */
 	@Scheduled(fixedDelayString = "${ontoaxis.automation.poll-ms:2000}", scheduler = "automationTimer")
-	public void process() {
+	public void dispatchAutomations() {
 		try {
 			this.automationService.dispatch();
 		}

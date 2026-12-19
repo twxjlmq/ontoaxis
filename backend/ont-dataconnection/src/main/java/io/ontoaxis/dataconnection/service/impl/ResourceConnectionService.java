@@ -85,7 +85,8 @@ public class ResourceConnectionService {
 	}
 
 	/** 省略授权仅表示沿用同一地址的整组凭据。显式 NONE 则移除授权。 */
-	private RemoteAuthDTO resolve(ResourceBindingDTO previous, String connector, String target, RemoteAuthDTO auth) {
+	private RemoteAuthDTO resolveRemoteAuth(ResourceBindingDTO previous, String connector, String target,
+			RemoteAuthDTO auth) {
 		if (!previous.connector().equals(connector))
 			throw new BusinessException(400, "INVALID_SOURCE_TYPE", "不能更换数据源类型");
 		if (auth != null || previous.authType() == RemoteAuthType.NONE)
@@ -100,7 +101,7 @@ public class ResourceConnectionService {
 	public void testEdit(AuthenticatedIdentity actor, String id, long version, String connector, String target,
 			RemoteAuthDTO auth) {
 		var previous = sources.resource(actor, id, version);
-		test(actor, connector, target, resolve(previous, connector, target, auth));
+		test(actor, connector, target, resolveRemoteAuth(previous, connector, target, auth));
 		sources.resource(actor, id, version);
 	}
 
@@ -119,7 +120,7 @@ public class ResourceConnectionService {
 			id = java.util.UUID.randomUUID().toString();
 		else {
 			var previous = sources.resource(actor, id, version);
-			auth = resolve(previous, connector, target, auth);
+			auth = resolveRemoteAuth(previous, connector, target, auth);
 			reuse = reuse && !"document".equals(connector) && previous.target().equals(target);
 		}
 		if (baseOnly) {

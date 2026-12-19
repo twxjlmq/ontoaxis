@@ -8,6 +8,6 @@ package io.ontoaxis.automation.enums;
  */
 public enum AutomationEventKind {
 
-	ANY, CREATE, UPDATE, DELETE, MISSING, RESTORE, PUBLISH, TIME, OBJECT_SET
+	ANY, CREATE, UPDATE, DELETE, MISSING, RESTORE, PUBLISH, QUALITY, TIME, OBJECT_SET
 
 }

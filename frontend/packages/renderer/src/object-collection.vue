@@ -32,8 +32,8 @@
             highlight-current-row
             :current-row-key="selected?.id"
             empty-text="没有匹配的对象"
-            @row-click="select"
-            @sort-change="sort">
+            @row-click="emit('select', $event)"
+            @sort-change="emitSortChange">
             <column
                 v-for="(field, index) in columns"
                 :key="field.code"
@@ -48,7 +48,7 @@
                         type="button"
                         :aria-pressed="row.id === selected?.id"
                         :aria-label="'选择 ' + (row.title || row.businessKey)"
-                        @click.stop="select(row)">
+                        @click.stop="emit('select', row)">
                         <ont-object-value
                             :property="field"
                             :values="row.properties" />
@@ -117,10 +117,13 @@ watch(
     },
     { immediate: true }
 )
-function select(row: Instance) {
-    emit('select', row)
-}
-function sort({ prop, order }: { prop: string; order: string | null }) {
+function emitSortChange({
+    prop,
+    order,
+}: {
+    prop: string
+    order: string | null
+}) {
     emit('sort-change', order ? prop : '', order === 'descending')
 }
 </script>

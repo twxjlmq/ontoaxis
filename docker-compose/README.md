@@ -157,3 +157,7 @@ Keycloak 官方支持 PostgreSQL 18.x；本项目已按用户决定从 PG 19 调
 ## 独立前后端应用
 
 基础 compose.yaml 继续只编排基础设施；合并 compose.app.yaml 并启用 application profile 可部署独立 frontend/backend 容器。先分别构建 dist 与后端 JAR，配置公共 issuer/精确回调、秘密和业务库，再启动。完整入口见[独立部署说明](../docs/design/separate-deployment.md)。
+
+## 第三方智能体
+
+应用栈默认关闭 MCP。在部署环境设置 `ONTOAXIS_MCP_ENABLED=true` 并重建后端容器后，非浏览器客户端可通过站点的 `/mcp` 地址连接。公网或跨网络访问使用 HTTPS。按应用单独分配凭据，勿把令牌放入 Compose、地址或提示词。详见[工具范围及调用顺序](../docs/design/openapi-agent-integration.md#mcp-工具)。

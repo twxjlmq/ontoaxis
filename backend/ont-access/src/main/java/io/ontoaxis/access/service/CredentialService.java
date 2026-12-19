@@ -3,6 +3,7 @@ package io.ontoaxis.access.service;
 import java.util.List;
 import java.util.Set;
 
+import io.ontoaxis.access.dto.MachineMcpDTO;
 import io.ontoaxis.access.dto.CredentialDTO;
 import io.ontoaxis.access.dto.CredentialIdentityDTO;
 import io.ontoaxis.access.dto.IssuedTokenDTO;
@@ -18,6 +19,34 @@ import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
  * @since 0.1.0
  */
 public interface CredentialService {
+
+	/**
+	 * @param scope 接入应用可见范围
+	 * @param id 应用标识
+	 * @return 已授权工具、资源及最近调用
+	 */
+	MachineMcpDTO machineMcp(UserDataScopeDTO scope, String id);
+
+	/**
+	 * @param actor 管理员身份
+	 * @param scope 应用可见范围
+	 * @param id 应用标识
+	 * @param version 凭据版本
+	 * @param tools 工具清单
+	 * @param resources 资源清单
+	 */
+	void saveMachineMcp(AuthenticatedIdentity actor, UserDataScopeDTO scope, String id, long version, Set<String> tools,
+			Set<String> resources);
+
+	/**
+	 * @param identity 已认证的个人或应用凭据
+	 * @param actor 实际服务主体
+	 * @param tool 工具名
+	 * @param status 执行状态
+	 * @param durationMs 耗时毫秒
+	 */
+	void recordMcpCall(CredentialIdentityDTO identity, AuthenticatedIdentity actor, String tool, String status,
+			long durationMs);
 
 	/**
 	 * 分页读取安全元数据，个人令牌仅限本人。
@@ -123,5 +152,14 @@ public interface CredentialService {
 	 * @param actor 当前已验证身份
 	 */
 	void recordUse(CredentialIdentityDTO credential, AuthenticatedIdentity actor);
+
+	/**
+	 * 确认前锁定本人的原始令牌，重新核实有效期、版本及委派范围。
+	 * @param actor 确认人
+	 * @param id 原个人令牌标识
+	 * @param version 发起确认时的令牌版本
+	 * @param required 本次操作必需的范围
+	 */
+	void requirePersonal(AuthenticatedIdentity actor, String id, long version, Set<String> required);
 
 }

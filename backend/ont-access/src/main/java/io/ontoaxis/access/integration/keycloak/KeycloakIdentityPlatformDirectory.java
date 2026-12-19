@@ -149,7 +149,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	}
 
 	/** 仅向由可信issuer推导的Admin REST发送GET。 */
-	private <T> T read(String path, Class<T> type, Object... parameters) {
+	private <T> T requestDirectoryData(String path, Class<T> type, Object... parameters) {
 		checkDeadline();
 		try {
 			String issuer = issuer();
@@ -185,8 +185,8 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	public AccessPage<DirectoryUser> findUsers(String q, int page, int pageSize) {
 		return budget(() -> {
 			validatePage(q, page, pageSize);
-			User[] users = users(q, (page - 1) * pageSize, pageSize);
-			Long count = read("/users/count?search={q}", Long.class, q);
+			User[] users = searchUserPage(q, (page - 1) * pageSize, pageSize);
+			Long count = requestDirectoryData("/users/count?search={q}", Long.class, q);
 			if (users.length > pageSize || count < 0) {
 				throw unavailable();
 			}
@@ -213,8 +213,9 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	 * @param max 最大返回数量
 	 * @return 用户简要信息
 	 */
-	private User[] users(String q, int first, int max) {
-		return read("/users?search={q}&first={first}&max={max}&briefRepresentation=true", User[].class, q, first, max);
+	private User[] searchUserPage(String q, int first, int max) {
+		return requestDirectoryData("/users?search={q}&first={first}&max={max}&briefRepresentation=true", User[].class,
+				q, first, max);
 	}
 
 	@Override
@@ -225,7 +226,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 			// 群组成员接口没有总数，多取一条判断是否还有下一页。
 			User[] candidates;
 			if (departmentId == null || departmentId.isBlank()) {
-				candidates = users(q, first, pageSize + 1);
+				candidates = searchUserPage(q, first, pageSize + 1);
 			}
 			else {
 				if (!q.isBlank()) {
@@ -263,7 +264,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 				}
 				User[] members = directMembers(groupId, offset, MEMBER_BATCH_SIZE);
 				for (User member : members) {
-					id(member.id());
+					validateDirectoryId(member.id());
 					if (!seen.add(member.id()) || seen.size() <= first) {
 						continue;
 					}
@@ -288,8 +289,8 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	 * @return 当前批次的群组成员
 	 */
 	private User[] directMembers(String departmentId, int first, int max) {
-		User[] members = read("/groups/{id}/members?first={first}&max={max}&briefRepresentation=true", User[].class,
-				departmentId, first, max);
+		User[] members = requestDirectoryData("/groups/{id}/members?first={first}&max={max}&briefRepresentation=true",
+				User[].class, departmentId, first, max);
 		if (members.length > max) {
 			throw unavailable();
 		}
@@ -298,7 +299,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	@Override
 	public Set<String> findDepartmentMemberIds(String departmentId) {
-		id(departmentId);
+		validateDirectoryId(departmentId);
 		return budget(() -> {
 			Set<String> ids = new HashSet<>();
 			// 最后一批须能证明已读完。满页时继续探测，不能把被截断的成员用作授权依据。
@@ -328,8 +329,9 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 		return budget(() -> {
 			validatePage(query, page, pageSize);
 			Set<String> reserved = reservedClients();
-			MachineClient[] clients = read("/clients?clientId={query}&search=true&first={first}&max={max}",
-					MachineClient[].class, query.strip(), (page - 1) * pageSize, pageSize + 1);
+			MachineClient[] clients = requestDirectoryData(
+					"/clients?clientId={query}&search=true&first={first}&max={max}", MachineClient[].class,
+					query.strip(), (page - 1) * pageSize, pageSize + 1);
 			if (clients.length > pageSize + 1)
 				throw unavailable();
 			List<String> ids = Arrays.stream(clients)
@@ -372,16 +374,17 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 			if (!independent(clientId, reservedClients())) {
 				throw new BusinessException(400, "INVALID_MACHINE_CLIENT", "请选择独立的服务客户端");
 			}
-			MachineClient[] clients = read("/clients?clientId={clientId}&max=2", MachineClient[].class, clientId);
+			MachineClient[] clients = requestDirectoryData("/clients?clientId={clientId}&max=2", MachineClient[].class,
+					clientId);
 			if (clients.length != 1 || !clientId.equals(clients[0].clientId()))
 				throw missing();
 			MachineClient client = clients[0];
-			id(client.id());
+			validateDirectoryId(client.id());
 			if (!eligible(client)) {
 				throw new BusinessException(400, "INVALID_MACHINE_CLIENT", "需使用启用服务账号且关闭用户登录流程的独立机密客户端");
 			}
-			User service = read("/clients/{id}/service-account-user", User.class, client.id());
-			id(service.id());
+			User service = requestDirectoryData("/clients/{id}/service-account-user", User.class, client.id());
+			validateDirectoryId(service.id());
 			// 26.8.2 的专用端点通过客户端 UUID 关联用户，响应可能省略 serviceAccountClientId。
 			if (!Boolean.TRUE.equals(service.enabled())
 					|| (service.serviceAccountClientId() != null && !clientId.equals(service.serviceAccountClientId())))
@@ -415,8 +418,8 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	@Override
 	public DirectoryUser getUser(String userId) {
 		return budget(() -> {
-			id(userId);
-			User found = read("/users/{id}", User.class, userId);
+			validateDirectoryId(userId);
+			User found = requestDirectoryData("/users/{id}", User.class, userId);
 			if (!userId.equals(found.id())) {
 				throw unavailable();
 			}
@@ -444,7 +447,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	/** 将必要用户字段投影为公开快照。 */
 	private DirectoryUser user(User user) {
-		id(user.id());
+		validateDirectoryId(user.id());
 		String name = ((user.firstName() == null ? "" : user.firstName()) + " "
 				+ (user.lastName() == null ? "" : user.lastName()))
 			.trim();
@@ -463,8 +466,8 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	 * @return 身份平台群组
 	 */
 	private Group group(String departmentId) {
-		id(departmentId);
-		Group group = read("/groups/{id}", Group.class, departmentId);
+		validateDirectoryId(departmentId);
+		Group group = requestDirectoryData("/groups/{id}", Group.class, departmentId);
 		if (!departmentId.equals(group.id())) {
 			throw unavailable();
 		}
@@ -479,17 +482,19 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	private Group[] children(String parentId) {
 		Group[] groups;
 		if (parentId == null) {
-			groups = read("/groups?first=0&max=501&briefRepresentation=false&populateHierarchy=false", Group[].class);
+			groups = requestDirectoryData("/groups?first=0&max=501&briefRepresentation=false&populateHierarchy=false",
+					Group[].class);
 		}
 		else {
-			id(parentId);
-			groups = read("/groups/{id}/children?first=0&max=501&briefRepresentation=false", Group[].class, parentId);
+			validateDirectoryId(parentId);
+			groups = requestDirectoryData("/groups/{id}/children?first=0&max=501&briefRepresentation=false",
+					Group[].class, parentId);
 		}
 		if (groups.length > 500) {
 			throw limit();
 		}
 		for (Group group : groups) {
-			id(group.id());
+			validateDirectoryId(group.id());
 			if (!Objects.equals(parentId, group.parentId())) {
 				throw unavailable();
 			}
@@ -504,16 +509,18 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	 */
 	private DirectoryDepartment department(Group group) {
 		boolean hasChildren = group.subGroupCount() != null ? group.subGroupCount() > 0
-				: read("/groups/{id}/children?first=0&max=1&briefRepresentation=true", Group[].class,
+				: requestDirectoryData("/groups/{id}/children?first=0&max=1&briefRepresentation=true", Group[].class,
 						group.id()).length > 0;
 		return new DirectoryDepartment(group.id(), group.parentId(), group.name(), group.path(), hasChildren);
 	}
 
 	@Override
 	public List<DirectoryDepartment> findDepartments(String parentId) {
-		return budget(() -> Arrays.stream(children(parentId == null || parentId.isBlank() ? null : parentId))
-			.map(this::department)
-			.toList());
+		return budget(() -> {
+			String parent = parentId == null || parentId.isBlank() ? null : parentId;
+			Group[] groups = children(parent);
+			return Arrays.stream(groups).map(this::department).toList();
+		});
 	}
 
 	@Override
@@ -525,17 +532,18 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 
 	@Override
 	public List<DirectoryDepartment> findUserDepartments(String userId) {
-		id(userId);
+		validateDirectoryId(userId);
 		return budget(() -> {
 			Map<String, DirectoryDepartment> ids = new LinkedHashMap<>();
 			for (int page = 0; page < 20; page++) {
-				Group[] groups = read("/users/{id}/groups?first={first}&max=100&briefRepresentation=false",
-						Group[].class, userId, page * 100);
+				Group[] groups = requestDirectoryData(
+						"/users/{id}/groups?first={first}&max=100&briefRepresentation=false", Group[].class, userId,
+						page * 100);
 				if (groups.length > 100) {
 					throw limit();
 				}
 				for (Group candidate : groups) {
-					id(candidate.id());
+					validateDirectoryId(candidate.id());
 					ids.put(candidate.id(), new DirectoryDepartment(candidate.id(), candidate.parentId(),
 							candidate.name(), candidate.path(), false));
 				}
@@ -579,7 +587,7 @@ public class KeycloakIdentityPlatformDirectory implements IdentityPlatformDirect
 	}
 
 	/** 拒绝路径控制字符和任意URL。 */
-	private void id(String id) {
+	private void validateDirectoryId(String id) {
 		if (!validId(id)) {
 			throw new IllegalArgumentException("身份目录标识不正确");
 		}

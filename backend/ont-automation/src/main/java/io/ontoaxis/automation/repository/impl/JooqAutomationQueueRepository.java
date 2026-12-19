@@ -1,6 +1,8 @@
 package io.ontoaxis.automation.repository.impl;
 
 import java.util.Optional;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 import io.ontoaxis.automation.config.AutomationProperties;
 import io.ontoaxis.automation.dto.AutomationDefinitionDTO;
@@ -8,6 +10,7 @@ import io.ontoaxis.automation.dto.AutomationEventDTO;
 import io.ontoaxis.automation.dto.AutomationProgressDTO;
 import io.ontoaxis.automation.dto.AutomationSubscriptionDTO;
 import io.ontoaxis.automation.dto.AutomationWorkDTO;
+import io.ontoaxis.core.dto.ExecutionParentDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
@@ -77,18 +80,76 @@ public class JooqAutomationQueueRepository extends AbstractJooqRepository {
 			.execute(
 					"""
 							insert into ont_automation_run(id,rule_id,release_no,position_no,event_id,event_version,kind,status,message,
-							    function_status,action_status,notification_status,creator_id,creator,updater_id,updater)
-							select ?,?,?,?,?,?,?,'QUEUED','等待处理',?,?,?,?,?,?,?
+							    function_status,action_status,notification_status,creator_id,creator,updater_id,updater,
+							    source_trace_id,source_span_id)
+							select ?,?,?,?,?,?,?,'QUEUED','等待处理',?,?,?,?,?,?,?,?::uuid,?::uuid
 							where not exists(select 1 from ont_automation_run parent where parent.action_request_id=?)
 							                     and not exists(select 1 from ont_automation_step s where s.effect_id=? and s.kind='ACTION')
-							on conflict(rule_id,event_id,event_version) do nothing
+							on conflict do nothing
 							""",
 					UUID.randomUUID(), this.parseUuid(subscription.id()), subscription.release(), event.position(),
 					this.parseUuid(event.id()), event.version(), event.kind(), step(rule.functionId()),
 					step(rule.actionId()), step(rule.notification()), actor.subject(), actor.recordName(),
-					actor.subject(), actor.recordName(),
+					actor.subject(), actor.recordName(), event.source() == null ? null : event.source().traceId(),
+					event.source() == null ? null : event.source().spanId(),
 					event.actionRequestId() == null ? null : this.parseUuid(event.actionRequestId()),
 					event.actionRequestId() == null ? null : this.parseUuid(event.actionRequestId()));
+	}
+
+	/**
+	 * 在订阅锁内读取上一轮。缺失的基线不是空集合，不能将全量成员误认为新进入。
+	 * @param subscription 当前已锁定订阅
+	 * @return 上次命中的标识和版本
+	 */
+	public Map<String, Long> baseline(AutomationSubscriptionDTO subscription) {
+		var row = requireDslContext().fetchOne(
+				"select members::text from ont_automation_membership where rule_id=? and release_no=?",
+				parseUuid(subscription.id()), subscription.release());
+		if (row == null)
+			throw new BusinessException(409, "AUTOMATION_BASELINE", "缺少当前规则的采样基线，请重新发布");
+		Map<String, Long> result = new LinkedHashMap<>();
+		JSON.readTree(row.get(0, String.class))
+			.properties()
+			.forEach(item -> result.put(item.getKey(), item.getValue().asLong()));
+		return result;
+	}
+
+	/**
+	 * @param subscription 已锁定的订阅及发布版本
+	 * @param members 完整采样，仅含标识及版本
+	 */
+	public void replace(AutomationSubscriptionDTO subscription, Map<String, Long> members) {
+		var actor = subscription.actor();
+		requireDslContext().execute("""
+				insert into ont_automation_membership(rule_id,release_no,members,creator_id,creator,updater_id,updater)
+				values(?,?,?::jsonb,?,?,?,?)
+				on conflict(rule_id) do update set release_no=excluded.release_no,members=excluded.members,
+				    updater_id=excluded.updater_id,updater=excluded.updater,update_time=now()
+				""", parseUuid(subscription.id()), subscription.release(), JSON.writeValueAsString(members),
+				actor.subject(), actor.recordName(), actor.subject(), actor.recordName());
+	}
+
+	/**
+	 * @param subscription 已锁定的订阅及发布版本
+	 * @param minute 计划点
+	 * @param members 本次应处理的成员，入队、基线和游标同时提交
+	 * @return 实际新增运行数
+	 */
+	public int enqueueMembers(AutomationSubscriptionDTO subscription, long minute, Map<String, Long> members) {
+		if (members.isEmpty())
+			return 0;
+		var rule = subscription.definition();
+		var actor = subscription.actor();
+		return requireDslContext().execute(
+				"""
+						insert into ont_automation_run(id,rule_id,release_no,position_no,event_id,event_version,kind,status,message,
+						    function_status,action_status,notification_status,creator_id,creator,updater_id,updater)
+						select gen_random_uuid(),?,?,?,m.key::uuid,m.value::bigint,?,'QUEUED','等待处理',?,?,?,?,?,?,?
+						from jsonb_each_text(?::jsonb) m on conflict do nothing
+						""",
+				parseUuid(subscription.id()), subscription.release(), minute, "SET_" + rule.schedule().memberMode(),
+				step(rule.functionId()), step(rule.actionId()), step(rule.notification()), actor.subject(),
+				actor.recordName(), actor.subject(), actor.recordName(), JSON.writeValueAsString(members));
 	}
 
 	/**
@@ -136,8 +197,11 @@ public class JooqAutomationQueueRepository extends AbstractJooqRepository {
 			return Optional.empty();
 		var run = JooqAutomationRunRepository.map(row);
 		TaskLease lease = new TaskLease(run.id(), run.attempts(), "AUTOMATION", run.ruleId(), actor(row));
+		String traceId = row.get("source_trace_id", String.class);
+		ExecutionParentDTO source = traceId == null ? null
+				: new ExecutionParentDTO(traceId, row.get("source_span_id", String.class));
 		return Optional.of(new AutomationWorkDTO(lease, definition(row), run, row.get("position_no", Long.class),
-				row.get("failures", Integer.class), row.get("action_request_id", String.class)));
+				row.get("failures", Integer.class), row.get("action_request_id", String.class), source));
 	}
 
 	/** 只有仍持有当前租约的执行者可写入步骤结论，返回是否成功。 */

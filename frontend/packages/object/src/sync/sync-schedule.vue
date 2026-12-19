@@ -7,6 +7,7 @@
         <template v-if="schedule">
             <span v-if="schedule.intervalMinutes">
                 每 {{ schedule.intervalMinutes }} 分钟 · V{{ schedule.release }}
+                · 全量
             </span>
             <span v-else>已关闭</span>
             <span v-if="schedule.nextRun">
@@ -41,7 +42,7 @@
             :description="
                 '按对象类型 V' +
                 release +
-                ' 执行全量同步。更改映射后请重新检查计划。'
+                ' 执行全量同步，成功后清空增量进度。更改映射后请重新检查计划。'
             "
             save-text="保存"
             :busy="saving"

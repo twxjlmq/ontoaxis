@@ -38,7 +38,7 @@ public class JooqObjectScheduleRepository extends AbstractJooqRepository {
 	 * @param release 固定的对象类型版本
 	 * @return 当前配置或默认关闭状态
 	 */
-	public ObjectScheduleDTO get(String typeId, long release) {
+	public ObjectScheduleDTO loadSyncSchedule(String typeId, long release) {
 		var row = requireDslContext().fetchOne("""
 				select version,release_no,interval_minutes,next_run,last_result from ont_object_schedule where type_id=?
 				""", parseUuid(typeId));

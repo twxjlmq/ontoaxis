@@ -128,8 +128,9 @@ public class DefaultAuthorizationQueryService implements AuthorizationQueryServi
 	@Transactional(readOnly = true)
 	public PermissionResourceDTO getRoleResource(String resourceId) {
 		RoleDTO role = this.roleRepository.getRoleById(resourceId);
-		Set<String> codes = new HashSet<>(this.permissionRepository
-			.findEnabledPermissionCodes(this.rolePermissionRepository.findRolePermissionCodes(resourceId)));
+		List<String> assigned = this.rolePermissionRepository.findRolePermissionCodes(resourceId);
+		List<String> enabled = this.permissionRepository.findEnabledPermissionCodes(assigned);
+		Set<String> codes = new HashSet<>(enabled);
 		codes.retainAll(this.permissionCatalogService.findDeclaredCodes());
 		return new PermissionResourceDTO(role.id(), role.version(), null, null, role.builtin(), codes, false);
 	}

@@ -5,10 +5,10 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
-import io.ontoaxis.aip.config.ModelConfiguration;
-import io.ontoaxis.aip.dto.SaveLlmProviderDTO;
-import io.ontoaxis.aip.repository.impl.ModelProviderStore;
-import io.ontoaxis.aip.service.impl.ModelRegistry;
+import io.ontoaxis.llm.config.ModelConfiguration;
+import io.ontoaxis.llm.dto.SaveLlmProviderDTO;
+import io.ontoaxis.llm.repository.impl.ModelProviderStore;
+import io.ontoaxis.llm.service.impl.ModelRegistry;
 import io.ontoaxis.core.audit.ResourceAuditService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.CredentialCipher;
@@ -87,7 +87,7 @@ class ModelRegistryIntegrationTest {
 						new SaveLlmProviderDTO("本地", null, "http://localhost:11434", null, false, models, false, 0));
 				assertThat(local.preset()).isNull();
 				assertThat(local.keyConfigured()).isFalse();
-				var connection = registry.get(local.id(), local.version()).connection();
+				var connection = registry.loadProviderVersion(local.id(), local.version()).connection();
 				assertThat(connection.endpoint().toASCIIString())
 					.isEqualTo("http://127.0.0.1:11434/v1/chat/completions");
 				assertThat(connection.apiKey()).isNull();
@@ -129,20 +129,22 @@ class ModelRegistryIntegrationTest {
 				var editor = new AuthenticatedIdentity("issuer", "editor", "tester");
 				var disabled = registry.save(editor, saved.id(),
 						new SaveLlmProviderDTO("示例", "example", endpoint, null, false, models, false, saved.version()));
-				assertThat(registry.get(saved.id(), disabled.version()).connection().apiKey()).isEqualTo("api-fixture");
+				assertThat(registry.loadProviderVersion(saved.id(), disabled.version()).connection().apiKey())
+					.isEqualTo("api-fixture");
 				assertThat(disabled.audit().creatorId()).isEqualTo(admin.subject());
 				assertThat(disabled.audit().updaterId()).isEqualTo(editor.subject());
 				assertThat(disabled.version()).isGreaterThan(saved.version());
-				assertThatThrownBy(() -> registry.get(saved.id(), saved.version()))
+				assertThatThrownBy(() -> registry.loadProviderVersion(saved.id(), saved.version()))
 					.isInstanceOf(BusinessException.class)
 					.hasMessageContaining("变更");
 				var rotated = registry.save(admin, saved.id(), new SaveLlmProviderDTO("示例", null, endpoint, "new-key",
 						false, models, false, disabled.version()));
-				assertThat(registry.get(saved.id(), rotated.version()).connection().apiKey()).isEqualTo("new-key");
+				assertThat(registry.loadProviderVersion(saved.id(), rotated.version()).connection().apiKey())
+					.isEqualTo("new-key");
 				var cleared = registry.save(admin, saved.id(), new SaveLlmProviderDTO("本地", null,
 						"http://localhost:11434", null, true, models, false, rotated.version()));
 				assertThat(cleared.keyConfigured()).isFalse();
-				assertThat(registry.get(saved.id(), cleared.version()).connection().apiKey()).isNull();
+				assertThat(registry.loadProviderVersion(saved.id(), cleared.version()).connection().apiKey()).isNull();
 				registry.remove(admin, cleared.id(), cleared.version());
 				assertThat(registry.list()).isEmpty();
 			});

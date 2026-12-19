@@ -38,7 +38,9 @@
             <ont-icon name="lucide:zap" />
             <span>
                 {{ row.definition.name }}
-                <small>{{ row.definition.description }}</small>
+                <small v-if="!policy.protectedType">
+                    {{ row.definition.description }}
+                </small>
             </span>
             <el-tag effect="plain">{{ effects[row.definition.effect] }}</el-tag>
         </button>
@@ -64,20 +66,28 @@ import {
 } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
 import { useObjectPage } from '../use-object-page'
-import { fetchActions, effects, type Action } from './api'
-const { typeId, forInstance } = defineProps<{
+import { fetchAvailableActions, effects, type Action } from './api'
+import type { ExplorerSchema } from '../explorer/api'
+const { typeId, forInstance, policy } = defineProps<{
     typeId: string
     forInstance: boolean
+    policy: ExplorerSchema
 }>()
 const emit = defineEmits<{ choose: [action: Action] }>()
 const keyword = ref('')
 const { rows, page, total, load, loading, error } = useObjectPage((p, s) =>
-    fetchActions(keyword.value.trim(), p, s, typeId)
+    fetchAvailableActions(keyword.value.trim(), p, s, typeId)
 )
 const items = computed(() =>
     rows.value.filter(
         (r) =>
             r.definition.status !== 'DEPRECATED' &&
+            r.definition.typeId === typeId &&
+            (!policy.protectedType ||
+                (policy.operations.includes(r.definition.effect) &&
+                    r.definition.parameters.every((code) =>
+                        policy.editable.includes(code)
+                    ))) &&
             (!forInstance || r.definition.effect !== 'CREATE')
     )
 )

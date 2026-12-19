@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 
 import io.ontoaxis.core.config.DataReadProperties;
 import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.core.inference.TextModelGateway;
+import io.ontoaxis.llm.service.TextModelGateway;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.dataconnection.dto.QueryResultDTO;
 import io.ontoaxis.dataconnection.dto.RawInputDTO;

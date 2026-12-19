@@ -1,6 +1,8 @@
 package io.ontoaxis.dataset.repository.impl;
 
+import java.util.List;
 import java.util.Optional;
+import io.ontoaxis.core.dto.DatasetQualityEventDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
@@ -36,6 +38,36 @@ public class JooqDatasetPublicationReader extends AbstractJooqRepository impleme
 		if (latest == null || latest < 1)
 			throw new BusinessException(404, "DATASET_MISSING", "请选择可访问的已发布数据集");
 		return latest;
+	}
+
+	@Override
+	public long qualityHead(AuthenticatedIdentity actor, String id) {
+		return requireDslContext().fetchOptional("""
+				select coalesce((select max(r.quality_position) from ont_dataset_run r where r.manifest_id=m.id),0)
+				from ont_dataset_manifest m where m.id=? and m.issuer=? and m.subject=? and not m.deleted
+				""", parseUuid(id), actor.issuer(), actor.subject())
+			.map(row -> row.get(0, Long.class))
+			.orElseThrow(() -> new BusinessException(404, "DATASET_MISSING", "请选择可访问的已发布数据集"));
+	}
+
+	@Override
+	public List<DatasetQualityEventDTO> qualityEvents(AuthenticatedIdentity actor, String id, long after, long through,
+			int limit) {
+		if (after < 0 || through < after || limit < 1)
+			throw new BusinessException(422, "INVALID_QUALITY_RANGE", "质量事件读取范围无效");
+		var events = requireDslContext()
+			.fetch("""
+					select r.quality_position,r.id,r.revision,r.quality_status,r.row_count
+					from ont_dataset_manifest m join ont_dataset_run r on r.manifest_id=m.id
+					where m.id=? and m.issuer=? and m.subject=? and not m.deleted and r.quality_position>? and r.quality_position<=?
+					order by r.quality_position limit ?
+					""",
+					parseUuid(id), actor.issuer(), actor.subject(), after, through, limit)
+			.map(row -> new DatasetQualityEventDTO(row.get(0, Long.class), row.get(1, String.class),
+					row.get(2, Long.class), row.get(3, String.class), row.get(4, Long.class)));
+		if (events.isEmpty())
+			latest(actor, id);
+		return events;
 	}
 
 }

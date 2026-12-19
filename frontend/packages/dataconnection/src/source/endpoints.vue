@@ -76,7 +76,7 @@
                             type="primary"
                             link
                             :disabled="busy"
-                            @click="run(row, 'snapshot')">
+                            @click="executeEndpointAction(row, 'snapshot')">
                             查看 {{ row.recordCount }} 条记录
                         </el-button>
                         <span v-else>{{ row.recordCount }} 条记录</span>
@@ -152,7 +152,7 @@
                             type="primary"
                             link
                             :disabled="busy"
-                            @click="run(row, 'switch')">
+                            @click="executeEndpointAction(row, 'switch')">
                             {{ row.enabled ? '停用' : '启用' }}
                         </el-button>
                         <el-button
@@ -191,7 +191,9 @@
                         : 'lucide:send'
                 "
                 @close="pending = null"
-                @confirm="run(pending.row, pending.action, true)" />
+                @confirm="
+                    executeEndpointAction(pending.row, pending.action, true)
+                " />
             <ont-management-dialog
                 v-if="result"
                 :title="result.title"
@@ -362,7 +364,7 @@ function saved() {
 }
 function request(row: Endpoint, action: 'preview' | 'sync' | 'delete') {
     if (action === 'preview' && row.method === 'GET')
-        return void run(row, action)
+        return void executeEndpointAction(row, action)
     const name = '「' + row.name + '」'
     if (action === 'delete') {
         pending.value = {
@@ -403,7 +405,11 @@ function request(row: Endpoint, action: 'preview' | 'sync' | 'delete') {
         confirm: '确认' + title,
     }
 }
-async function run(row: Endpoint, action: EndpointAction, confirmed = false) {
+async function executeEndpointAction(
+    row: Endpoint,
+    action: EndpointAction,
+    confirmed = false
+) {
     if (busy.value) return
     pending.value = null
     working.value = { row, action }

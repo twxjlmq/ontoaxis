@@ -64,8 +64,11 @@ public class TaskService implements TaskManagementService {
 	@Override
 	@Transactional(readOnly = true)
 	public TaskDTO detail(AuthenticatedIdentity actor, String id) {
-		return view(tasks().findByIdAndIssuerAndSubject(UuidIdentifier.normalize(id), actor.issuer(), actor.subject())
-			.orElseThrow(this::missing), true);
+		TaskRepository repository = tasks();
+		String taskId = UuidIdentifier.normalize(id);
+		OntTask task = repository.findByIdAndIssuerAndSubject(taskId, actor.issuer(), actor.subject())
+			.orElseThrow(this::missing);
+		return view(task, true);
 	}
 
 	@Override

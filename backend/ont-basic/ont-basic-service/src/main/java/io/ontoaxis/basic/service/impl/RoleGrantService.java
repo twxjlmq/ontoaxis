@@ -3,6 +3,7 @@ package io.ontoaxis.basic.service.impl;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.ontoaxis.basic.dto.RoleGrantDTO;
 import io.ontoaxis.basic.repository.RoleGroupRepository;
@@ -54,8 +55,15 @@ class RoleGrantService implements AuthorizationDataProvider {
 
 	@Override
 	public EffectiveAuthorizationDTO loadAuthorization(AuthenticatedIdentity identity) {
-		return this.authorizationQueryService.loadAuthorization(identity,
-				findGroupIds(identity.issuer(), identity.subject()));
+		Set<String> groupIds = findGroupIds(identity.issuer(), identity.subject());
+		return this.authorizationQueryService.loadAuthorization(identity, groupIds);
+	}
+
+	@Override
+	public Set<String> effectiveRoleIds(AuthenticatedIdentity identity) {
+		return findGrants(identity.issuer(), identity.subject()).stream()
+			.map(RoleGrantDTO::roleId)
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	/**
@@ -65,7 +73,8 @@ class RoleGrantService implements AuthorizationDataProvider {
 	 * @return 有效角色及授予来源
 	 */
 	List<RoleGrantDTO> findGrants(String issuer, String subject) {
-		return this.subjectRoleRepository.findGrants(issuer, subject, findGroupIds(issuer, subject));
+		Set<String> groupIds = findGroupIds(issuer, subject);
+		return this.subjectRoleRepository.findGrants(issuer, subject, groupIds);
 	}
 
 	/**

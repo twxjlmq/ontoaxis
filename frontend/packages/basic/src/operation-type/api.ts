@@ -24,34 +24,30 @@ function parseOperationType(value: unknown): OperationType {
     }
 }
 export async function fetchOperationTypes(query: string, page: number) {
-    const data = record(
-        await requestJson(
-            `/api/system/operation-type/list?query=${encodeURIComponent(query)}&page=${page}&pageSize=20`
-        )
+    const response = await requestJson(
+        `/api/system/operation-type/list?query=${encodeURIComponent(query)}&page=${page}&pageSize=20`
     )
+    const data = record(response)
     return {
         items: list(data.items, parseOperationType),
         total: integer(data.total),
     }
 }
 export async function fetchOperationTypeOptions() {
-    return list(
-        await requestJson('/api/system/operation-type/options'),
-        parseOperationType
-    )
+    const response = await requestJson('/api/system/operation-type/options')
+    return list(response, parseOperationType)
 }
 export async function saveOperationType(
     id: string | null,
     body: OperationTypeInput
 ) {
-    return parseOperationType(
-        await requestJson(
-            id
-                ? `/api/system/operation-type/${encodeURIComponent(id)}/update`
-                : '/api/system/operation-type/create',
-            body
-        )
+    const response = await requestJson(
+        id
+            ? `/api/system/operation-type/${encodeURIComponent(id)}/update`
+            : '/api/system/operation-type/create',
+        body
     )
+    return parseOperationType(response)
 }
 export async function deleteOperationType(id: string) {
     await requestJson(

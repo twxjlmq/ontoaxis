@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 /**
  * 汇总已装配 HTTP 契约，统一文档分组、安全说明和错误响应，不实现鉴权。
  * <p>
- * Controller 声明操作，VO 声明结构；文档仍经过最终应用的登录安全链。MCP 和 CLI 本次不装配。
+ * Controller 声明操作，VO 声明结构；文档仍经过最终应用的登录安全链。MCP 工具单独装配，不从 OpenAPI 自动导出。
  * </p>
  *
  * @author 乌草坡
@@ -36,6 +36,23 @@ import org.springframework.web.bind.annotation.PostMapping;
  */
 @Configuration(proxyBeanMethods = false)
 public class OpenApiConfiguration {
+
+	/** 失效的个人分析视图只返回本人命名和删除标识，查询引用允许为空。 */
+	@Bean
+	GlobalOpenApiCustomizer nullableGraphView() {
+		return api -> {
+			Schema<?> view = api.getComponents().getSchemas().get("GraphViewVO");
+			if (view == null)
+				return;
+			var query = new io.swagger.v3.oas.models.media.ComposedSchema();
+			query.addOneOfItem(new Schema<>().$ref("#/components/schemas/GraphQueryVO"));
+			var empty = new Schema<>();
+			empty.setTypes(new java.util.LinkedHashSet<>(List.of("null")));
+			query.addOneOfItem(empty);
+			query.setDescription("已授权的查询条件，失效视图为空");
+			view.addProperty("query", query);
+		};
+	}
 
 	/** Java 的二维集合泛型不携带单元格可空性，显式保留数据库空值。 */
 	@Bean
@@ -115,8 +132,9 @@ public class OpenApiConfiguration {
 					operation.addExtension("x-additional-permission-codes", dependencies.value());
 			}
 			if (method.hasMethodAnnotation(PostMapping.class)) {
-				operation
-					.setSecurity(List.of(new SecurityRequirement().addList("sessionCookie").addList("csrfHeader")));
+				SecurityRequirement sessionWrite = new SecurityRequirement().addList("sessionCookie")
+					.addList("csrfHeader");
+				operation.setSecurity(List.of(sessionWrite));
 			}
 			if (method.getBeanType().equals(CsrfController.class)) {
 				operation.setSecurity(List.of());

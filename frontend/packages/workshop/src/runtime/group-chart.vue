@@ -24,7 +24,17 @@
                     pathLength="100"
                     :stroke-dasharray="item.percent + ' 100'"
                     :stroke-dashoffset="-item.offset"
-                    :opacity="focus === undefined || focus === i ? 1 : 0.35"
+                    :opacity="
+                        focus !== undefined
+                            ? focus === i
+                                ? 1
+                                : 0.35
+                            : !selection || selection[0] === item.key
+                              ? 1
+                              : 0.35
+                    "
+                    :class="{ 'ont-selectable': selectable }"
+                    @click="select([item.key])"
                     @mouseenter="focus = i"
                     @mouseleave="focus = undefined">
                     <title>
@@ -50,6 +60,14 @@
                 v-for="(item, i) in slices"
                 :key="item.key"
                 tabindex="0"
+                :class="{ 'ont-selectable': selectable }"
+                :role="selectable ? 'button' : undefined"
+                :aria-pressed="
+                    selectable ? selection?.[0] === item.key : undefined
+                "
+                @click="select([item.key])"
+                @keydown.enter.prevent="select([item.key])"
+                @keydown.space.prevent="select([item.key])"
                 @focus="focus = i"
                 @blur="focus = undefined"
                 @mouseenter="focus = i"
@@ -61,106 +79,45 @@
             </li>
         </ul>
     </div>
-    <div
+    <xy-series
         v-else
-        class="ont-xy">
-        <svg
-            :viewBox="'0 0 ' + width + ' 258'"
-            :style="{ minWidth: width + 'px' }"
-            :aria-label="name"
-            role="img">
-            <g
-                v-for="tick in ticks"
-                :key="tick">
-                <text
-                    x="67"
-                    :y="y(tick) + 4"
-                    text-anchor="end">
-                    {{ format.format(tick) }}
-                </text>
-                <line
-                    x1="75"
-                    :x2="width - 8"
-                    :y1="y(tick)"
-                    :y2="y(tick)"
-                    class="ont-grid" />
-            </g>
-            <line
-                x1="75"
-                :x2="width - 8"
-                :y1="y(0)"
-                :y2="y(0)"
-                class="ont-axis" />
-            <polygon
-                v-if="display === 'AREA'"
-                :points="area"
-                fill="var(--el-color-primary)"
-                opacity=".14" />
-            <polyline
-                v-if="display !== 'BAR'"
-                :points="path"
-                fill="none"
-                stroke="var(--el-color-primary)"
-                stroke-width="2.5" />
-            <g
-                v-for="(item, i) in points"
-                :key="item.key"
-                tabindex="0"
-                :aria-label="item.label + ' ' + item.value"
-                class="ont-point"
-                @focus="focus = i"
-                @blur="focus = undefined"
-                @mouseenter="focus = i"
-                @mouseleave="focus = undefined">
-                <rect
-                    :x="x(i) - step / 2"
-                    y="8"
-                    :width="step"
-                    height="230"
-                    :fill="
-                        focus === i
-                            ? 'var(--el-fill-color-light)'
-                            : 'transparent'
-                    "
-                    opacity=".45" />
-                <rect
-                    v-if="display === 'BAR'"
-                    :x="x(i) - bar / 2"
-                    :width="bar"
-                    :y="Math.min(y(0), y(item.n))"
-                    :height="Math.abs(y(item.n) - y(0))"
-                    fill="currentColor"
-                    rx="2" />
-                <circle
-                    v-else
-                    :cx="x(i)"
-                    :cy="y(item.n)"
-                    :r="focus === i ? 6 : 3.5"
-                    fill="currentColor" />
-                <text
-                    :x="x(i)"
-                    y="240"
-                    text-anchor="middle">
-                    {{ short(item.label) }}
-                </text>
-                <title>{{ item.label }} · {{ item.value }}</title>
-            </g>
-        </svg>
-        <div class="ont-caption">
-            {{ points[focus ?? 0]?.label }} · {{ points[focus ?? 0]?.value }}
-        </div>
-    </div>
+        :buckets="buckets"
+        :name="name"
+        :display="display"
+        :color="color"
+        :selection="selection"
+        :selected-layer="selectedLayer"
+        :left-title="leftTitle"
+        :right-title="rightTitle"
+        :left-scale="leftScale"
+        :right-scale="rightScale"
+        :x-type="xType"
+        :selectable="selectable"
+        @select="select" />
 </template>
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue'
+import XySeries from './xy-series.vue'
 import type { Analysis } from '../applications/api'
-import type { Bucket } from './index'
+import type { ChartBucket } from './chart-bucket'
 defineOptions({ name: 'WorkshopGroupChart' })
-const { buckets, display, name } = defineProps<{
-    buckets: Bucket[]
+const { buckets, display, name, selection, selectable } = defineProps<{
+    buckets: ChartBucket[]
+    selectedLayer?: number
+    leftTitle?: string
+    rightTitle?: string
+    leftScale?: Analysis['leftScale']
+    rightScale?: Analysis['rightScale']
+    xType?: string
+    selection?: string[]
+    selectable: boolean
     display: Analysis['display']
     name: string
 }>()
+const emit = defineEmits<{ select: [keys: string[], layer?: number] }>()
+function select(keys: string[], layer?: number) {
+    if (selectable) emit('select', keys, layer)
+}
 const focus = ref<number>()
 watch(
     () => buckets,
@@ -185,7 +142,11 @@ const invalid = computed(() => {
     if (!points.value.length) return '没有可绘制的数值'
     if (
         points.value.some((p) => !Number.isFinite(p.n)) ||
-        !Number.isFinite(total.value)
+        (pie.value && !Number.isFinite(total.value)) ||
+        !Number.isFinite(
+            Math.max(...points.value.map((p) => p.n)) -
+                Math.min(...points.value.map((p) => p.n))
+        )
     )
         return '数值超过绘图范围，请查看数据表'
     if (pie.value && (total.value <= 0 || points.value.some((p) => p.n < 0)))
@@ -213,51 +174,6 @@ function color(i: number) {
         ][i] ?? 'hsl(' + ((i * 137.5) % 360) + ' 57% 49%)'
     )
 }
-const format = new Intl.NumberFormat('zh-CN', {
-    notation: 'compact',
-    maximumSignificantDigits: 4,
-})
-const low = computed(() => Math.min(0, ...points.value.map((p) => p.n)))
-const high = computed(
-    () =>
-        Math.max(0, ...points.value.map((p) => p.n)) || (low.value < 0 ? 0 : 1)
-)
-const ticks = computed(() =>
-    Array.from(
-        { length: 5 },
-        (_, i) => low.value + ((high.value - low.value) * i) / 4
-    )
-)
-const width = computed(() => Math.max(420, 84 + points.value.length * 86))
-const step = computed(
-    () => (width.value - 84) / Math.max(1, points.value.length)
-)
-const bar = computed(() => Math.min(44, step.value * 0.62))
-function x(i: number) {
-    return 75 + step.value * (i + 0.5)
-}
-function y(n: number) {
-    return 216 - (196 * (n - low.value)) / (high.value - low.value)
-}
-function short(s: string) {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(5)
-    return [...s].length > 6 ? [...s].slice(0, 5).join('') + '…' : s
-}
-const path = computed(() =>
-    points.value.map((p, i) => x(i) + ',' + y(p.n)).join(' ')
-)
-const area = computed(
-    () =>
-        x(0) +
-        ',' +
-        y(0) +
-        ' ' +
-        path.value +
-        ' ' +
-        x(points.value.length - 1) +
-        ',' +
-        y(0)
-)
 </script>
 <style scoped>
 .ont-pie {
@@ -311,29 +227,10 @@ li small {
     text-align: right;
     color: var(--el-text-color-secondary);
 }
-.ont-xy {
-    overflow: auto;
+.ont-selectable {
+    cursor: pointer;
 }
-.ont-xy svg {
-    display: block;
-    width: 100%;
-    max-height: 310px;
-}
-.ont-grid {
-    stroke: var(--el-border-color-lighter);
-    stroke-dasharray: 4 3;
-}
-.ont-axis {
-    stroke: var(--el-border-color);
-}
-.ont-point {
-    color: var(--el-color-primary);
-}
-.ont-caption {
-    position: sticky;
-    left: 0;
-    text-align: center;
-    overflow-wrap: anywhere;
-    font-size: 13px;
+li[aria-pressed='true'] {
+    background: var(--el-color-primary-light-9);
 }
 </style>

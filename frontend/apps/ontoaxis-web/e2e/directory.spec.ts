@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures/browser'
 import { mockWorkspace } from './fixtures/workspace'
 import { configurationWorkspace } from './fixtures/configuration'
 test('目录按部门浏览、查看授权来源与暂停本地访问', async ({ page }) => {

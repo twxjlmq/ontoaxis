@@ -78,9 +78,9 @@ final class ExpressionSql {
 		Value c = compile(args.getLast(), depth + 1);
 		return switch (op) {
 			case "IF" -> conditional("if", a.condition(), b, c);
-			case "REPLACE" -> text(call("replace", a.text(), b.text(), c.text()));
-			case "SUBSTR" -> text(call("substr", a.text(), b.integer(), c.integer()));
-			case "SPLIT_PART" -> text(call("split_part", a.text(), b.text(), c.integer()));
+			case "REPLACE" -> text(sqlFunction("replace", a.text(), b.text(), c.text()));
+			case "SUBSTR" -> text(sqlFunction("substr", a.text(), b.integer(), c.integer()));
+			case "SPLIT_PART" -> text(sqlFunction("split_part", a.text(), b.text(), c.integer()));
 			default -> throw invalid("不支持该三元表达式");
 		};
 	}
@@ -135,16 +135,16 @@ final class ExpressionSql {
 	 */
 	private static Value unary(String op, Value a) {
 		return switch (op) {
-			case "TRIM", "LOWER", "UPPER" -> text(call(op, a.text()));
-			case "LENGTH" -> new Value(call("length", a.text()), "bigint");
-			case "ABS", "ROUND", "FLOOR", "CEIL" -> new Value(call(op, a.number()), "double");
-			case "YEAR", "MONTH", "DAY" -> new Value(call(op, a.date()), "bigint");
+			case "TRIM", "LOWER", "UPPER" -> text(sqlFunction(op, a.text()));
+			case "LENGTH" -> new Value(sqlFunction("length", a.text()), "bigint");
+			case "ABS", "ROUND", "FLOOR", "CEIL" -> new Value(sqlFunction(op, a.number()), "double");
+			case "YEAR", "MONTH", "DAY" -> new Value(sqlFunction(op, a.date()), "bigint");
 			case "NOT" -> bool("NOT " + a.condition());
 			case "IS_NULL" -> bool(a.sql + " IS NULL");
 			case "NOT_NULL" -> bool(a.sql + " IS NOT NULL");
 			case "ARRAY_LENGTH" -> {
 				a.elementType();
-				yield new Value(call("cardinality", a.sql), "bigint");
+				yield new Value(sqlFunction("cardinality", a.sql), "bigint");
 			}
 			case "VARCHAR" -> text(a.sql);
 			case "BOOLEAN_CAST" -> a.cast("boolean");
@@ -178,15 +178,16 @@ final class ExpressionSql {
 			case "ARRAY_CONCAT" -> {
 				if (!a.elementType().equals(b.elementType()))
 					throw invalid("两个数组的元素类型必须一致");
-				yield new Value(call("concat", a.sql, b.sql), a.type);
+				yield new Value(sqlFunction("concat", a.sql, b.sql), a.type);
 			}
-			case "CONCAT" -> text(call("concat", a.text(), b.text()));
-			case "REGEXP_EXTRACT" -> text(call("regexp_extract", a.text(), b.text()));
+			case "CONCAT" -> text(sqlFunction("concat", a.text(), b.text()));
+			case "REGEXP_EXTRACT" -> text(sqlFunction("regexp_extract", a.text(), b.text()));
 			case "COALESCE" -> conditional("coalesce", null, a, b);
-			case "CONTAINS" -> bool(call("strpos", a.text(), b.text()) + " > 0");
+			case "CONTAINS" -> bool(sqlFunction("strpos", a.text(), b.text()) + " > 0");
 			case "AND", "OR" -> bool(a.condition() + " " + op + " " + b.condition());
 			case "MOD", "POWER" -> new Value(
-					call(op, a.number(), "MOD".equals(op) ? call("nullif", b.number(), "0") : b.number()), "double");
+					sqlFunction(op, a.number(), "MOD".equals(op) ? sqlFunction("nullif", b.number(), "0") : b.number()),
+					"double");
 			case "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE" -> {
 				String sign = switch (op) {
 					case "ADD" -> "+";
@@ -194,19 +195,19 @@ final class ExpressionSql {
 					case "MULTIPLY" -> "*";
 					default -> "/";
 				};
-				String divisor = "DIVIDE".equals(op) ? call("nullif", b.number(), "0") : b.number();
+				String divisor = "DIVIDE".equals(op) ? sqlFunction("nullif", b.number(), "0") : b.number();
 				yield new Value("(" + a.number() + " " + sign + " " + divisor + ")", "double");
 			}
-			case "DATE_ADD" -> new Value(call("date_add", "'day'", a.integer(), b.date()), b.type);
-			case "DATE_DIFF" -> new Value(call("date_diff", "'day'", a.date(), b.date()), "bigint");
-			case "DATE_FORMAT" -> text(call("date_format", a.date(), b.text()));
+			case "DATE_ADD" -> new Value(sqlFunction("date_add", "'day'", a.integer(), b.date()), b.type);
+			case "DATE_DIFF" -> new Value(sqlFunction("date_diff", "'day'", a.date(), b.date()), "bigint");
+			case "DATE_FORMAT" -> text(sqlFunction("date_format", a.date(), b.text()));
 			case "AT_TIME_ZONE" -> {
-				String utc = call("with_timezone", castSql(a.date(), "timestamp(3)"), "'UTC'");
-				yield new Value(castSql(call("at_timezone", utc, b.text()), "timestamp(3)"), "timestamp(3)");
+				String utc = sqlFunction("with_timezone", castSql(a.date(), "timestamp(3)"), "'UTC'");
+				yield new Value(castSql(sqlFunction("at_timezone", utc, b.text()), "timestamp(3)"), "timestamp(3)");
 			}
-			case "JSON_VALUE" -> text(call("json_extract_scalar", a.text(), b.text()));
-			case "ELEMENT_AT" -> new Value(call("element_at", a.sql, b.integer()), a.elementType());
-			case "SPLIT" -> new Value(call("split", a.text(), b.text()), "array(varchar)");
+			case "JSON_VALUE" -> text(sqlFunction("json_extract_scalar", a.text(), b.text()));
+			case "ELEMENT_AT" -> new Value(sqlFunction("element_at", a.sql, b.integer()), a.elementType());
+			case "SPLIT" -> new Value(sqlFunction("split", a.text(), b.text()), "array(varchar)");
 			default -> throw invalid("不支持该二元表达式");
 		};
 	}
@@ -221,7 +222,7 @@ final class ExpressionSql {
 	 */
 	private static Value conditional(String op, String condition, Value a, Value b) {
 		String type = commonType(a, b);
-		String sql = condition == null ? call(op, a.sql, b.sql) : call(op, condition, a.sql, b.sql);
+		String sql = condition == null ? sqlFunction(op, a.sql, b.sql) : sqlFunction(op, condition, a.sql, b.sql);
 		return new Value(castSql(sql, type), type);
 	}
 
@@ -275,7 +276,7 @@ final class ExpressionSql {
 	 * @param arguments 已编译的参数片段
 	 * @return 单个函数调用的 SQL
 	 */
-	private static String call(String name, String... arguments) {
+	private static String sqlFunction(String name, String... arguments) {
 		return name + "(" + String.join(", ", arguments) + ")";
 	}
 

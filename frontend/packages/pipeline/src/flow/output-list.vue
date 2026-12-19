@@ -38,9 +38,9 @@ const { id, outputId } = defineProps<{
 }>()
 const emit = defineEmits<{ open: [id: string] }>()
 const rows = ref<Awaited<ReturnType<typeof fetchOutputs>>>([])
-const { loading, error, run } = useFlowRequest()
+const { loading, error, requestLatest } = useFlowRequest()
 async function load() {
-    const values = await run((signal) => fetchOutputs(id, signal))
+    const values = await requestLatest((signal) => fetchOutputs(id, signal))
     if (!values) return
     rows.value = outputId
         ? values.filter((item) => item.outputId === outputId)

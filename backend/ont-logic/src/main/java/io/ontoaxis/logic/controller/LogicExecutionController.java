@@ -5,6 +5,7 @@ import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.logic.dto.LogicResultDTO;
 import io.ontoaxis.logic.dto.LogicRunDTO;
 import io.ontoaxis.logic.enums.LogicCaller;
 import io.ontoaxis.logic.service.impl.DefaultFunctionRegistry;
@@ -68,9 +69,11 @@ public class LogicExecutionController {
 	@PermissionDependencies("logic:function:read")
 	public DataResponse<LogicResultVO> preview(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody LogicPreviewVO body) {
-		return DataResponse.success(LogicResultVO
-			.from(this.defaultFunctionRegistry.preview(this.currentIdentityProvider.getCurrentIdentity(), id,
-					body.version(), body.definition().toDTO(), body.inputs())));
+		LogicResultDTO logicResult = this.defaultFunctionRegistry.preview(
+				this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO(),
+				body.inputs());
+		LogicResultVO response = LogicResultVO.from(logicResult);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -84,8 +87,10 @@ public class LogicExecutionController {
 	@PermissionDependencies("logic:function:read")
 	public DataResponse<LogicResultVO> test(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody LogicTestRequestVO body) {
-		return DataResponse.success(LogicResultVO.from(this.defaultFunctionRegistry
-			.test(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO())));
+		LogicResultDTO logicResult = this.defaultFunctionRegistry
+			.test(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO());
+		LogicResultVO response = LogicResultVO.from(logicResult);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -99,9 +104,11 @@ public class LogicExecutionController {
 	@PermissionDependencies("logic:function:read")
 	public DataResponse<LogicResultVO> execute(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody LogicExecuteVO body) {
-		return DataResponse.success(LogicResultVO
-			.from(this.defaultFunctionRegistry.execute(this.currentIdentityProvider.getCurrentIdentity(), id,
-					body.release(), body.inputs(), LogicCaller.LOGIC)));
+		LogicResultDTO logicResult = this.defaultFunctionRegistry.execute(
+				this.currentIdentityProvider.getCurrentIdentity(), id, body.release(), body.inputs(),
+				LogicCaller.LOGIC);
+		LogicResultVO response = LogicResultVO.from(logicResult);
+		return DataResponse.success(response);
 	}
 
 	/**

@@ -56,11 +56,14 @@ export async function listVersions(
     const query = params(target)
     query.set('page', String(page))
     query.set('pageSize', String(versionPageSize))
-    const result = record(
-        await requestJson(root(target) + '/list?' + query, undefined, {
+    const response = await requestJson(
+        root(target) + '/list?' + query,
+        undefined,
+        {
             signal,
-        })
+        }
     )
+    const result = record(response)
     return {
         items: list(result.items, parseVersion),
         total: integer(result.total),

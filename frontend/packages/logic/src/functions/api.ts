@@ -1,5 +1,5 @@
 import type { components } from '@ontoaxis/contract/management'
-import { types, operators } from './operators'
+import { types, inputTypes, constants, operators } from './operators'
 import {
     requestJson,
     list,
@@ -52,66 +52,63 @@ function parseOption<T extends string>(
     if (!Object.hasOwn(options, key)) throw new Error('Invalid Logic option')
     return key as T
 }
-const kinds = { ...types, REF: '引用' }
+const kinds = { ...constants, REF: '引用' }
 function detail(value: unknown): Detail {
-    const r = record(value),
-        d = record(r.definition)
+    const r = record(value)
     return {
         summary: summary(r.summary),
-        definition: {
-            code: string(d.code),
-            name: string(d.name),
-            description: string(d.description),
-            inputs: list(d.inputs, (v) => {
-                const p = record(v)
-                return {
-                    name: string(p.name),
-                    type: parseOption<Definition['outputType']>(p.type, types),
-                    description: string(p.description),
-                }
-            }),
-            blocks: list(d.blocks, (v) => {
-                const p = record(v)
-                return {
-                    name: string(p.name),
-                    operator: parseOption<Block['operator']>(
-                        p.operator,
-                        operators
-                    ),
-                    arguments: list(p.arguments, (item) => {
-                        const arg = record(item)
-                        return {
-                            kind: parseOption<Argument['kind']>(
-                                arg.kind,
-                                kinds
-                            ),
-                            value: string(arg.value),
-                        }
-                    }),
-                }
-            }),
-            outputType: parseOption<Definition['outputType']>(
-                d.outputType,
-                types
-            ),
-            tests: list(d.tests, (v) => {
-                const p = record(v)
-                return {
-                    name: string(p.name),
-                    expected: string(p.expected),
-                    inputs: Object.fromEntries(
-                        Object.entries(record(p.inputs)).map(([k, w]) => [
-                            k,
-                            string(w),
-                        ])
-                    ),
-                }
-            }),
-        },
+        definition: parseDefinition(r.definition),
     }
 }
 
-function run(value: unknown): Run {
+/** 助手建议和已保存函数使用同一套定义校验规则。 */
+export function parseDefinition(value: unknown): Definition {
+    const d = record(value)
+    return {
+        code: string(d.code),
+        name: string(d.name),
+        description: string(d.description),
+        inputs: list(d.inputs, (v) => {
+            const p = record(v)
+            return {
+                name: string(p.name),
+                type: parseOption(p.type, inputTypes),
+                typeId: p.typeId == null ? undefined : string(p.typeId),
+                description: string(p.description),
+            }
+        }),
+        blocks: list(d.blocks, (v) => {
+            const p = record(v)
+            return {
+                name: string(p.name),
+                operator: parseOption<Block['operator']>(p.operator, operators),
+                arguments: list(p.arguments, (item) => {
+                    const arg = record(item)
+                    return {
+                        kind: parseOption<Argument['kind']>(arg.kind, kinds),
+                        value: string(arg.value),
+                    }
+                }),
+            }
+        }),
+        outputType: parseOption<Definition['outputType']>(d.outputType, types),
+        tests: list(d.tests, (v) => {
+            const p = record(v)
+            return {
+                name: string(p.name),
+                expected: string(p.expected),
+                inputs: Object.fromEntries(
+                    Object.entries(record(p.inputs)).map(([k, w]) => [
+                        k,
+                        string(w),
+                    ])
+                ),
+            }
+        }),
+    }
+}
+
+function parseFunctionRun(value: unknown): Run {
     const r = record(value)
     return {
         id: string(r.id),
@@ -130,7 +127,7 @@ function run(value: unknown): Run {
 function result(value: unknown): Result {
     const r = record(value)
     return {
-        run: run(r.run),
+        run: parseFunctionRun(r.run),
         value: string(r.value),
         steps: list(r.steps, (v) => {
             const p = record(v)
@@ -162,9 +159,10 @@ async function fetchPage<T>(
 ) {
     const params = new URLSearchParams({ page: String(page), pageSize: '20' })
     if (query) params.set('query', query)
-    const r = record(
-        await requestJson(url + '?' + params, undefined, { signal })
-    )
+    const response = await requestJson(url + '?' + params, undefined, {
+        signal,
+    })
+    const r = record(response)
     return { items: list(r.items, parse), total: integer(r.total) }
 }
 
@@ -176,38 +174,35 @@ export function fetchFunctions(
     return fetchPage(base + '/list', page, signal, summary, query)
 }
 export function fetchRuns(id: string, page: number, signal: AbortSignal) {
-    return fetchPage(endpoint(id) + '/runs', page, signal, run)
+    return fetchPage(endpoint(id) + '/runs', page, signal, parseFunctionRun)
 }
 export async function fetchFunction(
     id: string,
     release: number,
     signal: AbortSignal
 ) {
-    return detail(
-        await requestJson(
-            endpoint(id) + '/detail?release=' + release,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        endpoint(id) + '/detail?release=' + release,
+        undefined,
+        { signal }
     )
+    return detail(response)
 }
 export async function saveFunction(definition: Definition, current?: Summary) {
-    return detail(
-        await requestJson(
-            current ? endpoint(current.id) + '/update' : base + '/create',
-            {
-                version: current?.version ?? 0,
-                definition,
-            } satisfies Schema['LogicWriteVO']
-        )
+    const response = await requestJson(
+        current ? endpoint(current.id) + '/update' : base + '/create',
+        {
+            version: current?.version ?? 0,
+            definition,
+        } satisfies Schema['LogicWriteVO']
     )
+    return detail(response)
 }
 export async function publishFunction(current: Summary) {
-    return detail(
-        await requestJson(endpoint(current.id) + '/publish', {
-            version: current.version,
-        } satisfies Schema['LogicVersionVO'])
-    )
+    const response = await requestJson(endpoint(current.id) + '/publish', {
+        version: current.version,
+    } satisfies Schema['LogicVersionVO'])
+    return detail(response)
 }
 export function deleteFunction(current: Summary) {
     return requestJson(endpoint(current.id) + '/delete', {
@@ -233,5 +228,6 @@ export async function evaluate(
                     definition,
                     inputs,
                 } satisfies Schema['LogicPreviewVO'])
-    return result(await requestJson(endpoint(current.id) + '/' + mode, body))
+    const response = await requestJson(endpoint(current.id) + '/' + mode, body)
+    return result(response)
 }

@@ -1,6 +1,7 @@
 package io.ontoaxis.workshop.service.impl;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -54,6 +55,9 @@ abstract class WorkshopDefinitionValidator {
 					throw invalid("应用组件总数不能超过 100 个");
 				for (WorkshopWidgetDTO widget : section.widgets()) {
 					register(ids, widget.id());
+					if (!widget.resultVariable().isEmpty() && !"FUNCTION".equals(widget.kind())
+							&& !"AGENT".equals(widget.kind()))
+						throw invalid("只有函数和助手组件可以将结果写入变量");
 					if (new HashSet<>(widget.fields()).size() != widget.fields().size())
 						throw invalid("组件字段不能重复");
 				}
@@ -75,6 +79,19 @@ abstract class WorkshopDefinitionValidator {
 	 * @param variable 初始值和对象集合类型不能混用
 	 */
 	private static void validateVariable(WorkshopVariableDTO variable) {
+		if (variable.savedSetId().isEmpty() != (variable.savedSetVersion() == null) || (!variable.savedSetId().isEmpty()
+				&& (!"OBJECT_SET".equals(variable.kind()) || variable.transform() != null
+						|| variable.savedSetVersion() < 1 || variable.typeId().isBlank())))
+			throw invalid("请为基础对象集合选择匹配的固定版本");
+		if (WorkshopVariableKind.STRING_ARRAY.name().equals(variable.kind())) {
+			if (!variable.value().isEmpty() || !variable.typeId().isEmpty() || variable.transform() != null)
+				throw invalid("字符串数组只允许配置数组初始值");
+			if (variable.values() != null)
+				validateOptions(variable.values(), 256);
+			return;
+		}
+		if (variable.values() != null)
+			throw invalid("仅字符串数组允许配置数组初始值");
 		if (WorkshopVariableKind.OBJECT_SET.name().equals(variable.kind())) {
 			if (!variable.value().isEmpty())
 				throw invalid("对象集合变量不能保存对象数据");
@@ -90,6 +107,21 @@ abstract class WorkshopDefinitionValidator {
 			throw invalid("布尔变量初始值必须为 true 或 false");
 		if (WorkshopVariableKind.NUMBER.name().equals(variable.kind()) && !NUMBER.matcher(value).matches())
 			throw invalid("数字变量初始值应为十进制数");
+	}
+
+	/**
+	 * 统一限制固定选项和数组项，避免仅靠首尾空白区分同名选项。
+	 * @param options 未规范化的选项
+	 * @param length 允许的单项最大长度
+	 */
+	static void validateOptions(List<String> options, int length) {
+		if (options.size() > 100)
+			throw invalid("字符串选项最多 100 项");
+		Set<String> unique = new HashSet<>();
+		for (String option : options) {
+			if (option.isBlank() || option.length() > length || !unique.add(option.strip()))
+				throw invalid("请检查字符串选项的长度、空值与重复项");
+		}
 	}
 
 	/**

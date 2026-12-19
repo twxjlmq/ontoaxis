@@ -162,6 +162,10 @@ class WorkshopInteractionTest {
 	void restrictsFunctionInputs() {
 		var vars = List.of(flag, opposite);
 		reject(definition(vars, section("fold", "", function("opposite"))));
+		var writer = new WorkshopWidgetDTO("writer", "写入", "FUNCTION", "", List.of(), "", "ref", 1, Map.of(), List.of(),
+				null, List.of(), null, "", "flag");
+		WorkshopDefinitionValidator.validate(definition(vars, section("fold", "", writer)));
+		reject(definition(vars, section("fold", "", writer, function("flag"))));
 		reject(definition(vars,
 				section("fold", "", function("flag"), button(new WorkshopEventDTO("RESET", "flag", "", "")))));
 		reject(definition(vars, new WorkshopSectionDTO("fold", "容器", 1, List.of(function("flag")),
@@ -175,7 +179,9 @@ class WorkshopInteractionTest {
 	void requiresButtonEventsAtPublication() {
 		var actor = new AuthenticatedIdentity("issuer", "owner", "所有人");
 		var bindings = new WorkshopBindingService(mock(ObjectEventFeed.class), mock(WorkshopAccess.class),
-				mock(FunctionRegistry.class), mock(ActionExecutionService.class));
+				mock(FunctionRegistry.class), mock(ActionExecutionService.class),
+				mock(io.ontoaxis.object.service.SavedObjectSetReader.class),
+				mock(io.ontoaxis.workshop.service.AgentReader.class));
 		var draft = definition(List.of(), section("bar", "", button()));
 		WorkshopDefinitionValidator.validate(draft);
 		assertThatThrownBy(() -> bindings.validate(actor, draft)).isInstanceOf(BusinessException.class)

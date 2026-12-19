@@ -80,7 +80,7 @@
                         </el-button>
                         <el-button
                             :disabled="busy || !dirty"
-                            @click="save">
+                            @click="saveFlowDraft">
                             <template #icon>
                                 <ont-icon
                                     :name="
@@ -96,7 +96,7 @@
                         title="检查管道"
                         aria-label="检查管道"
                         :disabled="busy || !view.nodes.length"
-                        @click="run(false)">
+                        @click="previewFlow(false)">
                         <template #icon>
                             <ont-icon name="lucide:shield-check" />
                         </template>
@@ -173,7 +173,7 @@
                         :editable="editable"
                         :can-add-input="canAdd('SOURCE')"
                         :box-select="boxSelect"
-                        @change="change"
+                        @change="replaceFlowNodes"
                         @select="select"
                         @group="selectGroup"
                         @add="add('SOURCE')"
@@ -399,7 +399,7 @@
                             current &&
                             (current.label || meta(current.kind).name)
                         "
-                        @run="run($event, current)"
+                        @run="previewFlow($event, current)"
                         @cancel="cancelPreview">
                         <el-select
                             v-if="!current && outputs.length > 1"
@@ -628,7 +628,7 @@ const {
 const {
     loading,
     error: loadError,
-    run: request,
+    requestLatest: request,
     cancel: cancelLoad,
 } = useFlowRequest()
 const loadTitle = ref('')
@@ -682,7 +682,7 @@ const boardNodes = computed(() => {
 function applyBoard(rule: Rule) {
     if (!editable.value || !canReadSource.value || rule.id !== board.value?.id)
         return
-    change(replaceRule(boardNodes.value, rule))
+    replaceFlowNodes(replaceRule(boardNodes.value, rule))
     board.value = undefined
     select(rule.id)
 }
@@ -759,7 +759,7 @@ function toggle(value: 'details' | 'outputs') {
     panel.value = value
 }
 async function arrange() {
-    change(layoutRules(draft.value.nodes))
+    replaceFlowNodes(layoutRules(draft.value.nodes))
     await nextTick()
     canvas.value?.fit()
 }
@@ -813,13 +813,13 @@ function info(values: Partial<Flow>) {
     draft.value = { ...draft.value, ...values }
     message.value = ''
 }
-function change(nodes: Rule[]) {
+function replaceFlowNodes(nodes: Rule[]) {
     if (!editable.value) return
     info({ nodes })
     clearPreview()
 }
 function edit(rule: Rule) {
-    change(replaceRule(draft.value.nodes, rule))
+    replaceFlowNodes(replaceRule(draft.value.nodes, rule))
 }
 function canAdd(kind: string) {
     const nodes = draft.value.nodes
@@ -875,12 +875,12 @@ function add(kind: string, position?: { x: number; y: number }) {
             number++
         node.label = prefix + ' ' + number
     }
-    change([...draft.value.nodes, node])
+    replaceFlowNodes([...draft.value.nodes, node])
     select(node.id)
 }
 function remove() {
     const removed = new Set([...group.value, selected.value])
-    change(
+    replaceFlowNodes(
         draft.value.nodes
             .filter((n) => !removed.has(n.id))
             .map((n) => ({
@@ -934,7 +934,7 @@ function shortcut(event: KeyboardEvent) {
             return
         }
         const clones = copyRules(nodes, copied)
-        change([...nodes, ...clones])
+        replaceFlowNodes([...nodes, ...clones])
         selectGroup(clones.map((n) => n.id))
     } else if (key === 'z') {
         event.preventDefault()
@@ -990,7 +990,7 @@ function validate(nodes: Rule[]) {
     }
     return true
 }
-async function run(execute: boolean, rule?: Rule) {
+async function previewFlow(execute: boolean, rule?: Rule) {
     const { id, nodes } = view.value
     if (busy.value || !canReadSource.value || (execute && !canRun.value)) return
     if (usesModel(nodes, rule) && !canUseModel.value)
@@ -1021,7 +1021,7 @@ async function run(execute: boolean, rule?: Rule) {
     }
     if (data && !execute && !rule) checked.value = !data.issues.length
 }
-async function save() {
+async function saveFlowDraft() {
     if (!draft.value.name.trim()) {
         select('')
         warn('请填写管道名称。')

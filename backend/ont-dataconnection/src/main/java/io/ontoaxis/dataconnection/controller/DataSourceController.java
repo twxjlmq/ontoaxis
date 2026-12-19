@@ -169,7 +169,9 @@ public class DataSourceController {
 	@Operation(operationId = "sourceDetail", summary = "查询数据源详情")
 	@RequiresPermission(value = "dataconnection:data-source:read", label = "查看数据源")
 	public DataResponse<DataSourceVO> detail(@Parameter(description = "数据源标识") @PathVariable String id) {
-		return DataResponse.success(DataSourceVO.fromDTO(sources.detail(identities.getCurrentIdentity(), id)));
+		DataSourceDTO dataSource = sources.detail(identities.getCurrentIdentity(), id);
+		DataSourceVO response = DataSourceVO.fromDTO(dataSource);
+		return DataResponse.success(response);
 	}
 
 	/** 只对当前已保存连接产生健康检查记录。 */
@@ -220,8 +222,9 @@ public class DataSourceController {
 	public DataResponse<String> editUsername(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Parameter(description = "预期版本") @RequestParam long version,
 			@Parameter(description = "数据库类型") @RequestParam String connector) {
-		return DataResponse.success(
-				this.dynamicCatalogService.editUsername(this.identities.getCurrentIdentity(), id, version, connector));
+		String username = this.dynamicCatalogService.editUsername(this.identities.getCurrentIdentity(), id, version,
+				connector);
+		return DataResponse.success(username);
 	}
 
 	/** 列出可访问的库即完成真实连通性检查。 */
@@ -257,8 +260,10 @@ public class DataSourceController {
 		if (request.resource() != null) {
 			return saveResource(session, null, 0, request.name(), request.purpose(), request.resource());
 		}
-		return DataResponse.success(DataSourceVO.fromDTO(dynamicCatalogService.create(identities.getCurrentIdentity(),
-				request.name(), request.purpose(), request.connection().toDTO())));
+		DataSourceDTO dataSource = dynamicCatalogService.create(identities.getCurrentIdentity(), request.name(),
+				request.purpose(), request.connection().toDTO());
+		DataSourceVO response = DataSourceVO.fromDTO(dataSource);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -274,8 +279,9 @@ public class DataSourceController {
 	public DataResponse<Integer> testUpdate(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Parameter(description = "预期版本") @RequestParam long version,
 			@Valid @RequestBody DatabaseConnectionVO request) {
-		return DataResponse
-			.success(dynamicCatalogService.testUpdate(identities.getCurrentIdentity(), id, version, request.toDTO()));
+		int schemaCount = this.dynamicCatalogService.testUpdate(this.identities.getCurrentIdentity(), id, version,
+				request.toDTO());
+		return DataResponse.success(schemaCount);
 	}
 
 	/** 修改名称、用途和可选的连接信息。 */
@@ -289,9 +295,11 @@ public class DataSourceController {
 				throw invalidConnection();
 			return saveResource(session, id, request.version(), request.name(), request.purpose(), request.resource());
 		}
-		return DataResponse.success(DataSourceVO.fromDTO(
-				dynamicCatalogService.update(identities.getCurrentIdentity(), id, request.name(), request.purpose(),
-						request.version(), request.connection() == null ? null : request.connection().toDTO())));
+		DataSourceDTO dataSource = dynamicCatalogService.update(identities.getCurrentIdentity(), id, request.name(),
+				request.purpose(), request.version(),
+				request.connection() == null ? null : request.connection().toDTO());
+		DataSourceVO response = DataSourceVO.fromDTO(dataSource);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -331,8 +339,10 @@ public class DataSourceController {
 	@RequiresPermission(value = "dataconnection:data-source:update", label = "修改或启停数据源")
 	public DataResponse<DataSourceVO> switchEnabled(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Valid @RequestBody SwitchDataSourceVO request) {
-		return DataResponse.success(DataSourceVO.fromDTO(this.sources
-			.switchEnabled(this.identities.getCurrentIdentity(), id, request.enabled(), request.version())));
+		DataSourceDTO dataSource = this.sources.switchEnabled(this.identities.getCurrentIdentity(), id,
+				request.enabled(), request.version());
+		DataSourceVO response = DataSourceVO.fromDTO(dataSource);
+		return DataResponse.success(response);
 	}
 
 }

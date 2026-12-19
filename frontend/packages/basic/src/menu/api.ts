@@ -35,27 +35,25 @@ export async function fetchMenus() {
 }
 
 export async function fetchNavigation() {
-    return list(await requestJson('/api/system/navigation/list'), parseMenu)
+    const response = await requestJson('/api/system/navigation/list')
+    return list(response, parseMenu)
 }
 
 export async function fetchPermissionOptions(): Promise<Permission[]> {
-    return list(
-        await requestJson('/api/system/menu/permission-options'),
-        parsePermission
-    )
+    const response = await requestJson('/api/system/menu/permission-options')
+    return list(response, parsePermission)
 }
 export async function saveMenu(
     id: string | null,
     body: components['schemas']['SaveMenuVO']
 ) {
-    return parseMenu(
-        await requestJson(
-            id
-                ? `/api/system/menu/${encodeURIComponent(id)}/update`
-                : '/api/system/menu/create',
-            body
-        )
+    const response = await requestJson(
+        id
+            ? `/api/system/menu/${encodeURIComponent(id)}/update`
+            : '/api/system/menu/create',
+        body
     )
+    return parseMenu(response)
 }
 export async function deleteMenu(value: Menu) {
     await requestJson(
@@ -88,7 +86,8 @@ export function parseMenuType(value: unknown): MenuType {
 }
 
 export async function fetchMenuTypeOptions(): Promise<MenuTypeOption[]> {
-    return list(await requestJson('/api/system/menu/type-options'), (value) => {
+    const response = await requestJson('/api/system/menu/type-options')
+    return list(response, (value) => {
         const option = record(value)
         return {
             value: parseMenuType(option.value),

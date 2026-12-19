@@ -5,6 +5,7 @@ import io.ontoaxis.automation.dto.AutomationProgressDTO;
 import io.ontoaxis.automation.dto.AutomationWorkDTO;
 import io.ontoaxis.automation.service.AutomationService;
 import io.ontoaxis.core.exception.BusinessException;
+import io.ontoaxis.core.trace.ExecutionTracer;
 import io.ontoaxis.core.util.SafeLogger;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +20,8 @@ public class DefaultAutomationService implements AutomationService {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(DefaultAutomationService.class);
 
+	private final ExecutionTracer executionTracer;
+
 	private final AutomationQueueService automationQueueService;
 
 	private final AutomationStepService automationStepService;
@@ -30,7 +33,8 @@ public class DefaultAutomationService implements AutomationService {
 	/** 复用规则预检和效果适配，编排层不持有数据库事务。 */
 	public DefaultAutomationService(AutomationQueueService automationQueueService,
 			AutomationStepService automationStepService, AutomationEffectService automationEffectService,
-			AutomationProperties automationProperties) {
+			AutomationProperties automationProperties, ExecutionTracer executionTracer) {
+		this.executionTracer = executionTracer;
 		this.automationQueueService = automationQueueService;
 		this.automationStepService = automationStepService;
 		this.automationEffectService = automationEffectService;
@@ -57,18 +61,23 @@ public class DefaultAutomationService implements AutomationService {
 			var work = this.automationQueueService.claim().orElse(null);
 			if (work == null)
 				return;
-			execute(work);
+			this.executionTracer.resume(work.lease().owner(), work.run().ruleId(), work.run().release(),
+					work.run().id(), work.source(), () -> {
+						executeAutomation(work);
+						return null;
+					});
 		}
 	}
 
 	/**
 	 * @param work 仅处理本次领取的已提交事件
 	 */
-	private void execute(AutomationWorkDTO work) {
+	private void executeAutomation(AutomationWorkDTO work) {
 		var rule = work.definition();
 		var lease = work.lease();
 		Steps progress = new Steps(work);
 		if (work.failures() >= this.automationProperties.maxAttempts()) {
+			ExecutionTracer.failed("AUTOMATION_ATTEMPTS_EXHAUSTED");
 			LOG.error("自动化中断次数达到上限 runId={} failures={}", lease.id(), work.failures());
 			progress.save("DEAD", "运行多次中断，请核实效果后重试", work.failures(), 0);
 			return;
@@ -142,6 +151,7 @@ public class DefaultAutomationService implements AutomationService {
 			int count = work.failures() + 1;
 			String state = count >= this.automationProperties.maxAttempts() ? "DEAD" : "RETRY";
 			String reason = failure instanceof BusinessException business ? business.code() : "EXECUTION_ERROR";
+			ExecutionTracer.failed(reason);
 			if ("DEAD".equals(state))
 				LOG.error("自动化重试耗尽 ruleId={} runId={} stage={} code={} failures={}", lease.input(), lease.id(), stage,
 						reason, count, failure);
@@ -205,6 +215,8 @@ public class DefaultAutomationService implements AutomationService {
 		boolean save(String status, String message, int failures, int delay) {
 			boolean saved = automationQueueService.checkpoint(this.work.lease(), new AutomationProgressDTO(status,
 					message, this.function, this.action, this.notification, failures, delay));
+			if (!saved)
+				ExecutionTracer.failed("AUTOMATION_LEASE_LOST");
 			if (saved && !"RUNNING".equals(status) && !"PENDING".equals(status))
 				LOG.info("自动化运行结论 ruleId={} runId={} status={}", this.work.run().ruleId(), this.work.run().id(),
 						status);

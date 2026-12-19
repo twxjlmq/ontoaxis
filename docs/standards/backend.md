@@ -18,6 +18,25 @@ Java 格式参考 [Spring Framework 源码规范][spring]，用例、事务、SQ
 - 字段、构造器与主要区块留清晰空行；多行方法签名与方法体之间留空行，格式化保持一致。
 - 字段引用使用 this，方法调用一般省略 this；生产局部变量使用显式类型，测试可一致使用 var。
 
+### 方法调用与回调示例
+
+遵循[调用路径与可读性](design.md#调用路径与可读性)。控制器把业务结果转换为响应时，优先让业务调用独占一条语句。以字典创建为例。
+
+```java
+DictionaryDTO dictionary = this.dictionaryService.create(command.toDTO(), metadata());
+DictionaryVO response = DictionaryVO.fromDTO(dictionary);
+return DataResponse.success(response);
+```
+
+多步骤 lambda 中的对象创建和执行放在预算范围内，保留返回值。
+
+```java
+return executeWithBudget(budget -> {
+    LogicProgram program = new LogicProgram(definition, budget);
+    return program.evaluate(inputs, debug, budget, actor, this.reader, sets);
+});
+```
+
 ## 命名与类型
 
 | 对象 | 规则 | 示例 |

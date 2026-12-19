@@ -2,6 +2,8 @@ package io.ontoaxis.object.controller;
 
 import java.util.List;
 import jakarta.validation.Valid;
+import io.ontoaxis.object.dto.ObjectDetailDTO;
+import io.ontoaxis.object.dto.ObjectExplorerSchemaDTO;
 import io.ontoaxis.object.enums.ObjectAggregateOperator;
 import io.ontoaxis.object.vo.ObjectAggregateVO;
 import io.ontoaxis.object.vo.ObjectBucketVO;
@@ -13,6 +15,7 @@ import io.ontoaxis.object.service.impl.ObjectExplorerService;
 import io.ontoaxis.object.vo.ObjectDetailVO;
 import io.ontoaxis.object.vo.ObjectInstanceVO;
 import io.ontoaxis.object.vo.ObjectQueryVO;
+import io.ontoaxis.object.vo.ObjectExplorerSchemaVO;
 import io.ontoaxis.object.vo.ObjectTypeSummaryVO;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -74,6 +77,23 @@ public class ObjectInstanceController {
 	}
 
 	/**
+	 * @param typeId 类型标识
+	 * @param release 类型版本，零为当前版本
+	 * @return 可浏览字段与查询权限
+	 */
+	@GetMapping("/{typeId}/schema")
+	@Operation(operationId = "objectInstanceSchema", summary = "读取可浏览的对象类型和属性")
+	@RequiresPermission(value = "object:instance:read", label = "查看对象实例")
+	@PermissionDependencies({ "object:type:read" })
+	public DataResponse<ObjectExplorerSchemaVO> schema(@Parameter(description = "类型标识") @PathVariable String typeId,
+			@Parameter(description = "类型版本，零为当前版本") @RequestParam(defaultValue = "0") long release) {
+		ObjectExplorerSchemaDTO objectExplorerSchema = objectExplorerService
+			.schema(currentIdentityProvider.getCurrentIdentity(), typeId, release);
+		ObjectExplorerSchemaVO response = ObjectExplorerSchemaVO.from(objectExplorerSchema);
+		return DataResponse.success(response);
+	}
+
+	/**
 	 * 组合筛选与排序。
 	 * @param typeId 对象类型标识
 	 * @param request 经入口校验的请求
@@ -121,8 +141,10 @@ public class ObjectInstanceController {
 	@PermissionDependencies({ "object:type:read" })
 	public DataResponse<ObjectDetailVO> detail(@Parameter(description = "类型标识") @PathVariable String typeId,
 			@Parameter(description = "实例标识") @PathVariable String id) {
-		return DataResponse.success(ObjectDetailVO
-			.from(objectExplorerService.detail(currentIdentityProvider.getCurrentIdentity(), typeId, id)));
+		ObjectDetailDTO objectDetail = objectExplorerService.detail(currentIdentityProvider.getCurrentIdentity(),
+				typeId, id);
+		ObjectDetailVO response = ObjectDetailVO.from(objectDetail);
+		return DataResponse.success(response);
 	}
 
 }

@@ -22,7 +22,7 @@
                     class="ont-title"
                     text
                     :aria-expanded="!collapsed.has(s.key)"
-                    @click="toggle(s.key)">
+                    @click="toggleStepFold(s.key)">
                     {{ i + 1 }}. {{ s.name || effectNames[s.kind] }}
                     <ont-icon
                         :name="
@@ -88,7 +88,7 @@ const d = defineModel<Definition>({ required: true })
 const collapsed = reactive(new Set<string>())
 const active = ref<number>(),
     target = ref<number>()
-function toggle(key: string) {
+function toggleStepFold(key: string) {
     if (collapsed.has(key)) collapsed.delete(key)
     else collapsed.add(key)
 }

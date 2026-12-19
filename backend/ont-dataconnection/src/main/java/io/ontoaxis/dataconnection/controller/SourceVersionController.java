@@ -4,6 +4,8 @@ import jakarta.validation.Valid;
 import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.dataconnection.dto.OnlineDocumentContentDTO;
+import io.ontoaxis.dataconnection.dto.SourceVersionDTO;
 import io.ontoaxis.dataconnection.service.impl.SourceVersionService;
 import io.ontoaxis.dataconnection.vo.OnlineDocumentContentVO;
 import io.ontoaxis.dataconnection.vo.RestoreSourceVersionVO;
@@ -86,9 +88,11 @@ public class SourceVersionController {
 			@Parameter(description = "接口标识") @RequestParam(required = false) String endpointId,
 			@Parameter(description = "接口配置版本") @RequestParam(defaultValue = "0") long endpointVersion,
 			@Parameter(description = "内容版本标识") @PathVariable String versionId) {
-		return DataResponse.success(OnlineDocumentContentVO
-			.fromDTO(sourceVersionService.detail(currentIdentityProvider.getCurrentIdentity(), sourceId, sourceVersion,
-					endpointId, endpointVersion, versionId)));
+		OnlineDocumentContentDTO onlineDocumentContent = sourceVersionService.detail(
+				currentIdentityProvider.getCurrentIdentity(), sourceId, sourceVersion, endpointId, endpointVersion,
+				versionId);
+		OnlineDocumentContentVO response = OnlineDocumentContentVO.fromDTO(onlineDocumentContent);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -103,9 +107,11 @@ public class SourceVersionController {
 	public DataResponse<SourceVersionVO> restore(@Parameter(description = "来源标识") @PathVariable String sourceId,
 			@Parameter(description = "内容版本标识") @PathVariable String versionId,
 			@Valid @RequestBody RestoreSourceVersionVO body) {
-		return DataResponse.success(SourceVersionVO
-			.fromDTO(sourceVersionService.restore(currentIdentityProvider.getCurrentIdentity(), sourceId,
-					body.sourceVersion(), body.endpointId(), body.endpointVersion(), versionId, body.currentId())));
+		SourceVersionDTO sourceVersionResult = sourceVersionService.restore(
+				currentIdentityProvider.getCurrentIdentity(), sourceId, body.sourceVersion(), body.endpointId(),
+				body.endpointVersion(), versionId, body.currentId());
+		SourceVersionVO response = SourceVersionVO.fromDTO(sourceVersionResult);
+		return DataResponse.success(response);
 	}
 
 }

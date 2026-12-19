@@ -13,11 +13,10 @@ export type Detail = components['schemas']['DirectoryDetailVO']
 const base = '/api/system/identity-platform/directory'
 
 export async function fetchDetail(subject: string): Promise<Detail> {
-    const value = record(
-        await requestJson(
-            `${base}/detail?subject=${encodeURIComponent(subject)}`
-        )
+    const response = await requestJson(
+        `${base}/detail?subject=${encodeURIComponent(subject)}`
     )
+    const value = record(response)
     return {
         issuer: string(value.issuer),
         user: parseDirectoryUser(value.user),

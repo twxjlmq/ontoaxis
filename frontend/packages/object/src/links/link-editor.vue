@@ -500,11 +500,14 @@ function setDataset(value: Dataset) {
 function changeRevision(revision: number) {
     const previous = dataset.value
     if (previous)
-        void task(async () =>
-            setDataset(
-                await fetchDataset(previous.id, revision, controller.signal)
+        void task(async () => {
+            const dataset = await fetchDataset(
+                previous.id,
+                revision,
+                controller.signal
             )
-        )
+            return setDataset(dataset)
+        })
 }
 function save() {
     const { source, target } = ends.value

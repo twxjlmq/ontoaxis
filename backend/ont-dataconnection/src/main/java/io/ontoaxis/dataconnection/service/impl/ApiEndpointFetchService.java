@@ -56,7 +56,7 @@ public class ApiEndpointFetchService {
 			String endpointId, long endpointVersion, boolean confirmPost, boolean sync) {
 		var read = apiEndpointService.begin(actor, sourceId, sourceVersion, endpointId, endpointVersion, false,
 				confirmPost);
-		return fetch(actor, read, sync, false);
+		return fetchEndpointPages(actor, read, sync, false);
 	}
 
 	/**
@@ -70,7 +70,7 @@ public class ApiEndpointFetchService {
 	public void syncScheduled(AuthenticatedIdentity actor, String sourceId, long sourceVersion, String endpointId,
 			long endpointVersion) {
 		var read = apiEndpointService.begin(actor, sourceId, sourceVersion, endpointId, endpointVersion, true, false);
-		fetch(actor, read, true, true);
+		fetchEndpointPages(actor, read, true, true);
 	}
 
 	/**
@@ -115,7 +115,7 @@ public class ApiEndpointFetchService {
 	 * @param scheduled 是否由调度器触发
 	 * @return 在版本复核后可返回的提取结果
 	 */
-	private ApiEndpointResultDTO fetch(AuthenticatedIdentity actor, ApiEndpointReadDTO read, boolean sync,
+	private ApiEndpointResultDTO fetchEndpointPages(AuthenticatedIdentity actor, ApiEndpointReadDTO read, boolean sync,
 			boolean scheduled) {
 		var pages = new ApiEndpointPageCollector(read);
 		while (true) {

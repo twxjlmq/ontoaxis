@@ -83,20 +83,22 @@ function parseExpression(
 }
 
 export async function fetchModels(signal: AbortSignal) {
-    return list(
-        await requestJson('/api/system/llm-provider/models', undefined, {
+    const response = await requestJson(
+        '/api/system/llm-provider/models',
+        undefined,
+        {
             signal,
-        }),
-        (value) => {
-            const row = record(value)
-            return {
-                id: string(row.id),
-                name: string(row.name),
-                models: list(row.models, string),
-                version: integer(row.version),
-            } satisfies Schemas['ModelChoiceVO']
         }
     )
+    return list(response, (value) => {
+        const row = record(value)
+        return {
+            id: string(row.id),
+            name: string(row.name),
+            models: list(row.models, string),
+            version: integer(row.version),
+        } satisfies Schemas['ModelChoiceVO']
+    })
 }
 
 function parseRule(value: unknown): Rule {
@@ -217,9 +219,10 @@ async function fetchPage<T>(
         pageSize: '20',
         query,
     })
-    const row = record(
-        await requestJson(url + '?' + params, undefined, { signal })
-    )
+    const response = await requestJson(url + '?' + params, undefined, {
+        signal,
+    })
+    const row = record(response)
     return { items: list(row.items, parse), total: integer(row.total) }
 }
 
@@ -232,13 +235,12 @@ export async function fetchFlow(
     signal: AbortSignal,
     release?: number
 ) {
-    return detail(
-        await requestJson(
-            path(id) + '/detail' + (release ? '?release=' + release : ''),
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        path(id) + '/detail' + (release ? '?release=' + release : ''),
+        undefined,
+        { signal }
     )
+    return detail(response)
 }
 
 export async function saveFlow({
@@ -254,9 +256,11 @@ export async function saveFlow({
         nodes,
         version,
     }
-    return detail(
-        await requestJson(id ? path(id) + '/update' : api + '/create', body)
+    const response = await requestJson(
+        id ? path(id) + '/update' : api + '/create',
+        body
     )
+    return detail(response)
 }
 
 type Output = Pick<
@@ -320,12 +324,15 @@ export async function previewRules(
     signal: AbortSignal
 ) {
     const body: Schemas['FlowPreviewRequestVO'] = { nodes, nodeId }
-    return preview(
-        await requestJson(api + (execute ? '/preview' : '/compile'), body, {
+    const response = await requestJson(
+        api + (execute ? '/preview' : '/compile'),
+        body,
+        {
             signal,
             timeoutMs: queryTimeout,
-        })
+        }
     )
+    return preview(response)
 }
 
 export async function previewRelease(
@@ -335,13 +342,12 @@ export async function previewRelease(
     outputId: string
 ) {
     const params = new URLSearchParams({ release: String(release), outputId })
-    return preview(
-        await requestJson(
-            path(id) + '/preview?' + params,
-            {},
-            { signal, timeoutMs: queryTimeout }
-        )
+    const response = await requestJson(
+        path(id) + '/preview?' + params,
+        {},
+        { signal, timeoutMs: queryTimeout }
     )
+    return preview(response)
 }
 
 export function fetchIssues(id: string, page: number, signal: AbortSignal) {
@@ -388,7 +394,8 @@ export async function fetchFields(
         '/raw-tables/' +
         encodeURIComponent(table) +
         '/fields'
-    return list(await requestJson(url, undefined, { signal }), (value) => {
+    const response = await requestJson(url, undefined, { signal })
+    return list(response, (value) => {
         const row = record(value)
         return { name: string(row.name), type: string(row.type) }
     })

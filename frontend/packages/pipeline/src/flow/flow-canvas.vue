@@ -17,7 +17,7 @@
             :delete-key-code="null"
             :min-zoom="0.16"
             :max-zoom="1.8"
-            :pro-options="{ hideAttribution: true }"
+            v-bind="flowAttribution"
             :fit-view-options="fitOptions"
             fit-view
             @init="instance = $event"
@@ -148,7 +148,7 @@
 <script lang="ts" setup>
 import { shallowRef, watch, nextTick } from 'vue'
 import { ElButton, ElPopover } from 'element-plus'
-import { OntIcon } from '@ontoaxis/ui'
+import { flowAttribution, OntIcon } from '@ontoaxis/ui'
 import {
     VueFlow,
     Background,

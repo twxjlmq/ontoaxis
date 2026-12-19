@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import io.ontoaxis.object.dto.ObjectSecurityPlanDTO;
+import io.ontoaxis.core.dto.RecordAuditDTO;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,23 +62,61 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 	 * @param fields 当前允许展示的属性
 	 * @param titleProperty 当前可见的标题属性编码
 	 * @return 满足全部条件的对象及总量
+	 * @param plan 已授权的实例范围与字段权限
 	 */
 	public AccessPage<ObjectInstanceDTO> query(String typeId, ObjectQueryDTO query,
-			Map<String, ObjectPropertyDTO> fields, String titleProperty) {
+			Map<String, ObjectPropertyDTO> fields, String titleProperty, ObjectSecurityPlanDTO plan) {
 		var db = requireDslContext();
 		var table = DSL.table("ont_object_instance");
-		Condition scope = scope(typeId, query, fields);
+		Condition scope = scope(typeId, query, fields).and(plan.rows());
 		Field<?> order = query.sort().isEmpty() ? DSL.field("update_time") : typed(fields.get(query.sort()));
 		SortField<?> direction = query.descending() ? order.desc() : order.asc();
 		long total = db.fetchCount(table, scope);
-		var rows = db.select(PROJECTION)
+		var rows = db.select(projection(plan))
 			.from(table)
 			.where(scope)
 			.orderBy(direction.nullsLast(), DSL.field("id").asc())
 			.limit(query.pageSize())
 			.offset((query.page() - 1) * query.pageSize())
-			.fetch(row -> instance(row, fields.keySet(), titleProperty));
+			.fetch(row -> instance(row, fields.keySet(), titleProperty, plan));
 		return new AccessPage<>(rows, total);
+	}
+
+	/**
+	 * @param typeId 当前已授权类型
+	 * @param query 已验证的查询
+	 * @param fields 可见属性
+	 * @param limit 探测上限
+	 * @return 有序标识及其版本
+	 * @param plan 已授权的实例范围与字段权限
+	 */
+	public Map<String, Long> members(String typeId, ObjectQueryDTO query, Map<String, ObjectPropertyDTO> fields,
+			int limit, ObjectSecurityPlanDTO plan) {
+		var id = DSL.field("id", String.class);
+		var version = DSL.field("version", Long.class);
+		return requireDslContext().select(id, version)
+			.from("ont_object_instance")
+			.where(scope(typeId, query, fields).and(plan.rows()))
+			.orderBy(id)
+			.limit(limit)
+			.fetchMap(id, version);
+	}
+
+	/**
+	 * 固定集合只返回当前类型仍可访问的成员。成员全部失效时返回显式空清单。
+	 * @param typeId 已授权类型
+	 * @param ids 固定成员
+	 * @return 保持选择顺序的可用标识
+	 * @param plan 已授权的实例范围与字段权限
+	 */
+	public List<String> visibleMembers(String typeId, List<String> ids, ObjectSecurityPlanDTO plan) {
+		var visible = requireDslContext().select(DSL.field("id", java.util.UUID.class))
+			.from("ont_object_instance")
+			.where(DSL.condition("type_id={0} and deleted_at is null", DSL.val(parseUuid(typeId))))
+			.and(plan.rows())
+			.and(DSL.field("id", java.util.UUID.class).in(ids.stream().map(this::parseUuid).toList()))
+			.fetchSet(0, String.class);
+		return ids.stream().filter(visible::contains).toList();
 	}
 
 	/**
@@ -83,11 +124,13 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 	 * @param query 规范化后的查询
 	 * @param fields 允许使用的属性
 	 * @return 数据库直接返回的集合大小，不读取任何对象明细
+	 * @param plan 已授权的实例范围与字段权限
 	 */
-	public long count(String typeId, ObjectQueryDTO query, Map<String, ObjectPropertyDTO> fields) {
+	public long count(String typeId, ObjectQueryDTO query, Map<String, ObjectPropertyDTO> fields,
+			ObjectSecurityPlanDTO plan) {
 		return requireDslContext().select(DSL.field("count(*)", Long.class))
 			.from("ont_object_instance")
-			.where(scope(typeId, query, fields))
+			.where(scope(typeId, query, fields).and(plan.rows()))
 			.fetchSingle()
 			.value1();
 	}
@@ -102,13 +145,16 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 	 * @param metric 已验证的数值属性，计数时为空
 	 * @param limit 分组上限及额外的探测行
 	 * @return 同一快照下的分组与数值
+	 * @param plan 已授权的实例范围与字段权限
 	 */
 	public List<ObjectBucketDTO> aggregate(String typeId, ObjectQueryDTO query, Map<String, ObjectPropertyDTO> fields,
-			List<String> dimensions, ObjectAggregateOperator operator, ObjectPropertyDTO metric, int limit) {
-		var row = DSL.coalesce(text(fields.get(dimensions.getFirst())), DSL.inline(""));
-		var column = dimensions.size() == 2 ? DSL.coalesce(text(fields.get(dimensions.getLast())), DSL.inline(""))
-				: DSL.inline("");
-		Field<BigDecimal> number = metric == null ? DSL.inline(BigDecimal.ONE) : text(metric).cast(BigDecimal.class);
+			List<String> dimensions, ObjectAggregateOperator operator, ObjectPropertyDTO metric, int limit,
+			ObjectSecurityPlanDTO plan) {
+		var row = DSL.coalesce(propertyTextField(fields.get(dimensions.getFirst())), DSL.inline(""));
+		var column = dimensions.size() == 2
+				? DSL.coalesce(propertyTextField(fields.get(dimensions.getLast())), DSL.inline("")) : DSL.inline("");
+		Field<BigDecimal> number = metric == null ? DSL.inline(BigDecimal.ONE)
+				: propertyTextField(metric).cast(BigDecimal.class);
 		Field<BigDecimal> value = switch (operator) {
 			case COUNT -> DSL.field("count(*)", BigDecimal.class);
 			case SUM -> DSL.sum(number);
@@ -118,7 +164,7 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 		};
 		return requireDslContext().select(row, column, value, DSL.field("count(*)", Long.class))
 			.from("ont_object_instance")
-			.where(scope(typeId, query, fields))
+			.where(scope(typeId, query, fields).and(plan.rows()))
 			.groupBy(DSL.inline(1), DSL.inline(2))
 			.orderBy(DSL.inline(1), DSL.inline(2))
 			.limit(limit)
@@ -187,7 +233,7 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 	 * @return 适合比较与排序的字段表达式
 	 */
 	private Field<?> typed(ObjectPropertyDTO property) {
-		Field<String> value = text(property);
+		Field<String> value = propertyTextField(property);
 		return switch (property.type()) {
 			case "INTEGER", "DECIMAL" -> value.cast(BigDecimal.class);
 			case "DATETIME" -> DSL.field("cast({0} as timestamp with time zone)", OffsetDateTime.class, value);
@@ -200,7 +246,7 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 	 * @param property 已校验的属性定义
 	 * @return 按编码读取属性的文本表达式
 	 */
-	private Field<String> text(ObjectPropertyDTO property) {
+	private Field<String> propertyTextField(ObjectPropertyDTO property) {
 		return DSL.field("jsonb_extract_path_text(properties, {0})", String.class, DSL.val(property.code()));
 	}
 
@@ -211,8 +257,9 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 	 * @return 参数化的属性条件
 	 */
 	private Condition matches(ObjectPropertyDTO property, ObjectFilterDTO filter) {
-		var field = text(property);
+		var field = propertyTextField(property);
 		return switch (filter.operator()) {
+			case "IN" -> field.in(filter.values());
 			case "EMPTY" -> field.isNull().or(field.eq(""));
 			case "CONTAINS" -> field.containsIgnoreCase(filter.value());
 			case "EQ" -> field.eq(filter.value());
@@ -246,15 +293,18 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 	 * @param fields 当前允许展示的属性
 	 * @param titleProperty 当前可见的标题属性编码
 	 * @return 已授权类型内的对象实例
+	 * @param plan 已授权的实例范围与字段权限
 	 */
-	public ObjectInstanceDTO get(String typeId, String id, Set<String> fields, String titleProperty) {
-		var row = requireDslContext().select(PROJECTION)
+	public ObjectInstanceDTO loadObjectInstance(String typeId, String id, Set<String> fields, String titleProperty,
+			ObjectSecurityPlanDTO plan) {
+		var row = requireDslContext().select(projection(plan))
 			.from("ont_object_instance")
 			.where("type_id=? and id=? and deleted_at is null", parseUuid(typeId), parseUuid(id))
+			.and(plan.rows())
 			.fetchOne();
 		if (row == null)
 			throw new BusinessException(404, "INSTANCE_MISSING", "对象实例不存在");
-		return instance(row, fields, titleProperty);
+		return instance(row, fields, titleProperty, plan);
 	}
 
 	/**
@@ -286,19 +336,43 @@ public class JooqObjectInstanceRepository extends AbstractJooqRepository {
 					row.get(3, OffsetDateTime.class).toInstant(), row.get(4, String.class)));
 	}
 
+	/** 复用行过滤条件，由数据库在同一快照内确定每一行命中的授权，避免跨行合并明文权限。 */
+	private List<Field<?>> projection(ObjectSecurityPlanDTO plan) {
+		if (!plan.protectedType())
+			return PROJECTION;
+		var result = new ArrayList<Field<?>>(PROJECTION);
+		for (int i = 0; i < plan.conditions().size(); i++)
+			result.add(DSL.field(plan.conditions().get(i)).as("rule_" + i));
+		return result;
+	}
+
 	/**
 	 * 以当前可见的标题属性呈现实例。
 	 * @param row 当前对象的查询投影
 	 * @param fields 当前允许展示的属性
 	 * @param titleProperty 当前可见的标题属性编码
 	 * @return 仅包含当前可见属性的对象
+	 * @param plan 已授权的实例范围与字段权限
 	 */
-	private ObjectInstanceDTO instance(Record row, Set<String> fields, String titleProperty) {
+	private ObjectInstanceDTO instance(Record row, Set<String> fields, String titleProperty,
+			ObjectSecurityPlanDTO plan) {
 		var values = new LinkedHashMap<String, String>();
 		var json = JSON.readTree(row.get("attributes", String.class));
-		for (var key : fields) {
+		for (var key : plan.protectedType() ? plan.readable() : fields) {
 			if (json.hasNonNull(key))
 				values.put(key, json.get(key).asString());
+		}
+		if (plan.protectedType()) {
+			var matched = new ArrayList<Integer>();
+			for (int i = 0; i < plan.conditions().size(); i++)
+				if (Boolean.TRUE.equals(row.get("rule_" + i, Boolean.class)))
+					matched.add(i);
+			var projected = plan.project(values, matched);
+			String id = row.get("id", String.class);
+			String label = projected.get(titleProperty);
+			return new ObjectInstanceDTO(id, "", label == null || label.isBlank() ? id : label, projected,
+					row.get("version", Long.class), "", row.get("release_no", Long.class), false,
+					new RecordAuditDTO(null, null, null));
 		}
 		// 标题键可能已更换，旧标题所用的字段也可能已被隐藏。
 		String key = row.get("business_key", String.class);

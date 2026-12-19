@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures/browser'
 import { mockWorkspace } from './fixtures/workspace'
 
 test('角色筛选控件对齐，侧栏无冗余标题，列表在窄屏内滚动', async ({ page }) => {

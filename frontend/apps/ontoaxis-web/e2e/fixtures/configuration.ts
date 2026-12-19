@@ -7,7 +7,8 @@ import {
 export async function configurationWorkspace(
     page: Page | BrowserContext,
     readOnly = false,
-    withActions = false
+    withActions = false,
+    withSets = false
 ) {
     await mockWorkspace(page)
     await page.route('**/api/dataconnection/file-folder/list', (route) =>
@@ -83,6 +84,8 @@ export async function configurationWorkspace(
                 'unlink',
                 'read',
                 'rebuild',
+                'save_view',
+                'delete_view',
             ],
         },
         {
@@ -191,10 +194,32 @@ export async function configurationWorkspace(
                             ? 'object:graph:read'
                             : resource === 'link' && action === 'rebuild'
                               ? 'object:graph:execute'
-                              : application + ':' + resource + ':' + action,
+                              : resource === 'link' && action === 'save_view'
+                                ? 'object:graph:create'
+                                : resource === 'link' &&
+                                    action === 'delete_view'
+                                  ? 'object:graph:delete'
+                                  : application + ':' + resource + ':' + action,
             })),
         })
     )
+    if (withSets) {
+        const explorer = pages.find((p) => p.routePath === '/object/explorer')
+        const actions = readOnly
+            ? ['browse']
+            : ['browse', 'create', 'update', 'delete']
+        explorer?.operations.push(
+            ...actions.map((code, index) => ({
+                operationTypeId: code,
+                operationCode: code,
+                name: code,
+                enabled: true,
+                sortOrder: index + 1,
+                permissionCode:
+                    'object:set:' + (code === 'browse' ? 'read' : code),
+            }))
+        )
+    }
     if (withActions) {
         pages.push(
             {
@@ -237,6 +262,7 @@ export async function configurationWorkspace(
         ...(readOnly ? [] : row.operations.map((op) => op.permissionCode)),
     ])
     capabilities.push('object:sync:read')
+    if (withSets && readOnly) capabilities.push('object:set:read')
     await page.route('**/api/access/current-permission/list', (route) =>
         route.fulfill({ json: { code: 200, msg: '成功', data: capabilities } })
     )

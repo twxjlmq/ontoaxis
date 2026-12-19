@@ -59,8 +59,9 @@ export async function fetchEntries(
     })
     if (start) params.set('start', start.toISOString())
     if (end) params.set('end', end.toISOString())
-    const data = record(
-        await requestJson(`/api/system/audit/${category}/list?${params}`)
+    const response = await requestJson(
+        `/api/system/audit/${category}/list?${params}`
     )
+    const data = record(response)
     return { items: list(data.items, parseEntry), total: integer(data.total) }
 }

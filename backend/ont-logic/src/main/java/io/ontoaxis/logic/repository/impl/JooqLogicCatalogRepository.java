@@ -1,5 +1,6 @@
 package io.ontoaxis.logic.repository.impl;
 
+import java.util.Set;
 import io.ontoaxis.core.audit.ResourceAuditService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
@@ -10,6 +11,12 @@ import io.ontoaxis.logic.dto.LogicDetailDTO;
 import io.ontoaxis.logic.dto.LogicSummaryDTO;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import io.ontoaxis.core.dto.LineageInputDTO;
+import io.ontoaxis.core.dto.LineageNodeDTO;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.Record;
@@ -28,6 +35,38 @@ import tools.jackson.databind.json.JsonMapper;
 public class JooqLogicCatalogRepository extends AbstractJooqRepository {
 
 	private static final JsonMapper JSON = new JsonMapper();
+
+	/**
+	 * 逐条提取最新发布版的引用，未发布时读取工作稿。完整定义仅在本域内解析。
+	 * @param actor 当前负责人
+	 * @param limit 最大资源数量
+	 * @param dependencies 提取权限范围内的依赖
+	 * @return 函数名称、版本及直接依赖
+	 */
+	public List<LineageNodeDTO> lineage(AuthenticatedIdentity actor, int limit,
+			Function<LogicDefinitionDTO, List<LineageInputDTO>> dependencies) {
+		var nodes = new ArrayList<LineageNodeDTO>();
+		try (var rows = requireDslContext()
+			.resultQuery(
+					"""
+							select h.id,coalesce(r.release_no,h.version) as version,coalesce(r.definition,h.definition)::text as definition,
+							    case when r.release_no is null then 'DRAFT' else 'PUBLISHED' end as status
+							from ont_logic_function h left join ont_logic_release r on r.function_id=h.id and r.release_no=h.latest_release
+							where h.issuer=? and h.subject=? and h.deleted_at is null
+							order by h.update_time desc,h.id limit ?
+							""",
+					actor.issuer(), actor.subject(), limit)
+			.fetchSize(16)
+			.fetchLazy()) {
+			for (Record row : rows) {
+				var definition = JSON.readValue(row.get("definition", String.class), LogicDefinitionDTO.class);
+				nodes.add(new LineageNodeDTO("FUNCTION", row.get("id", String.class), definition.name(),
+						row.get("version", Long.class), row.get("status", String.class),
+						dependencies.apply(definition)));
+			}
+		}
+		return List.copyOf(nodes);
+	}
 
 	private static final int MAX_DEFINITION_BYTES = 512 * 1024;
 
@@ -211,6 +250,57 @@ public class JooqLogicCatalogRepository extends AbstractJooqRepository {
 		if (affected != 1) {
 			throw new BusinessException(409, "LOGIC_CONFLICT", "函数版本已变更，请刷新重试");
 		}
+	}
+
+	/**
+	 * @param actor 执行记录查询主体
+	 * @param ids 已执行的资源标识
+	 * @return 未删除且仍有权查看的资源名称
+	 */
+	public Map<String, String> executionNames(AuthenticatedIdentity actor, List<String> ids) {
+		return requireDslContext().fetch("""
+				select h.id,coalesce(r.definition,h.definition)->>'name'
+				from ont_logic_function h left join ont_logic_release r
+				    on r.function_id=h.id and r.release_no=h.latest_release
+				where h.issuer=? and h.subject=? and h.deleted_at is null
+				    and h.id in (select value::uuid from jsonb_array_elements_text(?::jsonb))
+				""", actor.issuer(), actor.subject(), JSON.writeValueAsString(ids))
+			.intoMap(row -> row.get(0, String.class), row -> row.get(1, String.class));
+	}
+
+	/**
+	 * 只搜索发布快照的名称和编码，草稿及对象集合签名不进入结果。
+	 * @param actor 当前执行人
+	 * @param query 名称或编码
+	 * @param versions 允许的「函数标识:发布序号」，空集合不授权，个人调用传 null
+	 * @param page 从一开始的页码
+	 * @param size 单页条数
+	 * @return 可调用的标量函数及总量
+	 */
+	public AccessPage<LogicSummaryDTO> publishedScalars(AuthenticatedIdentity actor, String query, Set<String> versions,
+			int page, int size) {
+		var db = requireDslContext();
+		String scope = """
+				from ont_logic_function f join ont_logic_release r on r.function_id=f.id
+				where f.issuer=? and f.subject=? and f.deleted_at is null
+				and ((?::jsonb is null and r.release_no=f.latest_release)
+				    or jsonb_exists(?::jsonb, f.id::text || ':' || r.release_no::text))
+				and r.definition->>'outputType' in ('STRING','BOOLEAN','NUMBER','DATE')
+				and not exists (select 1 from jsonb_array_elements(r.definition->'inputs') i
+				    where i->>'type' not in ('STRING','BOOLEAN','NUMBER','DATE'))
+				and position(lower(?) in lower(concat_ws(' ',r.definition->>'code',r.definition->>'name')))>0
+				""";
+		String allowed = versions == null ? null : JSON.writeValueAsString(versions);
+		long total = db
+			.fetchSingle("select count(*) " + scope, actor.issuer(), actor.subject(), allowed, allowed, query)
+			.get(0, Long.class);
+		var rows = db.fetch("""
+				select f.id,r.definition->>'code' as code,r.definition->>'name' as name,'' as description,
+				    '' as owner,r.version,r.release_no as latest_release,false as changed,
+				    r.creator_id,r.creator,r.create_time
+				""" + scope + " order by f.id,r.release_no desc limit ? offset ?", actor.issuer(), actor.subject(),
+				allowed, allowed, query, size, (page - 1L) * size);
+		return new AccessPage<>(rows.map(row -> mapSummary(row, true)), total);
 	}
 
 }

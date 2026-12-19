@@ -30,7 +30,12 @@
                 返回当前版本
             </el-button>
             <section
-                v-if="(editable || canDelete) && !loading && !loadError"
+                v-if="
+                    (editable || canDelete) &&
+                    !loading &&
+                    !loadError &&
+                    (tab !== 'security' || dirty)
+                "
                 class="ont-commands">
                 <el-button
                     v-if="dirty"
@@ -114,7 +119,8 @@
                 :closable="false" />
             <el-tabs
                 v-else
-                v-model="tab">
+                v-model="tab"
+                :before-leave="beforeTabChange">
                 <el-tab-pane
                     label="概述"
                     name="overview">
@@ -147,6 +153,9 @@
                     :label="'属性 (' + form.properties.length + ')'"
                     name="properties">
                     <property-list
+                        @knowledge="
+                            (id, property) => emit('knowledge', id, property)
+                        "
                         v-model="form"
                         :locked-properties="
                             fixedSource ? original.properties : []
@@ -284,6 +293,20 @@
                         v-else-if="tab === 'sync'"
                         :detail="detail"
                         :dataset-name="dataset?.name" />
+                </el-tab-pane>
+                <el-tab-pane
+                    v-if="detail && !historical && can('object:type:security')"
+                    name="security"
+                    label="安全">
+                    <el-alert
+                        v-if="dirty"
+                        type="warning"
+                        title="保存或放弃当前类型更改后可配置安全策略。"
+                        :closable="false" />
+                    <security-panel
+                        v-else-if="tab === 'security'"
+                        :detail="detail"
+                        @state="policyState" />
                 </el-tab-pane>
                 <el-tab-pane
                     v-if="detail"
@@ -491,12 +514,17 @@ import MappingEditor from './mapping-editor.vue'
 import TypeOverview from './type-overview.vue'
 import { describeChanges } from './describe-changes'
 import SyncPanel from '../sync/sync-panel.vue'
+import SecurityPanel from '../security/security-panel.vue'
+import { ElMessageBox } from 'element-plus'
 const { id, datasetId, revision } = defineProps<{
     id?: string
     datasetId?: string
     revision?: number
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{
+    close: []
+    knowledge: [id: string, property: string]
+}>()
 const { can, canOperate } = usePermissions()
 const objectId = ref(id ?? ''),
     detail = ref<Detail>(),
@@ -745,7 +773,32 @@ async function save() {
         saving.value = false
     }
 }
-function leave() {
+let policyDirty = false,
+    policyBusy = false
+function policyState(changed: boolean, pending: boolean) {
+    policyDirty = changed
+    policyBusy = pending
+}
+async function beforeTabChange() {
+    if (policyBusy) return false
+    if (!policyDirty) return true
+    try {
+        await ElMessageBox.confirm(
+            '安全策略尚未保存。确定放弃当前修改吗？',
+            '离开安全页',
+            {
+                confirmButtonText: '放弃修改',
+                cancelButtonText: '继续编辑',
+                closeOnClickModal: false,
+            }
+        )
+        return true
+    } catch {
+        return false
+    }
+}
+async function leave() {
+    if (!(await beforeTabChange())) return
     if (dirty.value) discard.value = 'exit'
     else emit('close')
 }

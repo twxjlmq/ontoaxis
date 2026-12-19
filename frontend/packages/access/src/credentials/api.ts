@@ -46,14 +46,10 @@ function parseScope(value: unknown): CredentialScope {
     return { code: string(data.code), name: string(data.name) }
 }
 export async function fetchCredentials(machine: boolean, page: number) {
-    const data = record(
-        await requestJson(
-            (machine ? machines : personal) +
-                '/list?page=' +
-                page +
-                '&pageSize=20'
-        )
+    const response = await requestJson(
+        (machine ? machines : personal) + '/list?page=' + page + '&pageSize=20'
     )
+    const data = record(response)
     return {
         items: list(data.items, parseCredential),
         total: integer(data.total),
@@ -63,7 +59,8 @@ export async function fetchScopes() {
     return list(await requestJson(personal + '/scopes'), parseScope)
 }
 export async function fetchRoles(): Promise<MachineRole[]> {
-    return list(await requestJson(machines + '/roles'), (value) => {
+    const response = await requestJson(machines + '/roles')
+    return list(response, (value) => {
         const data = record(value)
         return {
             id: string(data.id),
@@ -89,13 +86,12 @@ export async function fetchMachineClients(
     }
 }
 export async function fetchOwners(query: string) {
-    const result = record(
-        await requestJson(
-            machines +
-                '/owners?page=1&pageSize=20&query=' +
-                encodeURIComponent(query)
-        )
+    const response = await requestJson(
+        machines +
+            '/owners?page=1&pageSize=20&query=' +
+            encodeURIComponent(query)
     )
+    const result = record(response)
     return list(result.items, parseDirectoryUser).filter((user) => user.enabled)
 }
 export async function createToken(body: TokenInput) {

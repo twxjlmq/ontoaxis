@@ -3,6 +3,7 @@ package io.ontoaxis.access.service.impl;
 import java.util.Set;
 
 import io.ontoaxis.access.security.ExternalAuthentication;
+import io.ontoaxis.access.security.BackgroundAuthorization;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.authorization.AuthorizationDataProvider;
@@ -50,7 +51,9 @@ public class DefaultAuthorizationService implements AuthorizationService {
 		if (SecurityContextHolder.getContext().getAuthentication() instanceof ExternalAuthentication external
 				&& external.isAuthenticated())
 			return external.authorization();
-		AuthenticatedIdentity identity = this.currentIdentityProvider.getCurrentIdentity();
+		AuthenticatedIdentity background = BackgroundAuthorization.current();
+		AuthenticatedIdentity identity = background == null ? this.currentIdentityProvider.getCurrentIdentity()
+				: background;
 		RequestAttributes request = RequestContextHolder.getRequestAttributes();
 		if (request != null
 				&& request.getAttribute(AUTHORIZATION_ATTRIBUTE,

@@ -53,7 +53,12 @@ public class JooqAutomationRunRepository extends AbstractJooqRepository {
 			Set<String> sources) {
 		var db = this.requireDslContext();
 		String scope = SCOPE
-				+ " and (?='' or r.status=?) and (r.kind='TIME' or (? and r.kind='PUBLISH') or (? and r.kind not in ('PUBLISH','TIME'))) ";
+				+ " and (?='' or r.status=?) and (r.kind='TIME' or (? and r.kind in ('PUBLISH','QUALITY')) or (? and r.kind not in ('PUBLISH','QUALITY','TIME'))) ";
+		if (!sources.contains("SET"))
+			scope += """
+					and not exists(select 1 from ont_automation_release h
+					    where h.rule_id=r.rule_id and h.release_no=r.release_no and h.definition->'schedule'->>'setId'<>'')
+					""";
 		boolean datasets = sources.contains("DATASET");
 		boolean objects = sources.contains("OBJECT");
 		var key = this.parseUuid(id);

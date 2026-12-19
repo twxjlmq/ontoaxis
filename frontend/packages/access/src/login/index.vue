@@ -80,7 +80,7 @@
 <script lang="ts" setup>
 import { onMounted, onUnmounted, ref } from 'vue'
 import { ElAlert, ElButton, ElCard, ElTag } from 'element-plus'
-import { OntIcon } from '@ontoaxis/ui'
+import OntIcon from '@ontoaxis/ui/icon'
 import type { components } from '@ontoaxis/contract/session'
 import { HttpError, navigateToLogin, submitLogout } from '@ontoaxis/web'
 import { fetchCurrentUser } from './api'

@@ -21,9 +21,11 @@ export function instanceChoices(typeId: string) {
             items: result.items.map((row) => ({
                 ...row,
                 name:
-                    row.title && row.title !== row.businessKey
+                    row.businessKey &&
+                    row.title &&
+                    row.title !== row.businessKey
                         ? row.title + ' · ' + row.businessKey
-                        : row.businessKey,
+                        : row.title || row.businessKey,
             })),
         }
     }

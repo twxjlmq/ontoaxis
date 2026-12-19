@@ -47,7 +47,7 @@ import {
     ElDropdownMenu,
     ElDropdownItem,
 } from 'element-plus'
-import { OntIcon } from '@ontoaxis/ui'
+import OntIcon from '@ontoaxis/ui/icon'
 import type { BasicColorSchema } from '@vueuse/core'
 import { useThemePreference } from './use-theme-preference'
 

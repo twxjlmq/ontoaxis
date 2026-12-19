@@ -26,7 +26,7 @@ final class BatchQuality implements Consumer<List<List<String>>> {
 
 	private final Consumer<List<List<String>>> receiver;
 
-	private int count;
+	private volatile int count;
 
 	private final int maxUniqueValues;
 

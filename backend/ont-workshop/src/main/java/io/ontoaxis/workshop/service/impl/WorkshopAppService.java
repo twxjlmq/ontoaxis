@@ -79,7 +79,7 @@ public class WorkshopAppService {
 	 * @param id 应用标识
 	 * @return 当前发布的定义，不存在时拒绝访问
 	 */
-	public WorkshopDetailDTO run(AuthenticatedIdentity actor, String id) {
+	public WorkshopDetailDTO loadPublishedApp(AuthenticatedIdentity actor, String id) {
 		WorkshopDetailDTO app = this.jooqWorkshopAppRepository.getRelease(actor, id, 0);
 		LOG.debug("读取已发布应用 appId={} release={}", id, app.summary().release());
 		return app;

@@ -1,5 +1,17 @@
 <template>
     <div class="ont-results">
+        <set-toolbar
+            v-if="canUseSets"
+            :type-id="typeId"
+            :query="query"
+            :ids="selected"
+            :disabled="
+                loading || !!error || switching || text.trim() !== query.search
+            "
+            @pending="suspend"
+            @failed="failed"
+            @apply="apply"
+            @clear="selected = []" />
         <div class="ont-tools">
             <strong>
                 {{
@@ -27,8 +39,11 @@
                 </template>
             </el-input>
             <object-filters
+                v-if="searchable.length"
                 :filters="query.filters"
-                :properties="properties"
+                :properties="
+                    properties.filter((p) => searchable.includes(p.code))
+                "
                 @change="filter" />
             <el-popover
                 trigger="click"
@@ -63,8 +78,15 @@
                 <ont-icon name="lucide:refresh-cw" />
             </el-button>
         </div>
+        <p v-if="switching">
+            {{
+                switchError
+                    ? '未能读取集合，请重试或选择其他集合。'
+                    : '正在读取集合…'
+            }}
+        </p>
         <el-alert
-            v-if="error"
+            v-else-if="error"
             type="error"
             :title="error"
             :closable="false">
@@ -77,6 +99,15 @@
         </el-alert>
         <ont-data-table
             v-else
+            :key="generation"
+            :default-sort="
+                query.sort
+                    ? {
+                          prop: query.sort,
+                          order: query.descending ? 'descending' : 'ascending',
+                      }
+                    : undefined
+            "
             :data="rows"
             row-key="id"
             size="small"
@@ -90,11 +121,54 @@
             "
             @sort-change="sort">
             <column
+                v-if="canSelect"
+                width="48"
+                align="center">
+                <template #header>
+                    <el-checkbox
+                        aria-label="选择本页"
+                        :model-value="allSelected"
+                        :indeterminate="someSelected && !allSelected"
+                        :disabled="
+                            loading ||
+                            !rows.length ||
+                            (!allSelected && combined.length > 200)
+                        "
+                        @change="togglePage" />
+                </template>
+                <template #default="{ row }">
+                    <el-checkbox
+                        :aria-label="'选择 ' + (row.title || row.businessKey)"
+                        :model-value="selected.includes(row.id)"
+                        :disabled="
+                            selected.length >= 200 && !selected.includes(row.id)
+                        "
+                        @change="toggleObjectSelection(row.id)" />
+                </template>
+            </column>
+            <column
+                v-if="
+                    !properties.some((p) => p.code === definition.titleProperty)
+                "
+                label="对象"
+                min-width="190">
+                <template #default="{ row }">
+                    <el-button
+                        link
+                        type="primary"
+                        @click="emit('open', row)">
+                        {{ row.title }}
+                    </el-button>
+                </template>
+            </column>
+            <column
                 v-for="item in visible"
                 :key="item.code"
                 :prop="item.code"
-                :label="item.name"
-                sortable="custom"
+                :label="
+                    item.name + (masked.includes(item.code) ? ' · 受限' : '')
+                "
+                :sortable="searchable.includes(item.code) ? 'custom' : false"
                 show-overflow-tooltip
                 :min-width="item.code === definition.titleProperty ? 210 : 155">
                 <template #default="{ row }">
@@ -144,16 +218,25 @@ import {
     ElTableColumn,
     ElTag,
 } from 'element-plus'
-import { OntDataTable, OntIcon, OntRecordColumns } from '@ontoaxis/ui'
+import {
+    OntDataTable,
+    OntIcon,
+    OntRecordColumns,
+    usePermissions,
+} from '@ontoaxis/ui'
 import { OntObjectValue } from '@ontoaxis/renderer'
 import { failureMessage, HttpError } from '@ontoaxis/web'
 import type { Definition } from '../types/api'
 import { queryObjects, type Instance, type Filter, type Query } from './api'
 import ObjectFilters from './object-filters.vue'
-const { definition, typeId, refresh } = defineProps<{
+import SetToolbar from '../sets/set-toolbar.vue'
+import { emptyQuery, explorerPath } from '../sets/api'
+const { definition, typeId, refresh, searchable, masked } = defineProps<{
     definition: Definition
     typeId: string
     refresh: number
+    searchable: string[]
+    masked: string[]
 }>()
 const emit = defineEmits<{ open: [instance: Instance] }>()
 const Column = ElTableColumn<Instance>
@@ -173,16 +256,74 @@ const text = ref(''),
     error = ref(''),
     rows = ref<Instance[]>([]),
     total = ref(0)
-const query = reactive<Query>({
-    search: '',
-    filters: [],
-    sort: '',
-    descending: true,
-    page: 1,
-    pageSize: 20,
-})
+const query = reactive<Query>(emptyQuery())
+const { can, canOperate } = usePermissions()
+const canUseSets = computed(
+    () =>
+        canOperate(explorerPath, 'browse') &&
+        can('object:set:read') &&
+        can('object:type:read') &&
+        can('object:instance:read')
+)
+const canSelect = computed(
+    () =>
+        canUseSets.value &&
+        (canOperate(explorerPath, 'create') ||
+            canOperate(explorerPath, 'update'))
+)
+const selected = ref<string[]>([]),
+    generation = ref(0),
+    switching = ref(false),
+    switchError = ref(false)
+const combined = computed(() => [
+    ...new Set([...selected.value, ...rows.value.map((r) => r.id)]),
+])
+const allSelected = computed(
+    () =>
+        rows.value.length > 0 &&
+        rows.value.every((r) => selected.value.includes(r.id))
+)
+const someSelected = computed(() =>
+    rows.value.some((r) => selected.value.includes(r.id))
+)
+function togglePage() {
+    if (allSelected.value)
+        selected.value = selected.value.filter(
+            (id) => !rows.value.some((row) => row.id === id)
+        )
+    else if (combined.value.length <= 200) selected.value = combined.value
+}
+function toggleObjectSelection(id: string) {
+    if (selected.value.includes(id))
+        selected.value = selected.value.filter((item) => item !== id)
+    else if (selected.value.length < 200) selected.value.push(id)
+}
 let current: AbortController | undefined
+function suspend() {
+    current?.abort()
+    switching.value = true
+    switchError.value = false
+    selected.value = []
+    rows.value = []
+    total.value = 0
+}
+function failed() {
+    switchError.value = true
+}
+function apply(input: Query, ids: string[]) {
+    switching.value = false
+    selected.value = [...ids]
+    Object.assign(query, { expression: undefined, keyword: undefined }, input, {
+        page: 1,
+    })
+    text.value = query.search
+    if (query.sort && !columns.value.includes(query.sort))
+        columns.value.push(query.sort)
+    generation.value++
+    void load()
+}
 async function load() {
+    if (switching.value) return
     current?.abort()
     const controller = (current = new AbortController())
     loading.value = true

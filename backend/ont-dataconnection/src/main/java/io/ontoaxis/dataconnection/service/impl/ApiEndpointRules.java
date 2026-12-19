@@ -64,7 +64,7 @@ final class ApiEndpointRules {
 			throw invalid("METHOD_OR_NAME");
 		var rules = command.rules();
 		for (var pair : rules.query().entrySet()) {
-			if (!key(pair.getKey()) || !plain(pair.getValue()) || pair.getValue().length() > 512)
+			if (!isAllowedParameterName(pair.getKey()) || !plain(pair.getValue()) || pair.getValue().length() > 512)
 				throw invalid("QUERY_PARAMETER");
 		}
 		if (!rules.body().isEmpty()) {
@@ -85,7 +85,7 @@ final class ApiEndpointRules {
 		if (rules.pagination() != null)
 			validatePagination(command.method(), rules);
 		for (var field : rules.fields().entrySet()) {
-			if (!key(field.getKey()))
+			if (!isAllowedParameterName(field.getKey()))
 				throw invalid("FIELD_NAME");
 			pointer(field.getValue());
 		}
@@ -104,7 +104,7 @@ final class ApiEndpointRules {
 		boolean cursor = page.mode() == ApiEndpointPageMode.CURSOR;
 		boolean pageToken = cursor && page.positionParam() != null
 				&& page.positionParam().matches("(?i)page[-_]?token");
-		if ((!pageToken && !key(page.positionParam())) || !key(page.sizeParam())
+		if ((!pageToken && !isAllowedParameterName(page.positionParam())) || !isAllowedParameterName(page.sizeParam())
 				|| page.positionParam().equalsIgnoreCase(page.sizeParam())
 				|| rules.query()
 					.keySet()
@@ -131,7 +131,7 @@ final class ApiEndpointRules {
 	 * @param name 查询键或输出字段名
 	 * @return 是否符合业务键约束
 	 */
-	private static boolean key(String name) {
+	private static boolean isAllowedParameterName(String name) {
 		return name != null && name.length() <= 80 && SEGMENT.matcher(name).matches() && !sensitive(name);
 	}
 

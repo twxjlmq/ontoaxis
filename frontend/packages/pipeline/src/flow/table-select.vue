@@ -59,7 +59,7 @@ const emit = defineEmits<{
     change: [value: Partial<Rule>]
 }>()
 type Table = Awaited<ReturnType<typeof fetchTables>>['items'][number]
-const { loading, error, run } = useFlowRequest()
+const { loading, error, requestLatest } = useFlowRequest()
 const page = ref(1),
     total = ref(0),
     options = ref<Table[]>([])
@@ -72,7 +72,9 @@ function search(value: string) {
 }
 async function load(target: number) {
     page.value = target
-    const result = await run((signal) => fetchTables(query, target, signal))
+    const result = await requestLatest((signal) =>
+        fetchTables(query, target, signal)
+    )
     if (result || error.value) {
         options.value = result?.items ?? []
         total.value = result?.total ?? 0

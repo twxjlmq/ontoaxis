@@ -26,24 +26,34 @@
         </el-button>
     </div>
     <span v-else-if="!control || !variable">请先绑定可写变量</span>
+    <date-time-input
+        v-else-if="widget.kind === 'DATE_PICKER' && control.dateTime"
+        :widget="widget"
+        :config="control.dateTime"
+        :start="value"
+        :end="endDate"
+        :disabled="design"
+        @commit="context.change(widget, $event)" />
     <div
         v-else
         class="ont-control">
-        <el-select
+        <string-selector
             v-if="widget.kind === 'DROPDOWN'"
-            :model-value="control.options.includes(value) ? value : undefined"
+            :widget="widget"
+            :control="control" />
+        <el-date-picker
+            v-else-if="widget.kind === 'DATE_PICKER' && control.range"
+            style="width: 100%; min-width: 0; box-sizing: border-box"
+            type="daterange"
+            :model-value="dates"
+            value-format="YYYY-MM-DD"
+            :start-placeholder="control.placeholder || '开始日期'"
+            end-placeholder="结束日期"
+            range-separator="至"
             :aria-label="widget.name"
-            :placeholder="control.placeholder || '请选择'"
-            :disabled="design"
             clearable
-            filterable
-            @change="commit">
-            <el-option
-                v-for="item in control.options"
-                :key="item"
-                :label="item"
-                :value="item" />
-        </el-select>
+            :disabled="design"
+            @update:model-value="commitRange" />
         <el-date-picker
             v-else-if="widget.kind === 'DATE_PICKER'"
             style="width: 100%"
@@ -80,20 +90,28 @@
         <small
             v-if="error"
             role="alert">
-            {{ error }}
+            {{ error
+            }}{{
+                widget.kind === 'DATE_PICKER' && control.filterSource
+                    ? '，未应用筛选'
+                    : ''
+            }}
         </small>
+        <el-button
+            v-if="error && widget.kind === 'DATE_PICKER' && !design"
+            type="primary"
+            link
+            @click="control.range ? commitRange(null) : commit('')">
+            清空日期
+        </el-button>
     </div>
 </template>
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue'
-import {
-    ElButton,
-    ElCheckbox,
-    ElDatePicker,
-    ElInput,
-    ElOption,
-    ElSelect,
-} from 'element-plus'
+import { ElButton, ElCheckbox, ElDatePicker, ElInput } from 'element-plus'
+import { validDate } from '../applications/date-value'
+import StringSelector from './string-selector.vue'
+import DateTimeInput from './date-time-input.vue'
 import type { Widget } from '../applications/api'
 import { useWidgetContext } from './use-workshop-state'
 
@@ -108,19 +126,31 @@ const value = computed(() =>
 )
 const input = ref('')
 const numeric = computed(() => widget.kind === 'NUMBER_INPUT')
+const endDate = computed(
+    () => context.values.value[control.value?.endVariable ?? ''] ?? ''
+)
+const dates = computed<[string, string] | undefined>(() =>
+    value.value &&
+    endDate.value &&
+    value.value <= endDate.value &&
+    !invalidDate.value
+        ? [value.value, endDate.value]
+        : undefined
+)
 const invalidDate = computed(
-    () => widget.kind === 'DATE_PICKER' && !validDate(value.value)
+    () =>
+        widget.kind === 'DATE_PICKER' &&
+        (!validDate(value.value) ||
+            (control.value?.range && !validDate(endDate.value)))
 )
 const error = computed(() => {
     if (numeric.value && !validNumber(input.value))
         return '请输入有效的十进制数字'
     if (invalidDate.value) return '当前值不是有效的 YYYY-MM-DD 日期'
-    if (
-        widget.kind === 'DROPDOWN' &&
-        value.value &&
-        !control.value?.options.includes(value.value)
-    )
-        return '当前值不在候选项中'
+    if (control.value?.range) {
+        if (!!value.value !== !!endDate.value) return '请同时设置开始和结束日期'
+        if (value.value > endDate.value) return '结束日期不能早于开始日期'
+    }
     return ''
 })
 watch(
@@ -133,26 +163,27 @@ watch(
 function validNumber(raw: string) {
     return !raw || /^[+-]?\d+(?:\.\d+)?$/.test(raw)
 }
-function validDate(raw: string) {
-    if (!raw) return true
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false
-    const date = new Date(raw + 'T00:00:00Z')
-    return (
-        Number.isFinite(date.getTime()) &&
-        date.toISOString().slice(0, 10) === raw
+function commitRange(raw: unknown) {
+    if (design) return
+    if (!raw || (Array.isArray(raw) && !raw.length)) {
+        context.change(widget, ['', ''])
+        return
+    }
+    if (
+        Array.isArray(raw) &&
+        raw.length === 2 &&
+        raw.every(
+            (v): v is string => typeof v === 'string' && !!v && validDate(v)
+        ) &&
+        raw[0] <= raw[1]
     )
+        context.change(widget, raw)
 }
 function commit(raw: unknown) {
     if (design) return
     const next = String(raw ?? '')
     if (next.length > 8192 || (numeric.value && !validNumber(next))) return
     if (widget.kind === 'DATE_PICKER' && !validDate(next)) return
-    if (
-        widget.kind === 'DROPDOWN' &&
-        next &&
-        !control.value?.options.includes(next)
-    )
-        return
     context.change(widget, next)
     input.value = value.value
 }

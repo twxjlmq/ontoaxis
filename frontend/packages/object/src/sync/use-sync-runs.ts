@@ -63,13 +63,18 @@ export function useSyncRuns(typeId: string, release: number) {
             }
         }
     }
-    async function execute(preview: boolean, retryOf = '') {
+    async function execute(
+        preview: boolean,
+        cursorField: string,
+        retryOf = ''
+    ) {
         if (pending.value || (!unconfirmed.value && disabled.value)) return
         // 响应丢失时沿用同一幂等标识。只有已确认的失败或取消才允许新建重试运行。
         const request = unconfirmed.value ?? {
             release,
             preview,
             retryOf,
+            cursorField,
             runId: requestKey(),
         }
         pending.value = request

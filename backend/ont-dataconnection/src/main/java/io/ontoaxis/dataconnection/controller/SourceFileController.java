@@ -75,10 +75,11 @@ public class SourceFileController {
 			@Parameter(description = "文件名") @RequestParam(defaultValue = "") String query,
 			@Parameter(description = "目录标识，省略时为根目录") @RequestParam(required = false) String folderId,
 			@Parameter(description = "是否检索全部目录") @RequestParam(defaultValue = "false") boolean allFolders,
+			@Parameter(description = "仅列出可读取的 PDF 原件") @RequestParam(defaultValue = "false") boolean pdfOnly,
 			@Valid @ModelAttribute PageRequest page) {
 		PageRequest.validateSearch(query, page.getPage(), page.getPageSize());
-		var data = this.metadata.list(this.identities.getCurrentIdentity(), query, folderId, allFolders, page.getPage(),
-				page.getPageSize());
+		var data = this.metadata.list(this.identities.getCurrentIdentity(), query, folderId, allFolders, pdfOnly,
+				page.getPage(), page.getPageSize());
 		return PageResponse.success(data.items().stream().map(SourceFileVO::fromDTO).toList(), data.total(), page);
 	}
 
@@ -93,7 +94,7 @@ public class SourceFileController {
 
 	/** 流式接收有明确长度的原件，避免未授权请求进入 multipart 临时区。 */
 	@PostMapping(value = "/upload", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
-	@Operation(operationId = "sourceFileUpload", summary = "上传 UTF-8 CSV、TXT 或 Markdown 原件",
+	@Operation(operationId = "sourceFileUpload", summary = "上传 UTF-8 文本、CSV、Markdown 或 PDF 原件",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					content = @Content(mediaType = "application/octet-stream",
 							schema = @Schema(type = "string", format = "binary"))))

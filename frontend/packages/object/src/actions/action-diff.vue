@@ -30,6 +30,13 @@ const { result, properties } = defineProps<{
 }>()
 const rows = computed(() =>
     [...new Set([...Object.keys(result.before), ...Object.keys(result.after)])]
+        .filter(
+            (code) =>
+                !properties ||
+                properties.some(
+                    (p) => p.code === code && p.display !== 'HIDDEN'
+                )
+        )
         .filter((code) => result.before[code] !== result.after[code])
         .map((code) => ({
             code,

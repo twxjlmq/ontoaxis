@@ -20,7 +20,7 @@ interface PreviewRequest {
 }
 
 export function useNodePreview() {
-    const { loading, error, run, cancel } = useFlowRequest()
+    const { loading, error, requestLatest, cancel } = useFlowRequest()
     const action = ref<PreviewAction>()
     const previewing = computed(() => loading.value && action.value !== 'apply')
     const applying = computed(() => loading.value && action.value === 'apply')
@@ -42,7 +42,7 @@ export function useNodePreview() {
         action.value = request.action
         invalidNode.value = undefined
         const execute = request.action === 'preview'
-        const data = await run(
+        const data = await requestLatest(
             (signal) =>
                 execute && release
                     ? previewRelease(

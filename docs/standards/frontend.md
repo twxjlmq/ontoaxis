@@ -20,6 +20,22 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 - API 语义函数用 fetchObject、executeAction 等用途名；onXxx 用于事件订阅/回调约定，不混作任意函数前缀。
 - Vue 模板使用明确闭合、多词组件与稳定 key，禁止索引作为会重排业务数据的身份键。
 
+### 请求与事件处理示例
+
+遵循[调用路径与可读性](design.md#调用路径与可读性)。页面处理器表达具体操作，事件名继续遵守组件契约。请求完成后再解析和更新状态，保留取消信号和原有错误处理。
+
+```ts
+function loadRuleVersion(version: number) {
+    return perform(async () => {
+        const ruleId = current.value?.id ?? id
+        const detail = await fetchRule(ruleId, version, controller.signal)
+        return applyRuleDetail(detail, version)
+    })
+}
+```
+
+只有单次事件透传时，模板可直接使用 `@row-click="emit('select', $event)"`。有校验、参数转换或状态变更时，使用具名处理器。
+
 ## TypeScript 与契约
 
 - F-02：启用 strict；跨端请求、响应、枚举编码从 @ontoaxis/contract 生成，不手写同义副本。
@@ -33,6 +49,7 @@ Prettier 执行根目录 .prettierrc.json，提交暂存文件自动格式化；
 ## 组件契约与逻辑组合
 
 - F-03：采用 Composition API 与显式 props/emits；props 不直接修改，编辑状态通过受控本地副本或 v-model 传递。
+- 路由页面和大型设计器按需加载。通过包公开的页面加载函数或子路径导入，避免仅使用接口时加载整组页面。排查构建体积时同时核对单个分块与页面实际请求总量。
 - 页面负责用例编排，业务组件负责明确交互，UI 包仅包含通用展示；renderer 负责配置到界面的渲染契约。
 - 使用 slot、composable 和组件组合复用；不复制 Element Plus 源码或引入其 hooks/utils 私有入口。
 - 仅使用 Element Plus 正式导出，不能依赖源仓库中的 @element-plus/components 等内部路径。

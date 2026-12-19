@@ -5,6 +5,7 @@ import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.logic.dto.LogicRunDTO;
 import io.ontoaxis.logic.repository.impl.JooqLogicRunRepository;
+import io.ontoaxis.logic.service.LogicRunReader;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @since 0.1.0
  */
 @Service
-public class LogicRunService {
+public class LogicRunService implements LogicRunReader {
 
 	private final JooqLogicRunRepository jooqLogicRunRepository;
 
@@ -31,6 +32,11 @@ public class LogicRunService {
 	public LogicRunService(JooqLogicRunRepository jooqLogicRunRepository, LogicCatalogService logicCatalogService) {
 		this.jooqLogicRunRepository = jooqLogicRunRepository;
 		this.logicCatalogService = logicCatalogService;
+	}
+
+	@Override
+	public LogicRunDTO detail(AuthenticatedIdentity actor, String runId) {
+		return this.jooqLogicRunRepository.detail(actor, runId);
 	}
 
 	/**

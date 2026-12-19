@@ -14,7 +14,9 @@
 </template>
 
 <script setup lang="ts">
-import { provide } from 'vue'
+import { provide, defineAsyncComponent } from 'vue'
+import { aipToolsKey, studioAgents, studioInputs } from '@ontoaxis/aip'
+import { WikiCandidate } from '@ontoaxis/wiki'
 import { useRouter } from 'vue-router'
 import {
     WorkshopApps,
@@ -31,7 +33,21 @@ defineProps<{
     registerLeaveGuard?: (guard: () => Promise<boolean>) => void
 }>()
 const router = useRouter()
+provide(aipToolsKey, {
+    ...objectWorkshopBindings,
+    ...logicWorkshopBindings,
+    WikiCandidate,
+})
 provide(workshopRuntimeKey, {
+    StudioChat: defineAsyncComponent(() => import('@ontoaxis/aip/studio-chat')),
+    studioAgents,
+    studioInputs,
+    openCitation(id, release, pdfPage) {
+        void router.push({
+            path: '/wiki/articles',
+            query: { id, release, pdfPage },
+        })
+    },
     ...objectWorkshopBindings,
     ...logicWorkshopBindings,
 })

@@ -36,6 +36,25 @@ public class WorkshopAccess {
 			throw denied();
 	}
 
+	/** 对话组件按正式运行权限校验，应用本身不授予模型和助手权限。 */
+	public void requireAgent(AuthenticatedIdentity actor) {
+		if (!permissions(actor)
+			.containsAll(Set.of("aip:agent:read", "aip:agent:execute", "system:llm-provider:execute")))
+			throw denied();
+	}
+
+	/** 保存的筛选条件和静态标识也须在当前访问者的对象权限范围内。 */
+	public void requireSavedSets(AuthenticatedIdentity actor) {
+		if (!permissions(actor).containsAll(Set.of("object:set:read", "object:type:read", "object:instance:read")))
+			throw denied();
+	}
+
+	/** 校验从其他资源入口发起的已发布组件调用。 */
+	public void requireRun(AuthenticatedIdentity actor) {
+		if (!permissions(actor).contains("workshop:app:run"))
+			throw denied();
+	}
+
 	/** 运行权限只覆盖发布快照，试算草稿另需工作定义查看权限。 */
 	public void requireDraft(AuthenticatedIdentity actor) {
 		if (!permissions(actor).contains("workshop:app:read"))

@@ -1,5 +1,5 @@
 import { openDesignerTab } from './fixtures/designer'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures/browser'
 import { configurationWorkspace } from './fixtures/configuration'
 
 const audit = { creator: '小林', createTime: '2026-12-18T00:00:00Z' }

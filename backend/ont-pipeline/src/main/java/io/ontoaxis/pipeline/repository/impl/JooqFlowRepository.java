@@ -80,7 +80,7 @@ public class JooqFlowRepository extends AbstractJooqRepository {
 
 	/** 加载当前规则图，按负责人约束不可见时返回 404。 */
 	public FlowDetailDTO draft(AuthenticatedIdentity actor, String id) {
-		return detail(requireDslContext().fetchOne("""
+		return mapFlowDetail(requireDslContext().fetchOne("""
 				 select id,name,description,version,published_version,update_time,
 				   creator_id,creator,create_time,updater_id,updater,nodes
 				 from ont_pipeline_flow where issuer=? and subject=? and id=? and not deleted
@@ -105,7 +105,7 @@ public class JooqFlowRepository extends AbstractJooqRepository {
 						 join ont_pipeline_release p on p.flow_id=f.id where f.issuer=? and f.subject=? and f.id=? and p.release_no=? and (? or not f.deleted)
 						""",
 				actor.issuer(), actor.subject(), parseUuid(id), release, fixedReference);
-		return new PublishedFlowDTO(detail(row, true),
+		return new PublishedFlowDTO(mapFlowDetail(row, true),
 				List.of(JSON.readValue(row.get("inputs", String.class), FlowInputDTO[].class)));
 	}
 
@@ -113,7 +113,7 @@ public class JooqFlowRepository extends AbstractJooqRepository {
 		return row.get(column, OffsetDateTime.class).toInstant();
 	}
 
-	private static FlowDetailDTO detail(Record row, boolean deployment) {
+	private static FlowDetailDTO mapFlowDetail(Record row, boolean deployment) {
 		if (row == null)
 			throw new BusinessException(404, "FLOW_MISSING", "管道或版本不存在");
 		return new FlowDetailDTO(row.get("id", String.class), row.get("name", String.class),

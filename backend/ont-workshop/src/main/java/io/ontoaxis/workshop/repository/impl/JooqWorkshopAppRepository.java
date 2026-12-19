@@ -1,6 +1,12 @@
 package io.ontoaxis.workshop.repository.impl;
 
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import io.ontoaxis.core.dto.LineageInputDTO;
+import io.ontoaxis.core.dto.LineageNodeDTO;
 import java.util.UUID;
 
 import io.ontoaxis.core.audit.ResourceAuditService;
@@ -10,6 +16,8 @@ import io.ontoaxis.core.repository.jooq.AbstractJooqRepository;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.object.service.PublishedAppReferences;
+import io.ontoaxis.object.service.SavedSetReferences;
+import io.ontoaxis.workshop.service.WorkshopAgentReferences;
 import io.ontoaxis.workshop.dto.WorkshopDefinitionDTO;
 import io.ontoaxis.workshop.dto.WorkshopDetailDTO;
 import io.ontoaxis.workshop.dto.WorkshopSummaryDTO;
@@ -27,11 +35,44 @@ import org.springframework.stereotype.Repository;
  * @since 0.1.0
  */
 @Repository
-public class JooqWorkshopAppRepository extends AbstractJooqRepository implements PublishedAppReferences {
+public class JooqWorkshopAppRepository extends AbstractJooqRepository
+		implements PublishedAppReferences, SavedSetReferences, WorkshopAgentReferences {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(JooqWorkshopAppRepository.class);
 
 	private static final JsonMapper JSON = new JsonMapper();
+
+	/**
+	 * 逐条提取最新发布版的引用，未发布时读取工作稿。完整定义仅在本域内解析。
+	 * @param actor 当前负责人
+	 * @param limit 最大资源数量
+	 * @param dependencies 提取权限范围内的依赖
+	 * @return 应用名称、版本及直接依赖
+	 */
+	public List<LineageNodeDTO> lineage(AuthenticatedIdentity actor, int limit,
+			Function<WorkshopDefinitionDTO, List<LineageInputDTO>> dependencies) {
+		var nodes = new ArrayList<LineageNodeDTO>();
+		try (var rows = requireDslContext()
+			.resultQuery(
+					"""
+							select h.id,coalesce(r.release_no,h.version) as version,coalesce(r.definition,h.definition)::text as definition,
+							    case when r.release_no is null then 'DRAFT' else 'PUBLISHED' end as status
+							from ont_workshop_app h left join ont_workshop_release r on r.app_id=h.id and r.release_no=h.latest_release
+							where h.issuer=? and h.subject=? and h.deleted_at is null
+							order by h.update_time desc,h.id limit ?
+							""",
+					actor.issuer(), actor.subject(), limit)
+			.fetchSize(16)
+			.fetchLazy()) {
+			for (Record row : rows) {
+				var definition = JSON.readValue(row.get("definition", String.class), WorkshopDefinitionDTO.class);
+				nodes.add(new LineageNodeDTO("WORKSHOP", row.get("id", String.class), definition.name(),
+						row.get("version", Long.class), row.get("status", String.class),
+						dependencies.apply(definition)));
+			}
+		}
+		return List.copyOf(nodes);
+	}
 
 	private static final String SUMMARY = """
 			select a.id,a.definition->>'name' as name,a.definition->>'description' as description,
@@ -86,7 +127,7 @@ public class JooqWorkshopAppRepository extends AbstractJooqRepository implements
 	 * @return 工作定义，不存在时抛出业务异常
 	 */
 	public WorkshopDetailDTO getDraft(AuthenticatedIdentity actor, String id) {
-		return detail(
+		return mapWorkshopDetail(
 				requireDslContext().fetchOne(SUMMARY + ",a.definition::text as definition " + SCOPE + " and a.id=?",
 						actor.issuer(), actor.subject(), parseUuid(id)),
 				false);
@@ -99,7 +140,7 @@ public class JooqWorkshopAppRepository extends AbstractJooqRepository implements
 	 * @return 发布时的应用内容，未发布或不可见时抛出业务异常
 	 */
 	public WorkshopDetailDTO getRelease(AuthenticatedIdentity actor, String id, long release) {
-		return detail(requireDslContext().fetchOne("""
+		return mapWorkshopDetail(requireDslContext().fetchOne("""
 				select a.id,r.definition->>'name' as name,r.definition->>'description' as description,
 				    r.version,r.release_no,false as changed,r.creator_id,r.creator,r.create_time,
 				    r.definition::text as definition
@@ -198,7 +239,7 @@ public class JooqWorkshopAppRepository extends AbstractJooqRepository implements
 	 * @param published 是否为发布版本
 	 * @return 详情，不区分无权访问和记录不存在
 	 */
-	private WorkshopDetailDTO detail(Record row, boolean published) {
+	private WorkshopDetailDTO mapWorkshopDetail(Record row, boolean published) {
 		if (row == null)
 			throw new BusinessException(404, "WORKSHOP_MISSING", "应用或版本不存在或不可访问");
 		return new WorkshopDetailDTO(summary(row, published),
@@ -231,6 +272,15 @@ public class JooqWorkshopAppRepository extends AbstractJooqRepository implements
 	}
 
 	@Override
+	public boolean usesSavedSet(AuthenticatedIdentity actor, String id) {
+		return requireDslContext().fetchOne(CURRENT_RELEASE + """
+				and exists(select 1 from jsonb_array_elements(r.definition->'variables') v
+				    where lower(v->>'savedSetId')=?)
+				limit 1
+				""", actor.issuer(), actor.subject(), parseUuid(id).toString()) != null;
+	}
+
+	@Override
 	public boolean usesObjectType(AuthenticatedIdentity actor, String typeId) {
 		return requireDslContext().fetchOne(CURRENT_RELEASE + """
 				and exists(select 1 from jsonb_array_elements(r.definition->'variables') v
@@ -241,13 +291,44 @@ public class JooqWorkshopAppRepository extends AbstractJooqRepository implements
 
 	@Override
 	public boolean usesAction(AuthenticatedIdentity actor, String actionId) {
+		return usesWidget(actor, "ACTION", actionId);
+	}
+
+	@Override
+	public boolean usesAgent(AuthenticatedIdentity actor, String id) {
+		return usesWidget(actor, "AGENT", id);
+	}
+
+	/**
+	 * @param actor 负责人
+	 * @param kind 引用外部资源的组件类型
+	 * @param id 目标标识
+	 * @return 最新生效的应用中是否仍存在组件引用
+	 */
+	private boolean usesWidget(AuthenticatedIdentity actor, String kind, String id) {
 		return requireDslContext().fetchOne(CURRENT_RELEASE + """
 				and exists(select 1 from jsonb_array_elements(r.definition->'pages') p
 				    cross join lateral jsonb_array_elements(p->'sections') s
 				    cross join lateral jsonb_array_elements(s->'widgets') w
-				    where w->>'kind'='ACTION' and lower(w->>'refId')=?)
+				    where w->>'kind'=? and lower(w->>'refId')=?)
 				limit 1
-				""", actor.issuer(), actor.subject(), parseUuid(actionId).toString()) != null;
+				""", actor.issuer(), actor.subject(), kind, parseUuid(id).toString()) != null;
+	}
+
+	/**
+	 * @param actor 执行记录查询主体
+	 * @param ids 已执行的资源标识
+	 * @return 未删除且仍有权查看的资源名称
+	 */
+	public Map<String, String> executionNames(AuthenticatedIdentity actor, List<String> ids) {
+		return requireDslContext().fetch("""
+				select h.id,coalesce(r.definition,h.definition)->>'name'
+				from ont_workshop_app h left join ont_workshop_release r
+				    on r.app_id=h.id and r.release_no=h.latest_release
+				where h.issuer=? and h.subject=? and h.deleted_at is null
+				    and h.id in (select value::uuid from jsonb_array_elements_text(?::jsonb))
+				""", actor.issuer(), actor.subject(), JSON.writeValueAsString(ids))
+			.intoMap(row -> row.get(0, String.class), row -> row.get(1, String.class));
 	}
 
 }

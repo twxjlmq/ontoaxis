@@ -53,9 +53,10 @@ export async function fetchTasks(page: number, state: string) {
     return { items: list(data.items, parseTask), total: integer(data.total) }
 }
 export async function fetchDetail(id: string) {
-    return parseTask(
-        await requestJson(base + '/' + encodeURIComponent(id) + '/detail')
+    const response = await requestJson(
+        base + '/' + encodeURIComponent(id) + '/detail'
     )
+    return parseTask(response)
 }
 export async function checkDirectory(requestKey: string) {
     const body: Schemas['TaskSubmissionVO'] = { requestKey }
@@ -63,10 +64,9 @@ export async function checkDirectory(requestKey: string) {
 }
 export async function changeTask(row: Task, action: 'retry' | 'cancel') {
     const body: Schemas['TaskVersionVO'] = { version: row.version }
-    return parseTask(
-        await requestJson(
-            base + '/' + encodeURIComponent(row.id) + '/' + action,
-            body
-        )
+    const response = await requestJson(
+        base + '/' + encodeURIComponent(row.id) + '/' + action,
+        body
     )
+    return parseTask(response)
 }

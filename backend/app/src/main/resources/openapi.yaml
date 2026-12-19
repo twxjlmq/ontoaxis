@@ -3,7 +3,7 @@ springdoc:
     - group: session
       paths-to-match: ["/api/session/**"]
     - group: management
-      paths-to-match: ["/api/system/**", "/api/dataconnection/**", "/api/pipeline/**", "/api/dataset/**", "/api/object/**", "/api/automation/**", "/api/logic/**", "/api/workshop/**", "/api/access/**", "/api/integration/**"]
+      paths-to-match: ["/api/system/**", "/api/dataconnection/**", "/api/pipeline/**", "/api/dataset/**", "/api/object/**", "/api/automation/**", "/api/logic/**", "/api/workshop/**", "/api/wiki/**", "/api/aip/**", "/api/lineage/**", "/api/access/**", "/api/integration/**"]
   default-flat-param-object: true
   default-produces-media-type: application/json
   default-consumes-media-type: application/json

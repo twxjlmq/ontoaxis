@@ -4,6 +4,7 @@ import io.ontoaxis.core.pagination.PageRequest;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.object.dto.LinkTypeDTO;
 import io.ontoaxis.object.service.impl.LinkTypeService;
 import io.ontoaxis.object.vo.LinkTypeVO;
 import io.ontoaxis.object.vo.LinkTypeWriteVO;
@@ -83,8 +84,10 @@ public class LinkTypeController {
 	@PermissionDependencies({ "object:type:read", "object:instance:read" })
 	public DataResponse<LinkTypeVO> detail(@Parameter(description = "关联类型标识") @PathVariable String id,
 			@Parameter(description = "指定版本，零表示当前") @RequestParam(defaultValue = "0") long release) {
-		return DataResponse.success(LinkTypeVO
-			.from(this.linkTypeService.detail(this.currentIdentityProvider.getCurrentIdentity(), id, release)));
+		LinkTypeDTO linkType = this.linkTypeService.detail(this.currentIdentityProvider.getCurrentIdentity(), id,
+				release);
+		LinkTypeVO response = LinkTypeVO.from(linkType);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -98,8 +101,10 @@ public class LinkTypeController {
 	@PermissionDependencies({ "object:link:read", "object:type:read", "object:instance:read",
 			"dataset:definition:read" })
 	public DataResponse<LinkTypeVO> create(@Valid @RequestBody LinkTypeWriteVO body) {
-		return DataResponse.success(LinkTypeVO.from(this.linkTypeService
-			.save(this.currentIdentityProvider.getCurrentIdentity(), null, body.version(), body.definition().toDTO())));
+		LinkTypeDTO linkType = this.linkTypeService.save(this.currentIdentityProvider.getCurrentIdentity(), null,
+				body.version(), body.definition().toDTO());
+		LinkTypeVO response = LinkTypeVO.from(linkType);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -115,8 +120,10 @@ public class LinkTypeController {
 			"dataset:definition:read" })
 	public DataResponse<LinkTypeVO> update(@Parameter(description = "关联类型标识") @PathVariable String id,
 			@Valid @RequestBody LinkTypeWriteVO body) {
-		return DataResponse.success(LinkTypeVO.from(this.linkTypeService
-			.save(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO())));
+		LinkTypeDTO linkType = this.linkTypeService.save(this.currentIdentityProvider.getCurrentIdentity(), id,
+				body.version(), body.definition().toDTO());
+		LinkTypeVO response = LinkTypeVO.from(linkType);
+		return DataResponse.success(response);
 	}
 
 	/**

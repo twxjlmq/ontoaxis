@@ -42,7 +42,7 @@ public class JooqGraphProjectionRepository extends AbstractJooqRepository {
 		return requireDslContext()
 			.fetchOptional("select * from ont_graph_projection where issuer=? and subject=?", actor.issuer(),
 					actor.subject())
-			.map(this::map)
+			.map(this::mapGraphCheckpoint)
 			.orElse(null);
 	}
 
@@ -65,7 +65,7 @@ public class JooqGraphProjectionRepository extends AbstractJooqRepository {
 				actor.subject(), actor.recordName(), actor.issuer(), actor.subject());
 		if (record == null)
 			throw new BusinessException(409, "GRAPH_BUSY", "无可重建的对象，或正在重建或清理，请稍后重试");
-		var checkpoint = map(record);
+		var checkpoint = mapGraphCheckpoint(record);
 		resourceAuditService.record(actor, "GRAPH_PROJECTION", checkpoint.id().toString(), "UPDATE");
 		return checkpoint;
 	}
@@ -79,7 +79,7 @@ public class JooqGraphProjectionRepository extends AbstractJooqRepository {
 				where id=(select id from ont_graph_projection where ready_at<=now() and attempts<8
 				and (progress<head or building is not null or retired is not null)
 				order by ready_at,id limit 1 for update skip locked) returning *
-				""").map(this::map);
+				""").map(this::mapGraphCheckpoint);
 	}
 
 	/**
@@ -151,7 +151,7 @@ public class JooqGraphProjectionRepository extends AbstractJooqRepository {
 	 * @param row 单一负责人范围的进度记录
 	 * @return 投影快照
 	 */
-	private GraphCheckpointDTO map(Record row) {
+	private GraphCheckpointDTO mapGraphCheckpoint(Record row) {
 		var time = row.get("confirmed_at", OffsetDateTime.class);
 		return new GraphCheckpointDTO(row.get("id", UUID.class), row.get("head", Long.class),
 				row.get("generation", UUID.class), row.get("progress", Long.class), row.get("building", UUID.class),

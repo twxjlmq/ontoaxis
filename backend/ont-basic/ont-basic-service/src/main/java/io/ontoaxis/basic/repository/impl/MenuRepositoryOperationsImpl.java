@@ -140,7 +140,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	public MenuDTO insert(MenuDTO menu, WriteMetadataDTO metadata) {
 		SysMenu row = new SysMenu();
 		row.setId(menu.id());
-		apply(row, menu);
+		applyMenuFields(row, menu);
 		metadata.applyRecordActor(row, true);
 		SysMenu saved = requireRepository().saveAndFlush(row);
 		MenuDTO after = snapshot(saved, menu);
@@ -156,7 +156,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 		if (row == null)
 			return Optional.empty();
 		MenuDTO before = loadMenuBindings(List.of(snapshot(row))).getFirst();
-		apply(row, menu);
+		applyMenuFields(row, menu);
 		// 路由或操作绑定单独变更时，菜单主表也必须记录本次修改。
 		row.setUpdateTime(LocalDateTime.now());
 		metadata.applyRecordActor(row, false);
@@ -203,7 +203,7 @@ public class MenuRepositoryOperationsImpl implements MenuRepositoryOperations {
 	 * @param row 待保存菜单
 	 * @param menu 完整业务快照
 	 */
-	private void apply(SysMenu row, MenuDTO menu) {
+	private void applyMenuFields(SysMenu row, MenuDTO menu) {
 		row.setParentId(menu.parentId());
 		row.setMenuType(menu.menuType().name());
 		row.setName(menu.name());

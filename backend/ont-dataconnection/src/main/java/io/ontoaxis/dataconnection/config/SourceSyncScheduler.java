@@ -80,14 +80,14 @@ public class SourceSyncScheduler {
 	 */
 	@Scheduled(fixedDelay = 2000, scheduler = "sourceSyncTimer")
 	public void dispatchDuePlan() {
-		sourceSyncPlanService.claim().ifPresent(this::dispatch);
+		sourceSyncPlanService.claim().ifPresent(this::runScheduledSync);
 	}
 
 	/**
 	 * 区分配置失效和临时故障，临时失败留待下个周期。
 	 * @param run 本次已领取的计划版本及身份
 	 */
-	private void dispatch(SourceSyncRunDTO run) {
+	private void runScheduledSync(SourceSyncRunDTO run) {
 		String result = "同步成功";
 		boolean pause = false;
 		try {

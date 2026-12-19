@@ -79,7 +79,7 @@
             <column
                 label="操作"
                 fixed="right"
-                width="76">
+                :width="can('wiki:article:read') ? 161 : 76">
                 <template #default="{ row }">
                     <ont-row-actions>
                         <el-button
@@ -87,6 +87,13 @@
                             type="primary"
                             @click="editing = { id: row.id }">
                             详情
+                        </el-button>
+                        <el-button
+                            v-if="can('wiki:article:read')"
+                            link
+                            type="primary"
+                            @click="emit('knowledge', row.id)">
+                            相关知识
                         </el-button>
                     </ont-row-actions>
                 </template>
@@ -111,7 +118,8 @@ import { useObjectPage } from '../use-object-page'
 import ActionWorkspace from './action-workspace.vue'
 defineOptions({ name: 'ActionTypesPage' })
 const Column = ElTableColumn<Action>
-const { canOperate } = usePermissions()
+const emit = defineEmits<{ knowledge: [id: string] }>()
+const { canOperate, can } = usePermissions()
 const editing = ref<{ id: string }>(),
     keyword = ref('')
 let applied = ''

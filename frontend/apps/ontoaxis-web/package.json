@@ -4,12 +4,14 @@
     "type": "module",
     "scripts": {
         "dev": "vite --host localhost",
-        "build": "vite build"
+        "build": "vite build",
+        "check:chunks": "node --test test/chunk-size.test.mjs"
     },
     "dependencies": {
         "vue": "3.5.47",
         "vue-router": "5.6.1",
         "element-plus": "2.14.9",
+        "@xyflow/vue": "2.1.0",
         "@vueuse/core": "15.0.0",
         "@ontoaxis/contract": "workspace:*",
         "@ontoaxis/web": "workspace:*",

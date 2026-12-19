@@ -103,7 +103,14 @@
             <dd>V{{ selected.release }}</dd>
             <dt>运行标识</dt>
             <dd>{{ selected.id }}</dd>
-            <dt>事件标识</dt>
+            <dt>
+                {{
+                    eventIdLabel(
+                        selected.kind,
+                        selected.kind.startsWith('SET_')
+                    )
+                }}
+            </dt>
             <dd>{{ selected.eventId }}</dd>
             <dt>执行人</dt>
             <dd>{{ recordCreator(selected) }}</dd>
@@ -169,7 +176,7 @@ import {
     message,
     type Run,
 } from './api'
-import { eventLabel } from './rule-state'
+import { eventLabel, eventIdLabel } from './rule-state'
 import { useQuery } from './use-query'
 const { id } = defineProps<{ id: string }>()
 const { canOperate } = usePermissions()

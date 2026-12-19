@@ -85,8 +85,10 @@ public class RoleController {
 	@RequiresPermission(value = RolePermissions.CREATE_PERMISSION, label = "新增角色")
 	public DataResponse<RoleVO> create(@Valid @RequestBody CreateRoleVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO.fromAuthorization(this.authorizationContext.requireCurrent());
-		return DataResponse.success(RoleVO.fromDTO(
-				this.roleManagementService.createRole(request.code(), request.name(), request.enabled(), metadata)));
+		RoleDTO role = this.roleManagementService.createRole(request.code(), request.name(), request.enabled(),
+				metadata);
+		RoleVO response = RoleVO.fromDTO(role);
+		return DataResponse.success(response);
 	}
 
 	/**
@@ -105,8 +107,10 @@ public class RoleController {
 			@Valid @RequestBody UpdateRoleVO request) {
 		WriteMetadataDTO metadata = WriteMetadataDTO
 			.fromAuthorization(this.authorizationContext.requireMatchingTarget(roleId));
-		return DataResponse.success(RoleVO.fromDTO(this.roleManagementService.updateRole(roleId, request.name(),
-				request.enabled(), request.version(), metadata)));
+		RoleDTO role = this.roleManagementService.updateRole(roleId, request.name(), request.enabled(),
+				request.version(), metadata);
+		RoleVO response = RoleVO.fromDTO(role);
+		return DataResponse.success(response);
 	}
 
 	/**

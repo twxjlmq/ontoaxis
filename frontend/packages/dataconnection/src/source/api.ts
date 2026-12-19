@@ -99,9 +99,10 @@ export async function fetchSourcePage(
         pageSize: '20',
     })
     if (databaseOnly) params.set('databaseOnly', 'true')
-    const data = record(
-        await requestJson(base + '/list?' + params, undefined, { signal })
-    )
+    const response = await requestJson(base + '/list?' + params, undefined, {
+        signal,
+    })
+    const data = record(response)
     return { items: list(data.items, parseSource), total: integer(data.total) }
 }
 export async function fetchSources(
@@ -139,13 +140,12 @@ export async function fetchEditUsername(row: Source, signal: AbortSignal) {
         version: String(row.version),
         connector: row.connector,
     })
-    return string(
-        await requestJson(
-            base + '/' + encodeURIComponent(row.id) + '/username?' + params,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        base + '/' + encodeURIComponent(row.id) + '/username?' + params,
+        undefined,
+        { signal }
     )
+    return string(response)
 }
 
 export async function updateSource(
@@ -160,13 +160,12 @@ export async function updateSource(
         ...binding,
         version: row.version,
     }
-    return parseSource(
-        await requestJson(
-            base + '/' + encodeURIComponent(row.id) + '/update',
-            body,
-            { timeoutMs: 50000 }
-        )
+    const response = await requestJson(
+        base + '/' + encodeURIComponent(row.id) + '/update',
+        body,
+        { timeoutMs: 50000 }
     )
+    return parseSource(response)
 }
 
 export async function createSource(
@@ -175,9 +174,10 @@ export async function createSource(
     binding: Binding
 ) {
     const body: Schemas['CreateDataSourceVO'] = { name, purpose, ...binding }
-    return parseSource(
-        await requestJson(base + '/create', body, { timeoutMs: 50000 })
-    )
+    const response = await requestJson(base + '/create', body, {
+        timeoutMs: 50000,
+    })
+    return parseSource(response)
 }
 export async function testConnection(
     connection: Connection,
@@ -187,12 +187,11 @@ export async function testConnection(
     const path = row
         ? '/' + encodeURIComponent(row.id) + '/test?version=' + row.version
         : '/test'
-    return integer(
-        await requestJson(base + path, connection, {
-            signal,
-            timeoutMs: 50000,
-        })
-    )
+    const response = await requestJson(base + path, connection, {
+        signal,
+        timeoutMs: 50000,
+    })
+    return integer(response)
 }
 export async function testResource(
     signal: AbortSignal,
@@ -214,12 +213,11 @@ export async function switchSource(row: Source) {
         enabled: !row.enabled,
         version: row.version,
     }
-    return parseSource(
-        await requestJson(
-            base + '/' + encodeURIComponent(row.id) + '/switch',
-            body
-        )
+    const response = await requestJson(
+        base + '/' + encodeURIComponent(row.id) + '/switch',
+        body
     )
+    return parseSource(response)
 }
 export async function fetchMetadata(
     id: string,
@@ -233,10 +231,10 @@ export async function fetchMetadata(
         undefined,
         { signal }
     )
-    return parseMetadata(data)
+    return parseTableMetadata(data)
 }
 
-function parseMetadata(data: unknown) {
+function parseTableMetadata(data: unknown) {
     return list(data, (value) => {
         const row = record(value)
         return { name: string(row.name), type: string(row.type) }
@@ -278,11 +276,14 @@ export async function fetchRawTables(
         page: String(page),
         pageSize: '20',
     })
-    const result = record(
-        await requestJson(rawPath(source) + '/list?' + params, undefined, {
+    const response = await requestJson(
+        rawPath(source) + '/list?' + params,
+        undefined,
+        {
             signal,
-        })
+        }
     )
+    const result = record(response)
     return {
         items: list(result.items, (value) => ({
             ...parseRawTable(value),
@@ -296,13 +297,12 @@ export async function fetchRawFields(
     row: RawTable,
     signal: AbortSignal
 ) {
-    return parseMetadata(
-        await requestJson(
-            rawPath(source) + '/' + encodeURIComponent(row.id) + '/fields',
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        rawPath(source) + '/' + encodeURIComponent(row.id) + '/fields',
+        undefined,
+        { signal }
     )
+    return parseTableMetadata(response)
 }
 export async function pullRawTable(
     source: TableSource,
@@ -316,9 +316,10 @@ export async function pullRawTable(
         sourceVersion: source.version,
         ...(previous ? { id: previous.id, version: previous.version } : {}),
     }
-    return parseRawTable(
-        await requestJson(rawPath(source) + '/pull', body, { timeoutMs: 35000 })
-    )
+    const response = await requestJson(rawPath(source) + '/pull', body, {
+        timeoutMs: 35000,
+    })
+    return parseRawTable(response)
 }
 export async function deleteRawTable(source: TableSource, row: RawTable) {
     await requestJson(
@@ -390,9 +391,10 @@ function sourcePath(row: Pick<Source, 'id'>) {
     return base + '/' + encodeURIComponent(row.id)
 }
 export async function loadDetail(row: Pick<Source, 'id'>, signal: AbortSignal) {
-    return parseSource(
-        await requestJson(sourcePath(row) + '/detail', undefined, { signal })
-    )
+    const response = await requestJson(sourcePath(row) + '/detail', undefined, {
+        signal,
+    })
+    return parseSource(response)
 }
 export async function loadActivity(
     row: Source,
@@ -406,11 +408,14 @@ export async function loadActivity(
         page: String(page),
         pageSize: String(size),
     })
-    const result = record(
-        await requestJson(sourcePath(row) + '/history?' + params, undefined, {
+    const response = await requestJson(
+        sourcePath(row) + '/history?' + params,
+        undefined,
+        {
             signal,
-        })
+        }
     )
+    const result = record(response)
     const items: Activity[] = list(result.items, (value) => {
         const item = record(value)
         return {
@@ -433,13 +438,12 @@ export async function checkSaved(row: Source, signal: AbortSignal) {
         await testResource(signal, row)
         return resource.success
     }
-    const count = integer(
-        await requestJson(
-            sourcePath(row) + '/check',
-            {},
-            { signal, timeoutMs: 35000 }
-        )
+    const response = await requestJson(
+        sourcePath(row) + '/check',
+        {},
+        { signal, timeoutMs: 35000 }
     )
+    const count = integer(response)
     return '可访问 ' + count + ' 个库或模式'
 }
 export async function registeredNames(
@@ -464,15 +468,12 @@ export async function sampleData(
     table: string,
     signal: AbortSignal
 ): Promise<Sample> {
-    const result = record(
-        await requestJson(
-            sourcePath(row) +
-                '/sample?' +
-                new URLSearchParams({ schema, table }),
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        sourcePath(row) + '/sample?' + new URLSearchParams({ schema, table }),
+        undefined,
+        { signal }
     )
+    const result = record(response)
     const columns = list(result.columns, string)
     const rows = list(result.rows, (row) => list(row, string))
     const nullCounts = list(result.nullCounts, integer)
@@ -503,9 +504,10 @@ export async function getSyncPlan(
               endpointVersion: String(endpointVersion),
           })
         : ''
-    const row = record(
-        await requestJson(planPath(id) + suffix, undefined, { signal })
-    )
+    const response = await requestJson(planPath(id) + suffix, undefined, {
+        signal,
+    })
+    const row = record(response)
     return {
         available: boolean(row.available),
         audit: parseRecordAudit(row.audit),
@@ -549,13 +551,12 @@ export async function startFeishuLogin(
     return { authorizationUrl: url.href, loginId: string(row.loginId) }
 }
 export async function feishuLoginReady(loginId: string, signal: AbortSignal) {
-    return boolean(
-        await requestJson(
-            base + '/feishu/status?' + new URLSearchParams({ loginId }),
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        base + '/feishu/status?' + new URLSearchParams({ loginId }),
+        undefined,
+        { signal }
     )
+    return boolean(response)
 }
 export function feishuError(error: unknown) {
     if (error instanceof HttpError) {

@@ -144,9 +144,12 @@ async function pageOf<T>(
         pageSize: '20',
         ...filters,
     })
-    const r = record(
-        await requestJson(endpoint + '/list?' + params, undefined, { signal })
+    const response = await requestJson(
+        endpoint + '/list?' + params,
+        undefined,
+        { signal }
     )
+    const r = record(response)
     return { items: list(r.items, parse), total: integer(r.total) }
 }
 export function findTypes(
@@ -185,17 +188,16 @@ export async function fetchDataset(
     revision: number,
     signal: AbortSignal
 ) {
-    const r = record(
-        await requestJson(
-            datasets +
-                '/' +
-                encodeURIComponent(id) +
-                '/detail?revision=' +
-                revision,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        datasets +
+            '/' +
+            encodeURIComponent(id) +
+            '/detail?revision=' +
+            revision,
+        undefined,
+        { signal }
     )
+    const r = record(response)
     const outputs = list(record(r.plan).fields, (v) => {
         const item = record(v)
         return { name: string(item.name), type: string(item.type) }
@@ -231,23 +233,24 @@ export async function fetchDetail(
     release: number,
     signal: AbortSignal
 ) {
-    return parseDetail(
-        await requestJson(url(id) + '/detail?release=' + release, undefined, {
+    const response = await requestJson(
+        url(id) + '/detail?release=' + release,
+        undefined,
+        {
             signal,
-        })
+        }
     )
+    return parseDetail(response)
 }
 export async function saveType(id: string, body: Write, wasBound: boolean) {
     const endpoint =
         body.definition.datasetId || wasBound ? base : base + '/standalone'
-    return parseDetail(
-        await requestJson(
-            endpoint +
-                (id ? '/' + encodeURIComponent(id) + '/update' : '/create'),
-            body,
-            { timeoutMs: 110000 }
-        )
+    const response = await requestJson(
+        endpoint + (id ? '/' + encodeURIComponent(id) + '/update' : '/create'),
+        body,
+        { timeoutMs: 110000 }
     )
+    return parseDetail(response)
 }
 export function deleteType(row: Summary) {
     return requestJson(url(row.id) + '/delete', { version: row.version })
@@ -256,15 +259,12 @@ export async function previewMapping(
     body: Write,
     signal: AbortSignal
 ): Promise<Preview> {
-    const r = record(
-        await requestJson(
-            base +
-                (body.definition.datasetId ? '' : '/standalone') +
-                '/preview',
-            body,
-            { signal, timeoutMs: 110000 }
-        )
+    const response = await requestJson(
+        base + (body.definition.datasetId ? '' : '/standalone') + '/preview',
+        body,
+        { signal, timeoutMs: 110000 }
     )
+    const r = record(response)
     const fields = list(r.fields, string),
         rows = list(r.rows, (row) => list(row, nullableString))
     if (

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures/browser'
 import { expectActionIcons } from './fixtures/actions'
 import { mockWorkspace } from './fixtures/workspace'
 
@@ -84,6 +84,53 @@ test('图标库离线加载，支持搜索预览、取消、确认、保存与�
     await expect(picker).not.toBeVisible()
     await expect(edit).toBeVisible()
     expect(external).toEqual([])
+})
+
+test('菜单回显自定义图标时只加载对应分块，打开选择器才补齐目录', async ({
+    page,
+}) => {
+    await mockWorkspace(page)
+    await page.route('**/api/system/menu/list', (route) =>
+        route.fulfill({
+            json: {
+                code: 200,
+                msg: '成功',
+                data: ['alarm-clock', 'ambulance'].map((name, index) => ({
+                    id: name,
+                    name,
+                    menuType: 'APPLICATION',
+                    parentId: null,
+                    icon: `lucide:${name}`,
+                    enabled: true,
+                    sortOrder: index,
+                    operations: [],
+                    routePath: null,
+                    accessPermissionCode: null,
+                })),
+            },
+        })
+    )
+    const chunks: string[] = []
+    page.on('request', (request) => {
+        const path = new URL(request.url()).pathname
+        if (/ontoaxis-lucide-\d+/.test(path)) chunks.push(path)
+    })
+    await page.goto('/system/menus')
+    for (const name of ['alarm-clock', 'ambulance']) {
+        const row = page.getByRole('row').filter({ hasText: name })
+        await expect(
+            row.getByRole('cell').nth(2).locator('svg')
+        ).toHaveAttribute('viewBox', '0 0 24 24')
+    }
+    expect(chunks).toHaveLength(1)
+    await page.getByRole('button', { name: '新增菜单', exact: true }).click()
+    await page
+        .getByRole('button', { name: '选择菜单图标', exact: true })
+        .click()
+    const picker = page.getByRole('dialog', { name: '选择图标', exact: true })
+    await expect(picker.locator('.ont-icon-choice')).toHaveCount(60)
+    expect(chunks.length).toBeGreaterThan(1)
+    expect(new Set(chunks).size).toBe(chunks.length)
 })
 
 test('新增角色与菜单使用同一弹窗排版和输入提示，窄屏内不溢出', async ({

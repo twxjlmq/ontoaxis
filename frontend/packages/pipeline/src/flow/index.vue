@@ -126,7 +126,7 @@ const query = ref(''),
     term = ref(''),
     page = ref(1),
     total = ref(0)
-const { loading, error, run } = useFlowRequest()
+const { loading, error, requestLatest } = useFlowRequest()
 const rows = shallowRef<Summary[]>([]),
     pending = shallowRef<Summary>()
 async function list(target: number, signal: AbortSignal) {
@@ -138,7 +138,7 @@ async function list(target: number, signal: AbortSignal) {
     total.value = data.total
 }
 function load(target: number) {
-    void run((signal) => list(target, signal))
+    void requestLatest((signal) => list(target, signal))
 }
 function search() {
     term.value = query.value.trim()
@@ -146,7 +146,7 @@ function search() {
 }
 function remove(row: Summary) {
     pending.value = undefined
-    void run(async (signal) => {
+    void requestLatest(async (signal) => {
         await deleteFlow(row)
         if (!signal.aborted)
             await list(

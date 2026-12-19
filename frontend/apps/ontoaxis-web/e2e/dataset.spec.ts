@@ -398,3 +398,240 @@ test('上游读取失败后重试原条件，撤销来源权限后移除 SQL 和
         page.getByRole('cell', { name: '订单号', exact: true })
     ).toBeVisible()
 })
+async function quality(page: Page, readOnly = false) {
+    const submitted: unknown[] = []
+    await page.route('**/api/dataset/definition/sales/quality*', (route) => {
+        const req = route.request()
+        const body = req.method() === 'POST' ? req.postDataJSON() : undefined
+        const revision =
+            body?.revision ||
+            Number(new URL(req.url()).searchParams.get('revision'))
+        if (body) submitted.push(body)
+        const rule = body
+            ? { ...body, version: 1 }
+            : {
+                  revision,
+                  version: 0,
+                  minimumRows: 0,
+                  maximumRows: 0,
+                  changePercent: 0,
+              }
+        const reports = ['PASSED', 'WARNING', 'FAILED'].map((status, i) => ({
+            status,
+            id: '读取-' + revision + '-' + i,
+            startedAt: now,
+            revision,
+            ruleVersion: 0,
+            rowCount: i * 10,
+            reason: ['无质量问题', '存在质量提示', '达到读取上限'][i],
+        }))
+        return route.fulfill({
+            json: { code: 200, msg: '成功', data: { rule, reports } },
+        })
+    })
+    await open(page, readOnly, true)
+    await page.getByRole('tab', { name: '详情' }).click()
+    await page.getByText('质量检查', { exact: true }).click()
+    await expect(page.getByText('检查报告 · 数据集 V2')).toBeVisible()
+    await expect(page.getByText('读取-2-1')).toBeVisible()
+    return submitted
+}
+test('质量检查按版本隔离，历史版本可配置，阈值冲突禁止提交', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1500, height: 870 })
+    const writes = await quality(page)
+    await expect(page.getByRole('cell', { name: '存在质量提示' })).toBeVisible()
+    await page.getByRole('combobox', { name: '查看版本' }).press('Enter')
+    await page.getByRole('option', { name: 'V1', exact: true }).click()
+    await expect(page.getByText('读取-1-1')).toBeVisible()
+    await expect(page.getByText('读取-2-1')).toHaveCount(0)
+    await button(page, '配置规则').click()
+    await page.getByRole('spinbutton', { name: '最少行数' }).fill('50')
+    await page.getByRole('spinbutton', { name: /最多行数/ }).fill('10')
+    await page.getByRole('spinbutton', { name: /变化幅度/ }).focus()
+    await expect(page.getByText('最多行数不能小于最少行数。')).toBeVisible()
+    await expect(button(page, '保存')).toBeDisabled()
+    await page.getByRole('spinbutton', { name: /最多行数/ }).fill('500')
+    await page.getByRole('spinbutton', { name: /变化幅度/ }).fill('15')
+    await page.getByRole('spinbutton', { name: /变化幅度/ }).blur()
+    await button(page, '保存').click()
+    await expect(page.getByText('± 15%')).toBeVisible()
+    expect(writes).toEqual([
+        {
+            revision: 1,
+            version: 0,
+            minimumRows: 50,
+            maximumRows: 500,
+            changePercent: 15,
+        },
+    ])
+    await page.screenshot({
+        animations: 'disabled',
+        path: test.info().outputPath('quality.png'),
+    })
+})
+test('质量检查仅有数据集读取权限时可看报告，不可改规则', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize({ width: 970, height: 810 })
+    await quality(page, true)
+    await expect(button(page, '配置规则')).toHaveCount(0)
+    await expect(
+        page.getByRole('cell', { name: '失败', exact: true })
+    ).toBeVisible()
+    await page.screenshot({
+        animations: 'disabled',
+        path: test.info().outputPath('quality-readonly.png'),
+    })
+})
+
+test('按字段追溯来源，比较版本并标记依赖不全、路径变化和对象属性影响', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1590, height: 920 })
+    const reply = (data: unknown) => ({
+        json: { code: 200, msg: '成功', data },
+    })
+    await page.route(
+        '**/api/dataset/definition/sales/field-lineage?*',
+        (route) => {
+            const revision = Number(
+                new URL(route.request().url()).searchParams.get('revision')
+            )
+            const base = {
+                field: 'amount',
+                type: 'integer',
+                sources: ['raw.amount'],
+                nodes: ['source', 'output'],
+                complete: true,
+            }
+            return route.fulfill(
+                reply([
+                    revision === 1
+                        ? base
+                        : {
+                              ...base,
+                              type: 'decimal(18,2)',
+                              sources: ['payments.total'],
+                              nodes: ['source', 'normalize', 'output'],
+                          },
+                    {
+                        ...base,
+                        field: 'customer',
+                        complete: false,
+                        sources: [],
+                    },
+                    {
+                        ...base,
+                        field: revision === 1 ? 'old_code' : 'new_code',
+                    },
+                    { ...base, field: 'order_id', sources: ['raw.id'] },
+                ])
+            )
+        }
+    )
+    await page.route('**/api/object/type/field-impact?*', (route) => {
+        const params = new URL(route.request().url()).searchParams
+        expect(params.get('revision')).toBe('2')
+        expect(params.get('datasetId')).toBe('sales')
+        return route.fulfill(
+            reply([
+                {
+                    field: 'amount',
+                    typeCode: 'Order',
+                    release: 5,
+                    property: 'totalAmount',
+                },
+            ])
+        )
+    })
+    await open(page, false, true)
+    await page.getByRole('tab', { name: '详情' }).click()
+    await page.getByText('字段血缘', { exact: true }).click()
+    await expect(page.getByText('Order.totalAmount · V5')).toBeVisible()
+    await expect(page.getByText(/部分来源未知/)).toBeVisible()
+    await page.getByRole('combobox', { name: '对比血缘版本' }).press('Enter')
+    await page.getByRole('option', { name: 'V1', exact: true }).last().click()
+    const amount = page.getByRole('row', { name: /类型变化/ })
+    await expect(amount).toContainText('来源变化')
+    await expect(amount).toContainText('路径变化')
+    await expect(amount).toContainText('source → normalize → output')
+    await expect(page.getByRole('row', { name: /new_code/ })).toContainText(
+        '新增'
+    )
+    await expect(page.getByRole('row', { name: /old_code/ })).toContainText(
+        '移除'
+    )
+    await page.getByText('仅显示差异', { exact: true }).click()
+    await expect(page.getByRole('row', { name: /order_id/ })).toHaveCount(0)
+    await expect(page.getByRole('row', { name: /customer/ })).toContainText(
+        '来源未知'
+    )
+    await page.screenshot({
+        path: test.info().outputPath('field-lineage.png'),
+        animations: 'disabled',
+    })
+    await page.getByRole('textbox', { name: '搜索列或来源' }).fill('payments')
+    await expect(page.getByRole('row', { name: /customer/ })).toHaveCount(0)
+    await expect(amount).toBeVisible()
+})
+test('数据集架构只读且缺少来源许可时不展示字段血缘', async ({ page }) => {
+    await open(page, true, true)
+    await page.getByRole('tab', { name: '详情' }).click()
+    await expect(page.getByText('架构', { exact: true })).toBeVisible()
+    await expect(page.getByText('字段血缘', { exact: true })).toHaveCount(0)
+})
+
+test('下游映射查询失败仍可读字段来源，重试后提示影响上限', async ({ page }) => {
+    await page.setViewportSize({ width: 940, height: 720 })
+    await page.route(
+        '**/api/dataset/definition/sales/field-lineage?*',
+        (route) =>
+            route.fulfill({
+                json: {
+                    code: 200,
+                    msg: '成功',
+                    data: [
+                        {
+                            field: 'order_id',
+                            type: 'varchar',
+                            sources: ['raw.invoice'],
+                            nodes: ['import', 'output'],
+                            complete: true,
+                        },
+                    ],
+                },
+            })
+    )
+    let attempts = 0
+    await page.route('**/api/object/type/field-impact?*', (route) => {
+        if (!attempts++)
+            return route.fulfill({
+                status: 503,
+                json: { code: 503, msg: '来源暂时不可用' },
+            })
+        const data = Array.from({ length: 500 }, (_, i) => ({
+            field: 'customer',
+            typeCode: 'Customer',
+            property: 'account' + i,
+            release: 2,
+        }))
+        return route.fulfill({ json: { code: 200, msg: '成功', data } })
+    })
+    await open(page, false, true)
+    await page.getByRole('tab', { name: '详情' }).click()
+    await page.getByText('字段血缘', { exact: true }).click()
+    const failed = page
+        .getByRole('alert')
+        .filter({ hasText: '对象属性加载失败' })
+    await expect(failed).toBeVisible()
+    await expect(page.getByText('raw.invoice')).toBeVisible()
+    await failed.getByRole('button', { name: '重试' }).click()
+    await expect(page.getByText(/已达到 500 条对象属性/)).toBeVisible()
+    await expect(page.getByText('无可见映射', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('未知', { exact: true })).toBeVisible()
+    await page.getByText('架构', { exact: true }).click()
+    await page.getByText('字段血缘', { exact: true }).click()
+    await expect.poll(() => attempts).toBe(3)
+    await expect(page.getByText(/已达到 500 条对象属性/)).toBeVisible()
+})

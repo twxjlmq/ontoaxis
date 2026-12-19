@@ -49,3 +49,7 @@
 - [logic](./logic.md)
 - [approval](./approval.md)
 - [access](./access.md)
+
+## 对象写入权限
+
+受保护类型的人工操作、Automate、MCP 个人令牌确认均遵守[对象写入授权](../design/object-data-security.md#动作与可编辑属性)。验收覆盖创建默认值、修改前后范围、删除、关联两端及外键、非负责人执行、审批前撤权、历史回放和重复请求。

@@ -18,7 +18,10 @@ import io.ontoaxis.dataconnection.dto.CatalogDTO;
 import io.ontoaxis.dataconnection.dto.SourceMetadataDTO;
 import io.ontoaxis.dataconnection.dto.SourceSampleDTO;
 import io.ontoaxis.dataconnection.dto.QueryResultDTO;
+import org.jooq.SQL;
 import org.jooq.SQLDialect;
+import org.jooq.Select;
+import org.jooq.Table;
 import org.jooq.impl.DSL;
 import io.ontoaxis.core.util.SafeLogger;
 import org.slf4j.event.Level;
@@ -103,7 +106,7 @@ public class TrinoMetadataClient implements AutoCloseable {
 				"CREATE CATALOG {0} USING {1} WITH (\"connection-url\" = {2}, \"user-credential-name\" = {3}, \"password-credential-name\" = {4})",
 				DSL.quotedName(id), DSL.unquotedName(connector.code()), DSL.inline(jdbcUrl), DSL.inline(id + "_user"),
 				DSL.inline(id + "_password"));
-		read(id, Operation.CREATE, DSL.using(SQLDialect.DEFAULT).renderInlined(sql),
+		executeTrinoStatement(id, Operation.CREATE, DSL.using(SQLDialect.DEFAULT).renderInlined(sql),
 				System.nanoTime() + Duration.ofSeconds(10).toNanos(), "");
 	}
 
@@ -112,7 +115,8 @@ public class TrinoMetadataClient implements AutoCloseable {
 	 */
 	public void drop(String catalog) {
 		String id = managedId(catalog);
-		read(id, Operation.DROP, DSL.using(SQLDialect.DEFAULT).render(DSL.sql("DROP CATALOG {0}", DSL.quotedName(id))),
+		executeTrinoStatement(id, Operation.DROP,
+				DSL.using(SQLDialect.DEFAULT).render(DSL.sql("DROP CATALOG {0}", DSL.quotedName(id))),
 				System.nanoTime() + Duration.ofSeconds(10).toNanos(), "");
 	}
 
@@ -161,9 +165,8 @@ public class TrinoMetadataClient implements AutoCloseable {
 		try {
 			long deadline = System.nanoTime() + Duration.ofSeconds(24).toNanos();
 			var dialect = DSL.using(SQLDialect.DEFAULT);
-			var schemas = read(catalog, Operation.SCHEMAS,
-					dialect.render(DSL.sql("SHOW SCHEMAS FROM {0}", DSL.quotedName(catalog))), deadline, credentials)
-				.stream()
+			String schemasSql = dialect.render(DSL.sql("SHOW SCHEMAS FROM {0}", DSL.quotedName(catalog)));
+			var schemas = executeTrinoStatement(catalog, Operation.SCHEMAS, schemasSql, deadline, credentials).stream()
 				.filter(row -> !"information_schema".equalsIgnoreCase(row.name()))
 				// 列库、查表和查字段共用同一范围，直接指定其他库也不能绕过。
 				.filter(row -> databaseFilter.isEmpty() || databaseFilter.equals(row.name()))
@@ -171,23 +174,23 @@ public class TrinoMetadataClient implements AutoCloseable {
 			if (schema.isEmpty() && table.isEmpty())
 				return schemas;
 			ensurePresent(schemas, schema);
-			var tables = read(catalog, Operation.TABLES,
-					dialect.render(DSL.sql("SHOW TABLES FROM {0}", DSL.quotedName(catalog, schema))), deadline,
-					credentials);
+			String tablesSql = dialect.render(DSL.sql("SHOW TABLES FROM {0}", DSL.quotedName(catalog, schema)));
+			var tables = executeTrinoStatement(catalog, Operation.TABLES, tablesSql, deadline, credentials);
 			if (table.isEmpty())
 				return tables;
 			ensurePresent(tables, table);
-			var fields = read(catalog, Operation.COLUMNS,
-					dialect.render(DSL.sql("SHOW COLUMNS FROM {0}", DSL.quotedName(catalog, schema, table))), deadline,
-					credentials);
+			String fieldsSql = dialect.render(DSL.sql("SHOW COLUMNS FROM {0}", DSL.quotedName(catalog, schema, table)));
+			var fields = executeTrinoStatement(catalog, Operation.COLUMNS, fieldsSql, deadline, credentials);
 			if (sample == null || fields.isEmpty())
 				return fields;
 			var selected = fields.stream().limit(50).toList();
 			var projection = selected.stream().map(field -> DSL.field(DSL.quotedName(field.name()))).toList();
-			var sql = dialect.render(DSL.sql("{0} LIMIT 20",
-					dialect.select(projection).from(DSL.table(DSL.quotedName(catalog, schema, table)))));
+			Table<?> sourceTable = DSL.table(DSL.quotedName(catalog, schema, table));
+			Select<?> query = dialect.select(projection).from(sourceTable);
+			SQL limitedQuery = DSL.sql("{0} LIMIT 20", query);
+			String sql = dialect.render(limitedQuery);
 			sample.select(selected);
-			read(catalog, Operation.SAMPLE, sql, deadline, credentials, sample, null);
+			executeTrinoStatement(catalog, Operation.SAMPLE, sql, deadline, credentials, sample, null);
 			return selected;
 		}
 		finally {
@@ -201,9 +204,9 @@ public class TrinoMetadataClient implements AutoCloseable {
 	}
 
 	/** 处理 Trino 直接结果协议，对响应大小、轮询次数和记录数量分别设限。 */
-	private List<SourceMetadataDTO> read(String catalog, Operation operation, String sql, long deadline,
-			String credentials) {
-		return read(catalog, operation, sql, deadline, credentials, null, null);
+	private List<SourceMetadataDTO> executeTrinoStatement(String catalog, Operation operation, String sql,
+			long deadline, String credentials) {
+		return executeTrinoStatement(catalog, operation, sql, deadline, credentials, null, null);
 	}
 
 	/**
@@ -239,7 +242,7 @@ public class TrinoMetadataClient implements AutoCloseable {
 			}
 			var rows = new TrinoQueryCollector(limit, batchSize,
 					consumer == null ? 2_000_000 : this.dataReadProperties.maxBatchCharacters(), consumer);
-			read("pipeline", Operation.PIPELINE, statement, System.nanoTime()
+			executeTrinoStatement("pipeline", Operation.PIPELINE, statement, System.nanoTime()
 					+ Duration.ofSeconds(consumer == null ? 24 : this.dataReadProperties.timeoutSeconds()).toNanos(),
 					credentials, null, rows);
 			return rows.result();
@@ -249,8 +252,8 @@ public class TrinoMetadataClient implements AutoCloseable {
 		}
 	}
 
-	private List<SourceMetadataDTO> read(String catalog, Operation operation, String sql, long deadline,
-			String credentials, TrinoSampleCollector sample, TrinoQueryCollector query) {
+	private List<SourceMetadataDTO> executeTrinoStatement(String catalog, Operation operation, String sql,
+			long deadline, String credentials, TrinoSampleCollector sample, TrinoQueryCollector query) {
 		boolean columns = operation == Operation.COLUMNS;
 		boolean ddl = operation == Operation.CREATE || operation == Operation.DROP;
 		long start = System.nanoTime();

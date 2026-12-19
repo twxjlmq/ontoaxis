@@ -100,11 +100,12 @@ public class ObjectMappingService {
 	 * @return 与属性一一对应的列位置，负数表示非来源属性
 	 */
 	List<Integer> positions(ObjectTypeDefinitionDTO definition, List<DatasetColumnDTO> columns) {
-		return definition.properties()
-			.stream()
-			.map(p -> position(p, columns, definition.identity().contains(p.code()),
-					definition.titleProperty().equals(p.code()), !definition.datasetId().isEmpty()))
-			.toList();
+		return definition.properties().stream().map(property -> {
+			boolean isIdentity = definition.identity().contains(property.code());
+			boolean isTitle = definition.titleProperty().equals(property.code());
+			boolean hasDataset = !definition.datasetId().isEmpty();
+			return position(property, columns, isIdentity, isTitle, hasDataset);
+		}).toList();
 	}
 
 	/**

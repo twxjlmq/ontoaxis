@@ -10,7 +10,7 @@
             :disabled="!ready || previewing"
             :maxlength="512"
             @cancel="emit('cancel')"
-            @apply="run('apply')">
+            @apply="handleModelAction('apply')">
             <el-select
                 v-model="input"
                 :options="inputs"
@@ -135,7 +135,7 @@
                     :busy="applying"
                     :loading="previewing"
                     model-preview
-                    @run="run($event ? 'preview' : 'inspect')"
+                    @run="handleModelAction($event ? 'preview' : 'inspect')"
                     @cancel="cancelPreview" />
             </template>
         </preview-splitter>
@@ -233,7 +233,7 @@ const selected = computed(
     () => choices.value.find((item) => item.key === modelKey.value)?.config
 )
 const {
-    run: readModels,
+    requestLatest: readModels,
     loading: modelLoading,
     error: modelError,
     cancel: cancelModels,
@@ -246,7 +246,7 @@ async function loadModels() {
 }
 const columns = ref<Field[]>([])
 const {
-    run: readColumns,
+    requestLatest: readColumns,
     loading: columnLoading,
     error: columnError,
     cancel: cancelColumns,
@@ -281,7 +281,7 @@ const ready = computed(
         props.canReadSource &&
         permitted.value
 )
-function run(action: PreviewAction) {
+function handleModelAction(action: PreviewAction) {
     const rule: Rule = {
         ...props.rule,
         label: label.value,

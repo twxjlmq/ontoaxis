@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures/browser'
 import { configurationWorkspace } from './fixtures/configuration'
 import { holdPreviews, pipelineButton } from './fixtures/pipeline'
 

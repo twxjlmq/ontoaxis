@@ -68,7 +68,8 @@ final class RemoteAuthorization {
 				var names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 				int bytes = 0;
 				for (var entry : headers.entrySet()) {
-					String name = entry.getKey(), value = entry.getValue();
+					String name = entry.getKey();
+					String value = entry.getValue();
 					if (name == null || !name.matches("[A-Za-z][A-Za-z0-9_-]{0,63}") || !names.add(name))
 						throw invalid();
 					String key = name.toLowerCase(Locale.ROOT).replace('_', '-');

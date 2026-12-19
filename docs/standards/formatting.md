@@ -13,20 +13,20 @@ pnpm --dir frontend format
 pnpm --dir frontend format:check
 ```
 
-format 修改手写 Java 与前端文件，format:check 只检查；也可分别执行 format:backend、format:frontend 及各自的 :check 命令。
+`format` 修改手写 Java 与前端文件。`format:check` 依次执行后端格式检查、前端格式检查、可读性规则测试、全量可读性检查、暂存区隔离测试和[前端生产分块体积检查](verification.md#前端生产分块体积)，不修改项目源码。单端格式检查使用 `format:backend:check` 或 `format:frontend:check`。
 Java 插件已绑定 Maven validate，普通后端构建也会拒绝格式不符合要求的源码，构建过程不会自动改源码。
 CI 执行 format:check 和对应构建/测试，不依赖开发者本地钩子。
 
 ## 提交前自动处理
 
 Husky 通过 frontend 的 prepare 自动安装根目录 .husky 钩子。
-当前工程尚未初始化 Git，安装会明确提示并跳过；初始化或克隆后重新安装依赖，或在根目录执行：
+如果安装依赖时还未初始化 Git，初始化后可在根目录重新安装钩子。
 
 ```powershell
 pnpm --dir frontend hooks:install
 ```
 
-提交时按顺序执行 lint-staged 格式化暂存文件、前端类型检查。任一任务失败阻止提交。
+涉及迁移或实体的提交先执行现有迁移检查。随后由 lint-staged 格式化暂存文件，再执行 `check:readability --staged` 和前端类型检查。暂存区含 `frontend/` 变更时，另执行分块体积检查。提交时的类型和分块检查共用格式化后的[前端暂存区快照](verification.md#前端生产分块体积)，任一任务失败阻止提交。
 Java 按模块和源码相对路径筛选，只处理暂存的 main/test Java；前端处理暂存的 JS/TS/Vue/CSS/JSON/YAML/HTML 等文件。
 lint-staged 使用默认备份与部分暂存恢复机制，并自动暂存格式化结果；禁止在钩子中增加 git add . 或改为全仓自动格式化。
 不要关闭其备份/隐藏未暂存修改的机制。发生冲突时按工具提示恢复，不自动丢弃工作区改动。
@@ -35,6 +35,29 @@ lint-staged 使用默认备份与部分暂存恢复机制，并自动暂存格�
 后端测试按交付流程执行，当前真实浏览器测试需要运行中的应用和 Keycloak，不加入每次提交的钩子。
 仅使用 IDE 提交时，也须确保 IDE 的 Git 环境能找到 Node、pnpm、JDK 与 Maven。
 CI 或明确设置 HUSKY=0 的环境跳过钩子安装，因此 CI 必须独立执行检查。
+
+## 可读性自动检查
+
+[调用路径与可读性](design.md#调用路径与可读性)由仓库内的[检查器](../../frontend/tools/readability/check.mjs)和[人工复查](verification.md#可读性复查)共同落实。使用已有 JDK、TypeScript 和 Vue 编译器解析语法树，无需启动服务。
+
+| 根目录命令 | 用途 |
+| --- | --- |
+| `pnpm --dir frontend check:readability --staged` | 读取 Git 暂存区中的完整文件，显示错误与建议。部分暂存时不读取工作区同名文件。 |
+| `pnpm --dir frontend check:readability` | 扫描工作区，包括未被 Git 忽略的新源码。显示错误位置与建议数量。 |
+| `pnpm --dir frontend check:readability --review` | 展开全量建议，按文件、行号和规则逐项复核。 |
+| `pnpm --dir frontend test:readability` | 在独立临时仓库和内存样例中验证规则。修改规则时同时补充应拦截及应放行的例子。 |
+
+检查后端各模块 `src/main/java` 下的 Java 和前端 `apps/*/src`、`packages/*/src` 下的 JS、TS、JSX、TSX 与 Vue 两种脚本块。跳过声明文件、生成契约、测试文件与构建产物。Vue 模板事件、跨文件委托和运行时调用交由评审。删除文件跳过，重命名检查新路径。语法解析失败或工具执行失败会返回非零退出码。
+
+| 规则 | 阻止提交的情况 | 处理方式 |
+| --- | --- | --- |
+| `FORWARD` | 同一类或同一词法作用域内连续三次纯转发，如 `a → b → c → d`。每一步只有一次调用或返回调用，参数仅为标识符、常量等简单值。 | 让入口或重载直达实现。按名称和参数个数匹配，歧义重载、递归和已识别的事务、授权等边界不做穿透推断。 |
+| `NAME` | 使用 `doIt`、`doSomething`、`handleData`、`processData` 等占位名称。 | 用业务动作和对象命名。Java 的 `@Override` 保留接口命名。`handle`、`process`、`run`、`get` 等只提示复核。 |
+| `LINE` | 同一行相邻的调用语句，包括直接用调用结果声明或赋值的情形。 | 拆成各自独立的语句。单个链式调用保留。 |
+| `LAMBDA` | 表达式回调直接嵌套至少三层调用，或箭头函数用逗号运算符串联步骤。 | 使用块体，在回调内分步执行，按原语义返回。 |
+| `ARG` | 调用作为唯一实参逐层传递，至少三层且整个表达式去除空白后达到 100 个字符。 | 给中间结果取业务名称。仅两层且达到相同长度时提示复核。 |
+
+嵌套深度沿直接入参计算，链式接收者和无参成员取值不计入。换行不会缩短计数长度。同一嵌套链优先提示外层问题。建议不阻断提交，评审时结合职责、契约及副作用判断，不能为了消除提示绕过事务、鉴权或改变求值顺序。
 
 ## 规则来源与范围
 

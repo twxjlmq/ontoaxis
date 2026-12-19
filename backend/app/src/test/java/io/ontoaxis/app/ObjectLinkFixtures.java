@@ -50,6 +50,19 @@ final class ObjectLinkFixtures {
 		int matches = preview.get("matched").asInt();
 		assertThat(matches).isPositive();
 		assertThat(run(context, path, false).get("created").asInt()).isEqualTo(matches);
+		String incremental = """
+				{"version":1,"runId":"%s","preview":false,"cursorField":"installed_rank"}
+				""";
+		for (int index = 0; index < 2; index++) {
+			String request = incremental.formatted(UUID.randomUUID());
+			var delta = JSON.readTree(http(context, path + "/sync", request, 200)).path("data");
+			assertThat(delta.path("status").asString()).as(delta.toString()).isEqualTo("SUCCEEDED");
+			assertThat(delta.path("matched").asInt()).isEqualTo(index == 0 ? matches : 1);
+			assertThat(delta.path("cursorValue").asString()).isNotEmpty();
+			assertThat(delta.path("created").asInt()).isZero();
+			assertThat(delta.path("ended").asInt()).isZero();
+		}
+
 		var results = JSON.readTree(http(context, BASE + "/instances?typeId=" + id, null, 200)).get("data");
 		assertThat(results.get("total").asInt()).isEqualTo(matches);
 		assertThat(results.at("/items/0/sourceId")).isEqualTo(results.at("/items/0/targetId"));
@@ -187,7 +200,7 @@ final class ObjectLinkFixtures {
 			.formatted(code, code, required);
 	}
 
-	private static String instance(DSLContext db, String typeId, String key, String client) {
+	static String instance(DSLContext db, String typeId, String key, String client) {
 		var type = UUID.fromString(typeId);
 		var run = UUID.randomUUID();
 		var id = UUID.randomUUID();

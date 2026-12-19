@@ -90,7 +90,8 @@ public class SourceSyncPlanService {
 	 * @return 计划当前状态，无计划时返回默认设置
 	 */
 	@Transactional(readOnly = true)
-	public SourceSyncPlanDTO get(AuthenticatedIdentity actor, String id, String endpointId, long endpointVersion) {
+	public SourceSyncPlanDTO getSourceSyncPlan(AuthenticatedIdentity actor, String id, String endpointId,
+			long endpointVersion) {
 		var source = dataSourceService.detail(actor, id);
 		var endpoint = target(source.connector(), endpointId);
 		if (endpoint != null)
@@ -153,7 +154,8 @@ public class SourceSyncPlanService {
 		var now = Instant.now();
 		return repository().due(now).map(plan -> {
 			plan.advance(now);
-			return repository().saveAndFlush(plan).run();
+			OntSourceSyncPlan saved = repository().saveAndFlush(plan);
+			return saved.toSyncRun();
 		});
 	}
 

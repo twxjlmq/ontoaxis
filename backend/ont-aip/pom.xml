@@ -9,8 +9,17 @@
   <artifactId>ont-aip</artifactId>
   <dependencies>
     <dependency>
-      <groupId>org.apache.httpcomponents.client5</groupId>
-      <artifactId>httpclient5</artifactId>
+      <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-mcp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.ontoaxis</groupId>
+      <artifactId>ont-llm</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.re2j</groupId>
+      <artifactId>re2j</artifactId>
+      <version>1.8</version>
     </dependency>
     <dependency>
       <groupId>io.ontoaxis</groupId>
@@ -35,6 +44,11 @@
     <dependency>
       <groupId>io.ontoaxis</groupId>
       <artifactId>ont-wiki</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

@@ -51,7 +51,7 @@ public final class QuarantineStore {
 		long start = System.nanoTime();
 		MessageDigest digest = digest();
 
-		Path target = resolve(key);
+		Path target = resolveStoragePath(key);
 		var output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
 		try (output) {
 			long size = 0;
@@ -85,7 +85,7 @@ public final class QuarantineStore {
 
 	/** 在进入业务内容校验前核对存储身份、字节数和摘要。 */
 	public boolean verify(Receipt receipt) throws IOException {
-		Path target = resolve(receipt.key());
+		Path target = resolveStoragePath(receipt.key());
 		if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))
 			return false;
 		var digest = digest();
@@ -105,19 +105,19 @@ public final class QuarantineStore {
 
 	/** 打开已经完成权限核验的原件，调用者负责关闭。 */
 	public InputStream open(UUID key) throws IOException {
-		return Files.newInputStream(resolve(key), LinkOption.NOFOLLOW_LINKS);
+		return Files.newInputStream(resolveStoragePath(key), LinkOption.NOFOLLOW_LINKS);
 	}
 
 	/** 仅删除由拥有模块明确释放的隔离文件，支持中断后重试。 */
 	public void discard(UUID key) throws IOException {
-		Path target = resolve(key);
+		Path target = resolveStoragePath(key);
 		if (!Files.notExists(target, LinkOption.NOFOLLOW_LINKS)
 				&& !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))
 			throw new IOException("隔离文件类型不匹配");
 		Files.deleteIfExists(target);
 	}
 
-	private Path resolve(UUID key) throws IOException {
+	private Path resolveStoragePath(UUID key) throws IOException {
 		if (!this.root.equals(this.root.toRealPath()) || Files.isSymbolicLink(this.root))
 			throw new IOException("隔离目录已发生变化");
 		return this.root.resolve(key.toString());

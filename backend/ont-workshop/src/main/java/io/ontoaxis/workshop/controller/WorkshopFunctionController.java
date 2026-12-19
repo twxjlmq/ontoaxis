@@ -42,6 +42,8 @@ public class WorkshopFunctionController {
 	}
 
 	/**
+	 * @param id 应用标识
+	 * @param body 应用版本、组件与图层位置及对象选择
 	 * @return 组件可见的输出值及类型
 	 */
 	@PostMapping("/{id}/function")
@@ -50,7 +52,7 @@ public class WorkshopFunctionController {
 	public DataResponse<WorkshopFunctionResultVO> execute(@Parameter(description = "应用标识") @PathVariable String id,
 			@Valid @RequestBody WorkshopFunctionRequestVO body) {
 		var result = this.workshopFunctionService.execute(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.release(), body.version(), body.widgetId(), body.objectId());
+				body.release(), body.version(), body.widgetId(), body.objectId(), body.layer(), body.queries());
 		return DataResponse.success(new WorkshopFunctionResultVO(result.value(), result.type()));
 	}
 

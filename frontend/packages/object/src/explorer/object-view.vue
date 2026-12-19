@@ -23,7 +23,7 @@
     <div
         v-else
         class="ont-object-view"
-        :class="{ 'ont-wide': related }">
+        :class="{ 'ont-wide': related || restricted }">
         <article>
             <div class="ont-object-heading">
                 <h3>
@@ -35,13 +35,16 @@
                     </el-tag>
                 </h3>
                 <action-menu
-                    v-if="canOperate(actionPath, 'execute')"
+                    v-if="canAct && canOperate(actionPath, 'execute')"
                     :type-id="current.typeId"
                     :instance="detail.instance"
-                    :model="detail.definition"
+                    :model="
+                        restricted ? activeSchema.definition : detail.definition
+                    "
+                    :policy="activeSchema"
                     @changed="changed" />
             </div>
-            <p>
+            <p v-if="!restricted">
                 业务主键 · {{ detail.instance.businessKey }}　对象版本 · V{{
                     detail.instance.version
                 }}
@@ -60,7 +63,7 @@
                             :values="detail.instance.properties"
                             :property="property" />
                     </dd>
-                    <small>
+                    <small v-if="!restricted">
                         {{ sources[property.source] }} {{ property.field }}
                     </small>
                 </div>
@@ -68,10 +71,12 @@
             <link-instances
                 v-else-if="tab === '关联对象' && can('object:link:read')"
                 :object-id="detail.instance.id"
+                :read-only="restricted"
                 @open="follow" />
             <path-explorer
-                v-else-if="tab === '三跳查询' && graph"
+                v-else-if="tab === '路径分析' && graph"
                 :start-id="detail.instance.id"
+                :read-only="restricted"
                 :type-id="current.typeId"
                 @open="follow" />
             <action-history
@@ -119,7 +124,7 @@
             </template>
         </article>
         <el-card
-            v-if="!related"
+            v-if="!related && !restricted"
             shadow="never">
             <template #header>数据来源</template>
             <section>
@@ -162,14 +167,20 @@ import PathExplorer from '../links/path-explorer.vue'
 import { path } from '../links/api'
 import { OntObjectValue } from '@ontoaxis/renderer'
 import { failureMessage } from '@ontoaxis/web'
-import { date, type Property } from '../types/api'
+import { date } from '../types/api'
 import { sources } from '../types/rules'
-import { fetchObject, type ObjectView } from './api'
-const { id, typeId, currentProperties } = defineProps<{
+import {
+    fetchObject,
+    fetchSchema,
+    type ObjectView,
+    type ExplorerSchema,
+} from './api'
+const { id, typeId, schema } = defineProps<{
     id: string
     typeId: string
-    currentProperties: Property[]
+    schema: ExplorerSchema
 }>()
+const activeSchema = ref<ExplorerSchema>(schema)
 const emit = defineEmits<{ changed: [effect: string] }>()
 const Column = ElTableColumn<ObjectView['events'][number]>
 const kinds: Record<string, string> = {
@@ -186,15 +197,26 @@ const { can, canOperate } = usePermissions()
 const graph = computed(
     () => can('object:link:read') && canOperate(path, 'read')
 )
+// 关联跳转后目标类型可能另有安全策略。受限实例始终省略业务主键。
+const restricted = computed(
+    () =>
+        activeSchema.value.protectedType || !detail.value?.instance.businessKey
+)
+const canAct = computed(
+    () =>
+        !restricted.value ||
+        (activeSchema.value.protectedType &&
+            activeSchema.value.operations.some((op) => op !== 'CREATE'))
+)
 const tabs = computed(() => [
     '属性',
     ...(can('object:link:read') ? ['关联对象'] : []),
-    ...(graph.value ? ['三跳查询'] : []),
-    '变更历史',
-    ...(can('object:action:read') ? ['动作历史'] : []),
+    ...(graph.value ? ['路径分析'] : []),
+    ...(!restricted.value ? ['变更历史'] : []),
+    ...(!restricted.value && can('object:action:read') ? ['动作历史'] : []),
 ])
 const related = computed(
-    () => tab.value === '关联对象' || tab.value === '三跳查询'
+    () => tab.value === '关联对象' || tab.value === '路径分析'
 )
 const current = ref({ id, typeId })
 const trail = ref<{ id: string; typeId: string; tab: string }[]>([])
@@ -220,12 +242,8 @@ function back() {
 }
 // 保留写入时的来源字段，同时遵循当前类型中隐藏或移除的属性。
 const properties = computed(() => {
-    if (trail.value.length)
-        return detail.value?.definition.properties.filter(
-            (p) => p.display !== 'HIDDEN'
-        )
     const visible = new Set(
-        currentProperties
+        activeSchema.value.definition.properties
             .filter((p) => p.display !== 'HIDDEN')
             .map((p) => p.code)
     )
@@ -240,12 +258,17 @@ async function load() {
     detail.value = undefined
     error.value = ''
     try {
-        const result = await fetchObject(
-            current.value.typeId,
-            current.value.id,
-            request.signal
-        )
-        if (!request.signal.aborted) detail.value = result
+        const [result, currentSchema] = await Promise.all([
+            fetchObject(current.value.typeId, current.value.id, request.signal),
+            current.value.typeId === typeId
+                ? schema
+                : fetchSchema(current.value.typeId, 0, request.signal),
+        ])
+        if (!request.signal.aborted) {
+            activeSchema.value = currentSchema
+            detail.value = result
+            if (!tabs.value.includes(tab.value)) tab.value = '属性'
+        }
     } catch (e) {
         if (!request.signal.aborted) error.value = failureMessage(e)
     }

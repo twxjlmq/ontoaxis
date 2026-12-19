@@ -8,6 +8,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import java.util.TreeSet;
+
+import io.ontoaxis.access.dto.MachineMcpDTO;
+import io.ontoaxis.access.dto.MachineMcpCallDTO;
+import io.ontoaxis.access.entity.OntMcpCall;
+import io.ontoaxis.access.repository.McpCallRepository;
+import io.ontoaxis.access.security.McpToolPermissions;
+import org.springframework.beans.factory.ObjectProvider;
 import io.ontoaxis.access.dto.CredentialDTO;
 import io.ontoaxis.access.dto.CredentialIdentityDTO;
 import io.ontoaxis.access.dto.IssuedTokenDTO;
@@ -17,6 +25,7 @@ import io.ontoaxis.access.repository.AccessCredentialRepository;
 import io.ontoaxis.access.security.CredentialScopes;
 import io.ontoaxis.access.security.PersonalToken;
 import io.ontoaxis.access.service.CredentialService;
+import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.core.audit.RecordAuditUtils;
 import io.ontoaxis.core.dto.ChangeAuditLogDTO;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
@@ -43,6 +52,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DefaultCredentialService implements CredentialService {
 
+	private static final SafeLogger LOG = SafeLogger.getLogger(DefaultCredentialService.class);
+
+	private final Optional<McpCallRepository> calls;
+
+	// 工具可能依赖凭据服务，只有在签发或编辑授权时才需要解析运行时目录。
+	private final ObjectProvider<McpToolPermissions> tools;
+
 	private final Optional<AccessCredentialRepository> accessCredentialRepository;
 
 	private final ApplicationEventPublisher applicationEventPublisher;
@@ -51,15 +67,69 @@ public class DefaultCredentialService implements CredentialService {
 
 	/**
 	 * 注入个人令牌与接入应用的凭据生命周期的依赖。
+	 * @param calls 工具调用记录
+	 * @param tools 由 MCP 模块提供的工具目录
 	 * @param accessCredentialRepository 无数据库时不可管理凭据
 	 * @param applicationEventPublisher 提交后审计事件
 	 * @param machineRoleProvider 业务角色授权来源
 	 */
 	public DefaultCredentialService(Optional<AccessCredentialRepository> accessCredentialRepository,
-			ApplicationEventPublisher applicationEventPublisher, MachineRoleProvider machineRoleProvider) {
+			ApplicationEventPublisher applicationEventPublisher, MachineRoleProvider machineRoleProvider,
+			Optional<McpCallRepository> calls, ObjectProvider<McpToolPermissions> tools) {
+		this.tools = tools;
+		this.calls = calls;
 		this.accessCredentialRepository = accessCredentialRepository;
 		this.applicationEventPublisher = applicationEventPublisher;
 		this.machineRoleProvider = machineRoleProvider;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public MachineMcpDTO machineMcp(UserDataScopeDTO scope, String id) {
+		var credential = machine(scope, id);
+		var available = this.tools.getObject().available(decodeScopes(credential));
+		var recent = calls.orElseThrow()
+			.findTop20ByCredentialIdOrderByCreateTimeDescIdDesc(id)
+			.stream()
+			.map(row -> new MachineMcpCallDTO(row.getTool(), row.getStatus(), row.getDurationMs(),
+					row.getCreateTime().toString()))
+			.toList();
+		return new MachineMcpDTO(credential.getVersion(), decode(credential.getMcpTools()),
+				decode(credential.getMcpResources()), available, recent);
+	}
+
+	@Override
+	@Transactional
+	public void saveMachineMcp(AuthenticatedIdentity actor, UserDataScopeDTO scope, String id, long version,
+			Set<String> tools, Set<String> resources) {
+		var credential = lockCredential(actor, id, version, true);
+		machine(scope, id);
+		var catalog = this.tools.getObject();
+		if (!catalog.available(decodeScopes(credential)).containsAll(tools) || resources.size() > 100
+				|| resources.stream().anyMatch(item -> !catalog.validResource(item)))
+			throw new BusinessException(422, "INVALID_MCP_GRANT", "请核对工具范围、资源标识和发布版本");
+		credential.setMcpTools(String.join(",", new TreeSet<>(tools)));
+		credential.setMcpResources(String.join(",", new TreeSet<>(resources)));
+		saveCredential(credential, actor, "MACHINE_MCP_UPDATED");
+		LOG.info("更新机器应用 MCP 授权 applicationId={} tools={} resources={} version={}", id, tools.size(), resources.size(),
+				credential.getVersion());
+	}
+
+	private OntAccessCredential machine(UserDataScopeDTO scope, String id) {
+		return requireRepository().machine(scope, id)
+			.orElseThrow(() -> new BusinessException(404, "CREDENTIAL_NOT_FOUND", "接入应用不存在"));
+	}
+
+	@Override
+	@Transactional
+	public void recordMcpCall(CredentialIdentityDTO identity, AuthenticatedIdentity actor, String tool, String status,
+			long durationMs) {
+		if (!identity.issuer().equals(actor.issuer()) || !identity.subject().equals(actor.subject()))
+			throw invalidCredential();
+		var entry = new OntMcpCall(identity.id(), tool, status, durationMs);
+		entry.setId(java.util.UUID.randomUUID().toString());
+		RecordAuditUtils.created(entry, actor);
+		calls.orElseThrow().save(entry);
 	}
 
 	@Override
@@ -138,7 +208,13 @@ public class DefaultCredentialService implements CredentialService {
 		EffectiveAuthorizationDTO current = this.machineRoleProvider.loadMachineAuthorization(machine,
 				command.roleId());
 		CredentialScopes.encode(command.scopes(), permissions);
-		value.setScopes(CredentialScopes.encode(command.scopes(), current.permissions()));
+		value.setScopes(CredentialScopes.encodeMachine(command.scopes(), current.permissions()));
+		// 收回委派范围时同步撤销工具，避免再次扩大范围时旧工具自动恢复。
+		if (!creating) {
+			var tools = new TreeSet<>(decode(value.getMcpTools()));
+			tools.retainAll(this.tools.getObject().available(command.scopes()));
+			value.setMcpTools(String.join(",", tools));
+		}
 		if (creating)
 			value.setId(UUID.randomUUID().toString());
 		value.setName(command.name().strip());
@@ -170,7 +246,7 @@ public class DefaultCredentialService implements CredentialService {
 				throw credentialConflict();
 			EffectiveAuthorizationDTO current = this.machineRoleProvider.loadMachineAuthorization(
 					new AuthenticatedIdentity(actor.issuer(), subject, value.getClientId()), value.getRoleId());
-			CredentialScopes.encode(decodeScopes(value), current.permissions());
+			CredentialScopes.encodeMachine(decodeScopes(value), current.permissions());
 			value.setValidAfter(now());
 		}
 		value.setRevokedAt(enabled ? null : now());
@@ -199,6 +275,17 @@ public class DefaultCredentialService implements CredentialService {
 	public CredentialIdentityDTO findMachine(String issuer, String clientId) {
 		return requireActiveCredential(requireRepository().findByIssuerAndClientId(issuer, clientId)
 			.orElseThrow(DefaultCredentialService::invalidCredential));
+	}
+
+	@Override
+	@Transactional
+	public void requirePersonal(AuthenticatedIdentity actor, String id, long version, Set<String> required) {
+		var value = lockCredential(actor, id, version, false);
+		var now = now();
+		if (!actor.subject().equals(value.getSubject()) || value.getRevokedAt() != null
+				|| value.getValidAfter().isAfter(now) || value.getExpiresAt() == null
+				|| !value.getExpiresAt().isAfter(now) || !decodeScopes(value).containsAll(required))
+			throw new BusinessException(409, "MCP_TOKEN_INVALID", "发起请求的个人令牌已失效或未获授权");
 	}
 
 	@Override
@@ -234,6 +321,8 @@ public class DefaultCredentialService implements CredentialService {
 				: actor.displayName();
 		value.setOwnerName(owner == null || owner.isBlank() ? "本人" : owner);
 		value.setScopes(CredentialScopes.encode(requested, permissions));
+		if (requested.contains("mcp:action:execute") && !tools.getObject().supports("mcp:action:execute", requested))
+			throw new BusinessException(422, "INCOMPLETE_MCP_SCOPE", "发起动作还需委派对象、关联读取和动作预检权限");
 		value.setValidAfter(now());
 		value.setExpiresAt(value.getValidAfter().plusDays(days));
 		String token = PersonalToken.generate();
@@ -318,7 +407,11 @@ public class DefaultCredentialService implements CredentialService {
 			throw invalidCredential();
 		return new CredentialIdentityDTO(value.getId(), value.getIssuer(), value.getSubject(), value.getRoleId(),
 				value.getClientId(), decodeScopes(value), value.getValidAfter(), value.getExpiresAt(),
-				value.getVersion());
+				value.getVersion(), decode(value.getMcpTools()), decode(value.getMcpResources()));
+	}
+
+	private static Set<String> decode(String stored) {
+		return stored.isEmpty() ? Set.of() : Set.of(stored.split(","));
 	}
 
 	/**

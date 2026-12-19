@@ -7,8 +7,8 @@ import java.util.UUID;
  * 已通过元模型验证的定长遍历。
  *
  * @param start 起点标识
- * @param links 三个关联类型
- * @param types 四个节点类型
+ * @param links 按跳序排列的关联类型
+ * @param types 起点至终点的节点类型
  * @param reverse 逐跳方向
  * @param at 查询统一有效时点，单位微秒
  * @param checkpoint 读取前投影状态，可空

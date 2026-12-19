@@ -3,7 +3,7 @@ import {
     usesObjects,
     widgetOptions,
 } from './widget-library'
-import { stepsFor } from './events'
+import { stepsFor, usesFunctionVariable } from './events'
 import { validateTransforms } from './transforms'
 import { requestKey } from '@ontoaxis/web'
 import {
@@ -36,6 +36,7 @@ export const icons: Record<Widget['kind'], string> = {
     CHART: 'chart-column',
     GRAPH: 'network',
     TEXT: 'type',
+    AGENT: 'bot',
     FUNCTION: 'square-function',
     ACTION: 'zap',
 }
@@ -64,6 +65,18 @@ export function newPage(name = '首页'): Page {
 export function widgets(d: Definition) {
     return d.pages.flatMap((p) => p.sections.flatMap((s) => s.widgets))
 }
+export function newObjectSet(
+    variables: Variable[],
+    typeId: string,
+    title: string
+): Variable {
+    const base = title.slice(0, 90)
+    let name = base
+    let suffix = 1
+    while (variables.some((v) => v.name === name)) name = base + ' ' + ++suffix
+    return { id: newId(), name, kind: 'OBJECT_SET', typeId, value: '' }
+}
+
 export function references(d: Definition, v: Variable) {
     return [
         ...d.variables.filter(
@@ -80,14 +93,24 @@ export function references(d: Definition, v: Variable) {
         ...widgets(d).filter(
             (w) =>
                 w.source === v.id ||
+                w.resultVariable === v.id ||
                 (w.kind === 'TEXT' && w.text.includes('{{' + v.id + '}}')) ||
                 w.control?.variable === v.id ||
+                w.control?.endVariable === v.id ||
+                w.control?.optionsSource === v.id ||
+                w.control?.optionsVariable === v.id ||
+                w.control?.filterSource === v.id ||
+                w.analysis?.filterSource === v.id ||
+                w.analysis?.layers?.some(
+                    (layer) =>
+                        layer.source === v.id || layer.filterSource === v.id
+                ) ||
                 w.selection === v.id ||
                 w.buttons?.some((b) => b.disabledWhen === v.id) ||
                 stepsFor(w).some((e) =>
                     [e.target, e.source, e.when].includes(v.id)
                 ) ||
-                Object.values(w.bindings).includes('$var.' + v.id)
+                usesFunctionVariable(w, v.id, v.kind === 'OBJECT_SET')
         ),
     ]
 }
@@ -116,14 +139,24 @@ export function move<T>(items: T[], item: T, delta: number) {
 export function setSource(w: Widget, id?: string) {
     w.source = id ?? ''
     w.fields = []
-    if (w.analysis) w.analysis.measure = ''
+    if (w.analysis) {
+        w.analysis.measure = ''
+        delete w.analysis.filterSource
+        delete w.analysis.series
+    }
     if (w.kind === 'OBJECT_SELECTOR') w.selection = ''
     if (w.kind === 'ACTION') {
         w.refId = ''
         w.version = 0
     }
-    for (const [key, value] of Object.entries(w.bindings)) {
-        if (value.startsWith('$field.')) delete w.bindings[key]
+    clearFieldBindings(w.bindings)
+    clearFieldBindings(w.analysis?.function?.bindings)
+}
+
+export function clearFieldBindings(bindings?: Widget['bindings']) {
+    if (!bindings) return
+    for (const [key, value] of Object.entries(bindings)) {
+        if (value.startsWith('$field.')) delete bindings[key]
     }
 }
 
@@ -142,8 +175,10 @@ export function validatePublish(d: Definition) {
                     return where + ' 需要添加事件'
                 const issue = configurationIssue(d, w, true)
                 if (issue) return where + ' · ' + issue
+                if (w.kind === 'AGENT' && (!w.refId || !w.version))
+                    return where + ' 需要选择已发布的助手'
                 if (!usesObjects(w.kind)) continue
-                if (w.kind !== 'FUNCTION' && !w.source)
+                if (w.kind !== 'FUNCTION' && !w.analysis?.function && !w.source)
                     return where + ' 需要绑定对象集合'
                 if (w.kind === 'CHART' && w.fields.length !== 1)
                     return where + ' 需要选择分组属性'

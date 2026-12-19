@@ -13,7 +13,7 @@
             required>
             <table-select
                 :rule="rule"
-                @change="patch" />
+                @change="updateRule" />
         </el-form-item>
         <el-form-item
             v-for="i in inputCount(rule.kind)"
@@ -62,7 +62,7 @@
                         ? '默认使用已登记字段'
                         : '按顺序选择字段'
                 "
-                @change="patch({ fields: $event })">
+                @change="updateRule({ fields: $event })">
                 <field-options :fields="left" />
             </el-select>
         </el-form-item>
@@ -79,7 +79,7 @@
                 :placeholder="
                     rule.kind === 'DEDUP' ? '选择去重键' : '留空时整体聚合'
                 "
-                @change="patch({ keys: $event })">
+                @change="updateRule({ keys: $event })">
                 <el-option
                     v-for="f in left"
                     :key="f.name"
@@ -95,7 +95,7 @@
                 :model-value="rule.field"
                 :aria-label="fieldLabel"
                 placeholder="选择上游字段"
-                @change="patch({ field: $event })">
+                @change="updateRule({ field: $event })">
                 <field-options :fields="left" />
             </el-select>
         </el-form-item>
@@ -135,7 +135,7 @@
                 :aria-label="valueLabel"
                 maxlength="256"
                 :placeholder="'输入' + valueLabel"
-                @update:model-value="patch({ value: $event })" />
+                @update:model-value="updateRule({ value: $event })" />
         </el-form-item>
         <el-form-item
             v-if="
@@ -147,7 +147,7 @@
                 :model-value="rule.target"
                 maxlength="128"
                 placeholder="输入新的字段名称"
-                @update:model-value="patch({ target: $event })" />
+                @update:model-value="updateRule({ target: $event })" />
         </el-form-item>
         <el-form-item
             v-if="rule.kind === 'QUALITY'"
@@ -155,7 +155,7 @@
             required>
             <el-select
                 :model-value="rule.value"
-                @change="patch({ value: $event })">
+                @change="updateRule({ value: $event })">
                 <el-option
                     label="拒收"
                     value="REJECT" />
@@ -205,7 +205,7 @@
                 type="primary"
                 :disabled="(rule.mapping?.length ?? 0) >= 50"
                 @click="
-                    patch({
+                    updateRule({
                         mapping: [
                             ...(rule.mapping ?? []),
                             { from: '', to: '' },
@@ -223,7 +223,7 @@
                 :model-value="rule.label"
                 maxlength="100"
                 placeholder="默认使用管道名称"
-                @update:model-value="patch({ label: $event })" />
+                @update:model-value="updateRule({ label: $event })" />
         </el-form-item>
         <output-fields
             v-if="
@@ -232,7 +232,7 @@
             :fields="left"
             :mapping="rule.mapping"
             :editable="editable && canReadSource && !!left.length"
-            @change="patch({ mapping: $event })" />
+            @change="updateRule({ mapping: $event })" />
         <p v-if="rule.kind === 'DATE'">将选中的字段转换为日期。</p>
         <p v-if="rule.kind === 'CALCULATE'">
             计算结果为双精度浮点数。
@@ -277,16 +277,22 @@ const { nodes, rule, editable, canReadSource } = defineProps<{
     canReadSource: boolean
 }>()
 const emit = defineEmits<{ change: [value: Rule] }>()
-const patch = (data: Partial<Rule>) => emit('change', { ...rule, ...data })
+const updateRule = (data: Partial<Rule>) => emit('change', { ...rule, ...data })
 const upstream = computed(() => inputOptions(nodes, rule))
 function setInput(i: number, value?: string) {
     const inputs = [...rule.inputs]
     if (value) inputs[i] = value
     else inputs.splice(i, 1)
-    patch({ inputs, fields: [], field: undefined, other: undefined, keys: [] })
+    updateRule({
+        inputs,
+        fields: [],
+        field: undefined,
+        other: undefined,
+        keys: [],
+    })
 }
 function changeOperator(operator: string) {
-    patch({
+    updateRule({
         operator,
         value: ['IS_NULL', 'NOT_NULL'].includes(operator)
             ? undefined
@@ -294,13 +300,14 @@ function changeOperator(operator: string) {
     })
 }
 function changeOther(other?: string) {
-    patch({ other: other || undefined, value: other ? undefined : rule.value })
+    const value = other ? undefined : rule.value
+    updateRule({ other: other || undefined, value })
 }
 function map(index: number, pair?: { from: string; to: string }) {
     const mapping = [...(rule.mapping ?? [])]
     if (pair) mapping[index] = pair
     else mapping.splice(index, 1)
-    patch({ mapping })
+    updateRule({ mapping })
 }
 const fieldLabel = computed(() =>
     rule.kind === 'DEDUP' ? '优先级字段' : '处理字段'
@@ -324,20 +331,20 @@ const valueLabel = computed(() => {
 
 type Column = Pick<Field, 'name' | 'type'>
 const left = ref<Column[]>([])
-const { loading, error, run, cancel } = useFlowRequest()
+const { loading, error, requestLatest, cancel } = useFlowRequest()
 async function load() {
     left.value = []
     if (!canReadSource) return cancel()
     const { kind, sourceId, tableId, inputs } = rule
     if (kind === 'SOURCE' && sourceId && tableId) {
-        const columns = await run((signal) =>
+        const columns = await requestLatest((signal) =>
             fetchFields(sourceId, tableId, signal)
         )
         if (columns) left.value = columns
         return
     }
     if (!inputs.length) return cancel()
-    const preview = await run((signal) =>
+    const preview = await requestLatest((signal) =>
         upstreamFields(nodes, inputs[0], signal)
     )
     if (!preview) return

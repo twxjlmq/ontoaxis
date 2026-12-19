@@ -11,6 +11,7 @@
         @close="visible = false">
         <action-choices
             :type-id="typeId"
+            :policy="policy"
             :for-instance="!!instance"
             @choose="selected = $event" />
         <template #footer>
@@ -22,6 +23,7 @@
         :action="selected"
         :instance="instance"
         :model="model"
+        :policy="policy"
         @back="selected = undefined"
         @close="finish" />
 </template>
@@ -29,12 +31,17 @@
 import { ref } from 'vue'
 import { ElButton } from 'element-plus'
 import { OntIcon, OntManagementDialog } from '@ontoaxis/ui'
-import type { Instance } from '../explorer/api'
+import type { Instance, ExplorerSchema } from '../explorer/api'
 import type { Definition } from '../types/api'
 import type { Action } from './api'
 import ActionChoices from './action-choices.vue'
 import ActionForm from './action-form.vue'
-defineProps<{ typeId: string; model: Definition; instance?: Instance }>()
+defineProps<{
+    typeId: string
+    model: Definition
+    instance?: Instance
+    policy: ExplorerSchema
+}>()
 const emit = defineEmits<{
     changed: [effect: Action['definition']['effect']]
 }>()

@@ -13,6 +13,9 @@ import io.ontoaxis.access.vo.CredentialVO;
 import io.ontoaxis.access.vo.CredentialVersionVO;
 import io.ontoaxis.access.vo.EnableMachineVO;
 import io.ontoaxis.access.vo.MachineApplicationVO;
+import io.ontoaxis.access.vo.MachineMcpVO;
+import io.ontoaxis.access.vo.MachineMcpCallVO;
+import io.ontoaxis.access.vo.MachineMcpSaveVO;
 import io.ontoaxis.access.vo.MachineRoleVO;
 import io.ontoaxis.access.vo.MachineClientOptionsVO;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
@@ -134,7 +137,7 @@ public class MachineApplicationController {
 	@PreAuthorize("@roleManagementAuthorization.administrator()")
 	public ListResponse<MachineRoleVO> roles() {
 		Set<String> permissions = CredentialScopes.options(this.authorizationService.currentPermissions()).keySet();
-		return ListResponse.success(this.machineRoleProvider.findMachineRoles(CredentialScopes.supportedCodes())
+		return ListResponse.success(this.machineRoleProvider.findMachineRoles(CredentialScopes.machineCodes())
 			.stream()
 			.map(role -> MachineRoleVO.fromDTO(role, permissions))
 			.toList());
@@ -236,6 +239,40 @@ public class MachineApplicationController {
 			@Valid @RequestBody CredentialVersionVO command) {
 		this.credentialService.invalidateMachineTokens(this.authorizationService.currentAuthorization().identity(), id,
 				command.version());
+		return BaseResponse.success();
+	}
+
+	/**
+	 * @param id 接入应用标识
+	 * @return 授权详情及最近调用摘要
+	 */
+	@Operation(operationId = "machineMcpDetail", summary = "查询机器应用 MCP 授权和调用记录。")
+	@GetMapping("/{id}/mcp")
+	@RequiresPermission(value = READ_PERMISSION, label = "查看接入应用")
+	public DataResponse<MachineMcpVO> mcp(@Parameter(description = "应用标识", required = true) @PathVariable String id) {
+		var data = credentialService.machineMcp(dataScopeService.getCurrentUserDataScope(READ_PERMISSION), id);
+		var calls = data.calls()
+			.stream()
+			.map(item -> new MachineMcpCallVO(item.tool(), item.status(), item.durationMs(), item.createdAt()))
+			.toList();
+		return DataResponse
+			.success(new MachineMcpVO(data.version(), data.tools(), data.resources(), data.availableTools(), calls));
+	}
+
+	/**
+	 * @param id 接入应用标识
+	 * @param command 工具和资源清单
+	 * @return 操作结果
+	 */
+	@Operation(operationId = "machineMcpSave", summary = "修改机器应用 MCP 授权。")
+	@PostMapping("/{id}/mcp/save")
+	@RequiresPermission(value = "system:machine-application:update", label = "修改接入应用")
+	@PreAuthorize("@roleManagementAuthorization.administrator()")
+	public BaseResponse saveMcp(@Parameter(description = "应用标识", required = true) @PathVariable String id,
+			@Valid @RequestBody MachineMcpSaveVO command) {
+		credentialService.saveMachineMcp(authorizationService.currentAuthorization().identity(),
+				dataScopeService.getCurrentUserDataScope(READ_PERMISSION), id, command.version(), command.tools(),
+				command.resources());
 		return BaseResponse.success();
 	}
 

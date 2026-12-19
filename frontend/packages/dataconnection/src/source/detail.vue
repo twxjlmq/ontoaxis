@@ -599,7 +599,8 @@ async function saveBasic() {
     if (!name || !purpose) return
     busy.value = true
     try {
-        saved(await updateSource(row.value, name, purpose))
+        const updatedSource = await updateSource(row.value, name, purpose)
+        saved(updatedSource)
     } catch (e) {
         basicError.value = connectionError(e, row.value.connector)
     } finally {

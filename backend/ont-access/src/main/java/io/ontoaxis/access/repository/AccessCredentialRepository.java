@@ -61,10 +61,25 @@ public interface AccessCredentialRepository extends Repository<OntAccessCredenti
 	 * @return 应用页
 	 */
 	default Page<OntAccessCredential> findMachineApplications(UserDataScopeDTO scope, PageRequest page) {
-		Specification<OntAccessCredential> machines = (root, query, builder) -> builder
-			.and(builder.isNotNull(root.get("clientId")), DataScopeSpecification.createDataScopePredicate(scope,
-					builder, root.get("issuer"), root.get("ownerSubject")));
-		return findAll(machines, page.withSort(Sort.Direction.DESC, "createTime", "id"));
+		return findAll(machines(scope), page.withSort(Sort.Direction.DESC, "createTime", "id"));
+	}
+
+	/**
+	 * @param scope 负责人数据范围
+	 * @param id 应用标识
+	 * @return 授权范围内的应用
+	 */
+	default Optional<OntAccessCredential> machine(UserDataScopeDTO scope, String id) {
+		return findAll(machines(scope).and((root, query, builder) -> builder.equal(root.get("id"), id)),
+				PageRequest.of(0, 1))
+			.stream()
+			.findFirst();
+	}
+
+	/** 应用详情与列表必须使用同一负责人范围。 */
+	private static Specification<OntAccessCredential> machines(UserDataScopeDTO scope) {
+		return (root, query, builder) -> builder.and(builder.isNotNull(root.get("clientId")), DataScopeSpecification
+			.createDataScopePredicate(scope, builder, root.get("issuer"), root.get("ownerSubject")));
 	}
 
 	/**

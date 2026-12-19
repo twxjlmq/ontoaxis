@@ -1,19 +1,25 @@
 package io.ontoaxis.automation.service.impl;
 
-import io.ontoaxis.automation.service.ApprovalService;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
 import io.ontoaxis.automation.config.AutomationProperties;
+import io.ontoaxis.automation.dto.AutomationDefinitionDTO;
 import io.ontoaxis.automation.dto.AutomationEventDTO;
 import io.ontoaxis.automation.dto.AutomationProgressDTO;
 import io.ontoaxis.automation.dto.AutomationStepDTO;
 import io.ontoaxis.automation.dto.AutomationStepStateDTO;
 import io.ontoaxis.automation.dto.AutomationWorkDTO;
 import io.ontoaxis.automation.repository.impl.JooqAutomationStepRepository;
+import io.ontoaxis.automation.service.ApprovalService;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
+import io.ontoaxis.core.trace.ExecutionTracer;
 import io.ontoaxis.core.util.SafeLogger;
+
 import org.springframework.stereotype.Service;
 
 /**
@@ -65,16 +71,40 @@ public class AutomationStepService {
 		var states = this.jooqAutomationStepRepository.states(work.run().id());
 		if (states.size() != work.definition().steps().size())
 			throw new IllegalStateException("自动化步骤与发布版本不一致");
+		var needed = requiredOutputs(work.definition(), states);
 		for (var state : states) {
 			var step = work.definition().steps().get(state.position() - 1);
 			if (COMPLETE.contains(state.status())) {
-				run.restore(step, state);
+				boolean restoreOutput = state.output() != null && needed.contains(step.key());
+				if (restoreOutput) {
+					LOG.trace("恢复步骤输出前复核数据权限 runId={} position={}", work.run().id(), state.position());
+					if (step.bindings().values().stream().anyMatch(AutomationDefinitionDTO::isSetBinding))
+						this.automationEffectService.validate(actor, work.definition().effect(step, step.bindings()));
+					this.automationPlanService.requireReusableOutput(actor, work.definition(), step);
+				}
+				run.restore(step, state, restoreOutput);
 				continue;
 			}
 			if (!run.advance(actor, step, state))
 				return;
 		}
 		run.save(null, "SUCCEEDED", "执行完成", 0);
+	}
+
+	/** 逆向找到未执行步骤依赖的完整链路。已消费、跳过的分支不应因无关历史输出阻塞恢复。 */
+	static Set<String> requiredOutputs(AutomationDefinitionDTO rule, List<AutomationStepStateDTO> states) {
+		Set<String> needed = new HashSet<>();
+		for (var state : states.reversed()) {
+			var step = rule.steps().get(state.position() - 1);
+			if (COMPLETE.contains(state.status()) && (state.output() == null || !needed.contains(step.key())))
+				continue;
+			if (!step.condition().isEmpty())
+				needed.add(step.condition());
+			for (String value : step.bindings().values())
+				if (value.startsWith("$step."))
+					needed.add(value.substring(6));
+		}
+		return needed;
 	}
 
 	/** 当前领取者私有的步骤上下文，禁止将函数值或绑定参数写入日志。 */
@@ -105,8 +135,8 @@ public class AutomationStepService {
 		}
 
 		/** 只恢复后续步骤需要的内部结果。 */
-		void restore(AutomationStepDTO step, AutomationStepStateDTO state) {
-			if (state.output() != null)
+		void restore(AutomationStepDTO step, AutomationStepStateDTO state, boolean includeOutput) {
+			if (includeOutput && state.output() != null)
 				this.outputs.put(step.key(), state.output());
 			if (state.objectVersion() != null)
 				this.targetVersion = state.objectVersion();
@@ -122,7 +152,7 @@ public class AutomationStepService {
 				if (!automationPlanService.selected(step, this.outputs))
 					return save(state.finish("SKIPPED", null, null), "RUNNING", "分支条件未满足或依赖步骤已跳过",
 							this.work.failures());
-				var result = invoke(actor, step, state);
+				var result = invokeStepTarget(actor, step, state);
 				switch (result.status()) {
 					case "PENDING" -> {
 						save(result, "PENDING", "等待审批", 0);
@@ -137,7 +167,7 @@ public class AutomationStepService {
 							save(result, "SKIPPED", "函数返回假，后续步骤已停止", 0);
 							return false;
 						}
-						restore(step, result);
+						restore(step, result, true);
 						return save(result, "RUNNING", "SKIPPED".equals(result.status()) ? "已按通知偏好跳过" : "步骤已完成",
 								this.work.failures());
 					}
@@ -147,6 +177,7 @@ public class AutomationStepService {
 			catch (RuntimeException failure) {
 				int failures = this.work.failures() + 1;
 				String reason = failure instanceof BusinessException business ? business.code() : "EXECUTION_ERROR";
+				ExecutionTracer.failed(reason);
 				if (failures >= automationProperties.maxAttempts())
 					LOG.error("自动化步骤重试耗尽 runId={} position={} kind={} code={} failures={}", this.work.run().id(),
 							state.position(), step.kind(), reason, failures, failure);
@@ -163,13 +194,15 @@ public class AutomationStepService {
 		/**
 		 * @return 动作、通知使用步骤唯一请求号，审批以运行及步骤编码去重
 		 */
-		private AutomationStepStateDTO invoke(AuthenticatedIdentity actor, AutomationStepDTO step,
+		private AutomationStepStateDTO invokeStepTarget(AuthenticatedIdentity actor, AutomationStepDTO step,
 				AutomationStepStateDTO state) {
 			var rule = this.work.definition();
 			var bound = automationPlanService.bind(rule, step, this.outputs);
 			return switch (step.kind()) {
-				case "FUNCTION" -> {
-					String value = automationEffectService.compute(actor, bound, this.event);
+				case "FUNCTION", "AGENT" -> {
+					String value = "AGENT".equals(step.kind())
+							? automationPlanService.answer(actor, rule, step, bound, this.event, state.effectId())
+							: automationEffectService.compute(actor, bound, this.event);
 					this.outputs.put(step.key(), value);
 					boolean needed = rule.steps()
 						.stream()
@@ -186,8 +219,11 @@ public class AutomationStepService {
 							? result.objectVersion() : null;
 					yield state.finish(run.status(), null, version);
 				}
-				case "APPROVAL" -> state.finish(approvalService.request(actor, this.work.run().id(),
-						this.work.run().release(), step.key(), step.name(), step.reviewers()), null, null);
+				case "APPROVAL" -> {
+					String status = approvalService.request(actor, this.work.run().id(), this.work.run().release(),
+							step.key(), step.name(), step.reviewers());
+					yield state.finish(status, null, null);
+				}
 				case "NOTIFY" ->
 					state.finish(automationEffectService.notifyOwner(actor, bound, state.effectId()), null, null);
 				default -> throw new IllegalStateException("无法识别的自动化步骤");
@@ -201,7 +237,7 @@ public class AutomationStepService {
 			if (state != null) {
 				String kind = this.work.definition().steps().get(state.position() - 1).kind();
 				switch (kind) {
-					case "FUNCTION" -> this.function = state.status();
+					case "FUNCTION", "AGENT" -> this.function = state.status();
 					case "ACTION" -> this.action = state.status();
 					case "NOTIFY" -> this.notice = state.status();
 					default -> LOG.trace("自动化审批进度 runId={} state={}", this.work.run().id(), state.status());
@@ -214,6 +250,8 @@ public class AutomationStepService {
 			};
 			boolean saved = automationQueueService.checkpointStep(this.work.lease(), new AutomationProgressDTO(status,
 					message, this.function, this.action, this.notice, failures, delay), state);
+			if (!saved)
+				ExecutionTracer.failed("AUTOMATION_LEASE_LOST");
 			if (saved && !"RUNNING".equals(status) && !"PENDING".equals(status))
 				LOG.info("自动化步骤执行结论 runId={} status={}", this.work.run().id(), status);
 			return saved;

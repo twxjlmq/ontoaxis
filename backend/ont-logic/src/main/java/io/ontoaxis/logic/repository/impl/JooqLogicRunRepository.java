@@ -52,7 +52,7 @@ public class JooqLogicRunRepository extends AbstractJooqRepository {
 				parseUuid(run.id()), parseUuid(run.functionId()), run.version(), run.release(), run.mode(),
 				run.caller(), policyVersion, run.status(), run.message(), run.elapsedUs(), actor.subject(),
 				actor.recordName());
-		return map(row);
+		return mapLogicRun(row);
 	}
 
 	/**
@@ -73,15 +73,31 @@ public class JooqLogicRunRepository extends AbstractJooqRepository {
 					       r.creator_id,r.creator,r.create_time
 					""" + SCOPE + " order by r.create_time desc,r.id limit ? offset ?", key, actor.issuer(),
 					actor.subject(), size, (page - 1L) * size)
-			.map(this::map);
+			.map(this::mapLogicRun);
 		return new AccessPage<>(items, total);
+	}
+
+	/**
+	 * @param actor 当前访问者
+	 * @param runId 运行记录标识
+	 * @return 仍可见的运行摘要
+	 */
+	public LogicRunDTO detail(AuthenticatedIdentity actor, String runId) {
+		return requireDslContext().fetchOptional("""
+				select r.id,r.function_id,r.version,r.release_no,r.mode,r.caller,r.status,r.message,r.elapsed_us,
+				       r.creator_id,r.creator,r.create_time
+				from ont_logic_run r join ont_logic_function f on f.id=r.function_id
+				where r.id=? and f.issuer=? and f.subject=? and f.deleted_at is null
+				""", parseUuid(runId), actor.issuer(), actor.subject())
+			.map(this::mapLogicRun)
+			.orElseThrow(() -> new BusinessException(404, "LOGIC_RUN_NOT_FOUND", "函数运行记录不可用"));
 	}
 
 	/**
 	 * @param row 记录摘要列
 	 * @return 运行概况
 	 */
-	private LogicRunDTO map(Record row) {
+	private LogicRunDTO mapLogicRun(Record row) {
 		return new LogicRunDTO(row.get("id", String.class), row.get("function_id", String.class),
 				row.get("version", Long.class), row.get("release_no", Long.class), row.get("mode", String.class),
 				row.get("caller", String.class), row.get("status", String.class), row.get("message", String.class),

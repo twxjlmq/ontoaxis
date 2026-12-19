@@ -41,7 +41,7 @@ public class ObjectTypePublicationService {
 			ObjectTypeDefinitionDTO definition, String schema) {
 		this.objectTypeRepository.checkTargets(actor, id, definition, true);
 		if (id != null) {
-			ObjectTypeSummaryDTO current = this.objectTypeRepository.get(actor, id);
+			ObjectTypeSummaryDTO current = this.objectTypeRepository.loadTypeSummary(actor, id);
 			if (current.version() != version)
 				throw new BusinessException(409, "STALE_OBJECT_TYPE", "对象类型已变更，请刷新后重试");
 			// 试跑期间可能新建入边。只在目标行上锁后决定是否可以重设实验类型的契约。
@@ -60,7 +60,7 @@ public class ObjectTypePublicationService {
 			this.datasetService.retain(actor, definition.datasetId(), definition.revision(), key, definition.code(),
 					release);
 		LOG.info("受理保存对象类型 typeId={} version={} revision={}", key, release, definition.revision());
-		ObjectTypeSummaryDTO type = this.objectTypeRepository.get(actor, key);
+		ObjectTypeSummaryDTO type = this.objectTypeRepository.loadTypeSummary(actor, key);
 		return new ObjectTypeDetailDTO(type, release, definition, this.objectTypeRepository.versions(type),
 				this.objectTypeRepository.references(actor, key));
 	}

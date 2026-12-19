@@ -5,7 +5,9 @@ import jakarta.validation.Valid;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.object.dto.ObjectMappingPreviewDTO;
 import io.ontoaxis.object.dto.ObjectTypeDefinitionDTO;
+import io.ontoaxis.object.dto.ObjectTypeDetailDTO;
 import io.ontoaxis.object.service.impl.ObjectTypeService;
 import io.ontoaxis.object.vo.ObjectMappingPreviewVO;
 import io.ontoaxis.object.vo.ObjectTypeDetailVO;
@@ -54,8 +56,10 @@ public class StandaloneObjectTypeController {
 	@Operation(operationId = "standaloneTypeCreate", summary = "创建无数据来源的对象类型")
 	@RequiresPermission(value = "object:type:create", label = "创建对象类型")
 	public DataResponse<ObjectTypeDetailVO> create(@Valid @RequestBody ObjectTypeWriteVO body) {
-		return DataResponse.success(ObjectTypeDetailVO
-			.from(this.types.create(this.identities.getCurrentIdentity(), body.version(), unbound(body))));
+		ObjectTypeDetailDTO objectTypeDetail = this.types.create(this.identities.getCurrentIdentity(), body.version(),
+				unbound(body));
+		ObjectTypeDetailVO response = ObjectTypeDetailVO.from(objectTypeDetail);
+		return DataResponse.success(response);
 	}
 
 	/** 更新不依赖数据集的类型。 */
@@ -64,8 +68,10 @@ public class StandaloneObjectTypeController {
 	@RequiresPermission(value = "object:type:update", label = "修改对象类型")
 	public DataResponse<ObjectTypeDetailVO> update(@Parameter(description = "对象类型标识") @PathVariable String id,
 			@Valid @RequestBody ObjectTypeWriteVO body) {
-		return DataResponse.success(ObjectTypeDetailVO.from(
-				this.types.updateStandalone(this.identities.getCurrentIdentity(), id, body.version(), unbound(body))));
+		ObjectTypeDetailDTO objectTypeDetail = this.types.updateStandalone(this.identities.getCurrentIdentity(), id,
+				body.version(), unbound(body));
+		ObjectTypeDetailVO response = ObjectTypeDetailVO.from(objectTypeDetail);
+		return DataResponse.success(response);
 	}
 
 	/** 仅生成属性定义和展示模式，不读取数据。 */
@@ -73,8 +79,10 @@ public class StandaloneObjectTypeController {
 	@Operation(operationId = "standaloneTypePreview", summary = "预览无数据来源的对象类型")
 	@RequiresPermission(value = "object:type:execute", label = "预览对象映射")
 	public DataResponse<ObjectMappingPreviewVO> preview(@Valid @RequestBody ObjectTypeWriteVO body) {
-		return DataResponse.success(
-				ObjectMappingPreviewVO.from(this.types.preview(this.identities.getCurrentIdentity(), unbound(body))));
+		ObjectMappingPreviewDTO objectMappingPreview = this.types.preview(this.identities.getCurrentIdentity(),
+				unbound(body));
+		ObjectMappingPreviewVO response = ObjectMappingPreviewVO.from(objectMappingPreview);
+		return DataResponse.success(response);
 	}
 
 }

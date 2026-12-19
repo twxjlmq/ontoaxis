@@ -71,7 +71,7 @@
                 ref="input"
                 hidden
                 type="file"
-                accept=".csv,.txt,.md"
+                accept=".csv,.txt,.md,.pdf"
                 aria-label="选择上传文档"
                 @change="receive" />
             <el-button
@@ -104,7 +104,7 @@
         </p>
     </el-form-item>
     <p class="ont-field-help">
-        可选择已有的 CSV、TXT 或 Markdown
+        可选择已有的 CSV、TXT、Markdown 或 PDF
         原件。上传位置只影响新文件，取消保存也会保留已上传的文件。
     </p>
     <el-alert

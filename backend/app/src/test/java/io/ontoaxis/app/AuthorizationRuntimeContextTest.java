@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.ontoaxis.access.service.impl.DefaultAuthorizationService;
+import io.ontoaxis.access.security.BackgroundAuthorization;
 import io.ontoaxis.access.service.impl.DefaultDataScopeService;
 import io.ontoaxis.core.dto.EffectiveAuthorizationDTO;
 import io.ontoaxis.core.dto.RoleDataScopeDTO;
@@ -42,6 +43,35 @@ class AuthorizationRuntimeContextTest {
 	private static final AuthenticatedIdentity IDENTITY = new AuthenticatedIdentity("https://idp.invalid", "subject",
 			"user");
 
+	/**
+	 * 后台不提升当前身份，撤销权限和调用结束立即可见。
+	 */
+	@Test
+	void workerScopeRejectsImpersonationAndDoesNotSurviveFailures() {
+		java.util.concurrent.CompletableFuture.runAsync(this::verifyWorker).join();
+	}
+
+	/**
+	 * 在线程池中验证不继承请求身份。
+	 */
+	private void verifyWorker() {
+		var worker = new AuthenticatedIdentity("https://idp.invalid", "worker", "worker");
+		var grants = new AtomicReference<>(Set.of("aip:agent:execute"));
+		var auth = execution(grants, new AtomicInteger());
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> BackgroundAuthorization.withActor(worker, () -> {
+			assertThat(auth.currentAuthorization().identity()).isEqualTo(worker);
+			assertThat(BackgroundAuthorization.withActor(IDENTITY, () -> auth.currentAuthorization().identity()))
+				.isEqualTo(worker);
+			grants.set(Set.of());
+			assertThat(auth.currentPermissions()).isEmpty();
+			throw new IllegalStateException("stop");
+		})).isInstanceOf(IllegalStateException.class);
+		assertThat(auth.currentAuthorization().identity()).isEqualTo(IDENTITY);
+		inRequest(() -> assertThat(
+				BackgroundAuthorization.withActor(worker, () -> auth.currentAuthorization().identity()))
+			.isEqualTo(IDENTITY));
+	}
+
 	@Test
 	void authorizationExecutionDependsOnlyOnDataAndIdentityContracts() {
 		assertThat(DefaultAuthorizationService.class.getDeclaredConstructors()).singleElement()
@@ -50,9 +80,9 @@ class AuthorizationRuntimeContextTest {
 	}
 
 	@Test
-	void authorizationDataContractContainsOnlySnapshotReading() {
+	void authorizationDataContractReadsOnlySnapshotAndEffectiveRoleIds() {
 		assertThat(AuthorizationDataProvider.class.getDeclaredMethods()).extracting(java.lang.reflect.Method::getName)
-			.containsExactly("loadAuthorization");
+			.containsExactlyInAnyOrder("loadAuthorization", "effectiveRoleIds");
 	}
 
 	@Test

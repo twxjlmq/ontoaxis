@@ -8,6 +8,6 @@ package io.ontoaxis.logic.enums;
  */
 public enum LogicCaller {
 
-	LOGIC, ACTION, AUTOMATION, WORKSHOP
+	LOGIC, ACTION, AUTOMATION, WORKSHOP, AIP
 
 }

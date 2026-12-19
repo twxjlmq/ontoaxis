@@ -2,7 +2,7 @@
     <form
         ref="bar"
         class="ont-list-search"
-        @submit.prevent="submit">
+        @submit.prevent="submitSearch">
         <div
             v-for="field in fields.slice(0, visible)"
             :key="field.key"
@@ -34,7 +34,7 @@
                 :disabled="disabled"
                 :type="hasHiddenValue ? 'primary' : 'default'"
                 :plain="hasHiddenValue"
-                @click="open">
+                @click="openFilterDialog">
                 <template
                     v-if="!compact"
                     #icon>
@@ -52,7 +52,7 @@
         <el-form
             :id="formId"
             label-position="top"
-            @submit.prevent="submit">
+            @submit.prevent="submitSearch">
             <el-form-item
                 v-for="field in fields"
                 :key="field.key"
@@ -105,11 +105,11 @@ const filters = defineModel<T>({ required: true })
 const emit = defineEmits<{ search: [] }>()
 const formId = 'ont-search-' + useId()
 const draft = shallowRef<T>()
-function open() {
+function openFilterDialog() {
     // 条件仅包含标量和替换式日期值，取消弹窗时直接丢弃副本。
     draft.value = shallowReactive({ ...filters.value })
 }
-function submit() {
+function submitSearch() {
     if (props.disabled || props.loading) return
     if (draft.value) {
         filters.value = draft.value
@@ -130,6 +130,7 @@ const hasHiddenValue = computed(() =>
 )
 const overflow = computed(() => visible.value < props.fields.length)
 let observer: ResizeObserver | undefined
+let frame: number | undefined
 onMounted(() => {
     const container = bar.value!,
         search = submitBox.value!,
@@ -157,10 +158,20 @@ onMounted(() => {
     }
     // 挂载时先确定可见项，避免首次尺寸通知中再挂载筛选器导致循环布局。
     measure()
-    observer = new ResizeObserver(measure)
+    // 可见字段变化会改变表单高度。等当前尺寸通知结束后再更新布局。
+    observer = new ResizeObserver(() => {
+        if (frame !== undefined) return
+        frame = requestAnimationFrame(() => {
+            frame = undefined
+            measure()
+        })
+    })
     for (const el of [container, search, more]) observer.observe(el)
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+    observer?.disconnect()
+    if (frame !== undefined) cancelAnimationFrame(frame)
+})
 </script>
 <style scoped>
 .ont-list-search {

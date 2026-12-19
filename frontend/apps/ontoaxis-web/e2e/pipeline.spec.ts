@@ -1,5 +1,6 @@
 import { openDesignerTab } from './fixtures/designer'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures/browser'
+import { expectFlowAttribution } from './fixtures/flow-attribution'
 import { configurationWorkspace } from './fixtures/configuration'
 import { holdPreviews, pipelineButton } from './fixtures/pipeline'
 
@@ -1563,9 +1564,7 @@ test('预览页签复用同次结果，拖动限高且选择节点不改变画�
             return [x, y, width].map(Math.round)
         })
     await expect(sourceNode).toBeVisible()
-    await expect(
-        page.locator('.ont-flow-canvas').getByText('Vue Flow', { exact: true })
-    ).toHaveCount(0)
+    await expectFlowAttribution(page.locator('.ont-flow-canvas'))
     await expect(button('缩小画布')).toBeVisible()
     await expect(button('放大画布')).toBeVisible()
     await button('适应画布').click()

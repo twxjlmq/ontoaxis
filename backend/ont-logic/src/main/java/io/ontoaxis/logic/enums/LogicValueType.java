@@ -19,6 +19,10 @@ public enum LogicValueType {
 	/** 数值集合。 */
 	NUMBER_LIST,
 	/** 文本集合。 */
-	STRING_LIST
+	STRING_LIST,
+	/** 横轴键与数值的二维聚合结果。 */
+	AGGREGATION_2D,
+	/** 横轴键、分段键与数值的三维聚合结果。 */
+	AGGREGATION_3D
 
 }

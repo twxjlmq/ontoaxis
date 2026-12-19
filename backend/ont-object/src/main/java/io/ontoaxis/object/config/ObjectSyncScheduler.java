@@ -75,7 +75,7 @@ public class ObjectSyncScheduler {
 	 */
 	@Scheduled(fixedDelay = 5000, scheduler = "objectSyncTimer")
 	public void dispatchDuePlan() {
-		jooqObjectScheduleRepository.claim().ifPresent(this::dispatch);
+		jooqObjectScheduleRepository.claim().ifPresent(this::runScheduledSync);
 	}
 
 	/**
@@ -90,16 +90,17 @@ public class ObjectSyncScheduler {
 	 * 复核身份和计划版本后执行同步，过期计划不得覆盖新配置。
 	 * @param plan 已领取的计划版本及负责人
 	 */
-	private void dispatch(DueObjectScheduleDTO plan) {
+	private void runScheduledSync(DueObjectScheduleDTO plan) {
 		boolean pause = false;
 		String result;
 		try {
 			var actor = owner(plan);
 			objectSyncAuthorization.requireExecution(actor);
-			if (jooqObjectScheduleRepository.get(plan.typeId(), plan.release()).version() != plan.version())
+			if (jooqObjectScheduleRepository.loadSyncSchedule(plan.typeId(), plan.release()).version() != plan
+				.version())
 				return;
-			var run = objectSyncService.run(actor, plan.typeId(), plan.release(), UUID.randomUUID().toString(), false,
-					"");
+			var run = objectSyncService.syncObjects(actor, plan.typeId(), plan.release(), UUID.randomUUID().toString(),
+					false, "");
 			result = switch (run.status()) {
 				case "SUCCEEDED" -> "同步成功";
 				case "CANCELLED" -> "已取消";

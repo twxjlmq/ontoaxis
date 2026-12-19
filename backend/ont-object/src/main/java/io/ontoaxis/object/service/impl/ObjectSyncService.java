@@ -27,7 +27,7 @@ import io.ontoaxis.object.service.ObjectSyncAuthorization;
 import org.springframework.stereotype.Service;
 
 /**
- * 通过数据集公开接口执行固定版本的全量同步。每次预览或重试都重新读取，只有完整且通过质量校验的运行可以发布。
+ * 通过数据集公开接口执行固定版本的全量或增量同步。每次预览或重试都重新读取，只有完整且通过质量校验的运行可以发布。
  *
  * @author 乌草坡
  * @since 0.1.0
@@ -83,7 +83,8 @@ public class ObjectSyncService {
 	 * @return 按启动时间倒序的运行记录
 	 */
 	public AccessPage<ObjectSyncRunDTO> list(AuthenticatedIdentity actor, String typeId, int page, int size) {
-		return this.jooqObjectSyncRepository.list(this.jooqObjectTypeRepository.get(actor, typeId).id(), page, size);
+		String authorizedTypeId = this.jooqObjectTypeRepository.loadTypeSummary(actor, typeId).id();
+		return this.jooqObjectSyncRepository.list(authorizedTypeId, page, size);
 	}
 
 	/**
@@ -95,11 +96,26 @@ public class ObjectSyncService {
 	 * @param retryOf 原失败或取消运行号，初次为空串
 	 * @return 当前运行结果，包含失败时的安全提示
 	 */
-	public ObjectSyncRunDTO run(AuthenticatedIdentity actor, String typeId, long release, String runId, boolean preview,
-			String retryOf) {
+	public ObjectSyncRunDTO syncObjects(AuthenticatedIdentity actor, String typeId, long release, String runId,
+			boolean preview, String retryOf) {
+		return syncObjects(actor, typeId, release, runId, preview, retryOf, "");
+	}
+
+	/**
+	 * @param actor 已授权的类型负责人
+	 * @param typeId 对象类型标识
+	 * @param release 当前已发布版本
+	 * @param runId 幂等请求号
+	 * @param preview 仅比较差异
+	 * @param retryOf 原失败或取消运行号
+	 * @param cursorField 数据集中的单调递增整数列，未指定时全量读取
+	 * @return 本轮执行结果或重放的原结果
+	 */
+	public ObjectSyncRunDTO syncObjects(AuthenticatedIdentity actor, String typeId, long release, String runId,
+			boolean preview, String retryOf, String cursorField) {
 		ObjectSyncStartDTO start = this.objectSyncTransactionService.begin(actor, UuidIdentifier.normalize(typeId),
 				release, UuidIdentifier.normalize(runId), preview,
-				retryOf.isEmpty() ? "" : UuidIdentifier.normalize(retryOf));
+				retryOf.isEmpty() ? "" : UuidIdentifier.normalize(retryOf), cursorField == null ? "" : cursorField);
 		ObjectSyncRunDTO run = start.run();
 		if (start.definition() == null) {
 			LOG.debug("重复请求返回原同步状态 runId={} status={}", run.id(), run.status());
@@ -108,7 +124,7 @@ public class ObjectSyncService {
 		LOG.info("开始对象同步 runId={} typeId={} release={} readId={} preview={}", run.id(), typeId, release, run.readId(),
 				preview);
 		try {
-			ObjectSyncRunDTO result = read(actor, start);
+			ObjectSyncRunDTO result = readObjectBatches(actor, start);
 			LOG.info("对象同步结束 runId={} status={} created={} updated={} unchanged={} missing={}", result.id(),
 					result.status(), result.created(), result.updated(), result.unchanged(), result.missing());
 			return result;
@@ -134,15 +150,22 @@ public class ObjectSyncService {
 	 * @param start 带有固定定义的领取结果
 	 * @return 运行结果，包括未通过完整性校验时的提示
 	 */
-	private ObjectSyncRunDTO read(AuthenticatedIdentity actor, ObjectSyncStartDTO start) {
+	private ObjectSyncRunDTO readObjectBatches(AuthenticatedIdentity actor, ObjectSyncStartDTO start) {
 		ObjectSyncRunDTO run = start.run();
 		List<DatasetColumnDTO> columns = this.datasetService.columns(actor, run.datasetId(), run.revision());
 		List<Integer> positions = this.objectMappingService.positions(start.definition(), columns);
-		DatasetQueryDTO query = new DatasetQueryDTO(run.revision(), "", "", this.dataReadProperties.maxRows(),
-				run.readId(), "");
+		var cursor = new SyncCursor(columns, run.cursorField(), start.lowerBound());
+		int limit = this.dataReadProperties.maxRows();
+		var query = DatasetQueryDTO.sync(run.revision(), run.cursorField(), start.lowerBound(), limit, run.readId(),
+				run.preview());
+		LOG.debug("对象同步读取范围 runId={} incremental={} resumed={}", run.id(), !run.cursorField().isEmpty(),
+				!start.lowerBound().isEmpty());
 		StagingBatch batch = new StagingBatch(actor, run, start.definition(), positions, columns.size());
 		DatasetReadDTO result = this.datasetService.readBatches(actor, run.datasetId(), query,
-				this.dataReadProperties.batchSize(), batch);
+				this.dataReadProperties.batchSize(), rows -> {
+					cursor.accept(rows);
+					batch.accept(rows);
+				});
 		if (!result.complete() || !result.issues().isEmpty() || !run.readId().equals(result.id())) {
 			List<String> issues = result.issues().isEmpty() ? List.of("结果不完整或超过 " + query.limit() + " 行上限，已有实例保持不变")
 					: result.issues().stream().limit(20).toList();
@@ -151,7 +174,8 @@ public class ObjectSyncService {
 		}
 		// 执行授权可能读取外部目录。紧邻提交复核，避免持有数据库行锁等待目录响应。
 		this.objectSyncAuthorization.requireExecution(actor);
-		return this.objectSyncTransactionService.commit(actor, run, start.definition(), result.rowCount());
+		return this.objectSyncTransactionService.commit(actor, run, start.definition(), result.rowCount(),
+				cursor.value());
 	}
 
 	/**

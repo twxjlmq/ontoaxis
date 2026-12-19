@@ -7,6 +7,7 @@ export { parseDirectoryUser, type DirectoryUser } from './directory-user'
 export {
     HttpError,
     requestJson,
+    requestStream,
     uploadFile,
     downloadFile,
     navigateToLogin,

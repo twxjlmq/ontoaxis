@@ -1,5 +1,6 @@
 package io.ontoaxis.object.service.impl;
 
+import java.util.Set;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
@@ -9,6 +10,7 @@ import io.ontoaxis.dataset.service.DatasetService;
 import io.ontoaxis.object.dto.LinkDefinitionDTO;
 import io.ontoaxis.object.dto.LinkTypeDTO;
 import io.ontoaxis.object.repository.impl.JooqLinkTypeRepository;
+import io.ontoaxis.object.service.LinkTypeReader;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -21,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @since 0.1.0
  */
 @Service
-public class LinkTypeService {
+public class LinkTypeService implements LinkTypeReader {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(LinkTypeService.class);
 
@@ -31,14 +33,18 @@ public class LinkTypeService {
 
 	private final LinkMappingService linkMappingService;
 
+	private final ObjectSecurityService objectSecurityService;
+
 	/**
 	 * 与对象映射共用数据集版本引用契约。
 	 * @param jooqLinkTypeRepository 类型目录及引用锁
 	 * @param datasetService 数据集读取和版本保留契约
 	 * @param linkMappingService 端点和列映射解析器
+	 * @param objectSecurityService 关联两端的对象读取授权
 	 */
 	public LinkTypeService(JooqLinkTypeRepository jooqLinkTypeRepository, DatasetService datasetService,
-			LinkMappingService linkMappingService) {
+			LinkMappingService linkMappingService, ObjectSecurityService objectSecurityService) {
+		this.objectSecurityService = objectSecurityService;
 		this.jooqLinkTypeRepository = jooqLinkTypeRepository;
 		this.datasetService = datasetService;
 		this.linkMappingService = linkMappingService;
@@ -70,8 +76,9 @@ public class LinkTypeService {
 	 * @param release 固定的关联类型版本
 	 * @return 请求的关联类型版本
 	 */
+	@Override
 	public LinkTypeDTO detail(AuthenticatedIdentity actor, String id, long release) {
-		return release == 0 ? jooqLinkTypeRepository.get(actor, id, false)
+		return release == 0 ? jooqLinkTypeRepository.loadLinkType(actor, id, false)
 				: jooqLinkTypeRepository.historical(actor, id, release);
 	}
 
@@ -88,7 +95,7 @@ public class LinkTypeService {
 		if ((id == null) != (version == 0))
 			throw invalid("新建版本须为零，修改须指定当前版本");
 		if (id != null) {
-			var prior = jooqLinkTypeRepository.get(actor, id, true);
+			var prior = jooqLinkTypeRepository.loadLinkType(actor, id, true);
 			if (prior.version() != version)
 				throw new BusinessException(409, "LINK_CONFLICT", "关联类型已变更，请刷新后重试");
 			if (jooqLinkTypeRepository.hasInstances(id) && !compatible(prior.definition(), definition))
@@ -104,7 +111,7 @@ public class LinkTypeService {
 		else if (id != null)
 			datasetService.release(actor, key);
 		LOG.info("保存关联类型 typeId={} release={} mode={}", key, version + 1, definition.mode());
-		return jooqLinkTypeRepository.get(actor, key, false);
+		return jooqLinkTypeRepository.loadLinkType(actor, key, false);
 	}
 
 	/**
@@ -115,7 +122,7 @@ public class LinkTypeService {
 	 */
 	@Transactional
 	public void delete(AuthenticatedIdentity actor, String id, long version) {
-		var type = jooqLinkTypeRepository.get(actor, id, true);
+		var type = jooqLinkTypeRepository.loadLinkType(actor, id, true);
 		jooqLinkTypeRepository.remove(actor, id, version);
 		if ("DATASET".equals(type.definition().mode()))
 			datasetService.release(actor, id);
@@ -144,6 +151,15 @@ public class LinkTypeService {
 	private BusinessException invalid(String reason) {
 		LOG.warn("拒绝不兼容关联变更 reason={}", reason);
 		return new BusinessException(422, "INVALID_LINK_DEFINITION", reason);
+	}
+
+	@Override
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public AccessPage<LinkTypeDTO> browse(AuthenticatedIdentity actor, String typeId, Set<String> linkIds,
+			Set<String> objectTypes, int page, int size) {
+		PageRequest.validateSearch("", page, size);
+		return this.jooqLinkTypeRepository.browse(actor, typeId, linkIds, objectTypes, page, size,
+				this.objectSecurityService.shared(actor));
 	}
 
 }

@@ -116,7 +116,7 @@ public class OntSourceSyncPlan extends AbstractRecordEntity implements Auditable
 	 * 读取已刷新到数据库的版本号。
 	 * @return 本轮执行的输入与所有者
 	 */
-	public SourceSyncRunDTO run() {
+	public SourceSyncRunDTO toSyncRun() {
 		return new SourceSyncRunDTO(getId(), issuer, subject, sourceId, sourceVersion, endpointId, endpointVersion,
 				version);
 	}

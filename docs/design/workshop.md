@@ -19,9 +19,9 @@
 
 接口根路径 /api/workshop/app。GET /list?q=&page=1&pageSize=20 返回分页摘要，GET /{id}/detail?release=0 读取草稿或指定发布，GET /{id}/run 只读当前发布。POST /create、/{id}/update 请求为 {version,definition}，新增 version 为 0。POST /{id}/publish、/{id}/copy、/{id}/delete 请求为 {version}，/{id}/rollback 为 {version,release}。写入除删除外返回详情。权限 workshop:app:read/create/update/delete/publish/run，复制需读取和创建，回退需发布。
 
-运行页使用 `/workshop/run/:id`。组件试算通过 `POST /api/workshop/app/{id}/function` 提交 `{release, version, widgetId, objectId}`。只有已保存草稿或当前发布快照可以执行。草稿的 release 为 0，需要读取和运行权限。正式运行按当前发布的序号和版本核对，版本变化返回 409。服务端从快照定位组件和指定版本的函数，读取所选对象可见属性并解析变量，不接受浏览器提供的函数标识、属性值或任意参数覆盖。调用记录标记为 WORKSHOP。
+运行页使用 `/workshop/run/:id`。组件试算通过 `POST /api/workshop/app/{id}/function` 提交 `{release, version, widgetId, objectId}`，按需附加 `layer` 和 `objectSets`。只有已保存草稿或当前发布快照可以执行。草稿的 release 为 0，需要读取和运行权限。正式运行按当前发布的序号和版本核对，版本变化返回 409。服务端从快照定位组件和指定版本的函数，读取所选对象可见属性并解析变量，不接受浏览器提供的函数标识、属性值或任意参数覆盖。调用记录标记为 WORKSHOP。
 
-预览禁用动作提交。运行时复用对象模块的动作预检、确认、审批和提交入口，以当前用户身份检查动作、对象及版本。应用只保存定义。对象表格按页查询，同一集合共享筛选、选择和刷新，失效请求不覆盖新状态。指标卡显示筛选结果总数，柱状图仅对当前页分组。关系图显示所选对象的一跳关联。
+预览禁用动作提交。运行时复用对象模块的动作预检、确认、审批和提交入口，以当前用户身份检查动作、对象及版本。应用只保存定义。对象表格按页查询，同一集合共享筛选、选择和刷新，失效请求不覆盖新状态。指标卡显示筛选结果总数，旧版柱状图仅对当前页分组，XY 图和饼图统计整个筛选集合。关系图显示所选对象的一跳关联。
 
 ### 发布一致性
 
@@ -33,9 +33,9 @@
 
 - WorkshopDetail 包含 summary、definition。WorkshopSummary 包含 id、name、description、version、release、changed、audit。release 从 1 递增，0 表示未发布。
 - WorkshopDefinition 包含 name、description、variables、pages。
-- WorkshopVariable 包含 id、name、kind、typeId、value。kind 为 OBJECT_SET、STRING、NUMBER、BOOLEAN。仅 OBJECT_SET 提供对象类型 typeId，标量用 value 初值。
+- WorkshopVariable 包含 id、name、kind、typeId、value。kind 为 OBJECT_SET、STRING、NUMBER、BOOLEAN 或 STRING_ARRAY。仅 OBJECT_SET 提供对象类型 typeId，标量用 value 初值，字符串数组使用可选的 values。
 - WorkshopPage 包含 id、name、sections。WorkshopSection 包含 id、name、columns（1 至 4）、widgets。
-- WorkshopWidget 包含 id、name、kind、source、fields、text、refId、version、bindings。source 为对象集合变量 id，fields 为有序属性编码列表，text 为静态文字。kind 为 TABLE、FILTER、DETAIL、METRIC、CHART、GRAPH、TEXT、BUTTON、FUNCTION、ACTION。函数和动作以 refId 和 version 锁定发布版本。bindings 为函数参数名到表达式的字符串映射，支持常量、$field.属性编码、$var.变量标识、$$ 转义首字符。禁止二次解释。选择对象按集合变量自动共享。
+- WorkshopWidget 包含 id、name、kind、source、fields、text、refId、version、bindings。source 为对象集合变量 id，fields 为有序属性编码列表，text 为静态文字。基础组件 kind 包含 TABLE、FILTER、DETAIL、METRIC、CHART、GRAPH、TEXT、BUTTON、FUNCTION、ACTION，扩展种类见下文组件库。函数和动作以 refId 和 version 锁定发布版本。bindings 为函数参数名到表达式的字符串映射，支持常量、$field.属性编码、$var.变量标识、$$ 转义首字符。禁止二次解释。选择对象按集合变量自动共享。
 - 标识在定义内唯一，采用字母开头的 ASCII 字母数字、下划线或连字符，最长 64。页面不超过 20，分区每页不超过 20，组件总数不超过 100，变量不超过 50，名称 1 至 100 个字符。草稿可暂缺绑定，发布时校验类型、可用属性、函数参数和动作适用对象。
 
 ## 高级布局、变量与事件
@@ -80,12 +80,71 @@
 
 ### 变量输入和按钮
 
-字符串下拉 `DROPDOWN` 使用最多 100 个不重复的固定选项，支持搜索和单选。日期 `DATE_PICKER` 写入 YYYY-MM-DD 字符串。文本 `TEXT_INPUT` 可切换多行。数字 `NUMBER_INPUT` 使用十进制字符串传递，复选框 `CHECKBOX` 写入布尔值。control 指定同类型可写变量，输入变化可触发事件。禁止写入派生变量或已绑定为 Logic 静态参数的变量。
+字符串选择器 `DROPDOWN` 支持单选和多选。日期 `DATE_PICKER` 支持单日和区间，以 YYYY-MM-DD 字符串写入变量。文本 `TEXT_INPUT` 可切换多行。数字 `NUMBER_INPUT` 使用十进制字符串传递，复选框 `CHECKBOX` 写入布尔值。control 指定同类型可写变量，输入变化可触发事件。禁止写入派生变量或已绑定为 Logic 静态参数的变量。
 
 按钮组 `BUTTON_GROUP` 按 buttons 顺序渲染 1 至 12 个按钮，各自配置名称、样式（常规、主要、危险）、可选布尔禁用条件及 1 至 20 步应用内事件。沿用既有事件执行顺序。提交业务动作仍需使用动作组件和标准动作表单。
 
 ### 透视表和图表
 
-`PIVOT` 用一至两个属性分别作为行和可选列，支持交换行列、排序和分页。`XY` 用一个属性分组，支持柱、线和面积。`PIE` 支持饼图和环图。图表可切换数据视图。analysis 指定展示方式、聚合和度量。COUNT 按对象计数，其余 SUM、AVG、MIN、MAX 要求可见的整数或十进制属性。保留旧 `CHART` 的当前页统计语义。
+`PIVOT` 用一至两个属性分别作为行和可选列，支持交换行列、排序和分页。`XY` 支持柱、线、面积和散点，可在同一横轴添加多个度量，或用第二属性分段。`PIE` 支持饼图和环图。图表可切换数据视图。analysis 指定展示方式、聚合和度量。COUNT 按对象计数，其余 SUM、AVG、MIN、MAX 要求可见的整数或十进制属性。保留旧 `CHART` 的当前页统计语义。
 
 对象服务提供 `POST /api/object/instance/{typeId}/aggregate`，接收 query、dimensions、operator 和 measure，逐组返回 keys、value 和 count。按对象查询权限校验类型、维度、度量和各项筛选。数据库在明细分页前按完整筛选范围分组，度量结果用字符串传递。超过 500 组返回 HTTP 413，提示缩小范围，不展示截断结果。明细翻页和排序不重新聚合，刷新或改变筛选时重新请求并取消过期请求。
+
+## 高级组件配置与联动
+
+### 日期和字符串选择器
+
+1. 在右侧设置日期选择类型。单日沿用原有变量，区间同时写入 control.variable 与 endVariable。两个可写字符串应不同，初始值同时留空或同时为有效日期，开始不晚于结束。用户确认区间时一起赋值，再触发一次事件。其他事件只改动了一端导致区间无效时，提示清空或修正，不应用单边条件。
+2. 字符串选择器可按行输入固定选项、选择 optionsVariable 字符串数组，或指定 optionsSource 对象集合与 optionsProperty 字符串属性。后者使用授权集合的分组结果，明细翻页不改变候选项。固定选项最多 100 项，每项不超过 128 字符。对象属性候选沿用分组上限，超过 256 字符的值不可选。
+3. multiple 指定单选或多选。presentation 可选择下拉框或平铺显示，平铺时分别使用单选按钮和复选框。默认选择取自输出变量。候选变化后，不在选项中的值显示提示，用户可清空。字符串数组 `STRING_ARRAY` 的初始值保存在 values，最多 100 个互异、非空且长度不超过 256 的字符串。支持同类型数组赋值和重置，不用分隔符拼接，不能用作标量转换或 Logic 静态参数。
+
+### 多系列图表
+
+在 XY 图右侧选择横轴属性及聚合。按度量展示时，主度量之外可添加至多三个不同的度量，保存在 analysis.series。每个度量以同一查询范围单独请求，全部完成后展示，默认共用左轴，也可为各系列指定左右轴。请求间可能遇到并发数据变更，不保证跨请求数据库快照一致。按属性分段时，fields 的第二项作为系列键，单次二维聚合，仅使用一个度量。缺失点不补零。图例显隐和切换数据视图均使用已有结果。
+
+### 组件间筛选
+
+- 配置 control.filterSource 和 filterProperty 将日期或选值作用到指定对象集合。单日按 DATE 相等，区间使用含首尾的 GTE 和 LTE。字符串单选用 EQ，多选用 IN。空选表示清除这个控件的条件。对象选择器输出空集合的原语义不变。
+- XY、饼图与环图使用 analysis.filterSource 指定同类型的另一个集合。点击或键盘选择时按真实分组值筛选，多度量只取横轴键，分段同时匹配横轴和系列键。再次选择或清除时解除该图的条件。可在选择变化后继续执行事件。目标保留自身范围，图表仅传分组条件。
+- 同一集合接收的条件与筛选列表取交集，按组件分别维护，查询展开到派生集合的对应步骤。每个集合最多 10 个属性条件。超限提示减少条件。取消过期请求，翻页和排序沿用已有聚合。组件间接依赖覆盖对象选择器、转换、动态选项与图表，保存时拒绝循环。发布时按可见性、类型和度量再次校验字段。
+
+## 双轴、图层和日期时间
+
+### XY 图的图层配置
+
+主图层沿用 widget.source、fields 和 analysis 中的图形、聚合与系列配置。analysis.axis 默认为 LEFT，附加系列可单独指定 axis，否则跟随主轴。leftTitle 与 rightTitle 分别为左右轴标题。主图层的 layerName 和附加层的 name 用于编辑器切换，运行时展示层号和度量或分段值。未填写新字段的旧快照无须迁移。
+
+点击「添加图层」沿用主层来源和横轴，默认以右轴折线开始。analysis.layers 最多包含三个附加层。切换图层后编辑独立的来源、图形、分组、数值轴和筛选目标，删除附加层不会删除集合。使用对象集合时，主层支持最多四个度量或单度量分段，附加层各支持一个度量和可选分段。跨类型图层使用各自的可见属性，横轴类型必须相同。按横轴实际值对齐，不自动转换单位或合并日期粒度。
+
+运行时按层读取筛选后的完整集合。同一轮中相同集合的相同请求只发送一次。变更数据范围时丢弃过期结果，切换轴、编辑标题或显隐图例不重查。多个请求不保证同一时点的数据库快照。左、右轴按可见系列独立计算范围，缺失处断开折线与面积。每张图保留一次选择，使用层序号和实际分组键定位，切换选择替换原条件。目标集合与所点击的层同类型，按该层属性过滤。配置变化、删除层或重置目标集合时清理旧选择。
+
+### 函数图层与数值轴
+
+参考 [Palantir XY Chart](https://www.palantir.com/docs/foundry/workshop-widgets/xy-chart/) 的图层输入与数值轴设置。在右侧切换「对象集合」或「函数聚合」。函数图层省略分组、聚合方式和筛选目标，使用固定发布版本的[二维或三维结果](logic.md#为-workshop-生成聚合结果)。每层可以独立选择柱、线、面积或散点。主层与附加层合计最多四层。
+
+- 主层使用 analysis.function，附加层使用 layers 中相应的 function。未配置时沿用对象集合。函数保存 refId、version、bindings，仅所选对象属性依赖图层的来源集合。更换来源会移除旧的属性绑定，集合参数独立选择变量。静态变量不能同时作为写入目标。
+- 设计时读取签名。保存后预览或运行时，沿用组件函数接口并增加 layer，0 指主层，1 至 3 指附加层。普通函数组件省略该参数。服务端从应用快照定位绑定，校验版本、权限、输出类型和属性可见性。表单不能传入替代参数或任意函数标识。
+- 各层按实际文本键对齐。纯函数横轴按分类排列。混合图中各对象层须使用同类型横轴，当包含散点且横轴为数值或日期时间类属性时，按值定位，函数键也按此类型解析。散点代表聚合结果。无效横轴值不绘制，原值在表中保留。
+- leftScale 和 rightScale 各自可选 LINEAR 或 LOGARITHMIC，省略时为线性。对数轴按十进对数定位，只绘制正值。数据表保留非正值，图面提示略过数量。显隐图例只重算可见刻度。函数图层支持图表事件，对象集合图层另可生成下游筛选条件。
+
+### 函数的对象集合参数
+
+参考 [Palantir Workshop 使用函数](https://www.palantir.com/docs/foundry/workshop/functions-use)。选定发布版本后，函数组件及 XY 图主层、附加层都在右侧按签名显示参数。[对象集合入参](logic.md#对象集合入参)显示类型名、可搜索的同类型集合列表和「新建对象集合」。例如订单集合可绑定到 `orders`，地区文本可另取所选对象属性。仅绑定集合时，无须先选中一行。
+
+- 配置用 `$set.<变量标识>` 引用集合。复制保留绑定，禁止删除引用中的变量或改变其类型。切换函数版本需按新签名检查绑定。
+- 调用按变量标识在 `objectSets` 传递本次所需的查询条件及集合表达式，不上传明细。服务端按保存的快照核对变量范围、类型和交并差运算结构，拒绝缺失、额外或不兼容的集合。多选结果为空时传入空标识列表，不能省略限制。
+- 图层在筛选、选择范围变化或刷新时重新执行，忽略失效请求的结果。翻页和排序不改变集合。仅供函数使用的集合无需先取明细。普通函数组件仍由用户触发。
+
+### 日期时间的存储和比较
+
+DATE_PICKER 未配置 control.dateTime 时沿用日期语义。启用后 zone 为空表示浏览器本地时区，也可指定 IANA 标识。editable 决定是否允许查看者切换时区。hour12 仅影响展示。precision 可选 MINUTE、SECOND 或 MILLISECOND。单值绑定 variable，区间另绑定 endVariable。初始值使用带 Z 或偏移的 ISO 日期时间，最高毫秒精度。
+
+使用浏览器时区规则将本地时间解析为唯一瞬间。新输入遇到跳时或回拨导致零个或多个可能瞬间时要求重新选择。原值已带偏移时保留其实际时刻。应用后以 UTC 字符串一次回写，更新另一端时保留未改端点的精度。显示时区变化不会提交事件或移动筛选边界。服务端按瞬间比较起止，发布时校验筛选字段为 DATETIME。明细与统计沿用对象模块绑定参数，区间使用 GTE 和 LTE，包含所选的首尾瞬间，不扩展到整分钟或整日。
+
+## 保存的集合与函数结果
+
+参考 Palantir 的[变量](https://www.palantir.com/docs/foundry/workshop/concepts-variables)、[函数](https://www.palantir.com/docs/foundry/workshop/functions-use)与[事件](https://www.palantir.com/docs/foundry/workshop/concepts-events)。
+
+在对象集合变量中选择同类型的[已保存集合](saved-object-sets.md)和版本。定义同时记录 `savedSetId` 和 `savedSetVersion`。加载失败时保留绑定并提供重试。运行时先读取固定版本，再用交集叠加筛选和选择结果。服务端在发布时检查可读性和表达式规模，在函数调用时核对固定范围和运算结构，防止删掉限制后扩大范围。
+
+普通函数组件可设置 `resultVariable`。仅文本、数字和布尔结果可写入同类型基础变量，任一函数或图层用作静态输入的变量不可写入。运行成功后先写入变量，再执行组件事件。未配置目标时沿用原有结果展示。

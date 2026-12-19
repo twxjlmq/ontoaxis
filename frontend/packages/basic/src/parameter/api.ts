@@ -26,7 +26,8 @@ function parseParameter(value: unknown): SystemParameter {
 }
 
 export async function fetchParameters() {
-    return list(await requestJson('/api/system/parameter/list'), parseParameter)
+    const response = await requestJson('/api/system/parameter/list')
+    return list(response, parseParameter)
 }
 
 export async function updateParameter(
@@ -36,10 +37,9 @@ export async function updateParameter(
     const body: components['schemas']['UpdateSystemParameterVO'] = {
         value,
     }
-    return parseParameter(
-        await requestJson(
-            `/api/system/parameter/${encodeURIComponent(parameter.id)}/update`,
-            body
-        )
+    const response = await requestJson(
+        `/api/system/parameter/${encodeURIComponent(parameter.id)}/update`,
+        body
     )
+    return parseParameter(response)
 }

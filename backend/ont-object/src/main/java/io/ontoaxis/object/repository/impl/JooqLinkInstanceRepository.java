@@ -9,6 +9,9 @@ import io.ontoaxis.object.dto.LinkInstanceDTO;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Optional;
+import java.util.Map;
+import java.util.ArrayList;
+import io.ontoaxis.object.dto.ObjectSecurityPlanDTO;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.Record;
@@ -30,11 +33,11 @@ public class JooqLinkInstanceRepository extends AbstractJooqRepository {
 			 from ont_link_instance i
 			 join ont_link_type l on l.id=i.type_id
 			 join ont_link_type_release h on h.type_id=i.type_id and h.release_no=i.release_no
-			 join ont_object_instance s on s.id=i.source_id and s.type_id=l.source_type_id
-			 join ont_object_instance t on t.id=i.target_id and t.type_id=l.target_type_id
+			 join endpoints s on s.id=i.source_id and s.type_id=l.source_type_id
+			 join endpoints t on t.id=i.target_id and t.type_id=l.target_type_id
 			 join ont_object_type a on a.id=s.type_id and a.issuer=l.issuer and a.subject=l.subject
 			 join ont_object_type b on b.id=t.type_id and b.issuer=l.issuer and b.subject=l.subject
-			 where l.issuer=? and l.subject=? and l.deleted_at is null and a.deleted_at is null and b.deleted_at is null
+			 where l.issuer=? and (l.subject=? or (s.protected_type and t.protected_type)) and l.deleted_at is null and a.deleted_at is null and b.deleted_at is null
 			 and a.definition->>'visibility'<>'HIDDEN' and b.definition->>'visibility'<>'HIDDEN'
 			""";
 
@@ -50,8 +53,8 @@ public class JooqLinkInstanceRepository extends AbstractJooqRepository {
 			 coalesce(nullif(s.properties->>(a.definition->>'titleProperty'),''),s.business_key) as source_title,
 			 coalesce(nullif(t.properties->>(b.definition->>'titleProperty'),''),t.business_key) as target_title,
 			 l.definition->>'forwardName' as forward_name,l.definition->>'reverseName' as reverse_name,
-			 i.version,i.release_no,coalesce(i.run_id::text,'') as run_id,
-			 coalesce((select jsonb_object_agg(attr.key,attr.value)
+			 i.version,i.release_no,case when s.protected_type or t.protected_type then '' else coalesce(i.run_id::text,'') end as run_id,
+			 case when s.protected_type or t.protected_type then '{}' else coalesce((select jsonb_object_agg(attr.key,attr.value)
 			 from jsonb_each(i.properties) attr
 			 where l.definition->'attributes'->>attr.key=h.definition->'attributes'->>attr.key
 			 and (l.definition->>'mode'='DATASET' or exists(
@@ -59,8 +62,8 @@ public class JooqLinkInstanceRepository extends AbstractJooqRepository {
 			      (case when l.definition->>'cardinality'='ONE_TO_MANY' then b.definition else a.definition end)->'properties'
 			   ) prop
 			   where prop->>'code'=l.definition->'attributes'->>attr.key and prop->>'display'<>'HIDDEN'
-			 ))),'{}'::jsonb)::text as attributes,i.valid_from,i.valid_to,
-			 i.creator_id,i.creator,i.create_time,i.updater_id,i.updater,i.update_time
+			 ))),'{}'::jsonb)::text end as attributes,i.valid_from,i.valid_to,
+			 s.protected_type or t.protected_type as restricted,i.creator_id,i.creator,i.create_time,i.updater_id,i.updater,i.update_time
 			""";
 
 	private final ResourceAuditService resourceAuditService;
@@ -84,21 +87,24 @@ public class JooqLinkInstanceRepository extends AbstractJooqRepository {
 	 * @param history 是否只返回已关闭区间
 	 * @param page 从一开始的页码
 	 * @param size 每页条数
+	 * @param plans 受保护的端点读取范围
 	 * @return 当前页与同范围总量
 	 */
 	public AccessPage<LinkInstanceDTO> list(AuthenticatedIdentity actor, String typeId, String objectId,
-			boolean outgoingOnly, boolean history, int page, int size) {
+			boolean outgoingOnly, boolean history, int page, int size, Map<String, ObjectSecurityPlanDTO> plans) {
 		UUID type = typeId.isBlank() ? null : parseUuid(typeId);
 		UUID object = objectId.isBlank() ? null : parseUuid(objectId);
 		var db = requireDslContext();
-		long total = db
-			.fetchSingle("select count(*) " + SCOPE + FILTER, actor.issuer(), actor.subject(), type, type, object,
-					object, outgoingOnly ? null : object, history)
-			.get(0, Long.class);
+		var params = new ArrayList<Object>();
+		String with = "with " + ObjectEndpointScope.endpoints(db, plans, params);
+		java.util.Collections.addAll(params, actor.issuer(), actor.subject(), type, type, object, object,
+				outgoingOnly ? null : object, history);
+		long total = db.fetchSingle(with + "select count(*) " + SCOPE + FILTER, params.toArray()).get(0, Long.class);
+		params.add(size);
+		params.add((page - 1) * size);
 		var rows = db
-			.fetch(SELECT + SCOPE + FILTER + " order by i.valid_from desc,i.id limit ? offset ?", actor.issuer(),
-					actor.subject(), type, type, object, object, outgoingOnly ? null : object, history, size,
-					(page - 1) * size)
+			.fetch(with + SELECT + SCOPE + FILTER + " order by i.valid_from desc,i.id limit ? offset ?",
+					params.toArray())
 			.map(this::instance);
 		return new AccessPage<>(rows, total);
 	}
@@ -112,7 +118,9 @@ public class JooqLinkInstanceRepository extends AbstractJooqRepository {
 	public void unlink(AuthenticatedIdentity actor, String id, long version) {
 		var db = requireDslContext();
 		var key = parseUuid(id);
-		var row = db.fetchOne("select l.id, i.create_action_id " + SCOPE + " and i.id=? for update of l",
+		var row = db.fetchOne(
+				"with " + ObjectEndpointScope.endpoints(db, Map.of(), new ArrayList<>())
+						+ "select l.id, i.create_action_id " + SCOPE + " and i.id=? for update of l,a,b",
 				actor.issuer(), actor.subject(), key);
 		if (row == null)
 			throw new BusinessException(404, "LINK_MISSING", "关联实例不存在");
@@ -149,7 +157,8 @@ public class JooqLinkInstanceRepository extends AbstractJooqRepository {
 				row.get("forward_name", String.class), row.get("reverse_name", String.class),
 				row.get("version", Long.class), row.get("release_no", Long.class), row.get("run_id", String.class),
 				fields, row.get("valid_from", OffsetDateTime.class).toInstant(), end == null ? null : end.toInstant(),
-				recordAudit(row));
+				row.get("restricted", Boolean.class) ? new io.ontoaxis.core.dto.RecordAuditDTO(null, null, null)
+						: recordAudit(row));
 	}
 
 }

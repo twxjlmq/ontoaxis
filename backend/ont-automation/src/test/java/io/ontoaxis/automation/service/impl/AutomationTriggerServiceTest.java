@@ -8,10 +8,15 @@ import java.util.UUID;
 
 import io.ontoaxis.automation.dto.AutomationDefinitionDTO;
 import io.ontoaxis.automation.dto.AutomationEventDTO;
+import io.ontoaxis.automation.dto.AutomationSummaryDTO;
+import io.ontoaxis.automation.dto.AutomationDetailDTO;
+import io.ontoaxis.automation.repository.impl.JooqAutomationCatalogRepository;
 import io.ontoaxis.automation.dto.AutomationScheduleDTO;
+import io.ontoaxis.core.dto.ExecutionParentDTO;
 import io.ontoaxis.core.exception.BusinessException;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
 import io.ontoaxis.core.service.DatasetPublicationReader;
+import io.ontoaxis.object.dto.ObjectChangeDTO;
 import io.ontoaxis.object.dto.ObjectFilterDTO;
 import io.ontoaxis.object.service.ObjectEventFeed;
 import io.ontoaxis.object.service.ObjectSetReader;
@@ -21,6 +26,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -46,8 +52,73 @@ class AutomationTriggerServiceTest {
 
 	private final AutomationPlanService plan = mock(AutomationPlanService.class);
 
-	private final AutomationTriggerService triggers = new AutomationTriggerService(mock(ObjectEventFeed.class), sets,
-			mock(DatasetPublicationReader.class), mock(AutomationEffectService.class), plan);
+	private final AutomationEffectService effects = mock(AutomationEffectService.class);
+
+	private final DatasetPublicationReader publications = mock(DatasetPublicationReader.class);
+
+	private final ObjectEventFeed feed = mock(ObjectEventFeed.class);
+
+	private final AutomationTriggerService triggers = new AutomationTriggerService(feed, sets, publications, effects,
+			plan, mock(io.ontoaxis.automation.config.AutomationProperties.class),
+			mock(io.ontoaxis.automation.security.AutomationExecutionAccess.class));
+
+	/** 入队仅带上游定位及防递归请求，不能将对象值一起写入队列。 */
+	@Test
+	void objectChangePreservesSource() {
+		var rule = new AutomationDefinitionDTO("订单", "", "OBJECT", TYPE_ID, "UPDATE", "EVERY", "", "ALWAYS", "", "", 0,
+				Map.of(), false, "", 0, Map.of(), "核对", null, 0, List.of());
+		var source = new ExecutionParentDTO("trace", "action");
+		var change = new ObjectChangeDTO(7, "order", 2, "UPDATE", Map.of("name", "sensitive"), Map.of(), "request",
+				source);
+		when(feed.positions(actor, TYPE_ID, "UPDATE", 6, 10, false)).thenReturn(List.of(change));
+		assertThat(triggers.events(actor, rule, 6, 7, 10, false))
+			.containsExactly(new AutomationEventDTO(7, "order", 2, "UPDATE", Map.of(), Map.of(), "request", source));
+	}
+
+	/** 发布从当前检查水位开始，异常重放使用读取时的修订，缺口不跳过。 */
+	@Test
+	void qualityUsesIndependentPositions() {
+		var rule = new AutomationDefinitionDTO("质量告警", "", "DATASET", TYPE_ID, "QUALITY", "EVERY", "", "ALWAYS", "", "",
+				0, Map.of(), false, "", 0, Map.of(), "核对报告", null, 0, List.of());
+		when(publications.qualityHead(actor, TYPE_ID)).thenReturn(7L);
+		assertThat(triggers.activate(actor, rule)).isEqualTo(7);
+		assertThat(triggers.events(actor, rule, 0, 0, 1, true)).isEmpty();
+		var issue = new io.ontoaxis.core.dto.DatasetQualityEventDTO(8, "run", 3, "WARNING", 50);
+		when(publications.qualityEvents(actor, TYPE_ID, 7, 9, 1)).thenReturn(List.of(issue));
+		var events = triggers.events(actor, rule, 7, 9, 1, false);
+		assertThat(events).containsExactly(new AutomationEventDTO(8, "run", 3, "QUALITY", Map.of(), Map.of(), null));
+		when(publications.qualityEvent(actor, TYPE_ID, 8)).thenReturn(issue);
+		assertThat(triggers.snapshot(actor, rule, 8)).isEqualTo(events.getFirst());
+		assertThatThrownBy(() -> triggers.events(actor, rule, 7, 9, 2, false)).isInstanceOf(BusinessException.class);
+	}
+
+	/** 同一数据集更换事件类型时，旧订阅只能消费到旧事件流的独立水位。 */
+	@ParameterizedTest
+	@CsvSource({ "PUBLISH,QUALITY,8,2", "QUALITY,PUBLISH,2,8" })
+	void changingDatasetFeedDrainsOnlyOldStream(String previous, String next, long before, long after) {
+		var catalog = mock(JooqAutomationCatalogRepository.class);
+		var queue = mock(AutomationQueueService.class);
+		var service = new AutomationCatalogService(catalog, triggers, queue);
+		var summary = new AutomationSummaryDTO("id", "数据", "", "", 3, 1, true, true, null);
+		var draft = new AutomationDetailDTO(summary, datasetRule(next));
+		var old = new AutomationDetailDTO(summary, datasetRule(previous));
+		when(catalog.getDraft(actor, "id", true)).thenReturn(draft);
+		when(catalog.getDetail(actor, "id", 1)).thenReturn(old);
+		when(catalog.getDetail(actor, "id", 0)).thenReturn(draft);
+		when(publications.qualityHead(actor, TYPE_ID)).thenReturn(2L);
+		when(publications.latest(actor, TYPE_ID)).thenReturn(8L);
+		service.publish(actor, "id", 3);
+		verify(queue).beforeSwitch(actor, "id", 1, old.definition(), before);
+		verify(catalog).publish(actor, "id", 3, after);
+	}
+
+	/**
+	 * @return 同一清单的事件条件
+	 */
+	private AutomationDefinitionDTO datasetRule(String event) {
+		return new AutomationDefinitionDTO("数据", "", "DATASET", TYPE_ID, event, "EVERY", "", "ALWAYS", "", "", 0,
+				Map.of(), false, "", 0, Map.of(), "核对报告", null, 0, List.of());
+	}
 
 	/** 合并停机期间错过的多个间隔，重复扫描同一时间点不会再次触发。 */
 	@Test
@@ -135,6 +206,17 @@ class AutomationTriggerServiceTest {
 		verifyNoMoreInteractions(sets);
 	}
 
+	/** 受限对象的取样数量必须仍能在当前行范围内得出。 */
+	@Test
+	void rechecksRestrictedCountBeforeReusingSample() {
+		var rule = rule("OBJECT_SET", "ENTER", INTERVAL);
+		when(feed.restrictedHistory(actor, TYPE_ID)).thenReturn(true);
+		when(sets.count(actor, TYPE_ID, rule.setFilters())).thenReturn(2L, 1L);
+		assertThat(triggers.snapshot(actor, rule, 90, 2L).fields()).containsEntry("count", "2");
+		assertThatThrownBy(() -> triggers.snapshot(actor, rule, 90, 2L)).isInstanceOfSatisfying(BusinessException.class,
+				error -> assertThat(error.code()).isEqualTo("AUTOMATION_COUNT_CHANGED"));
+	}
+
 	/** 未满足阈值时试算不会继续执行函数、动作等后续步骤。 */
 	@Test
 	void previewsCurrentCountWithoutExecutingEffects() {
@@ -143,6 +225,53 @@ class AutomationTriggerServiceTest {
 		verify(sets).count(actor, TYPE_ID, List.of(new ObjectFilterDTO("price", "GTE", "80")));
 		verify(plan).validate(actor, rule, Set.of());
 		verifyNoMoreInteractions(plan);
+	}
+
+	/** 授权通过后才可锁定已保存集合，试算只读且不会再次加锁。 */
+	@Test
+	void reservesOnlyAfterAuthorizationAndOnlyForPublication() {
+		String id = UUID.randomUUID().toString();
+		var schedule = new AutomationScheduleDTO("INTERVAL", 10, "09:00", 1, "UTC", "LATEST", "GTE", 1, "COUNT", id,
+				2L);
+		var rule = new AutomationDefinitionDTO("提醒", "", "OBJECT_SET", TYPE_ID, "OBJECT_SET", "EVERY", "", "ALWAYS", "",
+				"", 0, Map.of(), false, "", 0, Map.of(), "检查价格", schedule, 0, List.of());
+		triggers.activate(actor, rule);
+		var order = inOrder(effects);
+		order.verify(effects).authorize(actor, rule);
+		order.verify(effects).reserve(actor, id);
+		order.verify(effects).scope(actor, rule);
+		triggers.preview(actor, rule);
+		verify(effects).reserve(actor, id);
+	}
+
+	/** 版本变化不会导致同一标识反复进入，退出只保留上一次命中的版本。 */
+	@Test
+	void comparesIdentityAndKeepsExitVersion() {
+		var prior = Map.of("same", 1L, "gone", 5L);
+		var current = Map.of("same", 2L, "new", 7L);
+		assertThat(AutomationQueueService.difference(prior, current, false))
+			.containsExactlyEntriesOf(Map.of("new", 7L));
+		assertThat(AutomationQueueService.difference(prior, current, true))
+			.containsExactlyEntriesOf(Map.of("gone", 5L));
+		assertThat(AutomationQueueService.difference(current, current, true)).isEmpty();
+		assertThat(AutomationQueueService.difference(current, Map.of(), true))
+			.containsExactlyInAnyOrderEntriesOf(current);
+	}
+
+	/** 逐对象计划不能同时判定计数门槛，普通定时触发不能伪装成集合。 */
+	@Test
+	void rejectsInvalidMemberModes() {
+		var schedule = new AutomationScheduleDTO("INTERVAL", 10, "09:00", 1, "UTC", "LATEST", "GTE", 0, "ENTER", "",
+				0L);
+		var member = rule("OBJECT_SET", "EVERY", schedule);
+		assertThat(member.perMember()).isTrue();
+		var event = new AutomationEventDTO(10, "member", 3, "SET_ENTER", Map.of(), Map.of(), null);
+		assertThat(triggers.matches(member, event)).isTrue();
+		assertThatThrownBy(() -> triggers.activate(actor, rule("TIME", "EVERY", schedule)))
+			.isInstanceOf(BusinessException.class);
+		assertThatThrownBy(() -> triggers.activate(actor, rule("OBJECT_SET", "ENTER", schedule)))
+			.isInstanceOf(BusinessException.class);
+		verifyNoInteractions(plan);
 	}
 
 	/**

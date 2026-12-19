@@ -1,5 +1,4 @@
-export { default as ObjectTypesPage } from './types/index.vue'
-export { default as LinkTypesPage } from './links/index.vue'
-export { default as ActionTypesPage } from './actions/index.vue'
-export { default as ObjectExplorerPage } from './explorer/index.vue'
 export { objectWorkshopBindings } from './workshop-bindings'
+export { fetchAction, saveAction, type Action } from './actions/api'
+export { fetchDetail as fetchObjectType, type Property } from './types/api'
+export { default as OntActionParameterInput } from './actions/parameter-input.vue'

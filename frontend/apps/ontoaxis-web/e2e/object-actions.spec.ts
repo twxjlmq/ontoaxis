@@ -148,6 +148,16 @@ async function workspace(page: Page, readOnly = false) {
             case 'object/type/list':
             case 'object/instance/types':
                 return list([summary])
+            case 'object/instance/ticket/schema':
+                return reply({
+                    summary,
+                    definition,
+                    operations: [],
+                    editable: [],
+                    protectedType: false,
+                    searchable: definition.properties.map((p) => p.code),
+                    masked: [],
+                })
             case 'object/type/ticket/detail':
                 return reply({
                     summary,
@@ -167,6 +177,7 @@ async function workspace(page: Page, readOnly = false) {
                     readId: '',
                     events: [],
                 })
+            case 'object/action/available':
             case 'object/action/list':
                 return list(actions)
             case 'object/action/create':
@@ -309,7 +320,7 @@ test('编辑状态迁移规则，固定值不允许执行者覆盖', async ({ pa
     expect(update).toContain('"defaults":{"status":"已完成"}')
     expect(update).toContain('"parameters":[]')
     expect(update).toContain('"conditionValue":"待处理"')
-    await page.route('**/api/object/action/list?*', (route) =>
+    await page.route('**/api/object/action/available?*', (route) =>
         route.fulfill({
             json: {
                 code: 200,
@@ -452,3 +463,189 @@ test('只读成员没有新建和执行按钮', async ({ page }) => {
         page.getByRole('button', { name: '动作', exact: true })
     ).toHaveCount(0)
 })
+
+async function protectedTicket(
+    page: Page,
+    operations: string[],
+    hiddenMetadata?: 'ENUM' | 'REFERENCE'
+) {
+    const requests = await workspace(page)
+    const safe = {
+        ...definition,
+        identity: [],
+        titleProperty: 'number',
+        properties: definition.properties.map((p) =>
+            p.code === 'status' && hiddenMetadata
+                ? {
+                      ...p,
+                      type: hiddenMetadata,
+                      options: [],
+                      referenceTypeId: '',
+                  }
+                : p
+        ),
+    }
+    const respond = (data: unknown) => ({
+        json: { code: 200, msg: '成功', data },
+    })
+    await page.route('**/api/object/instance/ticket/schema?*', (route) =>
+        route.fulfill(
+            respond({
+                summary,
+                definition: safe,
+                protectedType: true,
+                searchable: ['number'],
+                masked: ['status'],
+                operations,
+                editable: operations.includes('CREATE')
+                    ? ['number', 'status']
+                    : ['status'],
+            })
+        )
+    )
+    await page.route('**/api/object/instance/ticket/ticket1/detail', (route) =>
+        route.fulfill(
+            respond({
+                instance: {
+                    ...item,
+                    businessKey: '',
+                    properties: { number: '单号123', status: '******' },
+                    audit: {},
+                },
+                definition: safe,
+                revision: 0,
+                datasetId: '',
+                readId: '',
+                events: [],
+            })
+        )
+    )
+    const admin: string[] = []
+    await page.route('**/api/object/action/list?*', (route) => {
+        admin.push('list')
+        return route.abort()
+    })
+    await page.route('**/api/object/action/available?*', (route) =>
+        route.fulfill(
+            respond({
+                items: actions.map((a) => ({
+                    ...a,
+                    audit: {},
+                    targetTypeId: a.definition.linkTypeId
+                        ? 'ticket'
+                        : undefined,
+                    forwardName: a.definition.linkTypeId
+                        ? '相关工单'
+                        : undefined,
+                    definition: {
+                        ...a.definition,
+                        conditionField: 'secret',
+                        conditionValue: '条件内部值',
+                        defaults: { number: '模板固定值' },
+                    },
+                })),
+                total: actions.length,
+            })
+        )
+    )
+    await page.goto('/object/explorer')
+    await page.getByRole('button', { name: item.title }).click()
+    return { requests, admin }
+}
+test('受限对象只显示获准操作，脱敏值、固定值和提交条件不会回填给执行者', async ({
+    page,
+}) => {
+    const { requests, admin } = await protectedTicket(page, ['EDIT'])
+    await page.getByRole('button', { name: '动作', exact: true }).click()
+    await expect(
+        page.getByRole('button', { name: /删除工单|建立相关工单/ })
+    ).toHaveCount(0)
+    await page.getByRole('button', { name: /完成工单/ }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(
+        dialog.getByText(/条件内部值|模板固定值|\*\*\*\*\*\*/)
+    ).toHaveCount(0)
+    await dialog.getByText('请选择', { exact: true }).click()
+    await page.getByRole('option', { name: '已完成' }).click()
+    await dialog.getByRole('button', { name: '预览变更' }).click()
+    await expect(dialog.getByText('变更预览')).toBeVisible()
+    await dialog.getByRole('button', { name: '确认执行' }).click()
+    await expect(dialog.getByText('操作成功')).toBeVisible()
+    const [before, after] = requests.filter((x) =>
+        x.startsWith('object/action/a0/')
+    )
+    expect(before).toContain('"values":{"status":"已完成"}')
+    expect(after).toBe(before.replace('/preview', '/execute'))
+    expect(admin).toEqual([])
+})
+test('受限对象行级预检拒绝后不能直接提交', async ({ page }) => {
+    const { requests } = await protectedTicket(page, ['DELETE'])
+    await page.route('**/api/object/action/a2/preview', (route) =>
+        route.fulfill({ status: 403, json: { code: 403, msg: '无对象权限' } })
+    )
+    await page.getByRole('button', { name: '动作', exact: true }).click()
+    await page.getByRole('button', { name: /删除工单/ }).click()
+    await page.getByRole('button', { name: '预览变更' }).click()
+    await expect(
+        page.locator('.el-message').getByText(/权限预检未通过/)
+    ).toBeVisible()
+    await expect(
+        page.getByRole('button', { name: /确认执行|提交审批/ })
+    ).toHaveCount(0)
+    expect(requests.some((r) => r.includes('/execute'))).toBe(false)
+})
+test('受限类型仅允许创建时实例无动作入口', async ({ page }) => {
+    await protectedTicket(page, ['CREATE'])
+    await expect(page.getByRole('heading', { name: '单号123' })).toBeVisible()
+    await expect(
+        page.getByRole('button', { name: '动作', exact: true })
+    ).toHaveCount(0)
+    await page.getByRole('tab', { name: '结果' }).click()
+    await expect(
+        page.getByRole('button', { name: '动作', exact: true })
+    ).toBeVisible()
+    await page.getByRole('button', { name: '动作', exact: true }).click()
+    await expect(page.getByRole('button', { name: /新建工单/ })).toBeVisible()
+})
+test('受限关联动作使用可用动作提供的目标，不读取关联管理定义', async ({
+    page,
+}) => {
+    const { requests, admin } = await protectedTicket(page, ['UNLINK'])
+    await page.route('**/api/object/link/link1/detail*', (route) => {
+        admin.push('link')
+        return route.abort()
+    })
+    await page.getByRole('button', { name: '动作', exact: true }).click()
+    await page.getByRole('button', { name: /解除相关工单/ }).click()
+    await page.getByText('选择要解除的关联', { exact: true }).click()
+    await page.getByRole('option', { name: item.title }).click()
+    await page.getByRole('button', { name: '预览变更' }).click()
+    await expect(page.getByText('变更预览')).toBeVisible()
+    expect(requests.find((x) => x.includes('/preview'))).toContain(
+        '"linkVersion":7'
+    )
+    expect(admin).toEqual([])
+})
+
+for (const hidden of ['ENUM', 'REFERENCE'] as const) {
+    test(
+        '受限 ' + hidden + ' 字段缺少选择元数据时可手动填写',
+        async ({ page }) => {
+            const { requests } = await protectedTicket(page, ['EDIT'], hidden)
+            await page
+                .getByRole('button', { name: '动作', exact: true })
+                .click()
+            await page.getByRole('button', { name: /完成工单/ }).click()
+            const field = page
+                .getByRole('dialog')
+                .getByRole('textbox', { name: '进度' })
+            await expect(field).toHaveValue('')
+            await field.fill('approved')
+            await page.getByRole('button', { name: '预览变更' }).click()
+            await expect(page.getByText('变更预览')).toBeVisible()
+            expect(requests.find((x) => x.includes('/preview'))).toContain(
+                '"status":"approved"'
+            )
+        }
+    )
+}

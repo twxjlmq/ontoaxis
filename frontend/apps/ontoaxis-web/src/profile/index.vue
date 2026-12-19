@@ -28,6 +28,14 @@
                 <template #icon><ont-icon name="lucide:key-round" /></template>
                 管理个人访问令牌
             </el-button>
+            <el-button
+                v-if="can('mcp:action:execute')"
+                @click="$router.push({ name: 'profile.mcp' })">
+                <template #icon>
+                    <ont-icon name="lucide:shield-check" />
+                </template>
+                MCP 动作确认
+            </el-button>
             <el-link
                 v-if="accountUrl"
                 :href="accountUrl"
@@ -98,9 +106,10 @@ import {
 import type { components } from '@ontoaxis/contract/session'
 import { fetchProfile, saveTimeZone, type Profile } from '@ontoaxis/basic'
 import { getIdentityDisplayName, failureMessage } from '@ontoaxis/web'
-import { OntIcon } from '@ontoaxis/ui'
+import { OntIcon, usePermissions } from '@ontoaxis/ui'
 import ThemeSwitcher from '../theme/theme-switcher.vue'
 defineProps<{ currentUser: components['schemas']['CurrentUserView'] }>()
+const { can } = usePermissions()
 const profile = ref<Profile>(),
     zone = ref(''),
     error = ref(''),

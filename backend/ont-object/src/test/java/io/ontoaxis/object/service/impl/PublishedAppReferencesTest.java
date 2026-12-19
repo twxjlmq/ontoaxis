@@ -56,12 +56,13 @@ class PublishedAppReferencesTest {
 	@Test
 	void keepsPublishedAction() {
 		var repository = mock(JooqActionTypeRepository.class);
-		var actions = new ActionTypeService(repository, mock(ActionMutationService.class), references);
+		var actions = new ActionTypeService(repository, mock(ActionMutationService.class), references,
+				mock(ObjectSecurityService.class));
 		when(references.usesAction(actor, "action")).thenReturn(true);
 		assertThatThrownBy(() -> actions.delete(actor, "action", 1)).isInstanceOf(BusinessException.class)
 			.hasMessageContaining("已发布应用");
 		var checks = inOrder(repository, references);
-		checks.verify(repository).get(actor, "action", true);
+		checks.verify(repository).loadActionType(actor, "action", true);
 		checks.verify(references).usesAction(actor, "action");
 		checks.verifyNoMoreInteractions();
 	}

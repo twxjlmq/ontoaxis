@@ -44,7 +44,7 @@
                     hidden
                     ref="picker"
                     type="file"
-                    accept=".csv,.txt,.md"
+                    accept=".csv,.txt,.md,.pdf"
                     aria-label="选择接入文件"
                     @change="select" />
                 <el-button
@@ -410,7 +410,7 @@ let applied = '',
 const lifetime = new AbortController()
 const description = computed(() =>
     quota.value?.available
-        ? '支持 UTF-8 编码的 CSV、TXT 和 Markdown 文件，单个文件不超过 ' +
+        ? '支持 PDF 和 UTF-8 编码的 CSV、TXT、Markdown 文件，单个文件不超过 ' +
           size(quota.value.limit) +
           '。已用 ' +
           size(quota.value.used) +
@@ -554,9 +554,9 @@ function select() {
         usage = quota.value
     if (!input || !file || !usage || busy.value) return
     input.value = ''
-    if (!/\.(csv|txt|md)$/i.test(file.name) || file.name.length > 180)
+    if (!/\.(csv|txt|md|pdf)$/i.test(file.name) || file.name.length > 180)
         notice.value =
-            '请选择名称不超过 180 个字符的 CSV、TXT 或 Markdown 文件。'
+            '请选择名称不超过 180 个字符的 CSV、TXT、Markdown 或 PDF 文件。'
     else if (!file.size || file.size > usage.limit)
         notice.value = '文件不能为空，且不能超过 ' + size(usage.limit) + '。'
     else if (file.size > usage.quota - usage.used)

@@ -27,7 +27,7 @@ public class JooqLinkSyncRepository extends AbstractJooqRepository {
 	private static final JsonMapper JSON = new JsonMapper();
 
 	private static final String SELECT = """
-			 select id,type_id,release_no,status,preview,matched,created,ended,issues::text as diagnostics,
+			 select id,type_id,release_no,status,preview,retry_of,matched,created,ended,issues::text as diagnostics,cursor_field,cursor_value,
 			 create_time,finished_at,creator_id,creator,updater_id,updater,update_time from ont_link_sync_run where type_id=?
 			""";
 
@@ -52,7 +52,7 @@ public class JooqLinkSyncRepository extends AbstractJooqRepository {
 		long count = db.fetchSingle("select count(*) from ont_link_sync_run where type_id=?", key).get(0, Long.class);
 		return new AccessPage<>(
 				db.fetch(SELECT + " order by create_time desc,id limit ? offset ?", key, size, (page - 1) * size)
-					.map(this::map),
+					.map(this::mapLinkSyncRun),
 				count);
 	}
 
@@ -64,7 +64,7 @@ public class JooqLinkSyncRepository extends AbstractJooqRepository {
 	 */
 	public Optional<LinkSyncRunDTO> find(String typeId, String id) {
 		return requireDslContext().fetchOptional(SELECT + " and id=? for update", parseUuid(typeId), parseUuid(id))
-			.map(this::map);
+			.map(this::mapLinkSyncRun);
 	}
 
 	/**
@@ -87,6 +87,24 @@ public class JooqLinkSyncRepository extends AbstractJooqRepository {
 	}
 
 	/**
+	 * 先定位同版本最后一次真实提交，再比较列名。全量同步或切换列后不允许回退到更早的同名游标。
+	 * @param typeId 已锁定的关联类型
+	 * @param release 当前固定版本
+	 * @param cursorField 本次递增列
+	 * @return 本次读取下界，无可复用进度时为空串
+	 */
+	public String lowerBound(String typeId, long release, String cursorField) {
+		return requireDslContext().fetchOptional("""
+				select cursor_field,cursor_value from ont_link_sync_run
+				where type_id=? and release_no=? and status='SUCCEEDED' and not preview
+				order by finished_at desc,id limit 1
+				""", parseUuid(typeId), release)
+			.filter(row -> cursorField.equals(row.get("cursor_field", String.class)))
+			.map(row -> row.get("cursor_value", String.class))
+			.orElse("");
+	}
+
+	/**
 	 * 每个类型只能有一个未终止的运行。
 	 * @param actor 可信入口解析的负责人
 	 * @param typeId 关联类型标识
@@ -94,16 +112,20 @@ public class JooqLinkSyncRepository extends AbstractJooqRepository {
 	 * @param id 本次同步运行号
 	 * @param preview 仅试算差异，不写入事实
 	 * @param readId 数据集内部读取标识
+	 * @param retryOf 原失败运行号，首次运行为空串
+	 * @param cursorField 递增列名，空串为全量
+	 * @param lowerBound 当前读取下界
 	 */
 	public void start(AuthenticatedIdentity actor, String typeId, long release, String id, boolean preview,
-			String readId) {
+			String readId, String retryOf, String cursorField, String lowerBound) {
 		if (requireDslContext().execute(
 				"""
-						insert into ont_link_sync_run(id,type_id,release_no,read_id,preview,status,creator_id,creator,updater_id,updater)
-						values(?,?,?,?,?,'RUNNING',?,?,?,?) on conflict do nothing
+						insert into ont_link_sync_run(id,type_id,release_no,read_id,preview,status,creator_id,creator,updater_id,updater,retry_of,cursor_field,cursor_lower_bound)
+						values(?,?,?,?,?,'RUNNING',?,?,?,?,?,?,?) on conflict do nothing
 						""",
 				parseUuid(id), parseUuid(typeId), release, parseUuid(readId), preview, actor.subject(),
-				actor.recordName(), actor.subject(), actor.recordName()) != 1)
+				actor.recordName(), actor.subject(), actor.recordName(), retryOf.isEmpty() ? null : parseUuid(retryOf),
+				cursorField, lowerBound) != 1)
 			throw new BusinessException(409, "LINK_SYNC_ACTIVE", "该类型正在同步或请求号已使用");
 	}
 
@@ -130,19 +152,21 @@ public class JooqLinkSyncRepository extends AbstractJooqRepository {
 	 * @param created 新建有效区间数量
 	 * @param ended 关闭有效区间数量
 	 * @param issues 空列表表示成功，否则为诊断明细
+	 * @param candidate 本次完整读取的候选游标
 	 * @return 记录最终状态后的运行
 	 */
 	public LinkSyncRunDTO finish(AuthenticatedIdentity actor, LinkSyncRunDTO run, int matched, int created, int ended,
-			List<String> issues) {
+			List<String> issues, String candidate) {
 		var db = requireDslContext();
 		UUID key = parseUuid(run.id());
+		String committed = issues.isEmpty() && !run.preview() && !run.cursorField().isEmpty() ? candidate : "";
 		if (db.execute(
 				"""
 						update ont_link_sync_run set matched=?,created=?,ended=?,status=?,issues=cast(? as jsonb),finished_at=clock_timestamp(),
-						 updater_id=?,updater=?,update_time=clock_timestamp() where id=? and status='RUNNING'
+						 cursor_value=?,updater_id=?,updater=?,update_time=clock_timestamp() where id=? and status='RUNNING'
 						""",
 				matched, created, ended, issues.isEmpty() ? "SUCCEEDED" : "FAILED", JSON.writeValueAsString(issues),
-				actor.subject(), actor.recordName(), key) != 1)
+				committed, actor.subject(), actor.recordName(), key) != 1)
 			throw new BusinessException(409, "LINK_SYNC_ENDED", "运行已结束");
 		db.execute("delete from ont_link_sync_stage where run_id=?", key);
 		return find(run.typeId(), run.id()).orElseThrow();
@@ -153,14 +177,16 @@ public class JooqLinkSyncRepository extends AbstractJooqRepository {
 	 * @param row 已校验范围的查询结果
 	 * @return 当前投影的业务数据
 	 */
-	private LinkSyncRunDTO map(Record row) {
+	private LinkSyncRunDTO mapLinkSyncRun(Record row) {
 		OffsetDateTime finished = row.get("finished_at", OffsetDateTime.class);
 		return new LinkSyncRunDTO(row.get("id", String.class), row.get("type_id", String.class),
 				row.get("release_no", Long.class), row.get("status", String.class), row.get("preview", Boolean.class),
-				row.get("matched", Integer.class), row.get("created", Integer.class), row.get("ended", Integer.class),
+				row.get("retry_of") == null ? "" : row.get("retry_of", String.class), row.get("matched", Integer.class),
+				row.get("created", Integer.class), row.get("ended", Integer.class),
 				List.of(JSON.readValue(row.get("diagnostics", String.class), String[].class)),
 				row.get("create_time", OffsetDateTime.class).toInstant(),
-				finished == null ? null : finished.toInstant(), recordAudit(row));
+				finished == null ? null : finished.toInstant(), row.get("cursor_field", String.class),
+				row.get("cursor_value", String.class), recordAudit(row));
 	}
 
 }

@@ -1,5 +1,6 @@
 package io.ontoaxis.automation.dto;
 
+import io.ontoaxis.core.dto.ExecutionParentDTO;
 import io.ontoaxis.web.task.TaskLease;
 
 /**
@@ -9,5 +10,5 @@ import io.ontoaxis.web.task.TaskLease;
  * @since 0.1.0
  */
 public record AutomationWorkDTO(TaskLease lease, AutomationDefinitionDTO definition, AutomationRunDTO run,
-		long position, int failures, String actionRequestId) {
+		long position, int failures, String actionRequestId, ExecutionParentDTO source) {
 }

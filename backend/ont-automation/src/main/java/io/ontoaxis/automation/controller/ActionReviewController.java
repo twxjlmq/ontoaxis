@@ -102,8 +102,8 @@ public class ActionReviewController {
 	@RequiresPermission(value = "object:action:review", label = "审核动作")
 	public BaseResponse decide(@Parameter(description = "申请标识") @PathVariable String id,
 			@Valid @RequestBody ReviewDecisionVO decision) {
-		actionReviewCallbackService.handle(currentIdentityProvider.getCurrentIdentity(), id, decision.approve(),
-				decision.comment());
+		actionReviewCallbackService.applyReviewDecision(currentIdentityProvider.getCurrentIdentity(), id,
+				decision.approve(), decision.comment());
 		return BaseResponse.success();
 	}
 

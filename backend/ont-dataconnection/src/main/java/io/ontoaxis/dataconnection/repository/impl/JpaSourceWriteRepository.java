@@ -43,8 +43,8 @@ public class JpaSourceWriteRepository {
 		this.audit = audit;
 	}
 
-	private <T extends AbstractRecordEntity & Auditable> T save(AuthenticatedIdentity actor, T row, String type,
-			String action, UnaryOperator<T> write) {
+	private <T extends AbstractRecordEntity & Auditable> T saveAuditedRecord(AuthenticatedIdentity actor, T row,
+			String type, String action, UnaryOperator<T> write) {
 		T saved = write.apply(row);
 		if (actor != null)
 			audit.record(actor, type, saved.getId(), action);
@@ -60,13 +60,13 @@ public class JpaSourceWriteRepository {
 	/** 新建或更新数据源，返回含持久化版本与记录时间的实体。 */
 	public OntDataSource save(DataSourceRepository repository, AuthenticatedIdentity actor, OntDataSource row,
 			boolean creating) {
-		return save(actor, row, "DATA_SOURCE", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
+		return saveAuditedRecord(actor, row, "DATA_SOURCE", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
 	}
 
 	/** 新建或更新原始表，返回含持久化版本与记录时间的实体。 */
 	public OntRawTable save(RawTableRepository repository, AuthenticatedIdentity actor, OntRawTable row,
 			boolean creating) {
-		return save(actor, row, "RAW_TABLE", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
+		return saveAuditedRecord(actor, row, "RAW_TABLE", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
 	}
 
 	/** 删除已校验归属及版本的原始表。 */
@@ -77,7 +77,7 @@ public class JpaSourceWriteRepository {
 	/** 新建或更新接口配置，返回含持久化版本与记录时间的实体。 */
 	public OntApiEndpoint save(ApiEndpointRepository repository, AuthenticatedIdentity actor, OntApiEndpoint row,
 			boolean creating) {
-		return save(actor, row, "API_ENDPOINT", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
+		return saveAuditedRecord(actor, row, "API_ENDPOINT", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
 	}
 
 	/** 删除已校验归属及版本的接口配置。 */
@@ -89,19 +89,20 @@ public class JpaSourceWriteRepository {
 	public void saveSnapshot(ApiEndpointRepository repository, AuthenticatedIdentity actor, OntApiEndpoint row,
 			boolean restoring) {
 		RecordAuditUtils.updated(row, actor);
-		save(actor, row, "API_ENDPOINT", restoring ? "RESTORE" : "SYNC", repository::saveAndFlush);
+		saveAuditedRecord(actor, row, "API_ENDPOINT", restoring ? "RESTORE" : "SYNC", repository::saveAndFlush);
 	}
 
 	/** 新建或更新同步计划，返回含持久化版本与记录时间的实体。 */
 	public OntSourceSyncPlan save(SourceSyncPlanRepository repository, AuthenticatedIdentity actor,
 			OntSourceSyncPlan row, boolean creating) {
-		return save(actor, row, "SOURCE_SYNC_PLAN", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
+		return saveAuditedRecord(actor, row, "SOURCE_SYNC_PLAN", creating ? "CREATE" : "UPDATE",
+				repository::saveAndFlush);
 	}
 
 	/** 新建或更新文件目录，返回含持久化版本与记录时间的实体。 */
 	public OntSourceFolder save(SourceFolderRepository repository, AuthenticatedIdentity actor, OntSourceFolder row,
 			boolean creating) {
-		return save(actor, row, "SOURCE_FOLDER", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
+		return saveAuditedRecord(actor, row, "SOURCE_FOLDER", creating ? "CREATE" : "UPDATE", repository::saveAndFlush);
 	}
 
 	/** 删除已校验归属及版本的文件目录。 */
@@ -113,19 +114,19 @@ public class JpaSourceWriteRepository {
 	public void saveSnapshot(OnlineDocumentRepository repository, AuthenticatedIdentity actor, OntOnlineDocument row,
 			boolean restoring) {
 		RecordAuditUtils.updated(row, actor);
-		save(actor, row, "ONLINE_DOCUMENT", restoring ? "RESTORE" : "SYNC", repository::saveAndFlush);
+		saveAuditedRecord(actor, row, "ONLINE_DOCUMENT", restoring ? "RESTORE" : "SYNC", repository::saveAndFlush);
 	}
 
 	/** 完成原件上传后才登记创建操作。 */
 	public OntSourceFile complete(SourceFileRepository repository, AuthenticatedIdentity actor, OntSourceFile file) {
-		return save(actor, file, "SOURCE_FILE", "CREATE", repository::saveAndFlush);
+		return saveAuditedRecord(actor, file, "SOURCE_FILE", "CREATE", repository::saveAndFlush);
 	}
 
 	/** 文件整理和删除均为状态变更，批处理沿用提交时统一刷新。 */
 	public void saveFile(SourceFileRepository repository, AuthenticatedIdentity actor, OntSourceFile file,
 			boolean removed) {
 		RecordAuditUtils.updated(file, actor);
-		save(actor, file, "SOURCE_FILE", removed ? "DELETE" : "UPDATE", repository::save);
+		saveAuditedRecord(actor, file, "SOURCE_FILE", removed ? "DELETE" : "UPDATE", repository::save);
 	}
 
 }

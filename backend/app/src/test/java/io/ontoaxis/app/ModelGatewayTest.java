@@ -9,11 +9,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.sun.net.httpserver.HttpServer;
-import io.ontoaxis.aip.integration.ModelConnection;
-import io.ontoaxis.aip.integration.ModelEndpoint;
-import io.ontoaxis.aip.integration.ChatCompletionsClient;
-import io.ontoaxis.aip.integration.RegisteredTextModels;
-import io.ontoaxis.aip.service.impl.ModelRegistry;
+import io.ontoaxis.llm.integration.ModelConnection;
+import io.ontoaxis.llm.integration.ModelEndpoint;
+import io.ontoaxis.llm.integration.ChatCompletionsClient;
+import io.ontoaxis.llm.integration.RegisteredTextModels;
+import io.ontoaxis.llm.service.impl.ModelRegistry;
 import io.ontoaxis.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -68,6 +68,19 @@ class ModelGatewayTest {
 				}
 			}
 		});
+		server.createContext("/v1/embeddings", exchange -> {
+			try (exchange) {
+				var input = new JsonMapper().readTree(exchange.getRequestBody().readAllBytes());
+				String vector = switch (input.path("input").asString()) {
+					case "空向量" -> "[0,0]";
+					case "无效值" -> "[1,false]";
+					default -> "[1,0.5,-1]";
+				};
+				byte[] data = ("{\"data\":[{\"embedding\":" + vector + "}]}").getBytes(StandardCharsets.UTF_8);
+				exchange.sendResponseHeaders(200, data.length);
+				exchange.getResponseBody().write(data);
+			}
+		});
 		server.createContext("/v1/models", exchange -> {
 			try (exchange) {
 				byte[] data = """
@@ -85,7 +98,8 @@ class ModelGatewayTest {
 					"fixture-key");
 			assertThat(connection.toString()).doesNotContain("fixture-key");
 			var registry = mock(ModelRegistry.class);
-			when(registry.get("p", 2)).thenReturn(new ModelRegistry.Provider(connection, List.of("demo"), true));
+			when(registry.loadProviderVersion("p", 2))
+				.thenReturn(new ModelRegistry.Provider(connection, List.of("demo"), true));
 			var client = new ChatCompletionsClient();
 			assertThat(client.discover(connection)).containsExactly("llama:3", "other");
 			assertThat(auth.get()).isEqualTo("Bearer fixture-key");
@@ -98,6 +112,10 @@ class ModelGatewayTest {
 				.hasMessage("无权限");
 			assertThatThrownBy(() -> models.open("p", 2, "other", "分类")).isInstanceOf(BusinessException.class)
 				.hasMessageContaining("不可用");
+			assertThat(models.embed("p", 2, "demo", "订单")).containsExactly(1f, 0.5f, -1f);
+			for (String invalid : List.of("空向量", "无效值", "x".repeat(2201)))
+				assertThatThrownBy(() -> models.embed("p", 2, "demo", invalid)).isInstanceOf(BusinessException.class);
+			assertThatThrownBy(() -> denied.embed("p", 2, "demo", "订单")).isInstanceOf(BusinessException.class);
 			var call = models.open("p", 2, "demo", "分类");
 			assertThatThrownBy(() -> call.apply(Map.of("value", "a".repeat(8192))))
 				.isInstanceOf(BusinessException.class)

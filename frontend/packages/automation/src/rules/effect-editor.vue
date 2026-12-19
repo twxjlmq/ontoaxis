@@ -72,7 +72,7 @@
                 <binding-fields
                     :fields="logic.inputs"
                     v-model="s.bindings"
-                    :attributes="attributes"
+                    :refs="refs"
                     :d="d"
                     :previous="previous" />
                 <el-checkbox
@@ -82,6 +82,12 @@
                 </el-checkbox>
             </template>
         </template>
+        <agent-effect
+            v-else-if="s.kind === 'AGENT'"
+            v-model="s"
+            :refs="refs"
+            :d="d"
+            :previous="previous" />
         <template v-else-if="s.kind === 'ACTION'">
             <el-form-item
                 required
@@ -113,11 +119,19 @@
                         s.version
                     }}{{ action.review ? ' · 需审批' : '' }}
                 </p>
+                <p v-if="action.relation">
+                    {{
+                        action.forwardName ? action.forwardName + ' · ' : ''
+                    }}来源对象和版本取自触发事件，目标对象{{
+                        action.effect === 'UNLINK' ? '和关联实例' : ''
+                    }}需绑定标识与当前版本。
+                </p>
                 <binding-fields
+                    :relation="action.relation"
                     :fields="action.parameters"
                     v-model="s.bindings"
                     action
-                    :attributes="attributes"
+                    :refs="refs"
                     :d="d"
                     :previous="previous" />
             </template>
@@ -150,7 +164,8 @@ import {
     ElCheckbox,
 } from 'element-plus'
 import { actions, type Option, type Step, type Definition } from './api'
-import { priorFunctions, type References } from './rule-state'
+import { isSetBinding, priorFunctions, type References } from './rule-state'
+import AgentEffect from './agent-effect.vue'
 import ApprovalLevels from './approval-levels.vue'
 import ResourcePicker from './resource-picker.vue'
 import BindingFields from './binding-fields.vue'
@@ -168,9 +183,6 @@ const action = computed(() =>
     s.value.kind === 'ACTION' ? refs.action(s.value)?.data : undefined
 )
 const latest = computed(() => logic.value?.latest ?? s.value.version)
-const attributes = computed(() =>
-    d.triggerType === 'OBJECT' ? (refs.source.data?.fields ?? []) : []
-)
 function setCondition(value: string) {
     s.value.condition = value
     s.value.expected = ''
@@ -193,10 +205,14 @@ watch(
         s.value.bindings = Object.fromEntries(
             fields
                 .filter((p) => p.required || Object.hasOwn(bindings, p.code))
-                .map((p) => [
-                    p.code,
-                    Object.hasOwn(bindings, p.code) ? bindings[p.code] : '',
-                ])
+                .map((p) => {
+                    const value = Object.hasOwn(bindings, p.code)
+                        ? bindings[p.code]
+                        : ''
+                    const keep =
+                        (p.type === 'OBJECT_SET') === isSetBinding(value)
+                    return [p.code, keep ? value : '']
+                })
         )
     },
     { immediate: true }

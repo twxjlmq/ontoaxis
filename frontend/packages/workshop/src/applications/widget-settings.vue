@@ -31,6 +31,11 @@
                 :label="v.name" />
         </el-select>
     </el-form-item>
+    <agent-settings
+        v-else-if="widget.kind === 'AGENT'"
+        :key="widget.id"
+        v-model="widget"
+        :definition="definition" />
     <control-settings
         v-else-if="controlType(widget.kind)"
         v-model="widget"
@@ -42,28 +47,15 @@
         :definition="definition" />
     <template v-else-if="widget.kind !== 'BUTTON'">
         <el-form-item
+            v-if="widget.kind !== 'XY' && widget.kind !== 'FUNCTION'"
             label="对象集合"
-            :required="widget.kind !== 'FUNCTION'">
-            <el-select
-                :model-value="widget.source || undefined"
-                filterable
-                :clearable="widget.kind === 'FUNCTION'"
-                placeholder="选择对象集合变量"
-                @change="setSource(widget, $event)">
-                <el-option
-                    v-for="item in sets"
-                    :key="item.id"
-                    :value="item.id"
-                    :label="item.name" />
-            </el-select>
-            <el-button
-                v-if="variables.length < 50"
-                link
-                type="primary"
-                @click="emit('create')">
-                <template #icon><ont-icon name="lucide:plus" /></template>
-                新建对象集合
-            </el-button>
+            required>
+            <source-picker
+                :source="widget.source"
+                :sets="sets"
+                :allow-create="variables.length < 50"
+                @change="setSource(widget, $event)"
+                @create="emit('create')" />
         </el-form-item>
         <el-form-item
             v-if="widget.kind === 'OBJECT_SELECTOR'"
@@ -95,10 +87,13 @@
             </el-button>
         </el-form-item>
         <analysis-settings
+            :definition="definition"
             v-if="['PIVOT', 'XY', 'PIE'].includes(widget.kind)"
             v-model="widget"
             :fields="fields"
-            :loading="source?.loading" />
+            :loading="source?.loading"
+            @add-set="emit('addSet', $event)"
+            @create="emit('create')" />
         <el-alert
             v-if="source?.error"
             type="error"
@@ -130,6 +125,7 @@
                 <el-select
                     v-model="widget.fields[0]"
                     :loading="source?.loading"
+                    @add-set="emit('addSet', $event)"
                     filterable
                     placeholder="选择分组属性">
                     <el-option
@@ -145,6 +141,7 @@
                 <el-select
                     v-model="widget.fields"
                     :loading="source?.loading"
+                    @add-set="emit('addSet', $event)"
                     multiple
                     filterable
                     clearable
@@ -197,17 +194,15 @@
                 </div>
             </el-form-item>
         </template>
-        <template v-if="widget.kind === 'ACTION' || widget.kind === 'FUNCTION'">
+        <template v-if="widget.kind === 'ACTION'">
             <el-form-item
-                :label="widget.kind === 'ACTION' ? '动作类型' : 'Logic 函数'"
+                label="动作类型"
                 required>
                 <resource-select
                     :kind="widget.kind"
                     :key="widget.kind + widget.source"
                     :type-id="source?.typeId"
-                    :label="
-                        widget.kind === 'ACTION' ? '动作类型' : 'Logic 函数'
-                    "
+                    label="动作类型"
                     :disabled="widget.kind === 'ACTION' && !source"
                     :selected="widget.refId"
                     :selected-version="widget.version"
@@ -231,60 +226,19 @@
                     重试
                 </el-button>
             </el-alert>
-            <template v-if="resource && widget.kind === 'FUNCTION'">
-                <div
-                    v-for="input in resource.inputs"
-                    :key="input.name"
-                    class="ont-binding">
-                    <b>{{ input.name }} · {{ input.type }}</b>
-                    <el-select
-                        :aria-label="input.name + ' 参数来源'"
-                        :model-value="mode(input.name)"
-                        @change="changeMode(input.name, $event)">
-                        <el-option
-                            label="固定值"
-                            value="fixed" />
-                        <el-option
-                            label="变量"
-                            value="variable"
-                            :disabled="!scalars.length" />
-                        <el-option
-                            label="对象属性"
-                            value="field"
-                            :disabled="!fields.length" />
-                    </el-select>
-                    <el-select
-                        v-if="mode(input.name) === 'field'"
-                        v-model="widget.bindings[input.name]"
-                        :aria-label="input.name + ' 绑定属性'"
-                        filterable>
-                        <el-option
-                            v-for="f in fields"
-                            :key="f.code"
-                            :label="f.name"
-                            :value="'$field.' + f.code" />
-                    </el-select>
-                    <el-select
-                        v-else-if="mode(input.name) === 'variable'"
-                        v-model="widget.bindings[input.name]"
-                        :aria-label="input.name + ' 绑定变量'"
-                        filterable>
-                        <el-option
-                            v-for="v in scalars"
-                            :key="v.id"
-                            :label="v.name"
-                            :value="'$var.' + v.id" />
-                    </el-select>
-                    <el-input
-                        v-else
-                        :aria-label="input.name + ' 固定值'"
-                        placeholder="输入固定值"
-                        maxlength="8191"
-                        :model-value="literal(input.name)"
-                        @update:model-value="setLiteral(input.name, $event)" />
-                </div>
-            </template>
         </template>
+        <function-settings
+            v-if="widget.kind === 'FUNCTION'"
+            v-model:result-variable="widget.resultVariable"
+            :binding="widget"
+            @update:binding="Object.assign(widget, $event)"
+            :definition="definition"
+            :fields="fields"
+            :source="widget.source"
+            @source="setSource(widget, $event)"
+            @add-set="emit('addSet', $event)"
+            @create="emit('create')"
+            @name="widget.name = $event" />
         <p v-if="widget.kind === 'METRIC'">显示筛选后的对象总数。</p>
     </template>
     <event-editor
@@ -293,10 +247,14 @@
             [
                 'BUTTON',
                 'ACTION',
+                'AGENT',
+                'FUNCTION',
                 'TABLE',
                 'LIST',
                 'OBJECT_PICKER',
                 'OBJECT_SELECTOR',
+                'XY',
+                'PIE',
             ].includes(widget.kind)
         "
         v-model="widget.events"
@@ -316,13 +274,15 @@ import {
 } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
 import { useWidgetContext } from '../runtime/use-workshop-state'
-import type { Widget, Definition } from './api'
+import type { Widget, Definition, Variable } from './api'
 import ControlSettings from './control-settings.vue'
 import ButtonSettings from './button-settings.vue'
+import SourcePicker from './source-picker.vue'
 import AnalysisSettings from './analysis-settings.vue'
 import { controlType, selectionOptions } from './widget-library'
 import EventEditor from './event-editor.vue'
-import { isStatic } from './transforms'
+import AgentSettings from './agent-settings.vue'
+import FunctionSettings from './function-settings.vue'
 import ResourceSelect from './resource-select.vue'
 import { move, setSource } from './layout'
 import { useLoad } from './use-load'
@@ -330,17 +290,20 @@ import { useLoad } from './use-load'
 const widget = defineModel<Widget>({ required: true })
 const { definition } = defineProps<{ definition: Definition }>()
 const variables = computed(() => definition.variables)
-const emit = defineEmits<{ create: []; createSelection: [] }>()
+const emit = defineEmits<{
+    create: []
+    createSelection: []
+    addSet: [variable: Variable]
+}>()
 const outputs = computed(() => selectionOptions(definition, widget.value))
 const context = useWidgetContext()
 const sets = computed(() =>
     variables.value.filter((v) => v.kind === 'OBJECT_SET')
 )
 const texts = computed(() =>
-    variables.value.filter((v) => v.kind !== 'OBJECT_SET')
-)
-const scalars = computed(() =>
-    texts.value.filter((v) => isStatic(definition, v))
+    variables.value.filter(
+        (v) => v.kind !== 'OBJECT_SET' && v.kind !== 'STRING_ARRAY'
+    )
 )
 // 保留模板分隔符，名称中的花括号和反斜杠用唯一的可读转义表示。
 function tokenName(name: string) {
@@ -383,16 +346,14 @@ const {
     error,
     refresh,
 } = useLoad((signal) =>
-    widget.value.refId ? fetchResource(signal) : undefined
+    widget.value.kind === 'ACTION' && widget.value.refId
+        ? fetchResource(signal)
+        : undefined
 )
 async function fetchResource(signal: AbortSignal) {
-    const { kind, refId, version } = widget.value
-    if (kind === 'FUNCTION') {
-        const r = await context.api.fetchFunction(refId, version, signal)
-        return { name: r.definition.name, inputs: r.definition.inputs }
-    }
+    const { refId, version } = widget.value
     const r = await context.api.fetchAction(refId, version, signal)
-    return { name: r.definition.name, inputs: [] }
+    return { name: r.definition.name }
 }
 function choose(id: string, version: number, name: string) {
     const w = widget.value
@@ -401,35 +362,6 @@ function choose(id: string, version: number, name: string) {
     w.refId = id
     w.version = version
     w.bindings = {}
-}
-function mode(key: string) {
-    const v = Object.hasOwn(widget.value.bindings, key)
-        ? widget.value.bindings[key]
-        : ''
-    return v.startsWith('$field.')
-        ? 'field'
-        : v.startsWith('$var.')
-          ? 'variable'
-          : 'fixed'
-}
-function changeMode(key: string, value: string) {
-    const first = fields.value[0],
-        variable = scalars.value[0]
-    widget.value.bindings[key] =
-        value === 'field' && first
-            ? '$field.' + first.code
-            : value === 'variable' && variable
-              ? '$var.' + variable.id
-              : ''
-}
-function literal(key: string) {
-    const v = Object.hasOwn(widget.value.bindings, key)
-        ? widget.value.bindings[key]
-        : ''
-    return v.startsWith('$$') ? v.slice(1) : v
-}
-function setLiteral(key: string, value: string) {
-    widget.value.bindings[key] = value.startsWith('$') ? '$' + value : value
 }
 </script>
 <style scoped>
@@ -450,11 +382,6 @@ function setLiteral(key: string, value: string) {
 .ont-field .el-button {
     margin: 0;
     padding: 4px 6px;
-}
-.ont-binding {
-    display: grid;
-    gap: 8px;
-    margin-bottom: 16px;
 }
 p {
     color: var(--el-text-color-secondary);

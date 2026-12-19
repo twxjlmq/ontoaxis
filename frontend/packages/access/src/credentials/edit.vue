@@ -81,7 +81,7 @@
                     <template #label>
                         <ont-form-label
                             label="业务角色"
-                            description="来自本枢已启用的普通角色。请在角色管理的「授权 → 菜单与操作」中授予字典管理或操作类型的读取权限。" />
+                            description="来自本枢已启用的普通角色。请在角色管理的「授权 → 菜单与操作」中授予所需的外部访问权限。" />
                     </template>
                     <el-select
                         v-model="roleId"
@@ -128,7 +128,7 @@
                     #label>
                     <ont-form-label
                         label="访问范围"
-                        description="仅列出业务角色和当前账号都能授予的外部读取权限。选择角色时默认全选，可取消不需要的权限，至少保留一项。" />
+                        description="默认仅勾选可用的字典项和操作类型读取权限。请按需勾选 MCP 工具所需的权限，至少保留一项。" />
                 </template>
                 <el-checkbox-group
                     v-if="options.length"
@@ -147,11 +147,20 @@
                         loading
                             ? '正在读取范围…'
                             : machine
-                              ? '请先选择具有外部读取权限的业务角色'
+                              ? '请先选择具有外部访问权限的业务角色'
                               : '当前没有可申请的外部访问范围'
                     }}
                 </el-text>
             </el-form-item>
+            <el-alert
+                v-if="!machine && scopes.includes('mcp:action:execute')"
+                :closable="false"
+                :type="missing.length ? 'warning' : 'info'"
+                :title="
+                    missing.length
+                        ? '发起动作还需授权 · ' + missing.join('、')
+                        : '第三方只能发起请求。请在个人中心的 MCP 动作确认页核对并确认，提交时会重新检查对象操作及可写属性权限，需审批的动作仍会进入审批。'
+                " />
         </el-form>
         <ont-record-details
             v-if="row?.audit"
@@ -220,16 +229,37 @@ const options = computed(() =>
         : personal.value
 )
 function selectRole() {
-    scopes.value = options.value.map((scope) => scope.code)
+    scopes.value = options.value
+        .map((scope) => scope.code)
+        .filter(
+            (code) =>
+                code === 'system:dictionary:read' ||
+                code === 'system:operation-type:read'
+        )
 }
 const loading = ref(true),
     saving = ref(false),
     searching = ref(false),
     error = ref('')
+const requiredScopes: Record<string, string> = {
+    'object:type:read': '查看对象类型',
+    'object:instance:read': '查看对象实例',
+    'object:link:read': '查看对象关联',
+    'object:action:read': '查看动作类型',
+    'object:action:execute': '预检动作',
+}
+const missing = computed(() =>
+    !machine && scopes.value.includes('mcp:action:execute')
+        ? Object.keys(requiredScopes)
+              .filter((code) => !scopes.value.includes(code))
+              .map((code) => requiredScopes[code])
+        : []
+)
 const valid = computed(
     () =>
         !loading.value &&
         !!name.value &&
+        !missing.value.length &&
         scopes.value.every((code) =>
             options.value.some((scope) => scope.code === code)
         ) &&

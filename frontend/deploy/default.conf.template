@@ -25,11 +25,28 @@ server {
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_connect_timeout 5s;
         proxy_read_timeout 60s;
+
+        location ~ ^/api/aip/(logic/[^/]+/run|(agent|logic)/[^/]+/evals/analyze)$ {
+            proxy_pass $backend_upstream;
+            proxy_read_timeout 240s;
+        }
+
+        # 评估按用例串行执行，与浏览器五分钟的等待时间一致。
+        location ~ ^/api/aip/((agent|logic)/[^/]+/evals/(run|experiments)|evals/suites/[^/]+/run)$ {
+            proxy_pass $backend_upstream;
+            proxy_read_timeout 300s;
+        }
     }
 
     location /assets/ {
         try_files $uri =404;
         add_header Cache-Control "public, max-age=31536000, immutable";
+
+        # PDF.js 使用模块 Worker，部分镜像没有为 .mjs 注册脚本类型。
+        location ~ \.mjs$ {
+            types { application/javascript mjs; }
+            try_files $uri =404;
+        }
     }
 
     location = /index.html {

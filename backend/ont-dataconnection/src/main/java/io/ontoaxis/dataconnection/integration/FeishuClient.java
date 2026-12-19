@@ -115,8 +115,9 @@ public class FeishuClient {
 	 */
 	public RemoteAuthDTO exchange(String code, String verifier) {
 		checkConfiguration();
-		return token(Map.of("grant_type", "authorization_code", "client_id", appId, "client_secret", appSecret,
-				"redirect_uri", redirectUri, "code", code, "code_verifier", verifier));
+		Map<String, String> fields = Map.of("grant_type", "authorization_code", "client_id", appId, "client_secret",
+				appSecret, "redirect_uri", redirectUri, "code", code, "code_verifier", verifier);
+		return token(fields);
 	}
 
 	/**
@@ -125,8 +126,10 @@ public class FeishuClient {
 	 */
 	public RemoteAuthDTO refresh(RemoteAuthDTO auth) {
 		checkConfiguration();
-		return token(Map.of("grant_type", "refresh_token", "client_id", appId, "client_secret", appSecret,
-				"refresh_token", decode(auth).refreshToken()));
+		String refreshToken = decode(auth).refreshToken();
+		Map<String, String> fields = Map.of("grant_type", "refresh_token", "client_id", appId, "client_secret",
+				appSecret, "refresh_token", refreshToken);
+		return token(fields);
 	}
 
 	/**
@@ -138,7 +141,8 @@ public class FeishuClient {
 		var data = remoteSourceClient.requestFeishuToken(fields);
 		if (data == null || !data.isObject() || data.path("code").asInt(-1) != 0)
 			throw denied("TOKEN_REFUSED");
-		String access = data.path("access_token").asString(""), refresh = data.path("refresh_token").asString("");
+		String access = data.path("access_token").asString("");
+		String refresh = data.path("refresh_token").asString("");
 		long ttl = data.path("expires_in").asLong(0);
 		if (refresh.isBlank() || access.isBlank() || ttl <= 60 || ttl > 86400 * 365L
 				|| !"bearer".equalsIgnoreCase(data.path("token_type").asString("")))

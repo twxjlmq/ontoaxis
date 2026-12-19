@@ -1,7 +1,9 @@
 package io.ontoaxis.automation.dto;
 
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
+
+import io.ontoaxis.object.dto.ObjectFilterDTO;
 
 /**
  * 自动化规则定义。
@@ -36,16 +38,61 @@ public record AutomationDefinitionDTO(String name, String description, String tr
 		List<AutomationStepDTO> steps) {
 
 	/**
+	 * @param value 声明的绑定表达式，保留双美元符号转义
+	 * @return 是否需要将集合查询单独传给函数
+	 */
+	public static boolean isSetBinding(String value) {
+		return "$set".equals(value) || "$object".equals(value) || value.startsWith("$all.");
+	}
+
+	/**
+	 * @return 恢复运行时仍需复核读取权限的集合依赖，兼容单函数和多步骤定义
+	 */
+	public boolean readsObjectSets() {
+		return this.inputs.values().stream().anyMatch(AutomationDefinitionDTO::isSetBinding) || this.steps.stream()
+			.filter(step -> "FUNCTION".equals(step.kind()))
+			.flatMap(step -> step.bindings().values().stream())
+			.anyMatch(AutomationDefinitionDTO::isSetBinding);
+	}
+
+	/**
+	 * @return 触发取样与函数引用同一集合时共享的筛选条件，不含触发数量阈值
+	 */
+	public List<ObjectFilterDTO> setFilters() {
+		return "ALWAYS".equals(this.operator) ? List.of()
+				: List.of(new ObjectFilterDTO(this.field, this.operator, this.expected));
+	}
+
+	/**
 	 * @return 将一个已绑定步骤交给既有函数、动作或通知入口，不改变触发条件
 	 */
 	public AutomationDefinitionDTO effect(AutomationStepDTO step, Map<String, String> arguments) {
-		boolean function = "FUNCTION".equals(step.kind());
+		return effect(step, arguments, steps);
+	}
+
+	/**
+	 * 审批恢复只能检查实际动作及之前的步骤。步骤标识由已持久化的执行记录提供。
+	 * @param key 触发本次审批的唯一动作步骤
+	 * @return 含原始绑定与此前依赖的规则
+	 */
+	public AutomationDefinitionDTO approvalEffect(String key) {
+		for (int i = 0; i < steps.size(); i++) {
+			var step = steps.get(i);
+			if (key.equals(step.key()) && "ACTION".equals(step.kind()))
+				return effect(step, step.bindings(), steps.subList(0, i + 1));
+		}
+		throw new IllegalStateException("审批请求无法定位原动作步骤");
+	}
+
+	private AutomationDefinitionDTO effect(AutomationStepDTO step, Map<String, String> arguments,
+			List<AutomationStepDTO> sequence) {
+		boolean function = "FUNCTION".equals(step.kind()) || "AGENT".equals(step.kind());
 		boolean action = "ACTION".equals(step.kind());
 		return new AutomationDefinitionDTO(name, description, triggerType, sourceId, eventKind, matchMode, field,
 				operator, expected, function ? step.refId() : "", function ? step.version() : 0,
 				function ? arguments : Map.of(), function && step.requireTrue(), action ? step.refId() : "",
 				action ? step.version() : 0, action ? arguments : Map.of(),
-				"NOTIFY".equals(step.kind()) ? step.text() : "", schedule, cooldownSeconds, steps);
+				"NOTIFY".equals(step.kind()) ? step.text() : "", schedule, cooldownSeconds, sequence);
 	}
 
 	/**
@@ -53,6 +100,20 @@ public record AutomationDefinitionDTO(String name, String description, String tr
 	 */
 	public boolean includes(String kind) {
 		return steps.stream().anyMatch(step -> step.kind().equals(kind));
+	}
+
+	/**
+	 * @return 是否绑定了固定版本的已保存集合
+	 */
+	public boolean usesSavedSet() {
+		return schedule != null && !schedule.setId().isEmpty();
+	}
+
+	/**
+	 * @return 是否按每个当前、新增或退出成员独立触发
+	 */
+	public boolean perMember() {
+		return "OBJECT_SET".equals(triggerType) && schedule != null && !"COUNT".equals(schedule.memberMode());
 	}
 
 	/** 固定参数绑定，防止校验后被调用方修改。 */

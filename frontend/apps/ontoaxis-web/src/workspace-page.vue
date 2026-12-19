@@ -177,10 +177,11 @@
     </section>
 </template>
 <script lang="ts" setup>
+import { provideMcpResources } from './profile/mcp-resources'
 import DesignerPage from './designer-page.vue'
 import { computed } from 'vue'
 import { getIdentityDisplayName } from '@ontoaxis/web'
-import { NotificationCenter } from '@ontoaxis/basic'
+import NotificationCenter from '@ontoaxis/basic/notification'
 import { RouterView, RouterLink } from 'vue-router'
 import { ElButton, ElInput, ElAlert, ElEmpty, ElDrawer } from 'element-plus'
 import {
@@ -195,6 +196,7 @@ import ApplicationHome from './layout/application-home.vue'
 import AccountMenu from './layout/account-menu.vue'
 import ThemeSwitcher from './theme/theme-switcher.vue'
 import { useWorkspace } from './layout/use-workspace'
+import { useWorkflowShortcut } from './lineage/use-workflow-shortcut'
 const props = defineProps<{
     currentUser: components['schemas']['CurrentUserView']
 }>()
@@ -218,6 +220,10 @@ const {
     refresh,
     logout,
 } = useWorkspace()
+useWorkflowShortcut(
+    permissions,
+    () => allowed.value && !loading.value && !error.value && !loggingOut.value
+)
 const designerList = computed(() =>
     typeof route.meta.designerList === 'string' ? route.meta.designerList : ''
 )
@@ -235,6 +241,7 @@ const pageProps = computed(() => {
     }
 })
 providePermissions(permissions)
+provideMcpResources()
 provideMenuOperations(operationBindings)
 </script>
 <style scoped src="./layout/workspace-shell.css"></style>

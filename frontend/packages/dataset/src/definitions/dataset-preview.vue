@@ -21,7 +21,7 @@
                 :model-value="detail.revision"
                 aria-label="查看版本"
                 class="ont-revisions"
-                @change="open">
+                @change="loadDatasetRevision">
                 <el-option
                     v-for="v in detail.versions"
                     :key="v.revision"
@@ -42,7 +42,7 @@
             :closable="false">
             <el-button
                 link
-                @click="open(requested)">
+                @click="loadDatasetRevision(requested)">
                 重试
             </el-button>
         </el-alert>
@@ -87,7 +87,7 @@
                     <el-dropdown
                         v-if="mayEdit || canDelete || canCreate"
                         trigger="click"
-                        @command="action">
+                        @command="handleDatasetCommand">
                         <el-button
                             type="primary"
                             plain>
@@ -135,7 +135,7 @@
                 <dataset-history
                     v-if="tab === '历史记录'"
                     :detail="detail"
-                    @open="open" />
+                    @open="loadDatasetRevision" />
                 <dataset-details
                     v-if="tab === '详情'"
                     v-model="section"
@@ -244,7 +244,7 @@ const error = ref(''),
     deleting = ref(false)
 let request: AbortController | undefined,
     requested = 0
-async function open(revision: number) {
+async function loadDatasetRevision(revision: number) {
     request?.abort()
     const current = (request = new AbortController())
     requested = revision
@@ -270,13 +270,13 @@ function saved() {
     editing.value = false
     tab.value = '详情'
     section.value = '架构'
-    void open(0)
+    void loadDatasetRevision(0)
 }
 function showSql() {
     section.value = '作业规范'
     tab.value = '详情'
 }
-function action(command: string) {
+function handleDatasetCommand(command: string) {
     if (command === 'edit') editing.value = true
     if (command === 'delete') confirm.value = true
     if (command === 'create' && detail.value && canCreate.value)
@@ -303,7 +303,7 @@ watch(
     () => {
         editing.value = false
         confirm.value = false
-        void open(requested)
+        void loadDatasetRevision(requested)
     },
     { immediate: true }
 )

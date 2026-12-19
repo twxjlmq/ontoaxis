@@ -45,13 +45,12 @@ export async function fetchManagedTables(
         pageSize: '20',
     })
     if (sourceId) params.set('sourceId', sourceId)
-    const result = record(
-        await requestJson(
-            '/api/dataconnection/raw-table/list?' + params,
-            undefined,
-            { signal }
-        )
+    const response = await requestJson(
+        '/api/dataconnection/raw-table/list?' + params,
+        undefined,
+        { signal }
     )
+    const result = record(response)
     return {
         items: list(result.items, parseTableRow),
         total: integer(result.total),

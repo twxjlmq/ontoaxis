@@ -233,7 +233,7 @@ class DataSourceDiagnosticsTest {
 			var errors = events.list.stream().filter(event -> event.getLevel() == Level.ERROR).toList();
 			assertThat(errors).hasSize(3);
 			assertThat(ThrowableProxyUtil.asString(errors.getLast().getThrowableProxy())).contains("tools.jackson",
-					"TrinoMetadataClient.read(");
+					"TrinoMetadataClient.executeTrinoStatement(");
 
 			// 清理故障需要独立预警，不能将最初的权限拒绝替换成清理异常。
 			dropStatus.set(503);
