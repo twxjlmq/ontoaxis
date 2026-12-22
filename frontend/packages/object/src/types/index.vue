@@ -66,7 +66,7 @@
                     : '尚未创建对象类型'
             ">
             <column
-                min-width="222"
+                min-width="182"
                 label="对象类型">
                 <template #default="{ row }">
                     <div class="type-name">
@@ -81,18 +81,21 @@
                             </span>
                             <sync-icon :active="row.syncing" />
                         </span>
-                        <div>
-                            <el-button
-                                type="primary"
-                                link
-                                @click="editor = { id: row.id }">
-                                {{ row.name }}
-                            </el-button>
-                            <div class="type-api">{{ row.code }}</div>
-                        </div>
+                        <el-button
+                            type="primary"
+                            link
+                            class="type-display"
+                            @click="editor = { id: row.id }">
+                            {{ row.name }}
+                        </el-button>
                     </div>
                 </template>
             </column>
+            <column
+                min-width="130"
+                label="API 名称"
+                prop="code"
+                show-overflow-tooltip />
             <column
                 label="状态"
                 width="106">
@@ -313,20 +316,17 @@ onBeforeUnmount(() => {
 .type-name {
     display: flex;
     align-items: center;
-    gap: 12px;
 }
 .type-glyph {
     display: flex;
     align-items: center;
     gap: 4px;
     flex: 0 0 auto;
+    margin-right: 16px;
 }
-.type-name > div {
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-.type-name :deep(.el-button) {
+.type-display {
     max-width: 100%;
+    height: auto;
     white-space: normal;
     text-align: left;
 }
@@ -338,10 +338,5 @@ onBeforeUnmount(() => {
     border-radius: 10px;
     background: color-mix(in srgb, currentColor 12%, transparent);
     font-size: 20px;
-}
-.type-api {
-    font-size: 13px;
-    color: var(--el-text-color-secondary);
-    margin-top: 4px;
 }
 </style>

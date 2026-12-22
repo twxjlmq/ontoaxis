@@ -228,6 +228,42 @@ test('窄屏只读反查，原始 HTML 与不安全链接作为文本', async ({
     await expect(button(page, '编辑')).toHaveCount(0)
     await shot(page, 'reader')
 })
+test('相关知识筛选页将搜索、操作和筛选条件分区展示', async ({ page }) => {
+    await setup(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(path + '?kind=OBJECT&refId=' + refId)
+    const related = page.locator('.ont-related')
+    await expect(related).toContainText('相关知识')
+    await expect(related).toContainText('对象类型')
+    const toolbar = page.locator('.ont-list-toolbar')
+    const search = toolbar.getByRole('textbox', {
+        name: '搜索知识',
+        exact: true,
+    })
+    const create = toolbar.getByRole('button', {
+        name: '新建词条',
+        exact: true,
+    })
+    await expect(search).toBeVisible()
+    await expect(create).toBeVisible()
+    const searchBox = await search.boundingBox()
+    const createBox = await create.boundingBox()
+    expect(Math.abs((searchBox?.y ?? 0) - (createBox?.y ?? 0))).toBeLessThan(20)
+    const filterBar = page.locator('.wiki-filter-bar')
+    await expect(
+        filterBar.getByRole('combobox', { name: '知识类别', exact: true })
+    ).toBeVisible()
+    await expect(
+        filterBar.getByRole('combobox', { name: '知识状态', exact: true })
+    ).toBeVisible()
+    await expect(
+        filterBar.getByRole('button', { name: '检索生效知识', exact: true })
+    ).toBeVisible()
+    await expect(
+        toolbar.getByRole('button', { name: '检索生效知识', exact: true })
+    ).toHaveCount(0)
+})
+
 test('失败后重试与放弃未保存内容', async ({ page }) => {
     await setup(page)
     await page.route(

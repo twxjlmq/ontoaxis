@@ -389,6 +389,19 @@ test('仅有查看和删除权限时可暂存删除、放弃及确认，不能�
         return route.fulfill({ json: { code: 200, msg: '成功', data } })
     })
     await page.goto('/object/types')
+    await expect(
+        page.getByRole('columnheader', { name: '对象类型' })
+    ).toBeVisible()
+    await expect(
+        page.getByRole('columnheader', { name: 'API 名称' })
+    ).toBeVisible()
+    const row = page.getByRole('row').filter({ hasText: '采购订单' })
+    await expect(
+        row.getByRole('button', { name: '采购订单', exact: true })
+    ).toBeVisible()
+    await expect(
+        row.getByRole('cell', { name: 'Order', exact: true })
+    ).toBeVisible()
     const button = (name: string) =>
         page.getByRole('button', { name, exact: true })
     await button('采购订单').click()

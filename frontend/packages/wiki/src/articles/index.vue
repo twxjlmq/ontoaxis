@@ -58,36 +58,6 @@
             </el-card>
         </template>
         <template #actions>
-            <el-select
-                v-model="category"
-                clearable
-                aria-label="知识类别"
-                placeholder="全部类别"
-                value-on-clear=""
-                @change="page = 1">
-                <el-option
-                    v-for="(label, key) in categories"
-                    :key="key"
-                    :value="key"
-                    :label="label" />
-            </el-select>
-            <el-select
-                v-model="status"
-                clearable
-                aria-label="知识状态"
-                placeholder="全部状态"
-                value-on-clear=""
-                @change="page = 1">
-                <el-option
-                    v-for="(label, key) in statuses"
-                    :key="key"
-                    :value="key"
-                    :label="label" />
-                <el-option
-                    label="当前生效"
-                    value="LIVE" />
-            </el-select>
-            <el-button @click="retrieving = true">检索生效知识</el-button>
             <el-button
                 v-if="canOperate(path, 'create')"
                 type="primary"
@@ -101,16 +71,50 @@
                 提炼知识
             </el-button>
         </template>
-        <div
-            v-if="related"
-            class="ont-related">
-            相关知识
-            <reference-link :value="related" />
-            <el-button
-                link
-                @click="router.push(path)">
-                清除关联筛选
-            </el-button>
+        <div class="wiki-filter-bar">
+            <div class="wiki-filters">
+                <el-select
+                    v-model="category"
+                    clearable
+                    aria-label="知识类别"
+                    placeholder="全部类别"
+                    value-on-clear=""
+                    @change="page = 1">
+                    <el-option
+                        v-for="(label, key) in categories"
+                        :key="key"
+                        :value="key"
+                        :label="label" />
+                </el-select>
+                <el-select
+                    v-model="status"
+                    clearable
+                    aria-label="知识状态"
+                    placeholder="全部状态"
+                    value-on-clear=""
+                    @change="page = 1">
+                    <el-option
+                        v-for="(label, key) in statuses"
+                        :key="key"
+                        :value="key"
+                        :label="label" />
+                    <el-option
+                        label="当前生效"
+                        value="LIVE" />
+                </el-select>
+                <el-button @click="retrieving = true">检索生效知识</el-button>
+            </div>
+            <div
+                v-if="related"
+                class="ont-related">
+                <span class="ont-related-label">相关知识</span>
+                <reference-link :value="related" />
+                <el-button
+                    link
+                    @click="router.push(path)">
+                    清除关联筛选
+                </el-button>
+            </div>
         </div>
         <ont-data-table
             :data="result?.items || []"
@@ -337,15 +341,34 @@ nav .el-button {
     min-height: 36px;
     text-align: left;
 }
+.wiki-filter-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.wiki-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
 .el-select {
     width: 128px;
 }
 .ont-related {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
     flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+    color: var(--el-text-color-secondary);
+    font-size: var(--el-font-size-small);
+}
+.ont-related-label {
+    font-weight: 500;
 }
 .ont-description {
     color: var(--el-text-color-secondary);
@@ -356,6 +379,9 @@ nav .el-button {
         display: flex;
         max-height: 120px;
         flex-wrap: wrap;
+    }
+    .ont-related {
+        margin-left: 0;
     }
 }
 </style>

@@ -150,7 +150,7 @@ API 来源详情中的「接口管理」允许在同一基础地址下配置多�
 
 ### 原始表维护
 
-「原始表管理」位于 `/dataconnection/raw-tables`，与数据源详情的「已添加的表」共用同一份登记。跨来源列表通过 `GET /api/dataconnection/raw-table/list` 查询，支持 `sourceId`、`query`、`page` 和 `pageSize`。按负责人和数据库来源限定列表与总数，再按来源名、库或模式、表名匹配关键字。列表只读取本地摘要，返回来源和登记两个版本供后续操作校验。来源选择器通过 `GET /api/dataconnection/data-source/list?databaseOnly=true` 分页搜索，停用来源可用于筛选，不能用于拉取。
+「原始表管理」位于 `/dataconnection/raw-tables`，与数据源详情的「已添加的表」共用同一份登记。更新信息列单行显示最近更新时间，点击后在弹出框查看创建人、创建时间、更新人和更新时间。跨来源列表通过 `GET /api/dataconnection/raw-table/list` 查询，支持 `sourceId`、`query`、`page` 和 `pageSize`。按负责人和数据库来源限定列表与总数，再按来源名、库或模式、表名匹配关键字。列表只读取本地摘要，返回来源和登记两个版本供后续操作校验。来源选择器通过 `GET /api/dataconnection/data-source/list?databaseOnly=true` 分页搜索，停用来源可用于筛选，不能用于拉取。
 
 同步结构不导入业务行，也不触发对象同步。按源表顺序对每个字段名和类型分别进行 UTF-8 编码，每段后追加一个零字节，计算整个序列的 SHA-256。同步时间和登记版本变化不影响指纹。下游发布[逻辑数据集](logical-datasets-and-object-storage.md)时记录依赖的结构指纹，按需读取时复核字段兼容性。
 

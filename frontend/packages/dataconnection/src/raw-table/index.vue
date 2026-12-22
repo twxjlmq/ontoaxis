@@ -106,13 +106,29 @@
                 prop="fieldCount"
                 label="字段数"
                 width="74" />
-            <ont-record-columns compact>
+            <raw-column
+                label="更新信息"
+                min-width="182">
                 <template #default="{ row }">
-                    <small>
-                        最近同步 {{ sourceDate.format(new Date(row.syncedAt)) }}
-                    </small>
+                    <el-popover
+                        v-if="row.audit"
+                        trigger="click"
+                        width="268"
+                        placement="bottom-start">
+                        <template #reference>
+                            <el-button
+                                link
+                                class="record-time"
+                                title="查看创建与更新信息"
+                                @click.stop>
+                                {{ latestRecord(row).time }}
+                            </el-button>
+                        </template>
+                        <ont-record-details :record="row" />
+                    </el-popover>
+                    <span v-else>{{ latestRecord(row).time }}</span>
                 </template>
-            </ont-record-columns>
+            </raw-column>
             <raw-column
                 label="操作"
                 :fixed="canPull || canDelete || canSample ? false : 'right'"
@@ -219,15 +235,22 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElAlert, ElButton, ElInput, ElTableColumn } from 'element-plus'
 import {
-    OntRecordColumns,
+    ElAlert,
+    ElButton,
+    ElInput,
+    ElPopover,
+    ElTableColumn,
+} from 'element-plus'
+import {
+    latestRecord,
     OntConfirmDialog,
     OntDataTable,
     OntIcon,
     OntListPage,
     OntListSearch,
     OntManagementDialog,
+    OntRecordDetails,
     OntRowActions,
     OntStatusTag,
     usePermissions,
@@ -237,7 +260,6 @@ import {
     deleteRawTable,
     pullRawTable,
     rawError,
-    sourceDate,
     type Source,
     type TableSource,
 } from '../source/api'
@@ -383,6 +405,9 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
+.record-time {
+    white-space: nowrap;
+}
 .source-identity {
     display: flex;
     align-items: center;
