@@ -26,13 +26,7 @@
                 <el-button @click="viewing = false">关闭</el-button>
                 <el-button
                     v-if="kind === 'FUNCTION'"
-                    tag="a"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    :href="
-                        '/logic/functions/design/' +
-                        encodeURIComponent(value.refId)
-                    ">
+                    @click="openFunction">
                     查看函数
                 </el-button>
                 <el-button
@@ -50,6 +44,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import { OntManagementDialog } from '@ontoaxis/ui'
+import { openInternalRouteInNewTab } from '@ontoaxis/web'
 import { fetchResource, resources, path, type Reference } from './api'
 import { useQuery } from './use-query'
 const props = defineProps<{ value: Reference; related?: boolean }>()
@@ -74,6 +69,11 @@ function relatedArticles() {
     const { kind, refId, property } = props.value
     viewing.value = false
     void router.push({ path, query: { kind, refId, property } })
+}
+function openFunction() {
+    openInternalRouteInNewTab(
+        '/logic/functions/design/' + encodeURIComponent(props.value.refId)
+    )
 }
 </script>
 <style scoped>

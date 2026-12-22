@@ -89,7 +89,8 @@
                     v-if="nativePath(active.resource)"
                     :href="nativePath(active.resource)"
                     target="_blank"
-                    rel="noopener">
+                    rel="noopener"
+                    @click.prevent="openNative(active.resource)">
                     在新标签页打开
                     <ont-icon name="lucide:external-link" />
                 </a>
@@ -102,7 +103,8 @@
                             kind: active.resource.kind,
                             id: active.resource.id,
                         },
-                    }">
+                    }"
+                    @click.prevent="openLineage(active.resource)">
                     在数据血缘中打开
                 </router-link>
                 <lineage-explorer
@@ -169,15 +171,19 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElButton, ElEmpty, ElSelect, ElOption } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
+import { openInternalRouteInNewTab } from '@ontoaxis/web'
 import { label, type Index, type Vertex } from './graph'
 import { nativePath, type Board } from './workflow'
 import ResourceDetails from './resource-details.vue'
 import LineageExplorer from './lineage-explorer.vue'
 import WorkflowNote from './workflow-note.vue'
 import UsagePanel from './usage-panel.vue'
+import type { Resource } from './api'
 const props = defineProps<{ graph: Index; board: Board; vertices: Vertex[] }>()
+const router = useRouter()
 const emit = defineEmits<{
     select: [keys: string[]]
     focus: [key: string]
@@ -187,6 +193,18 @@ const emit = defineEmits<{
     edit: [vertex: Vertex]
 }>()
 const active = computed(() => props.vertices[0])
+function openNative(resource: Resource) {
+    const href = nativePath(resource)
+    if (href) openInternalRouteInNewTab(href)
+}
+function openLineage(resource: Resource) {
+    openInternalRouteInNewTab(
+        router.resolve({
+            path: '/lineage',
+            query: { kind: resource.kind, id: resource.id },
+        }).href
+    )
+}
 const pinned = computed(() =>
     props.board.entries
         .filter((e) => e.pin)

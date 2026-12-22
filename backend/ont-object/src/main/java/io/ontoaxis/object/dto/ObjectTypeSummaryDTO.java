@@ -9,5 +9,6 @@ import io.ontoaxis.core.dto.RecordAuditDTO;
  * @since 0.1.0
  */
 public record ObjectTypeSummaryDTO(String id, String code, String name, String description, String owner, long version,
-		long publishedVersion, String status, String visibility, String icon, String color, RecordAuditDTO audit) {
+		long publishedVersion, String status, String visibility, String icon, String color, RecordAuditDTO audit,
+		boolean syncing) {
 }

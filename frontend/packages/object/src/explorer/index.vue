@@ -42,6 +42,7 @@
                     <ont-icon
                         :name="item.icon || 'lucide:box'"
                         :style="{ color: item.color }" />
+                    <sync-icon :active="item.syncing" />
                     <span>{{ item.name }}</span>
                 </button>
             </nav>
@@ -77,6 +78,7 @@ import { OntIcon } from '@ontoaxis/ui'
 import { failureMessage } from '@ontoaxis/web'
 import type { Summary } from '../types/api'
 import { fetchTypes } from './api'
+import SyncIcon from '../sync/sync-icon.vue'
 import ExplorationWorkspace from './exploration-workspace.vue'
 defineOptions({ name: 'ObjectExplorerPage' })
 const selected = ref<Summary>(),

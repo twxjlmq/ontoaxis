@@ -9,7 +9,7 @@
             </strong>
             <ont-icon name="lucide:arrow-right" />
             <strong>
-                {{ detail.definition.name }} · V{{ detail.release }}
+                {{ displayName(detail.definition) }} · V{{ detail.release }}
             </strong>
             <div v-if="editable">
                 <el-button
@@ -248,7 +248,7 @@
     </div>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
     ElTableColumn,
     ElAlert,
@@ -266,11 +266,13 @@ import {
 } from '@ontoaxis/ui'
 import { date, type Detail } from '../types/api'
 import { path, type Run } from './api'
+import { displayName } from '../types/rules'
 import CursorPicker from './cursor-picker.vue'
 import { progress, syncNotice } from './cursor'
 import SyncSchedule from './sync-schedule.vue'
 import { useSyncRuns } from './use-sync-runs'
 const { detail } = defineProps<{ detail: Detail; datasetName?: string }>()
+const emit = defineEmits<{ syncing: [value: boolean] }>()
 const { canOperate, can } = usePermissions()
 const editable = computed(
     () => canOperate(path, 'execute') && can('object:sync:execute')
@@ -286,10 +288,14 @@ const {
     cancelling,
     error,
     disabled,
+    active,
     load,
     execute,
     cancel,
 } = useSyncRuns(detail.summary.id, detail.release)
+const running = computed(() => !!pending.value || active.value)
+watch(running, (value) => emit('syncing', value), { immediate: true })
+onBeforeUnmount(() => emit('syncing', false))
 const Column = ElTableColumn<Run>
 const selected = ref<Run>(),
     cursorField = ref(''),

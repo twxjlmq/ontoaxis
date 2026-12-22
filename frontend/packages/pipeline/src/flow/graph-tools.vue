@@ -51,6 +51,13 @@
                 text
                 :disabled="!editable || !canAddInput"
                 :draggable="editable && canAddInput"
+                :title="
+                    !editable
+                        ? '当前不可编辑'
+                        : canAddInput
+                          ? '添加数据'
+                          : '最多 ' + MAX_SOURCES + ' 个来源'
+                "
                 @dragstart="dragging = 'SOURCE'"
                 @dragend="dragging = ''"
                 @click="emit('add', 'SOURCE')">
@@ -59,11 +66,13 @@
             </el-button>
             <el-dropdown
                 trigger="click"
-                :disabled="!editable || !canReadSource || count >= 32"
+                :disabled="!editable || !canReadSource || count >= MAX_NODES"
                 @command="emit('add', $event)">
                 <el-button
                     text
-                    :disabled="!editable || !canReadSource || count >= 32">
+                    :disabled="
+                        !editable || !canReadSource || count >= MAX_NODES
+                    ">
                     <template #icon>
                         <ont-icon name="lucide:workflow" />
                     </template>
@@ -93,6 +102,11 @@
                 <template #icon><ont-icon name="lucide:plus" /></template>
                 添加输出
             </el-button>
+            <span
+                v-if="showTools"
+                class="ont-graph-hint">
+                选中节点或连线按 Delete 删除 · 双击连线可删除
+            </span>
         </template>
         <div class="ont-end">
             <el-button
@@ -117,7 +131,14 @@ import {
 } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
 import { computed } from 'vue'
-import { palette, boardKinds, isBoard, meta } from './rules'
+import {
+    palette,
+    boardKinds,
+    isBoard,
+    meta,
+    MAX_NODES,
+    MAX_SOURCES,
+} from './rules'
 const boxSelect = defineModel<boolean>('boxSelect', { required: true })
 const dragging = defineModel<string>('dragging', { required: true })
 const props = defineProps<{
@@ -161,5 +182,11 @@ const transforms = computed(() => [
 }
 .ont-end {
     margin-left: auto;
+}
+.ont-graph-hint {
+    margin-inline-start: 6px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    white-space: nowrap;
 }
 </style>

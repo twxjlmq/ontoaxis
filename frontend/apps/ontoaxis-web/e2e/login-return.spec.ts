@@ -96,3 +96,22 @@ test('未注册的路径不能成为登录回跳目标', async ({ page }) => {
     ).toBeVisible()
     await expect(page).toHaveURL('/')
 })
+
+test('确认会话期间显示中性加载状态，不闪现登录入口', async ({ page }) => {
+    await mockWorkspace(page)
+    await page.route('**/api/session/current', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        await route.fallback()
+    })
+    await page.goto('/')
+    await expect(page.locator('.ont-session-loading')).toContainText(
+        '正在进入工作区'
+    )
+    await expect(page.locator('.ont-login-card')).toHaveCount(0)
+    await expect(
+        page.getByRole('button', { name: '登录 OntoAxis' })
+    ).toHaveCount(0)
+    await expect(
+        page.getByRole('button', { name: /^用户菜单：/ })
+    ).toBeVisible()
+})

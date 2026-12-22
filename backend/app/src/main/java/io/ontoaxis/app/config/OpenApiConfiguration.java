@@ -2,6 +2,7 @@ package io.ontoaxis.app.config;
 
 import java.util.List;
 
+import io.ontoaxis.access.controller.SessionHandoffController;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.controller.CsrfController;
@@ -131,13 +132,18 @@ public class OpenApiConfiguration {
 				if (dependencies != null)
 					operation.addExtension("x-additional-permission-codes", dependencies.value());
 			}
-			if (method.hasMethodAnnotation(PostMapping.class)) {
+			if (method.getBeanType().equals(CsrfController.class)) {
+				operation.setSecurity(List.of());
+			}
+			else if (method.getBeanType().equals(SessionHandoffController.class)
+					&& "exchange".equals(method.getMethod().getName())) {
+				// 新标签页可能尚无会话 Cookie，凭一次性令牌核验并建立会话；写请求仍需 CSRF 头。
+				operation.setSecurity(List.of(new SecurityRequirement().addList("csrfHeader")));
+			}
+			else if (method.hasMethodAnnotation(PostMapping.class)) {
 				SecurityRequirement sessionWrite = new SecurityRequirement().addList("sessionCookie")
 					.addList("csrfHeader");
 				operation.setSecurity(List.of(sessionWrite));
-			}
-			if (method.getBeanType().equals(CsrfController.class)) {
-				operation.setSecurity(List.of());
 			}
 			return operation;
 		};

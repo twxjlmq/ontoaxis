@@ -1,5 +1,6 @@
 import { useEventListener } from '@vueuse/core'
 import { ElMessage } from 'element-plus'
+import { openInternalRouteInNewTab } from '@ontoaxis/web'
 import type { Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -69,9 +70,7 @@ export function useWorkflowShortcut(
             name: 'workflow.lineage',
             query: { kind, id },
         })
-        const tab = window.open(href, '_blank')
-        if (tab) tab.opener = null
-        else
+        if (!openInternalRouteInNewTab(href))
             ElMessage.warning(
                 '浏览器阻止了新标签页，请允许此网站打开弹窗后重试。'
             )

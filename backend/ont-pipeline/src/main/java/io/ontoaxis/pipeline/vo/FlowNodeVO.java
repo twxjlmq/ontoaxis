@@ -27,6 +27,7 @@ public record FlowNodeVO(
 				requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Size(max = 128) String> inputs,
 		@Size(max = 50) @Schema(description = "来源标识") String sourceId,
 		@Size(max = 50) @Schema(description = "原始表标识") String tableId,
+		@Size(max = 512) @Schema(description = "所选原始表的展示名称") String tableLabel,
 		@Size(max = 50) @Schema(description = "选择的列") List<@NotNull @Size(max = 128) String> fields,
 		@Size(max = 128) @Schema(description = "规则字段") String field,
 		@Size(max = 128) @Schema(description = "输出名或前缀") String target,
@@ -45,8 +46,8 @@ public record FlowNodeVO(
 	 * @return 经入口验证的规则参数
 	 */
 	public FlowNodeDTO toDTO() {
-		return new FlowNodeDTO(id, kind, x, y, inputs, sourceId, tableId, fields, field, target, operator, value, other,
-				keys, mapping == null ? null : mapping.stream().map(FlowMappingVO::toDTO).toList(), label,
+		return new FlowNodeDTO(id, kind, x, y, inputs, sourceId, tableId, tableLabel, fields, field, target, operator,
+				value, other, keys, mapping == null ? null : mapping.stream().map(FlowMappingVO::toDTO).toList(), label,
 				steps == null ? null : steps.stream().map(FlowStepVO::toDTO).toList(), rightFields,
 				parameters == null ? null : parameters.stream().map(FlowParameterVO::toDTO).toList(),
 				llm == null ? null : llm.toDTO());
@@ -58,9 +59,10 @@ public record FlowNodeVO(
 	 */
 	public static FlowNodeVO fromDTO(FlowNodeDTO row) {
 		return new FlowNodeVO(row.id(), row.kind(), row.x(), row.y(), row.inputs(), row.sourceId(), row.tableId(),
-				row.fields(), row.field(), row.target(), row.operator(), row.value(), row.other(), row.keys(),
-				row.mapping() == null ? null : row.mapping().stream().map(FlowMappingVO::fromDTO).toList(), row.label(),
-				row.steps() == null ? null : row.steps().stream().map(FlowStepVO::fromDTO).toList(), row.rightFields(),
+				row.tableLabel(), row.fields(), row.field(), row.target(), row.operator(), row.value(), row.other(),
+				row.keys(), row.mapping() == null ? null : row.mapping().stream().map(FlowMappingVO::fromDTO).toList(),
+				row.label(), row.steps() == null ? null : row.steps().stream().map(FlowStepVO::fromDTO).toList(),
+				row.rightFields(),
 				row.parameters() == null ? null : row.parameters().stream().map(FlowParameterVO::fromDTO).toList(),
 				row.llm() == null ? null : FlowLlmVO.fromDTO(row.llm()));
 	}

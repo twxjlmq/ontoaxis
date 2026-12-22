@@ -79,3 +79,10 @@ html.dark .ont-wallpaper {
     background-color: #121b36;
     background-blend-mode: soft-light, soft-light, normal, soft-light, overlay;
 }
+
+/* 画布统一隐藏 Vue Flow 左下角署名；开发环境保留节点以兼容运行库的署名检查。 */
+.vue-flow__attribution {
+    clip-path: inset(100%);
+    pointer-events: none;
+    user-select: none;
+}

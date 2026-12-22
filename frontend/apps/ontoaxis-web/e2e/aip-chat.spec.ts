@@ -7,7 +7,7 @@ async function workspace(
     readOnly = false,
     answer = '以合同约定为准'
 ) {
-    await mockWorkspace(page)
+    await mockWorkspace(page.context())
     const path = '/aip/chat'
     const operations = ['create', 'delete', 'execute'].map(
         (name, sortOrder) => ({

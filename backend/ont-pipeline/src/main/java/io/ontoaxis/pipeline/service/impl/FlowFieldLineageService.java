@@ -193,7 +193,7 @@ public class FlowFieldLineageService implements FlowFieldLineageReader {
 					columns = selected(input, node.fields());
 				var right = parents.getLast();
 				var fields = hasFields(node.rightFields()) ? selected(right, node.rightFields()) : right;
-				String prefix = node.target() == null || node.target().isBlank() ? "r_" : node.target();
+				String prefix = node.target() == null || node.target().isBlank() ? "" : node.target();
 				for (var entry : fields.entrySet())
 					columns.put(prefix + entry.getKey(), entry.getValue());
 			}
@@ -315,9 +315,24 @@ public class FlowFieldLineageService implements FlowFieldLineageReader {
 	private static LinkedHashMap<String, Path> selected(Map<String, Path> input, List<String> fields) {
 		var result = new LinkedHashMap<String, Path>();
 		if (fields != null)
-			for (String field : fields)
-				result.put(field, findFieldPath(input, field));
+			for (String field : fields) {
+				String key = fieldKey(input, field);
+				result.put(key, findFieldPath(input, key));
+			}
 		return result;
+	}
+
+	/**
+	 * 精确匹配字段，兼容旧版默认右表前缀清空后仍保存的引用。
+	 * @param input 当前可见列
+	 * @param field 原列名
+	 * @return 实际列名
+	 */
+	private static String fieldKey(Map<String, Path> input, String field) {
+		if (input.containsKey(field) || field == null || !field.startsWith("r_") || field.length() == 2)
+			return field;
+		String fallback = field.substring(2);
+		return input.containsKey(fallback) ? fallback : field;
 	}
 
 	/**
@@ -327,7 +342,7 @@ public class FlowFieldLineageService implements FlowFieldLineageReader {
 	 * @return 已记录的取值路径，列缺失时返回不完整路径
 	 */
 	private static Path findFieldPath(Map<String, Path> input, String field) {
-		return input.getOrDefault(field, UNKNOWN);
+		return input.getOrDefault(fieldKey(input, field), UNKNOWN);
 	}
 
 	/**

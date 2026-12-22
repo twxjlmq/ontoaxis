@@ -26,7 +26,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record ObjectTypeDefinitionVO(
 		@NotNull @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,63}") @Schema(description = "对象类型 API 名称",
 				requiredMode = Schema.RequiredMode.REQUIRED) String code,
-		@NotBlank @Size(max = 100) @Schema(description = "类型名称",
+		@NotBlank @Size(max = 100) @Schema(description = "类型英文名称",
 				requiredMode = Schema.RequiredMode.REQUIRED) String name,
 		@NotNull @Size(max = 1000) @Schema(description = "类型说明",
 				requiredMode = Schema.RequiredMode.REQUIRED) String description,
@@ -45,7 +45,7 @@ public record ObjectTypeDefinitionVO(
 		@NotNull @EnumValue(enumClass = ObjectTypeVisibility.class) @Schema(description = "展示级别",
 				requiredMode = Schema.RequiredMode.REQUIRED,
 				implementation = ObjectTypeVisibility.class) String visibility,
-		@NotNull @Size(max = 100) @Schema(description = "显示复数名",
+		@NotNull @Size(max = 100) @Schema(description = "类型显示名称",
 				requiredMode = Schema.RequiredMode.REQUIRED) String pluralName,
 		@NotNull @Size(max = 80) @Pattern(regexp = "(?:lucide:[a-z0-9-]+)?") @Schema(description = "图标名",
 				requiredMode = Schema.RequiredMode.REQUIRED) String icon,

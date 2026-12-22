@@ -261,7 +261,7 @@ class ObjectSecurityRulesTest {
 		var storage = mock(JooqObjectSecurityRepository.class);
 		var service = new ObjectSecurityService(types, storage, directory, provider, mock(RoleAdmissionLookup.class));
 		var summary = new ObjectTypeSummaryDTO("type", "code", "客户", "", "alice", 1, 1, "ACTIVE", "NORMAL", "", "",
-				null);
+				null, false);
 		when(types.loadTypeSummary(actor, "type")).thenReturn(summary);
 		when(types.definition(summary, 0)).thenReturn(type);
 		when(storage.sample("type", "sample")).thenReturn(Map.of("dept", "a"));

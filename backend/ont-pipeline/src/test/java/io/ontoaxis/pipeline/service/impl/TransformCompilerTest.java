@@ -76,25 +76,54 @@ class TransformCompilerTest {
 	@Test
 	void sourceBudgetAppliesAcrossOutputs() {
 		var nodes = new java.util.ArrayList<FlowNodeDTO>();
-		for (int i = 0; i < 4; i++)
+		for (int i = 0; i < 16; i++)
 			nodes.add(node("""
 					{"id":"s%d","kind":"SOURCE","inputs":[]}
 					""".formatted(i)));
+		var previous = "s0";
+		for (int i = 1; i < 16; i++) {
+			var join = "j" + i;
+			nodes.add(node("""
+					{"id":"%s","kind":"JOIN","inputs":["%s","s%d"],"mapping":[{"from":"id","to":"id"}]}
+					""".formatted(join, previous, i)));
+			previous = join;
+		}
 		nodes.add(node("""
-				{"id":"u","kind":"UNION","inputs":["s0","s1","s2","s3"]}
-				"""));
-		nodes.add(node("""
-				{"id":"a","kind":"OUTPUT","inputs":["u"]}
-				"""));
-		nodes.add(node("""
-				{"id":"b","kind":"OUTPUT","inputs":["u"]}
-				"""));
+				{"id":"out","kind":"OUTPUT","inputs":["%s"]}
+				""".formatted(previous)));
 		FlowCompiler.validateGraph(nodes);
-		nodes.add(SOURCE);
-		nodes.add(node("""
-				{"id":"c","kind":"OUTPUT","inputs":["s"]}
+		var tooMany = new java.util.ArrayList<FlowNodeDTO>();
+		for (int i = 0; i <= 16; i++)
+			tooMany.add(node("""
+					{"id":"s%d","kind":"SOURCE","inputs":[]}
+					""".formatted(i)));
+		tooMany.add(node("""
+				{"id":"out","kind":"OUTPUT","inputs":["s16"]}
 				"""));
-		assertThatThrownBy(() -> FlowCompiler.validateGraph(nodes)).hasMessageContaining("4 个来源");
+		assertThatThrownBy(() -> FlowCompiler.validateGraph(tooMany)).hasMessageContaining("16 个来源");
+	}
+
+	@Test
+	void rejectsExpandedSourceScansOverLimit() {
+		var nodes = new java.util.ArrayList<FlowNodeDTO>();
+		nodes.add(SOURCE);
+		var previous = "s";
+		for (int i = 1; i <= 5; i++) {
+			var split = "sp" + i;
+			var union = "u" + i;
+			nodes.add(node("""
+					{"id":"%s","kind":"SPLIT","inputs":["%s"],"steps":[{"kind":"FILTER",
+					 "expression":{"op":"NOT_NULL","args":[{"op":"COLUMN","value":"id"}]}}]}
+					""".formatted(split, previous)));
+			nodes.add(node("""
+					{"id":"%s","kind":"UNION","inputs":["%s:true","%s:false"]}
+					""".formatted(union, split, split)));
+			previous = union;
+		}
+		nodes.add(node("""
+				{"id":"out","kind":"OUTPUT","inputs":["%s"]}
+				""".formatted(previous)));
+		assertThatThrownBy(() -> compiler().compile(nodes, null, false)).hasMessageContaining("16 次");
 	}
 
 	@Test

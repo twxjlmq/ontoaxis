@@ -8,7 +8,7 @@
             :editable="editable && canReadSource"
             :applying
             :disabled="!!problem(draft) || loading || !!error || previewing"
-            :maxlength="128"
+            :maxlength="512"
             @cancel="emit('cancel')"
             @apply="handleCombineAction('apply')" />
         <div class="ont-config">
@@ -123,10 +123,14 @@
                                     :model-value="draft.target"
                                     aria-label="右表字段前缀"
                                     maxlength="128"
-                                    placeholder="默认 r_"
+                                    clearable
+                                    placeholder="留空时不添加前缀"
                                     @update:model-value="
                                         patch({ target: $event })
                                     " />
+                                <p class="ont-prefix-hint">
+                                    留空时右表字段保持原名；若与左表同名列冲突，请填写前缀或调整输出列。
+                                </p>
                             </el-form-item>
                             <el-form-item
                                 v-for="(side, i) in sides"
@@ -379,6 +383,12 @@ function removePair(index: number) {
     patch({ mapping: pairs.value.filter((_, i) => i !== index) })
 }
 
+function normalizeField(name: string, fields: Preview['fields']) {
+    if (!name || fields.some((field) => field.name === name)) return name
+    if (!name.startsWith('r_') || name.length === 2) return name
+    const fallback = name.slice(2)
+    return fields.some((field) => field.name === fallback) ? fallback : name
+}
 async function load() {
     show('')
     inputViews.value = []
@@ -392,6 +402,22 @@ async function load() {
     )
     if (!views) return
     inputViews.value = views
+    if (join) {
+        const left = views[0]?.fields ?? []
+        const right = views[1]?.fields ?? []
+        const fields = draft.value.fields?.map((field) =>
+            normalizeField(field, left)
+        )
+        const mapping = draft.value.mapping?.map((pair) => ({
+            from: normalizeField(pair.from, left),
+            to: normalizeField(pair.to, right),
+        }))
+        if (
+            JSON.stringify(fields) !== JSON.stringify(draft.value.fields) ||
+            JSON.stringify(mapping) !== JSON.stringify(draft.value.mapping)
+        )
+            draft.value = { ...draft.value, fields, mapping }
+    }
     if (views.some((view) => !view.fields.length))
         error.value = '请先完成上游节点配置。'
 }
@@ -457,7 +483,6 @@ nav button:last-child {
 .ont-pair {
     display: grid;
     align-items: center;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 8px;
 }
 .ont-sides {
@@ -466,14 +491,25 @@ nav button:last-child {
 .ont-sides button {
     grid-area: 1/2/3/3;
 }
+.ont-pair {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    margin-bottom: 10px;
+}
+.ont-pair .el-button {
+    margin: 0;
+    padding: 4px;
+}
 .ont-union {
     margin-top: 18px;
 }
 .ont-mismatch {
     color: var(--el-color-danger);
 }
-.ont-pair {
-    margin-bottom: 10px;
+.ont-prefix-hint {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-text-color-secondary);
 }
 .el-collapse {
     margin-top: 14px;

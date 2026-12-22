@@ -222,6 +222,7 @@ import {
     newProperty,
     presentation,
     propertyCheck,
+    displayName,
 } from './rules'
 import ResourcePicker from './resource-picker.vue'
 const { initial, definition, dataset, id, locked } = defineProps<{
@@ -253,7 +254,7 @@ if (initial?.referenceTypeId) {
     fetchDetail(initial.referenceTypeId, 0, controller.signal)
         .then((detail) => {
             if (!controller.signal.aborted)
-                target.value = detail.definition.name
+                target.value = displayName(detail.definition)
         })
         .catch(() => {
             if (!controller.signal.aborted)

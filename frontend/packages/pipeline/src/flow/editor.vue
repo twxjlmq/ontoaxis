@@ -256,6 +256,22 @@
                             </p>
                         </template>
                         <template v-if="panel === 'node' && current">
+                            <el-form
+                                v-if="isBoard(current.kind)"
+                                label-position="top"
+                                class="ont-node-name"
+                                :disabled="!editable">
+                                <el-form-item label="显示名称">
+                                    <el-input
+                                        :model-value="current.label ?? ''"
+                                        maxlength="512"
+                                        aria-label="显示名称"
+                                        placeholder="默认显示节点类型"
+                                        @update:model-value="
+                                            renameBoard($event)
+                                        " />
+                                </el-form-item>
+                            </el-form>
                             <template v-if="isBoard(current.kind)">
                                 <p>{{ hint(current) }}</p>
                                 <el-button
@@ -379,7 +395,7 @@
                                 @click="select(node.id)">
                                 <ont-icon
                                     :name="'lucide:' + meta(node.kind).icon" />
-                                {{ node.label || meta(node.kind).name }}
+                                {{ nodeTitle(node) }}
                             </button>
                         </template>
                     </aside>
@@ -395,10 +411,7 @@
                         :busy="!!status"
                         :loading="previewing"
                         :disabled="!current && outputs.length !== 1"
-                        :title="
-                            current &&
-                            (current.label || meta(current.kind).name)
-                        "
+                        :title="current && nodeTitle(current)"
                         @run="previewFlow($event, current)"
                         @cancel="cancelPreview">
                         <el-select
@@ -530,6 +543,7 @@
 import {
     computed,
     onBeforeUnmount,
+    onMounted,
     ref,
     shallowRef,
     nextTick,
@@ -570,6 +584,7 @@ import {
 } from './api'
 import {
     layoutRules,
+    freePosition,
     replaceRule,
     isBoard,
     usesModel,
@@ -581,6 +596,10 @@ import {
     problem,
     createRule,
     ruleDifferences,
+    nodeTitle,
+    MAX_SOURCES,
+    MAX_OUTPUTS,
+    MAX_NODES,
 } from './rules'
 import { copyRules } from './copy-rules'
 import CombineBoard from './combine-board.vue'
@@ -821,17 +840,21 @@ function replaceFlowNodes(nodes: Rule[]) {
 function edit(rule: Rule) {
     replaceFlowNodes(replaceRule(draft.value.nodes, rule))
 }
+function renameBoard(label: string) {
+    if (!current.value) return
+    edit({ ...current.value, label: label || undefined })
+}
 function canAdd(kind: string) {
     const nodes = draft.value.nodes
-    if (nodes.length >= 32 || (kind === 'USE_LLM' && !canUseModel.value))
+    if (nodes.length >= MAX_NODES || (kind === 'USE_LLM' && !canUseModel.value))
         return false
     if (kind === 'SOURCE')
         return (
             canReadSource.value &&
-            nodes.filter((n) => n.kind === 'SOURCE').length < 4
+            nodes.filter((n) => n.kind === 'SOURCE').length < MAX_SOURCES
         )
     if (isBoard(kind) && !canReadSource.value) return false
-    return kind !== 'OUTPUT' || outputs.value.length < 4
+    return kind !== 'OUTPUT' || outputs.value.length < MAX_OUTPUTS
 }
 const dragging = ref('')
 function place(x: number, y: number) {
@@ -857,7 +880,19 @@ function add(kind: string, position?: { x: number; y: number }) {
         return
     }
     const parent = inputs.length === 1 || isBoard(kind) ? inputs[0] : undefined
-    const node = { ...createRule(kind, draft.value.nodes, parent), ...position }
+    const preferred =
+        position ?? (parent ? { x: parent.x + 266, y: parent.y } : undefined)
+    const anchor = position
+        ? undefined
+        : (canvas.value?.visiblePosition(preferred) ?? preferred)
+    const spot = anchor
+        ? freePosition(draft.value.nodes, anchor.x, anchor.y)
+        : undefined
+    const node = {
+        ...createRule(kind, draft.value.nodes, parent),
+        ...spot,
+        ...position,
+    }
     if (kind !== 'SOURCE' && parent)
         node.inputs = inputs.map((item) => port(item, branch.value))
     if (isBoard(kind)) {
@@ -889,6 +924,32 @@ function remove() {
             }))
     )
     select('')
+}
+function deleteKey(event: KeyboardEvent) {
+    if (event.key !== 'Delete' || event.repeat || event.defaultPrevented) return
+    if (
+        !editable.value ||
+        board.value ||
+        deployment.value ||
+        leaving.value ||
+        comparing.value ||
+        issues.value
+    )
+        return
+    if (
+        event.target instanceof Element &&
+        event.target.closest(
+            'input,textarea,select,[contenteditable=true],[role=combobox]'
+        )
+    )
+        return
+    if (canvas.value?.deleteSelectedEdges()) {
+        event.preventDefault()
+        return
+    }
+    if (!selected.value && !group.value.length) return
+    event.preventDefault()
+    remove()
 }
 // 剪贴内容只随当前编辑器存活，重建内部连线，外部输入仅在原节点仍存在时保留。
 let copied: Rule[] = []
@@ -924,13 +985,13 @@ function shortcut(event: KeyboardEvent) {
         const nodes = draft.value.nodes
         const combined = [...nodes, ...copied]
         if (
-            combined.length > 32 ||
-            ['SOURCE', 'OUTPUT'].some(
-                (kind) =>
-                    combined.filter((item) => item.kind === kind).length > 4
-            )
+            combined.length > MAX_NODES ||
+            combined.filter((item) => item.kind === 'OUTPUT').length >
+                MAX_OUTPUTS ||
+            combined.filter((item) => item.kind === 'SOURCE').length >
+                MAX_SOURCES
         ) {
-            warn('粘贴后超出管道节点或输入输出数量上限。')
+            warn('粘贴后超出管道节点、来源或输出数量上限。')
             return
         }
         const clones = copyRules(nodes, copied)
@@ -1102,6 +1163,10 @@ async function deploy() {
         writeStatus.value = ''
     }
 }
-onBeforeUnmount(() => lifetime.abort())
+onMounted(() => window.addEventListener('keydown', deleteKey))
+onBeforeUnmount(() => {
+    lifetime.abort()
+    window.removeEventListener('keydown', deleteKey)
+})
 </script>
 <style scoped src="./editor.css"></style>

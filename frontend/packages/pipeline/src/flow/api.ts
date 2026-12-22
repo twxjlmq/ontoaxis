@@ -103,10 +103,15 @@ export async function fetchModels(signal: AbortSignal) {
 
 function parseRule(value: unknown): Rule {
     const row = record(value)
+    const kind = string(row.kind)
+    const label = optional(row.label)
+    // 旧版来源节点把表名保存在 label 中；读取时拆为独立表名，未自定义时继续作为节点默认标题。
+    const legacyTableLabel =
+        kind === 'SOURCE' && row.tableLabel == null ? label : undefined
     const llm = row.llm == null ? undefined : record(row.llm)
     return {
         id: string(row.id),
-        kind: string(row.kind),
+        kind,
         llm: llm && {
             providerId: string(llm.providerId),
             version: integer(llm.version),
@@ -116,7 +121,8 @@ function parseRule(value: unknown): Rule {
         inputs: list(row.inputs, string),
         x: position(row.x),
         y: position(row.y),
-        label: optional(row.label),
+        label: legacyTableLabel === undefined ? label : undefined,
+        tableLabel: optional(row.tableLabel) ?? legacyTableLabel,
         sourceId: optional(row.sourceId),
         tableId: optional(row.tableId),
         fields: list(row.fields ?? [], string),

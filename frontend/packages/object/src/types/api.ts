@@ -33,9 +33,9 @@ export const date = new Intl.DateTimeFormat('zh-CN', {
 export function message(error: unknown) {
     if (error instanceof HttpError) {
         if (error.status === 409)
-            return '版本、API 名称或引用冲突。请核对类型 API 名称、现有属性和依赖，必要时重新打开。'
+            return '保存冲突：API 名称可能已存在，或类型、数据集及所依赖的管道已变化。请刷新后核对。'
         if (error.status === 422)
-            return '定义或映射未通过校验。请核对标识、类型、精度和字段来源后重试。'
+            return '定义、映射或数据来源未通过校验。请核对标识、类型、精度、字段来源及绑定的管道版本。'
         if (error.status === 404) return '未找到可访问的类型、数据集或版本。'
         if (error.status === 503) return '数据来源暂时不可用，请稍后重试。'
     }
@@ -68,6 +68,7 @@ export function parseSummary(value: unknown): Summary {
         owner: string(r.owner),
         version: integer(r.version),
         publishedVersion: integer(r.publishedVersion),
+        syncing: boolean(r.syncing ?? false),
         ...metadata(r),
         audit: parseRecordAudit(r.audit),
     }

@@ -38,9 +38,12 @@ public class JooqObjectTypeRepository extends AbstractJooqRepository {
 	private static final JsonMapper JSON = new JsonMapper();
 
 	private static final String TYPE_FIELDS = """
-			select id, code, definition->>'name' as name, definition->>'description' as description,
+			select id, code, coalesce(nullif(trim(definition->>'pluralName'),''), definition->>'name') as name,
+			       definition->>'description' as description,
 			       owner_name, version, update_time, definition->>'status' as status,
 			       definition->>'visibility' as visibility,definition->>'icon' as icon,definition->>'color' as color,
+			       exists(select 1 from ont_object_sync_run s where s.type_id=ont_object_type.id
+			           and s.status='RUNNING' and not s.preview) as syncing,
 			         creator_id,creator,create_time,updater_id,updater
 			from ont_object_type
 			where issuer=? and deleted_at is null
@@ -52,7 +55,7 @@ public class JooqObjectTypeRepository extends AbstractJooqRepository {
 			and (?='' or definition->>'status'=?)
 			and (?='' or definition->>'visibility'=?)
 			and position(lower(?) in
-			  lower(code || ' ' || (definition->>'name') || ' ' || (definition->>'description'))) > 0
+			  lower(code || ' ' || coalesce(definition->>'pluralName','') || ' ' || (definition->>'name') || ' ' || (definition->>'description'))) > 0
 			""";
 
 	private static final String REACHABLE = """
@@ -91,12 +94,13 @@ public class JooqObjectTypeRepository extends AbstractJooqRepository {
 		DSLContext db = requireDslContext();
 		var owner = ObjectApplicationScope.current() == null ? actor.subject() : null;
 		var granted = shared.stream().map(this::parseUuid).toArray(UUID[]::new);
-		String visible = TYPE_FIELDS + """
-				            and (id=any(?::uuid[]) or (subject=? and not exists (
-				                select 1 from ont_object_security s where s.type_id=ont_object_type.id and s.enabled)))
-				and definition->>'visibility' <> 'HIDDEN'
-				and position(lower(?) in lower(code || ' ' || (definition->>'name'))) > 0
-				""";
+		String visible = TYPE_FIELDS
+				+ """
+						            and (id=any(?::uuid[]) or (subject=? and not exists (
+						                select 1 from ont_object_security s where s.type_id=ont_object_type.id and s.enabled)))
+						and definition->>'visibility' <> 'HIDDEN'
+						and position(lower(?) in lower(code || ' ' || coalesce(definition->>'pluralName','') || ' ' || (definition->>'name'))) > 0
+						""";
 		long total = db
 			.fetchSingle("select count(*) from (" + visible + ") visible_types", actor.issuer(), granted, owner,
 					keyword)
@@ -125,7 +129,8 @@ public class JooqObjectTypeRepository extends AbstractJooqRepository {
 				row.get("name", String.class), row.get("description", String.class),
 				row.get("owner_name", String.class), row.get("version", Long.class), row.get("version", Long.class),
 				row.get("status", String.class), row.get("visibility", String.class), row.get("icon", String.class),
-				row.get("color", String.class), recordAudit(row));
+				row.get("color", String.class), recordAudit(row),
+				Boolean.TRUE.equals(row.get("syncing", Boolean.class)));
 	}
 
 	/** 零读取当前版本，正数只读取指定快照。 */

@@ -37,8 +37,10 @@ public class JooqLinkTypeRepository extends AbstractJooqRepository {
 	private static final String SCOPE = ENDPOINTS + " and l.subject=? ";
 
 	private static final String FIELDS = """
-			select l.id,l.version,l.definition::text as definition,s.definition->>'name' as source_name,
-			 t.definition->>'name' as target_name,l.creator_id,l.creator,l.create_time,l.updater_id,l.updater,l.update_time
+			select l.id,l.version,l.definition::text as definition,
+			 coalesce(nullif(trim(s.definition->>'pluralName'),''),s.definition->>'name') as source_name,
+			 coalesce(nullif(trim(t.definition->>'pluralName'),''),t.definition->>'name') as target_name,
+			 l.creator_id,l.creator,l.create_time,l.updater_id,l.updater,l.update_time
 			""";
 
 	private static final String SELECT = FIELDS + SCOPE;
@@ -89,7 +91,7 @@ public class JooqLinkTypeRepository extends AbstractJooqRepository {
 		String criteria = """
 				 and (cast(? as uuid) is null or l.source_type_id=? or l.target_type_id=?)
 				 and position(lower(?) in lower(concat_ws(' ',l.code,l.definition->>'forwardName',l.definition->>'reverseName',
-				 s.definition->>'name',t.definition->>'name'))) > 0
+				 s.definition->>'pluralName',s.definition->>'name',t.definition->>'pluralName',t.definition->>'name'))) > 0
 				""";
 		long total = db
 			.fetchSingle("select count(*) " + SCOPE + criteria, actor.issuer(), actor.subject(), endpoint, endpoint,
@@ -125,16 +127,16 @@ public class JooqLinkTypeRepository extends AbstractJooqRepository {
 	 * @return 指定的历史快照
 	 */
 	public LinkTypeDTO historical(AuthenticatedIdentity actor, String id, long release) {
-		var row = requireDslContext().fetchOne(
-				"""
-						select l.id,h.release_no as version,h.definition::text as definition,s.definition->>'name' as source_name,
-						 t.definition->>'name' as target_name,h.creator_id,h.creator,h.create_time
-						from ont_link_type l join ont_link_type_release h on h.type_id=l.id
-						join ont_object_type s on s.id=(h.definition->>'sourceTypeId')::uuid
-						join ont_object_type t on t.id=(h.definition->>'targetTypeId')::uuid
-						where l.issuer=? and l.subject=? and l.id=? and l.deleted_at is null and h.release_no=?
-						""",
-				actor.issuer(), actor.subject(), parseUuid(id), release);
+		var row = requireDslContext().fetchOne("""
+				select l.id,h.release_no as version,h.definition::text as definition,
+				 coalesce(nullif(trim(s.definition->>'pluralName'),''),s.definition->>'name') as source_name,
+				 coalesce(nullif(trim(t.definition->>'pluralName'),''),t.definition->>'name') as target_name,
+				 h.creator_id,h.creator,h.create_time
+				from ont_link_type l join ont_link_type_release h on h.type_id=l.id
+				join ont_object_type s on s.id=(h.definition->>'sourceTypeId')::uuid
+				join ont_object_type t on t.id=(h.definition->>'targetTypeId')::uuid
+				where l.issuer=? and l.subject=? and l.id=? and l.deleted_at is null and h.release_no=?
+				""", actor.issuer(), actor.subject(), parseUuid(id), release);
 		if (row == null)
 			throw missing();
 		return new LinkTypeDTO(id, release, row.get("source_name", String.class), row.get("target_name", String.class),

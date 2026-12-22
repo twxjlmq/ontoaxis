@@ -9,13 +9,18 @@
                 @click="leave">
                 <ont-icon name="lucide:arrow-left" />
             </el-button>
-            <span
-                class="ont-symbol"
-                :style="{ color: form.color || 'var(--el-color-primary)' }">
-                <ont-icon :name="form.icon || 'lucide:box'" />
+            <span class="ont-symbol-group">
+                <span
+                    class="ont-symbol"
+                    :style="{
+                        color: form.color || 'var(--el-color-primary)',
+                    }">
+                    <ont-icon :name="form.icon || 'lucide:box'" />
+                </span>
+                <sync-icon :active="syncing" />
             </span>
             <div class="ont-heading">
-                <strong>{{ form.name || '新建对象类型' }}</strong>
+                <strong>{{ displayName(form) || '新建对象类型' }}</strong>
                 <small>{{ form.code || '配置属性、来源与主键' }}</small>
             </div>
             <el-tag effect="plain">{{ statuses[form.status] }}</el-tag>
@@ -100,6 +105,12 @@
                 :title="success"
                 show-icon
                 @close="success = ''" />
+            <el-alert
+                v-if="autoSyncError"
+                type="error"
+                :title="autoSyncError"
+                show-icon
+                @close="autoSyncError = ''" />
             <el-alert
                 v-if="sourceError"
                 type="warning"
@@ -292,7 +303,8 @@
                     <sync-panel
                         v-else-if="tab === 'sync'"
                         :detail="detail"
-                        :dataset-name="dataset?.name" />
+                        :dataset-name="dataset?.name"
+                        @syncing="setSyncingState" />
                 </el-tab-pane>
                 <el-tab-pane
                     v-if="detail && !historical && can('object:type:security')"
@@ -392,13 +404,22 @@
                     @click="tab = steps[step + 1]">
                     下一步 · {{ labels[step + 1] }}
                 </el-button>
+                <el-button
+                    v-else
+                    type="primary"
+                    :disabled="!dirty || busy || saving || !maySave"
+                    @click="review = true">
+                    保存至本体
+                </el-button>
             </footer>
         </template>
         <ont-confirm-dialog
             v-if="confirmDelete && canDelete && !deleteBlock"
             title="删除对象类型"
             :message="
-                '确定暂存删除「' + form.name + '」？保存至本体前可放弃更改。'
+                '确定暂存删除「' +
+                displayName(form) +
+                '」？保存至本体前可放弃更改。'
             "
             confirm-text="暂存删除"
             confirm-icon="lucide:trash-2"
@@ -418,7 +439,7 @@
             :description="
                 (stagedDelete ? '删除' : objectId ? '更新' : '创建') +
                 '对象类型 · ' +
-                form.name
+                displayName(form)
             "
             save-text="保存至本体"
             :busy="saving"
@@ -462,8 +483,10 @@
             </p>
             <p v-if="!stagedDelete">
                 保存后立即生效。{{
-                    form.datasetId ? '将先试跑映射。' : ''
-                }}本次操作不写入对象实例。
+                    form.datasetId
+                        ? '将打开对象类型详情页，并自动同步对象数据。'
+                        : '将打开对象类型详情页。'
+                }}
             </p>
         </ont-management-dialog>
     </div>
@@ -495,6 +518,11 @@ import {
 } from '@ontoaxis/ui'
 import { OntObjectPreview } from '@ontoaxis/renderer'
 import {
+    failureMessage,
+    prepareInternalRouteInNewTab,
+    requestKey,
+} from '@ontoaxis/web'
+import {
     fetchDetail,
     fetchDataset,
     deleteType,
@@ -508,21 +536,32 @@ import {
     type Dataset,
     type Preview,
 } from './api'
-import { blank, mapped, mappingCheck, statuses } from './rules'
+import {
+    blank,
+    mapped,
+    mappingCheck,
+    statuses,
+    displayName,
+    effectiveCode,
+} from './rules'
 import PropertyList from './property-list.vue'
 import MappingEditor from './mapping-editor.vue'
 import TypeOverview from './type-overview.vue'
 import { describeChanges } from './describe-changes'
 import SyncPanel from '../sync/sync-panel.vue'
+import SyncIcon from '../sync/sync-icon.vue'
+import { startSync } from '../sync/api'
 import SecurityPanel from '../security/security-panel.vue'
 import { ElMessageBox } from 'element-plus'
-const { id, datasetId, revision } = defineProps<{
+const { id, datasetId, revision, autoSync } = defineProps<{
     id?: string
     datasetId?: string
     revision?: number
+    autoSync?: boolean
 }>()
 const emit = defineEmits<{
     close: []
+    autoSyncConsumed: []
     knowledge: [id: string, property: string]
 }>()
 const { can, canOperate } = usePermissions()
@@ -544,7 +583,16 @@ const loadError = ref(''),
     previewError = ref(''),
     sourceError = ref(''),
     success = ref(''),
-    saveError = ref('')
+    saveError = ref(''),
+    autoSyncing = ref(false),
+    autoSyncError = ref(''),
+    panelSyncing = ref(false)
+const syncing = computed(
+    () =>
+        autoSyncing.value ||
+        panelSyncing.value ||
+        detail.value?.summary.syncing === true
+)
 const review = ref(false),
     confirmDelete = ref(false),
     stagedDelete = ref(false),
@@ -635,7 +683,7 @@ let source: AbortController | undefined, trial: AbortController | undefined
 const controller = new AbortController()
 const body = () => ({
     version: detail.value?.summary.version ?? 0,
-    definition: form.value,
+    definition: { ...form.value, code: effectiveCode(form.value) },
 })
 function invalidatePreview() {
     trial?.abort()
@@ -713,6 +761,7 @@ async function load(release: number) {
                 result.definition.revision,
                 true
             )
+        runInitialAutoSync()
     } catch (e) {
         loadError.value = message(e)
     } finally {
@@ -735,6 +784,68 @@ async function preview() {
         running.value = false
     }
 }
+let autoSyncHandled = false
+function objectDetailHref(id: string, sync: boolean) {
+    const query = new URLSearchParams({ id })
+    if (sync) query.set('sync', '1')
+    return path + '?' + query
+}
+function runInitialAutoSync() {
+    if (!autoSync || autoSyncHandled || !detail.value) return
+    autoSyncHandled = true
+    emit('autoSyncConsumed')
+    if (!detail.value.definition.datasetId || historical.value) return
+    void runAutoSync()
+}
+function setSyncingState(value: boolean) {
+    panelSyncing.value = value
+    if (detail.value) detail.value.summary.syncing = value
+}
+async function runAutoSync() {
+    const current = detail.value
+    if (!current || !current.definition.datasetId || historical.value) return
+    if (
+        autoSyncing.value ||
+        current.summary.syncing ||
+        !can('object:sync:read') ||
+        !can('object:sync:execute') ||
+        !hasSourceAccess.value
+    )
+        return
+    autoSyncing.value = true
+    autoSyncError.value = ''
+    try {
+        const result = await startSync(current.summary.id, {
+            release: current.release,
+            preview: false,
+            retryOf: '',
+            cursorField: '',
+            runId: requestKey(),
+        })
+        if (controller.signal.aborted) return
+        if (result.status === 'SUCCEEDED') {
+            success.value =
+                '已自动同步对象数据：新增 ' +
+                result.created +
+                '、更新 ' +
+                result.updated +
+                '、未变化 ' +
+                result.unchanged +
+                (result.missing ? '、待删除 ' + result.missing : '')
+        } else {
+            const reason = result.issues.join('；')
+            autoSyncError.value =
+                '自动同步未完成' +
+                (reason ? '：' + reason : '，请在「对象同步」中查看记录。')
+        }
+    } catch (e) {
+        if (!controller.signal.aborted)
+            autoSyncError.value = '自动同步未完成：' + failureMessage(e)
+    } finally {
+        autoSyncing.value = false
+        if (detail.value) detail.value.summary.syncing = false
+    }
+}
 function closeReview() {
     review.value = false
     saveError.value = ''
@@ -748,6 +859,8 @@ function stageDelete() {
 async function save() {
     if (saving.value || !maySave.value || !dirty.value || problems.value.length)
         return
+    const creating = !objectId.value && !stagedDelete.value
+    const detailTab = creating ? prepareInternalRouteInNewTab() : null
     saving.value = true
     saveError.value = ''
     try {
@@ -762,12 +875,28 @@ async function save() {
             body(),
             !!original.value.datasetId
         )
-        if (controller.signal.aborted) return
-        display(result)
+        if (controller.signal.aborted) {
+            detailTab?.close()
+            return
+        }
         review.value = false
+        if (creating && detailTab) {
+            void detailTab.navigate(
+                objectDetailHref(
+                    result.summary.id,
+                    Boolean(result.definition.datasetId)
+                )
+            )
+            emit('close')
+            return
+        }
+        detailTab?.close()
+        display(result)
         await nextTick()
         success.value = '已保存至本体 · V' + result.summary.publishedVersion
+        if (creating && result.definition.datasetId) void runAutoSync()
     } catch (e) {
+        detailTab?.close()
         saveError.value = message(e)
     } finally {
         saving.value = false
@@ -849,6 +978,12 @@ footer {
     gap: 4px;
     min-width: 0;
     overflow-wrap: anywhere;
+}
+.ont-symbol-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
 }
 .ont-symbol {
     font-size: 30px;

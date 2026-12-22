@@ -15,6 +15,18 @@ export {
 } from './http'
 
 export {
+    exchangeSessionHandoff,
+    fetchSessionHandoffToken,
+    openInternalRouteInNewTab,
+    prepareInternalRouteInNewTab,
+    sessionHandoffParam,
+    takeSessionHandoffToken,
+    withSessionHandoffToken,
+    type NewTabOptions,
+    type PreparedNewTab,
+} from './session-handoff'
+
+export {
     record,
     string,
     boolean,

@@ -7,9 +7,9 @@ export function describeChanges(
 ) {
     const changes: string[] = []
     const labels = {
-        name: '名称',
+        name: '英文名称',
         code: 'API 名称',
-        pluralName: '复数名称',
+        pluralName: '显示名称',
         description: '说明',
         deprecationReason: '弃用原因',
         deprecationDate: '计划停用日期',

@@ -23,7 +23,9 @@
         <template v-else-if="detail">
             <h4>{{ detail.instance.title || detail.instance.businessKey }}</h4>
             <small>
-                {{ detail.definition.name }} · V{{ detail.instance.version }}
+                {{ displayName(detail.definition) }} · V{{
+                    detail.instance.version
+                }}
             </small>
 
             <el-button
@@ -77,6 +79,7 @@ import { failureMessage } from '@ontoaxis/web'
 import { OntObjectValue } from '@ontoaxis/renderer'
 import { fetchObject, type ObjectView } from '../explorer/api'
 import { date } from '../types/api'
+import { displayName } from '../types/rules'
 const props = defineProps<{ typeId: string; id: string; origin: boolean }>()
 const emit = defineEmits<{ close: []; open: [] }>()
 const tab = ref('属性'),

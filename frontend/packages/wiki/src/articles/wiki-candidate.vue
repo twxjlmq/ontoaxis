@@ -197,7 +197,11 @@ import {
     ElFormItem,
 } from 'element-plus'
 import { OntManagementDialog } from '@ontoaxis/ui'
-import { failureMessage, HttpError } from '@ontoaxis/web'
+import {
+    failureMessage,
+    HttpError,
+    openInternalRouteInNewTab,
+} from '@ontoaxis/web'
 import {
     categories,
     statuses,
@@ -338,12 +342,7 @@ function open(article: Detail, release = 0) {
     if (route.path === path) {
         emit('close')
         void router.push(target)
-    } else
-        window.open(
-            router.resolve(target).href,
-            '_blank',
-            'noopener,noreferrer'
-        )
+    } else openInternalRouteInNewTab(router.resolve(target).href)
 }
 </script>
 <style scoped>

@@ -3,13 +3,14 @@
         :model-value="rule.tableId"
         filterable
         remote
+        remote-show-suffix
         :remote-method="search"
         :loading="loading"
         placeholder="搜索数据源、库或表"
         aria-label="原始表"
         @change="select">
         <template #label>
-            {{ rule.label || '已选原始表' }}
+            {{ rule.tableLabel || '已选原始表' }}
         </template>
         <el-option
             v-for="row in options"
@@ -86,7 +87,7 @@ function select(value: string) {
         emit('change', {
             tableId: row.id,
             sourceId: row.sourceId,
-            label: label(row).slice(0, 512),
+            tableLabel: label(row).slice(0, 512),
             fields: [],
         })
 }

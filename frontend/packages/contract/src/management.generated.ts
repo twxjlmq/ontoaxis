@@ -10680,6 +10680,8 @@ export interface components {
             steps?: components["schemas"]["FlowStepVO"][];
             /** @description 原始表标识 */
             tableId?: string;
+            /** @description 所选原始表的展示名称 */
+            tableLabel?: string;
             /** @description 输出名或前缀 */
             target?: string;
             /** @description 常量或处置策略 */
@@ -12797,9 +12799,9 @@ export interface components {
             icon: string;
             /** @description 唯一业务标识属性 API 名称 */
             identity: string[];
-            /** @description 类型名称 */
+            /** @description 类型英文名称 */
             name: string;
-            /** @description 显示复数名 */
+            /** @description 类型显示名称 */
             pluralName: string;
             /** @description 有序属性定义 */
             properties: components["schemas"]["ObjectPropertyVO"][];
@@ -12867,6 +12869,8 @@ export interface components {
              * @enum {string}
              */
             status: "EXPERIMENTAL" | "ACTIVE" | "DEPRECATED";
+            /** @description 是否正在执行全量或增量同步 */
+            syncing: boolean;
             /**
              * Format: int64
              * @description 并发版本

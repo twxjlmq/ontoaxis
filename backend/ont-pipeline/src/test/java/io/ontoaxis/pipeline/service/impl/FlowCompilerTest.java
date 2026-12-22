@@ -77,13 +77,14 @@ class FlowCompilerTest {
 
 	@Test
 	void sendsOnlySelectedFieldsAfterJoiningTwoSources() {
-		var graph = List
-			.of(node(SOURCE), node(SOURCE.replace("\"s\"", "\"s2\"").replace("orders", "customers")), node("""
-					{"id":"j","kind":"JOIN","inputs":["s","s2"],"mapping":[{"from":"id","to":"id"}],"operator":"LEFT"}
-					"""), node("""
-					{"id":"n","kind":"USE_LLM","inputs":["j"],"fields":["r_status","value"],"target":"answer",
-					"llm":{"providerId":"p","version":2,"model":"demo","prompt":"分类"}}
-					"""));
+		var graph = List.of(node(SOURCE), node(SOURCE.replace("\"s\"", "\"s2\"").replace("orders", "customers")),
+				node("""
+						{"id":"j","kind":"JOIN","inputs":["s","s2"],"mapping":[{"from":"id","to":"id"}],"operator":"LEFT","target":"r_"}
+						"""),
+				node("""
+						{"id":"n","kind":"USE_LLM","inputs":["j"],"fields":["r_status","value"],"target":"answer",
+						"llm":{"providerId":"p","version":2,"model":"demo","prompt":"分类"}}
+						"""));
 		var requests = new ArrayList<Map<String, String>>();
 		var flow = compiler((id, version, model, prompt) -> row -> {
 			requests.add(row);
@@ -94,6 +95,39 @@ class FlowCompilerTest {
 		var row = Arrays.asList("1", "paid", "42", "1", "active", "99", null, "active", "42");
 		FlowRead.collect(flow, new QueryResultDTO(List.of(row), false), Instant.now());
 		assertThat(requests).containsExactly(Map.of("r_status", "active", "value", "42"));
+	}
+
+	@Test
+	void joinsWithoutPrefixWhenRightPrefixBlank() {
+		var graph = List.of(node(SOURCE), node(SOURCE.replace("\"s\"", "\"s2\"").replace("orders", "customers")),
+				node("""
+						{"id":"j","kind":"JOIN","inputs":["s","s2"],"fields":["id"],"rightFields":["status"],
+						"mapping":[{"from":"id","to":"id"}],"operator":"LEFT","target":""}
+						"""), node("""
+						{"id":"out","kind":"OUTPUT","inputs":["j"]}
+						"""));
+		var compiled = compiler().compileOutput(graph, "out");
+		assertThat(compiled.fields()).extracting(f -> f.name()).containsExactly("id", "status");
+		assertThat(compiled.readSql()).contains("AS \"status\"").doesNotContain("r_status");
+		var legacy = List.of(node(SOURCE), node(SOURCE.replace("\"s\"", "\"s2\"").replace("orders", "customers")),
+				node("""
+						{"id":"j","kind":"JOIN","inputs":["s","s2"],"fields":["id"],"rightFields":["status"],
+						"mapping":[{"from":"id","to":"id"}],"operator":"LEFT","target":""}
+						"""), node("""
+						{"id":"pick","kind":"SELECT","inputs":["j"],"fields":["id","r_status"]}
+						"""), node("""
+						{"id":"out","kind":"OUTPUT","inputs":["pick"]}
+						"""));
+		assertThat(compiler().compileOutput(legacy, "out").fields()).extracting(f -> f.name())
+			.containsExactly("id", "status");
+		var conflict = List
+			.of(node(SOURCE), node(SOURCE.replace("\"s\"", "\"s2\"").replace("orders", "customers")), node("""
+					{"id":"j","kind":"JOIN","inputs":["s","s2"],"mapping":[{"from":"id","to":"id"}],"operator":"LEFT"}
+					"""), node("""
+					{"id":"out","kind":"OUTPUT","inputs":["j"]}
+					"""));
+		assertThatThrownBy(() -> compiler().compileOutput(conflict, "out")).isInstanceOf(BusinessException.class)
+			.hasMessageContaining("字段名重复");
 	}
 
 	@Test
@@ -280,11 +314,13 @@ class FlowCompilerTest {
 
 	@Test
 	void joinsMapsAndAggregatesValidatedFields() {
-		var graph = List.of(node(SOURCE), node(SOURCE.replace("\"s\"", "\"s2\"")), node("""
-				{"id":"j","kind":"JOIN","inputs":["s","s2"],"mapping":[{"from":"id","to":"id"}],"operator":"LEFT"}
-				"""), node("""
-				{"id":"m","kind":"MAP","inputs":["j"],"field":"status","mapping":[{"from":"paid","to":"已付款"}]}
-				"""),
+		var graph = List.of(node(SOURCE), node(SOURCE.replace("\"s\"", "\"s2\"")),
+				node("""
+						{"id":"j","kind":"JOIN","inputs":["s","s2"],"mapping":[{"from":"id","to":"id"}],"operator":"LEFT","target":"r_"}
+						"""),
+				node("""
+						{"id":"m","kind":"MAP","inputs":["j"],"field":"status","mapping":[{"from":"paid","to":"已付款"}]}
+						"""),
 				node("""
 						{"id":"n","kind":"AGGREGATE","inputs":["m"],"keys":["status"],"field":"r_value","target":"total","operator":"SUM"}
 						"""),

@@ -130,6 +130,7 @@ export function useSyncRuns(typeId: string, release: number) {
         cancelling,
         error,
         disabled,
+        active,
         load,
         execute,
         cancel,

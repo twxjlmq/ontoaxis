@@ -8,6 +8,7 @@ import java.util.Set;
 
 import io.ontoaxis.access.IdentityAdmissionProperties;
 import io.ontoaxis.access.controller.SessionController;
+import io.ontoaxis.access.controller.SessionHandoffController;
 import io.ontoaxis.access.dto.CredentialIdentityDTO;
 import io.ontoaxis.access.security.ExternalAuthenticationManager;
 import io.ontoaxis.access.security.PersonalToken;
@@ -24,6 +25,7 @@ import io.ontoaxis.core.security.identity.DirectoryUser;
 import io.ontoaxis.core.security.identity.IdentityPlatformDirectory;
 import io.ontoaxis.core.security.identity.RoleAdmissionLookup;
 import io.ontoaxis.web.controller.CsrfController;
+import io.ontoaxis.web.security.session.SessionHandoffService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,12 +36,14 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.context.web.WebAppConfiguration;
@@ -51,6 +55,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -226,6 +231,58 @@ class LoginSecurityTest {
 		this.mockMvc.perform(get("/api/system/users")).andExpect(status().isUnauthorized());
 	}
 
+	/** 已登录会话可签发一次性交接令牌，新标签页凭令牌确认身份并可建立独立会话。 */
+	@Test
+	void issuesAndExchangesSessionHandoffTokenOnce() throws Exception {
+		var issued = this.mockMvc
+			.perform(post("/api/session/handoff").with(oidcLogin().idToken(token -> token.issuedAt(Instant.now())
+				.issuer("https://idp.invalid")
+				.subject("allowed")
+				.claim("preferred_username", "ontoaxis"))).with(csrf()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.token").isString())
+			.andExpect(jsonPath("$.data.expiresInSeconds").value(60))
+			.andExpect(header().string("Cache-Control", containsString("no-store")))
+			.andReturn();
+		String token = new tools.jackson.databind.json.JsonMapper().readTree(issued.getResponse().getContentAsString())
+			.at("/data/token")
+			.asString();
+		var exchanged = this.mockMvc
+			.perform(post("/api/session/handoff/exchange").with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\":\"" + token + "\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.subject").value("allowed"))
+			.andExpect(jsonPath("$.data.username").value("ontoaxis"))
+			.andExpect(header().string("Cache-Control", containsString("no-store")))
+			.andReturn();
+		MockHttpSession session = (MockHttpSession) exchanged.getRequest().getSession(false);
+		assertThat(session).isNotNull();
+		assertThat(session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)).isNotNull();
+		this.mockMvc.perform(get("/api/session/current").session(session))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.subject").value("allowed"));
+		this.mockMvc
+			.perform(post("/api/session/handoff/exchange").with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\":\"" + token + "\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value(401));
+	}
+
+	/** 匿名会话不能签发交接令牌；无效令牌不建立会话。 */
+	@Test
+	void rejectsUnauthenticatedIssueAndInvalidHandoffToken() throws Exception {
+		this.mockMvc.perform(post("/api/session/handoff").with(csrf())).andExpect(status().isUnauthorized());
+		this.mockMvc
+			.perform(post("/api/session/handoff/exchange").with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\":\"invalid-token\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value(401));
+		this.mockMvc.perform(post("/api/session/handoff").with(oidcLogin())).andExpect(status().isForbidden());
+	}
+
 	/**
 	 * 验证诊断仓库实际接入安全链，未知回调记录原因并保持拒绝及固定跳转。
 	 * @param output 当前测试捕获的日志
@@ -281,7 +338,9 @@ class LoginSecurityTest {
 	@EnableWebMvc
 	@EnableWebSecurity
 	@Import({ io.ontoaxis.web.config.CapabilityConfiguration.class, BasicConfiguration.class,
-			LoginSecurityConfiguration.class, SessionController.class, CsrfController.class })
+			LoginSecurityConfiguration.class, SessionController.class, CsrfController.class,
+			io.ontoaxis.web.controller.ApiExceptionHandler.class, SessionHandoffController.class,
+			SessionHandoffService.class })
 	static class TestConfiguration {
 
 		/**

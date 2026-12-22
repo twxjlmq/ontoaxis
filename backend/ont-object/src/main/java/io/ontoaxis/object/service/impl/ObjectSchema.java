@@ -33,9 +33,10 @@ final class ObjectSchema {
 			.filter(ObjectPropertyDTO::required)
 			.map(ObjectPropertyDTO::code)
 			.toList();
+		String title = definition.pluralName().isBlank() ? definition.name() : definition.pluralName();
 		Map<String, Object> schema = Map.of("$schema", "https://json-schema.org/draft/2020-12/schema", "type", "object",
-				"title", definition.name(), "description", definition.description(), "additionalProperties", false,
-				"properties", properties, "required", required);
+				"title", title, "description", definition.description(), "additionalProperties", false, "properties",
+				properties, "required", required);
 		return JSON.writeValueAsString(schema);
 	}
 

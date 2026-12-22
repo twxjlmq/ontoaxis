@@ -4,6 +4,8 @@
         :id="editor.id"
         :dataset-id="editor.datasetId"
         :revision="editor.revision"
+        :auto-sync="autoSync"
+        @auto-sync-consumed="emit('autoSyncConsumed')"
         @knowledge="(id, property) => emit('knowledge', id, property)"
         @close="close" />
     <ont-list-page
@@ -68,12 +70,16 @@
                 label="对象类型">
                 <template #default="{ row }">
                     <div class="type-name">
-                        <span
-                            class="type-icon"
-                            :style="{
-                                color: row.color || 'var(--el-color-primary)',
-                            }">
-                            <ont-icon :name="row.icon || 'lucide:box'" />
+                        <span class="type-glyph">
+                            <span
+                                class="type-icon"
+                                :style="{
+                                    color:
+                                        row.color || 'var(--el-color-primary)',
+                                }">
+                                <ont-icon :name="row.icon || 'lucide:box'" />
+                            </span>
+                            <sync-icon :active="row.syncing" />
                         </span>
                         <div>
                             <el-button
@@ -166,19 +172,26 @@ import {
 } from '@ontoaxis/ui'
 import { path, findTypes, message, type Summary } from './api'
 import { statuses, visibilities } from './rules'
+import SyncIcon from '../sync/sync-icon.vue'
 import TypeWorkspace from './type-workspace.vue'
 defineOptions({ name: 'ObjectTypesPage' })
-const { datasetId, revision } = defineProps<{
+const { id, datasetId, revision, autoSync } = defineProps<{
+    id?: string
     datasetId?: string
     revision?: number
+    autoSync?: boolean
 }>()
 const emit = defineEmits<{
     consumed: []
+    autoSyncConsumed: []
+    closed: []
     knowledge: [id: string, property?: string]
 }>()
 const { canOperate, can } = usePermissions()
 const create = computed(() => canOperate(path, 'create'))
-const editor = ref<{ id?: string; datasetId?: string; revision?: number }>()
+const editor = ref<
+    { id?: string; datasetId?: string; revision?: number } | undefined
+>(id ? { id } : undefined)
 const Column = ElTableColumn<Summary>
 const status = ref(''),
     visibility = ref('')
@@ -189,11 +202,13 @@ const page = ref(1),
     error = ref(''),
     loading = ref(false)
 let controller: AbortController | undefined,
-    applied = ''
-async function load(target: number) {
+    applied = '',
+    syncTimer: ReturnType<typeof setTimeout> | undefined
+async function load(target: number, background = false) {
+    if (background && loading.value) return
     controller?.abort()
     const current = (controller = new AbortController())
-    loading.value = true
+    if (!background) loading.value = true
     error.value = ''
     try {
         const result = await findTypes(
@@ -212,14 +227,38 @@ async function load(target: number) {
         page.value = target
         total.value = result.total
     } catch (e) {
-        if (!current.signal.aborted) {
+        if (!current.signal.aborted && !background) {
             error.value = message(e)
             rows.value = []
             total.value = 0
         }
     } finally {
-        if (controller === current) loading.value = false
+        if (controller === current) {
+            if (!background) loading.value = false
+            scheduleSyncRefresh()
+        }
     }
+}
+function scheduleSyncRefresh() {
+    clearTimeout(syncTimer)
+    if (!rows.value.some((row) => row.syncing)) return
+    syncTimer = setTimeout(() => {
+        if (
+            !editor.value &&
+            !loading.value &&
+            document.visibilityState === 'visible'
+        )
+            void load(page.value, true)
+        else scheduleSyncRefresh()
+    }, 2500)
+}
+function refreshVisible() {
+    if (
+        !editor.value &&
+        !loading.value &&
+        document.visibilityState === 'visible'
+    )
+        void load(page.value, true)
 }
 function search() {
     applied = query.value.trim()
@@ -227,13 +266,17 @@ function search() {
 }
 function close() {
     editor.value = undefined
+    if (id) {
+        emit('closed')
+        return
+    }
     void load(page.value)
 }
 watch(
     () => datasetId,
-    (id) => {
+    (value) => {
         if (
-            id &&
+            value &&
             create.value &&
             can('dataset:definition:read') &&
             !editor.value &&
@@ -241,22 +284,42 @@ watch(
             Number.isSafeInteger(revision) &&
             revision > 0
         ) {
-            editor.value = { datasetId: id, revision }
+            editor.value = { datasetId: value, revision }
             emit('consumed')
         }
     },
     { immediate: true }
 )
+watch(
+    () => id,
+    (value) => {
+        if (value) editor.value = { id: value }
+        else if (!editor.value) void load(1)
+    }
+)
 onMounted(() => {
     if (!editor.value) void load(1)
+    document.addEventListener('visibilitychange', refreshVisible)
+    window.addEventListener('focus', refreshVisible)
 })
-onBeforeUnmount(() => controller?.abort())
+onBeforeUnmount(() => {
+    controller?.abort()
+    clearTimeout(syncTimer)
+    document.removeEventListener('visibilitychange', refreshVisible)
+    window.removeEventListener('focus', refreshVisible)
+})
 </script>
 <style scoped>
 .type-name {
     display: flex;
     align-items: center;
     gap: 12px;
+}
+.type-glyph {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
 }
 .type-name > div {
     min-width: 0;

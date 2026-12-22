@@ -49,7 +49,7 @@ class ActionObjectSecurityTest {
 				List.of(), Map.of(), "client", "guess", "");
 		var request = new ActionRequestDTO("request", 1, "row", 2, "", 0, "", 0, Map.of("client", "changed"));
 		when(types.loadTypeSummary(actor, "type")).thenReturn(new ObjectTypeSummaryDTO("type", "Client", "客户", "",
-				"owner", 1, 1, "EXPERIMENTAL", "NORMAL", "", "", null));
+				"owner", 1, 1, "EXPERIMENTAL", "NORMAL", "", "", null, false));
 		var plan = mock(io.ontoaxis.object.dto.ObjectSecurityPlanDTO.class);
 		when(plan.protectedType()).thenReturn(true);
 		when(security.plan(actor, "type")).thenReturn(plan);

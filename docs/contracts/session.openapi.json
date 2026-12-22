@@ -97,6 +97,55 @@
         },
         "required" : [ "code", "data", "msg" ],
         "type" : "object"
+      },
+      "DataResponseSessionHandoffVO" : {
+        "description" : "包含单个数据对象的响应",
+        "properties" : {
+          "code" : {
+            "description" : "HTTP 状态码",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/SessionHandoffVO",
+            "description" : "响应数据"
+          },
+          "msg" : {
+            "description" : "可公开的响应提示",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "data", "msg" ],
+        "type" : "object"
+      },
+      "ExchangeSessionHandoffVO" : {
+        "description" : "核验新标签页会话交接令牌",
+        "properties" : {
+          "token" : {
+            "description" : "新标签页地址中携带的一次性交接令牌",
+            "maxLength" : 256,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "token" ],
+        "type" : "object"
+      },
+      "SessionHandoffVO" : {
+        "description" : "新标签页一次性会话交接令牌，短时有效且只能使用一次",
+        "properties" : {
+          "expiresInSeconds" : {
+            "description" : "令牌有效期秒数",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "token" : {
+            "description" : "一次性交接令牌，新标签页核验后立即从地址移除",
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresInSeconds", "token" ],
+        "type" : "object"
       }
     },
     "securitySchemes" : {
@@ -263,6 +312,161 @@
         "summary" : "获取已通过请求准入检查的当前用户。",
         "tags" : [ "session" ]
       }
+    },
+    "/api/session/handoff" : {
+      "post" : {
+        "operationId" : "sessionHandoffIssue",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseSessionHandoffVO"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "为当前会话签发新标签页一次性交接令牌。",
+        "tags" : [ "session-handoff" ]
+      }
+    },
+    "/api/session/handoff/exchange" : {
+      "post" : {
+        "operationId" : "sessionHandoffExchange",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExchangeSessionHandoffVO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DataResponseCurrentUserView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "参数或业务规则不满足"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "未登录或会话失效"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "准入、功能、数据权限或 CSRF 校验拒绝"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "目标不存在"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BaseResponse"
+                }
+              }
+            },
+            "description" : "版本、引用或状态冲突"
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ]
+        } ],
+        "summary" : "核验新标签页交接令牌并确认或建立会话。",
+        "tags" : [ "session-handoff" ]
+      }
     }
   },
   "security" : [ {
@@ -274,6 +478,9 @@
   "tags" : [ {
     "description" : "通过受保护端点返回已准入用户的最小展示信息。",
     "name" : "session"
+  }, {
+    "description" : "签发与核验新标签页的一次性会话交接令牌。",
+    "name" : "session-handoff"
   }, {
     "description" : "向同源浏览器提供会话关联的 CSRF token。",
     "name" : "csrf"

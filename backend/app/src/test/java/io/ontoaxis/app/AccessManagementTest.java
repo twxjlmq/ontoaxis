@@ -2806,7 +2806,8 @@ class AccessManagementTest {
 			http(context, base + "/standalone/preview",
 					body.replace("\"options\":[]", "\"options\":[],\"customSql\":\"invalid\""), 400);
 			String update = body.replace("\"version\":0", "\"version\":1")
-				.replace("变更记录", "迁移信息")
+				.replace("\"name\":\"变更记录\",\"pluralName\":\"变更记录\"",
+						"\"name\":\"MigrationInfo\",\"pluralName\":\"迁移信息\"")
 				.replace("EXPERIMENTAL", "ACTIVE");
 			String edit = base + "/standalone/" + id + "/update";
 			http(context, edit, update, 200);
@@ -2814,7 +2815,9 @@ class AccessManagementTest {
 			http(context, edit,
 					update.replace("\"version\":1", "\"version\":2").replace("Migration", "MigrationRenamed"), 409);
 			assertThat(http(context, path + "/detail?release=1", null, 200)).contains("变更记录");
-			assertThat(http(context, path + "/detail", null, 200)).contains("迁移信息", "ACTIVE");
+			assertThat(http(context, path + "/detail", null, 200)).contains("MigrationInfo", "迁移信息", "ACTIVE");
+			assertThat(http(context, base + "/list?query=Migration", null, 200)).contains(id, "\"name\":\"迁移信息\"");
+			assertThat(http(context, base + "/list?query=迁移", null, 200)).contains(id);
 			var log = http(context, "/api/system/audit/operation/list?q=" + id, null, 200);
 			assertThat(log).contains("OBJECT_TYPE", "CREATE", "UPDATE").doesNotContain("迁移信息");
 			assertThatThrownBy(() -> context.getBean(io.ontoaxis.object.service.impl.ObjectTypeService.class)

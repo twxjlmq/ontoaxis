@@ -120,10 +120,10 @@ class ObjectTypeServiceTest {
 		var repository = mock(JooqObjectTypeRepository.class);
 		var datasets = mock(DatasetService.class);
 		var publications = new ObjectTypePublicationService(repository, datasets);
-		var summary = new ObjectTypeSummaryDTO("type", "Order", "订单", "", "负责人", 2, 2, "ACTIVE", "NORMAL", "", "",
-				null);
+		var summary = new ObjectTypeSummaryDTO("type", "Order", "订单", "", "负责人", 2, 2, "ACTIVE", "NORMAL", "", "", null,
+				false);
 		var original = new ObjectTypeSummaryDTO("type", "Order", "订单", "", "负责人", 1, 1, "ACTIVE", "NORMAL", "", "",
-				null);
+				null, false);
 		when(repository.loadTypeSummary(ACTOR, "type")).thenReturn(original, summary);
 		publications.save(ACTOR, "type", 1, ORDER, "{}");
 		verify(datasets).retain(ACTOR, "orders", 1, "type", "Order", 2);

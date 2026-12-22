@@ -26,13 +26,14 @@ public record ObjectTypeSummaryVO(@Schema(description = "类型标识", required
 				implementation = ObjectTypeVisibility.class) String visibility,
 		@Schema(description = "图标名", requiredMode = Schema.RequiredMode.REQUIRED) String icon,
 		@Schema(description = "图标颜色", requiredMode = Schema.RequiredMode.REQUIRED) String color,
+		@Schema(description = "是否正在执行全量或增量同步", requiredMode = Schema.RequiredMode.REQUIRED) boolean syncing,
 		@Schema(description = "记录审计信息", nullable = true) RecordAuditDTO audit) {
 
 	/** 将业务定义转换为对外视图。 */
 	public static ObjectTypeSummaryVO from(ObjectTypeSummaryDTO value) {
 		return new ObjectTypeSummaryVO(value.id(), value.code(), value.name(), value.description(), value.owner(),
 				value.version(), value.publishedVersion(), value.status(), value.visibility(), value.icon(),
-				value.color(), value.audit());
+				value.color(), value.syncing(), value.audit());
 	}
 
 }

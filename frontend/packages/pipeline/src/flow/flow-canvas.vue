@@ -1,5 +1,6 @@
 <template>
     <div
+        ref="root"
         class="ont-flow-canvas"
         @dragover.prevent
         @drop.prevent="drop">
@@ -58,11 +59,16 @@
                             </span>
                             <button
                                 type="button"
-                                :title="hint(data.rule)"
+                                :title="
+                                    nodeTitle(data.rule) +
+                                    (hint(data.rule)
+                                        ? ' · ' + hint(data.rule)
+                                        : '')
+                                "
                                 @keydown.enter.prevent="
                                     emit('select', data.rule.id)
                                 ">
-                                <b>{{ meta(data.rule.kind).name }}</b>
+                                <b>{{ nodeTitle(data.rule) }}</b>
                                 <small>{{ hint(data.rule) }}</small>
                             </button>
                             <span
@@ -146,7 +152,7 @@
     </div>
 </template>
 <script lang="ts" setup>
-import { shallowRef, watch, nextTick } from 'vue'
+import { shallowRef, watch, nextTick, useTemplateRef } from 'vue'
 import { ElButton, ElPopover } from 'element-plus'
 import { flowAttribution, OntIcon } from '@ontoaxis/ui'
 import {
@@ -169,6 +175,7 @@ import {
     problem,
     meta,
     hint,
+    nodeTitle,
     canInput,
     inputCount,
     sourceId,
@@ -209,11 +216,37 @@ type Visual = Node<{ rule: Rule }, 'rule'>
 const visual = shallowRef<Visual[]>([])
 const edges = shallowRef<Edge[]>([])
 const instance = shallowRef<VueFlowInstance<Visual>>()
+const root = useTemplateRef<HTMLDivElement>('root')
 const fitOptions = { padding: 24, maxZoom: 1 }
 function fit() {
     void instance.value?.fitView(fitOptions)
 }
-defineExpose({ fit })
+// 优先沿用相邻节点的位置；不在当前可视范围时改为视口中心，避免添加后跳回图的起点。
+function visiblePosition(preferred?: { x: number; y: number }) {
+    const flow = instance.value
+    if (!root.value || !flow) return preferred
+    const bounds = root.value.getBoundingClientRect()
+    if (preferred) {
+        const point = flow.flowToScreenPosition(preferred)
+        const zoom = flow.getViewport().zoom
+        if (
+            point.x >= bounds.left &&
+            point.y >= bounds.top &&
+            point.x + 220 * zoom <= bounds.right &&
+            point.y + 80 * zoom <= bounds.bottom
+        )
+            return preferred
+    }
+    const center = flow.screenToFlowPosition({
+        x: bounds.left + bounds.width / 2,
+        y: bounds.top + bounds.height / 2,
+    })
+    return {
+        x: Math.round(center.x - 110),
+        y: Math.round(center.y - 40),
+    }
+}
+defineExpose({ fit, visiblePosition, deleteSelectedEdges })
 // 面板开合和分隔条拖动保留用户的平移及缩放，只有图结构变化和显式操作重新适配。
 function drop(event: DragEvent) {
     if (!editable || !instance.value) return
@@ -221,7 +254,7 @@ function drop(event: DragEvent) {
         x: event.clientX,
         y: event.clientY,
     })
-    emit('place', Math.round(point.x - 101), Math.round(point.y - 36))
+    emit('place', Math.round(point.x - 110), Math.round(point.y - 36))
 }
 
 function links() {
@@ -244,7 +277,7 @@ function links() {
 
 watch(
     () => rules,
-    (nodes, previous) => {
+    (nodes) => {
         // 保留 Vue Flow 已测量的尺寸和端口，编辑参数时无须重新挂载每个节点。
         const existing = new Map(visual.value.map((node) => [node.id, node]))
         visual.value = nodes.map((rule) => ({
@@ -253,20 +286,17 @@ watch(
             type: 'rule',
             position: { x: rule.x, y: rule.y },
             data: { rule },
-            ariaLabel: meta(rule.kind).name + ' ' + hint(rule),
+            ariaLabel: nodeTitle(rule) + ' · ' + hint(rule),
         }))
         edges.value = links()
-        if (!previous?.length || !nodes.length) return
         const added = nodes.filter((node) => !existing.has(node.id))
-        if (!added.length && nodes.length === previous.length) return
-        void nextTick(() => {
-            // 先测量新增节点的端口，避免在首次尺寸通知中重新订阅同一个节点。
-            if (added.length)
+        if (existing.size && added.length)
+            void nextTick(() => {
+                // 先测量新增节点的端口，避免在首次尺寸通知中重新订阅同一个节点。
                 instance.value?.updateNodeInternals(
                     added.map((node) => node.id)
                 )
-            fit()
-        })
+            })
     },
     { immediate: true }
 )
@@ -299,6 +329,33 @@ function disconnect(edge: Edge) {
     if (!editable) return
     emit('change', withoutLink(edge))
     emit('select', edge.target)
+}
+function deleteSelectedEdges() {
+    if (!editable) return false
+    const selectedEdges = edges.value.filter((edge) => edge.selected)
+    if (!selectedEdges.length) return false
+    const removed = new Map<string, Set<number>>()
+    for (const edge of selectedEdges) {
+        const index = edge.data?.index
+        if (typeof index !== 'number') continue
+        const indexes = removed.get(edge.target) ?? new Set<number>()
+        indexes.add(index)
+        removed.set(edge.target, indexes)
+    }
+    emit(
+        'change',
+        rules.map((rule) => {
+            const indexes = removed.get(rule.id)
+            return indexes
+                ? {
+                      ...rule,
+                      inputs: rule.inputs.filter((_, i) => !indexes.has(i)),
+                  }
+                : rule
+        })
+    )
+    emit('select', selectedEdges.at(-1)!.target)
+    return true
 }
 function connect(link: Connection, previous?: Edge) {
     const graph = previous ? withoutLink(previous) : rules
@@ -347,12 +404,16 @@ function connect(link: Connection, previous?: Edge) {
     --xy-edge-label-background-color: var(--el-bg-color);
     --xy-edge-label-color: var(--el-text-color-primary);
 }
+.ont-flow-canvas :deep(.vue-flow__edge.selected .vue-flow__edge-path) {
+    stroke: var(--el-color-primary) !important;
+    stroke-width: 3px !important;
+}
 .ont-step {
     display: flex;
     align-items: center;
     padding: 11px 12px;
     gap: 10px;
-    width: 202px;
+    width: 220px;
     box-sizing: border-box;
     position: relative;
     background: var(--el-bg-color);
@@ -403,15 +464,25 @@ function connect(link: Connection, previous?: Edge) {
 }
 .ont-step button {
     display: grid;
+    align-content: center;
     gap: 5px;
     text-align: left;
     min-width: 0;
+    min-height: 54px;
     cursor: inherit;
     border: 0;
     padding: 0;
     background: none;
     color: var(--el-text-color-primary);
     font: inherit;
+}
+.ont-step b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
 }
 .ont-step small {
     color: var(--el-text-color-secondary);

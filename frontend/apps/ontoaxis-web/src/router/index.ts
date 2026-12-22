@@ -1,6 +1,8 @@
 import { h } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
+import { openInternalRouteInNewTab } from '@ontoaxis/web'
 import { openDesigner } from './designer'
+import { stripSessionHandoffToken } from './session-handoff-token'
 import {
     loadRolesPage,
     loadMenusPage,
@@ -27,7 +29,7 @@ function relatedKnowledge(kind: string) {
             name: 'wiki.articles',
             query: { kind: property ? 'PROPERTY' : kind, refId, property },
         })
-        window.open(target.href, '_blank', 'noopener,noreferrer')
+        openInternalRouteInNewTab(target.href)
     }
 }
 
@@ -36,8 +38,11 @@ function openCitation(id: string, release: number, pdfPage?: number) {
         name: 'wiki.articles',
         query: { id, release, pdfPage },
     })
-    window.open(target.href, '_blank', 'noopener,noreferrer')
+    openInternalRouteInNewTab(target.href)
 }
+
+stripSessionHandoffToken()
+
 export const router = createRouter({
     history: createWebHistory(),
     routes: [
@@ -390,6 +395,10 @@ export const router = createRouter({
             path: '/object/types',
             component: () => import('@ontoaxis/object/types'),
             props: (route) => ({
+                id:
+                    typeof route.query.id === 'string' && route.query.id
+                        ? route.query.id
+                        : undefined,
                 datasetId:
                     typeof route.query.datasetId === 'string'
                         ? route.query.datasetId
@@ -398,7 +407,24 @@ export const router = createRouter({
                     typeof route.query.revision === 'string'
                         ? Number(route.query.revision)
                         : undefined,
-                onConsumed: () => router.replace({ name: 'object.types' }),
+                autoSync: route.query.sync === '1',
+                onConsumed: () =>
+                    router.replace({
+                        name: 'object.types',
+                        query:
+                            typeof route.query.id === 'string'
+                                ? { id: route.query.id }
+                                : {},
+                    }),
+                onAutoSyncConsumed: () =>
+                    router.replace({
+                        name: 'object.types',
+                        query:
+                            typeof route.query.id === 'string'
+                                ? { id: route.query.id }
+                                : {},
+                    }),
+                onClosed: () => router.replace({ name: 'object.types' }),
                 onKnowledge: relatedKnowledge('OBJECT'),
             }),
             meta: {

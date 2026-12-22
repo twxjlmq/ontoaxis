@@ -34,6 +34,23 @@ export const visibilities: Record<Definition['visibility'], string> = {
 }
 const pattern = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
 export const codeHint = '以字母开头，限 64 位字母、数字或下划线'
+export function deriveCode(name: string) {
+    return name
+        .trim()
+        .replace(/[^A-Za-z0-9_]+/g, '_')
+        .replace(/^[^A-Za-z]+/, '')
+        .replace(/_+/g, '_')
+        .replace(/_+$/, '')
+        .slice(0, 64)
+}
+export function effectiveCode(definition: Pick<Definition, 'code' | 'name'>) {
+    return definition.code.trim() || deriveCode(definition.name)
+}
+export function displayName(
+    definition: Pick<Definition, 'name' | 'pluralName'>
+) {
+    return definition.pluralName.trim() || definition.name.trim()
+}
 export const blank = (): Definition => ({
     name: '',
     code: '',
@@ -158,7 +175,11 @@ function typeCanIdentify(p: Property) {
 }
 export function basicCheck(definition: Definition) {
     if (!definition.name.trim()) return '请填写类型名称'
-    if (!pattern.test(definition.code)) return 'API 名称需' + codeHint
+    const code = effectiveCode(definition)
+    if (!pattern.test(code))
+        return definition.code.trim()
+            ? 'API 名称需' + codeHint
+            : '请填写英文名称以自动生成 API 名称，或填写有效的 API 名称'
     if (
         definition.status === 'DEPRECATED' &&
         !definition.deprecationReason.trim()

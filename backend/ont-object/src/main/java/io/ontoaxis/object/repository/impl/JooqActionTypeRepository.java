@@ -39,7 +39,8 @@ public class JooqActionTypeRepository extends AbstractJooqRepository {
 			""";
 
 	private static final String COLUMNS = """
-			select a.id,a.version,a.definition::text as definition,t.definition->>'name' as type_name,
+			select a.id,a.version,a.definition::text as definition,
+			    coalesce(nullif(trim(t.definition->>'pluralName'),''),t.definition->>'name') as type_name,
 			    a.creator_id,a.creator,a.create_time,a.updater_id,a.updater,a.update_time
 			""";
 
@@ -113,7 +114,7 @@ public class JooqActionTypeRepository extends AbstractJooqRepository {
 		UUID type = typeId.isBlank() ? null : parseUuid(typeId);
 		String filter = """
 				and (?::uuid is null or a.type_id=?)
-				and position(lower(?) in lower(concat_ws(' ',a.code,a.definition->>'name',t.definition->>'name')))>0
+				and position(lower(?) in lower(concat_ws(' ',a.code,a.definition->>'name',t.definition->>'pluralName',t.definition->>'name')))>0
 				""";
 		var count = db
 			.fetchSingle("select count(*) " + SCOPE + filter, actor.issuer(), actor.subject(), type, type, query)
@@ -142,7 +143,8 @@ public class JooqActionTypeRepository extends AbstractJooqRepository {
 	 */
 	public ActionTypeDTO historical(AuthenticatedIdentity actor, String id, long version) {
 		return mapActionType(requireDslContext().fetchOne("""
-				select a.id,h.release_no as version,h.definition::text as definition,t.definition->>'name' as type_name,
+				select a.id,h.release_no as version,h.definition::text as definition,
+				    coalesce(nullif(trim(t.definition->>'pluralName'),''),t.definition->>'name') as type_name,
 				    h.creator_id,h.creator,h.create_time
 				from ont_action_type a join ont_action_type_release h on h.action_id=a.id
 				join ont_object_type t on t.id=(h.definition->>'typeId')::uuid
@@ -256,10 +258,11 @@ public class JooqActionTypeRepository extends AbstractJooqRepository {
 		var db = requireDslContext();
 		String permissions = grants(plans);
 		UUID type = typeId.isBlank() ? null : parseUuid(typeId);
-		String scope = AVAILABLE + """
-				and (?::uuid is null or a.type_id=?)
-				and position(lower(?) in lower(concat_ws(' ',a.code,a.definition->>'name',t.definition->>'name')))>0
-				""";
+		String scope = AVAILABLE
+				+ """
+						and (?::uuid is null or a.type_id=?)
+						and position(lower(?) in lower(concat_ws(' ',a.code,a.definition->>'name',t.definition->>'pluralName',t.definition->>'name')))>0
+						""";
 		long total = db
 			.fetchSingle("select count(*) " + scope, permissions, actor.subject(), actor.issuer(), type, type, query)
 			.get(0, Long.class);

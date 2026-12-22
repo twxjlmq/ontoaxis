@@ -170,13 +170,14 @@ public class LoginSecurityConfiguration {
 			.replace("/login/oauth2/code/keycloak", "/"));
 		http.requestCache(cache -> cache.requestCache(new NullRequestCache()))
 			.authorizeHttpRequests(authorize -> authorize
-				.requestMatchers("/", "/api/session/csrf", "/oauth2/authorization/keycloak",
-						"/login/oauth2/code/keycloak")
+				.requestMatchers("/", "/api/session/csrf", "/api/session/handoff/exchange",
+						"/oauth2/authorization/keycloak", "/login/oauth2/code/keycloak")
 				.permitAll()
-				.requestMatchers("/api/session/current", "/api/access/**", "/api/system/**", "/api/dataconnection/**",
-						"/api/pipeline/**", "/api/dataset/**", "/api/object/**", "/api/automation/**", "/api/logic/**",
-						"/api/workshop/**", "/api/wiki/**", "/api/aip/**", "/api/lineage/**", "/v3/api-docs",
-						"/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**")
+				.requestMatchers("/api/session/current", "/api/session/handoff", "/api/access/**", "/api/system/**",
+						"/api/dataconnection/**", "/api/pipeline/**", "/api/dataset/**", "/api/object/**",
+						"/api/automation/**", "/api/logic/**", "/api/workshop/**", "/api/wiki/**", "/api/aip/**",
+						"/api/lineage/**", "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html",
+						"/swagger-ui/**")
 				.authenticated()
 				.anyRequest()
 				.denyAll())

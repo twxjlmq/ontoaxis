@@ -92,7 +92,9 @@ public class JooqObjectLineageRepository extends AbstractJooqRepository {
 	 */
 	public List<LineageNodeDTO> types(AuthenticatedIdentity actor, boolean dataset, int limit) {
 		return requireDslContext().fetch("""
-				select t.id,t.version,t.definition->>'name' as name,t.definition->>'status' as status,
+				select t.id,t.version,
+				    coalesce(nullif(trim(t.definition->>'pluralName'),''),t.definition->>'name') as name,
+				    t.definition->>'status' as status,
 				    t.definition->>'datasetId' as dataset,t.definition->>'revision' as revision,
 				    array(select p->>'code' from jsonb_array_elements(t.definition->'properties') p
 				        where p->>'display'<>'HIDDEN' and p->>'code'<>'') as properties,
@@ -223,7 +225,8 @@ public class JooqObjectLineageRepository extends AbstractJooqRepository {
 				    where type_id=l.id order by create_time desc,id limit 1
 				) r on true join ont_link_type_release h on h.type_id=l.id and h.release_no=r.release_no
 				""" + LINK_SCOPE + " order by r.create_time desc,r.id limit ?" : """
-				select r.id,r.release_no as version,r.status,r.preview,r.type_id,t.definition->>'name' as name,
+				select r.id,r.release_no as version,r.status,r.preview,r.type_id,
+				    coalesce(nullif(trim(t.definition->>'pluralName'),''),t.definition->>'name') as name,
 				    r.dataset_id as dataset,r.revision
 				from ont_object_type t join lateral (
 				    select id,type_id,release_no,status,preview,started_at,dataset_id,revision from ont_object_sync_run

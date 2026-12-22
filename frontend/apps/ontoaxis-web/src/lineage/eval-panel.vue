@@ -50,7 +50,8 @@
                         v-if="results"
                         :to="results"
                         target="_blank"
-                        rel="noopener">
+                        rel="noopener"
+                        @click.prevent="openResults">
                         查看结果
                         <ont-icon name="lucide:arrow-up-right" />
                     </router-link>
@@ -66,12 +67,14 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
+import { openInternalRouteInNewTab } from '@ontoaxis/web'
 import { keyOf, evaluationLabel, type Vertex } from './graph'
 const props = defineProps<{ vertex: Vertex; colorByEvals: boolean }>()
 const emit = defineEmits<{ focus: [key: string] }>()
+const router = useRouter()
 const open = ref(true)
 const applicable = computed(
     () =>
@@ -111,6 +114,10 @@ const results = computed(() => {
         },
     }
 })
+function openResults() {
+    if (results.value)
+        openInternalRouteInNewTab(router.resolve(results.value).href)
+}
 const legend = [
     { color: 'success', label: '全部通过' },
     { color: 'warning', label: '部分通过' },

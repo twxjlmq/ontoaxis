@@ -34,6 +34,10 @@ import static io.ontoaxis.pipeline.compiler.RuleSql.quote;
  */
 public final class FlowCompiler {
 
+	private static final int MAX_SOURCES = 16;
+
+	private static final int MAX_SOURCE_SCANS = 16;
+
 	private final Function<FlowNodeDTO, RawInputDTO> resolver;
 
 	private final Map<String, FlowNodeDTO> nodes = new HashMap<>();
@@ -99,8 +103,8 @@ public final class FlowCompiler {
 			if ("OUTPUT".equals(node.kind()))
 				outputs.add(node.id());
 		}
-		if (graph.stream().filter(node -> "SOURCE".equals(node.kind())).count() > 4)
-			throw invalid("整张管道最多 4 个来源节点");
+		if (graph.stream().filter(node -> "SOURCE".equals(node.kind())).count() > MAX_SOURCES)
+			throw invalid("整张管道最多 " + MAX_SOURCES + " 个来源节点");
 		if (outputs.isEmpty() || outputs.size() > 4)
 			throw invalid("请配置 1 至 4 个输出节点");
 		Set<String> visited = new HashSet<>();
@@ -247,8 +251,8 @@ public final class FlowCompiler {
 		List<Step> parents = node.inputs().stream().map(this::visit).toList();
 		// Trino 会内联 CTE。重复引用同一上游也要计入扫描预算，防止分支指数展开。
 		int scans = parents.isEmpty() ? 1 : node.inputs().stream().mapToInt(this.sourceCounts::get).sum();
-		if (scans > 4)
-			throw invalid("节点 " + id + " 展开的来源读取次数超过四次");
+		if (scans > MAX_SOURCE_SCANS)
+			throw invalid("节点 " + id + " 展开的来源读取次数超过 " + MAX_SOURCE_SCANS + " 次");
 		this.sourceCounts.put(id, scans);
 		try {
 			Step result = compileNode(node, parents, id);
@@ -430,8 +434,8 @@ public final class FlowCompiler {
 	private Step source(FlowNodeDTO node) {
 		if (node.sourceId() == null || node.tableId() == null)
 			throw invalid("请选择原始表");
-		if (this.inputs.size() >= 4)
-			throw invalid("最多四个来源");
+		if (this.inputs.size() >= MAX_SOURCES)
+			throw invalid("最多 " + MAX_SOURCES + " 个来源");
 		RawInputDTO source = this.resolver.apply(node);
 		this.inputs.add(source);
 		List<FlowFieldDTO> fields = source.fields()
@@ -531,7 +535,7 @@ public final class FlowCompiler {
 
 	/**
 	 * 校验关联键并应用两侧列选择。
-	 * @param node 关联方式、键对、列和右侧前缀
+	 * @param node 关联方式、键对、列和右侧前缀（留空时不添加前缀）
 	 * @param left 左侧查询
 	 * @param right 右侧查询
 	 * @param rules 左侧字段解析和名称校验规则
@@ -552,7 +556,7 @@ public final class FlowCompiler {
 				throw invalid("关联字段类型须一致");
 			conditions.add("l." + quote(a.name()) + " = r." + quote(b.name()));
 		}
-		String prefix = node.target() == null || node.target().isBlank() ? "r_" : rules.alias(node.target());
+		String prefix = node.target() == null || node.target().isBlank() ? "" : rules.alias(node.target());
 		List<FlowFieldDTO> fields = new ArrayList<>(
 				node.fields() == null || node.fields().isEmpty() ? left.fields : rules.select(node.fields(), false));
 		String projection = fields.stream().map(f -> "l." + quote(f.name())).collect(Collectors.joining(", "));

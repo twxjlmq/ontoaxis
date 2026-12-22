@@ -4,6 +4,15 @@
         name="authenticated"
         :current-user="currentUser" />
     <main
+        v-else-if="isLoading"
+        class="ont-session-loading"
+        aria-busy="true">
+        <span
+            class="ont-session-spinner"
+            aria-hidden="true" />
+        <p role="status">正在进入工作区…</p>
+    </main>
+    <main
         v-else
         class="ont-login-page ont-wallpaper">
         <div
@@ -20,12 +29,7 @@
             </span>
             <h1 id="login-title">OntoAxis</h1>
             <p class="ont-tagline">连接数据、知识与行动。</p>
-            <p
-                v-if="isLoading"
-                role="status">
-                正在确认登录状态…
-            </p>
-            <template v-else-if="currentUser">
+            <template v-if="currentUser">
                 <slot
                     name="authenticated"
                     :current-user="currentUser">
@@ -166,7 +170,8 @@ onUnmounted(() =>
     border-radius: 50%;
     background: var(--el-bg-color);
 }
-.ont-login-page {
+.ont-login-page,
+.ont-session-loading {
     min-height: 100vh;
     display: grid;
     place-items: center;
@@ -174,6 +179,29 @@ onUnmounted(() =>
     padding: 64px 24px 24px;
     box-sizing: border-box;
     color: var(--el-text-color-primary);
+}
+.ont-session-loading {
+    align-content: center;
+    gap: 14px;
+    color: var(--el-text-color-secondary);
+}
+.ont-session-loading p {
+    margin: 0;
+    font-size: var(--el-font-size-base);
+}
+.ont-session-spinner {
+    justify-self: center;
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--el-border-color);
+    border-top-color: var(--el-color-primary);
+    border-radius: 50%;
+    animation: ont-session-spin 0.8s linear infinite;
+}
+@keyframes ont-session-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 .ont-login-card {
     width: min(100%, 408px);
@@ -206,7 +234,8 @@ h2 {
     margin-top: 20px;
 }
 @media (max-width: 600px) {
-    .ont-login-page {
+    .ont-login-page,
+    .ont-session-loading {
         padding: 60px 12px 12px;
     }
 }

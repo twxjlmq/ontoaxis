@@ -129,7 +129,9 @@
             <template #header>数据来源</template>
             <section>
                 <span>类型与映射</span>
-                {{ detail.definition.name }} · V{{ detail.instance.release }}
+                {{ displayName(detail.definition) }} · V{{
+                    detail.instance.release
+                }}
                 <template v-if="detail.datasetId">
                     <span>数据集 · V{{ detail.revision }}</span>
                     {{ detail.datasetId }}
@@ -168,7 +170,7 @@ import { path } from '../links/api'
 import { OntObjectValue } from '@ontoaxis/renderer'
 import { failureMessage } from '@ontoaxis/web'
 import { date } from '../types/api'
-import { sources } from '../types/rules'
+import { displayName, sources } from '../types/rules'
 import {
     fetchObject,
     fetchSchema,

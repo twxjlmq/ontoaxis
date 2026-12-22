@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { openInternalRouteInNewTab } from '@ontoaxis/web'
 import AipObservability from '@ontoaxis/aip/observability'
 import { validTraceId } from '@ontoaxis/aip'
 const route = useRoute()
@@ -40,6 +41,6 @@ function open(kind: string, id: string) {
         path: '/workflow-lineage',
         query: { kind, id },
     })
-    window.open(href, '_blank', 'noopener')
+    openInternalRouteInNewTab(href)
 }
 </script>

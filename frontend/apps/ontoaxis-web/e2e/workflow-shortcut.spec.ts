@@ -111,3 +111,60 @@ test('无血缘权限时不占用快捷键', async ({ page }) => {
     )
     expect(available).toBe(true)
 })
+
+test('新标签页携带一次性令牌打开，校验后移除令牌', async ({ page }) => {
+    await openDesigner(page, true)
+    const requests: string[] = []
+    page.context().on('request', (request) => {
+        requests.push(request.url())
+    })
+    const opened = page.waitForEvent('popup')
+    await page.keyboard.press('Control+i')
+    const graph = await opened
+    await expect(graph).toHaveURL('/workflow-lineage?kind=FUNCTION&id=cost')
+    await expect(graph.locator('.ont-w-node.chosen')).toContainText('总价计算')
+    expect(
+        requests.some((url) => url.includes('/api/session/handoff/exchange'))
+    ).toBe(true)
+    expect(
+        requests.some((url) =>
+            /\/workflow-lineage\?.*token=mock-handoff-token/.test(url)
+        )
+    ).toBe(true)
+    expect(
+        requests.some((url) => url.includes('/oauth2/authorization/keycloak'))
+    ).toBe(false)
+    await expect(
+        graph.getByRole('button', { name: '登录 OntoAxis' })
+    ).toHaveCount(0)
+    expect(new URL(graph.url()).searchParams.has('token')).toBe(false)
+})
+
+test('无效令牌从地址移除后跳转统一登录入口', async ({ page }) => {
+    await mockWorkspace(page)
+    await page.route('**/api/session/handoff/exchange', (route) =>
+        route.fulfill({
+            status: 401,
+            json: { code: 401, msg: '页面会话令牌无效或已过期，请重新登录。' },
+        })
+    )
+    let loginRequested = false
+    await page.route('**/oauth2/authorization/keycloak', (route) => {
+        loginRequested = true
+        return route.fulfill({ status: 302, headers: { location: '/' } })
+    })
+    await page.route('**/api/session/current', (route) =>
+        route.fulfill({ status: 401, json: { code: 401, msg: '请登录' } })
+    )
+    await page.goto('/system/roles?application=system&token=invalid-token')
+    await expect(
+        page.getByRole('button', { name: '登录 OntoAxis' })
+    ).toBeVisible()
+    expect(loginRequested).toBe(true)
+    expect(new URL(page.url()).searchParams.has('token')).toBe(false)
+    const saved = await page.evaluate(() =>
+        sessionStorage.getItem('ontoaxis:login-return')
+    )
+    expect(saved).toContain('"name":"system.roles"')
+    expect(saved).not.toContain('token')
+})

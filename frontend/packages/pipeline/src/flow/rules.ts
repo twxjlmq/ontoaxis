@@ -139,36 +139,41 @@ export function ruleDifferences(previous: Rule[], draft: Rule[]) {
     return changes
 }
 
+export const MAX_SOURCES = 16
+export const MAX_OUTPUTS = 4
+export const MAX_NODES = 32
+
+export function nodeTitle(rule: Pick<Rule, 'kind' | 'label' | 'tableLabel'>) {
+    return (
+        rule.label?.trim() ||
+        (rule.kind === 'SOURCE' ? rule.tableLabel?.trim() : undefined) ||
+        meta(rule.kind).name
+    )
+}
+
 export function hint(rule: Rule) {
     const op = operators[rule.kind]?.[rule.operator ?? '']
     switch (rule.kind) {
         case 'SOURCE':
-            return rule.label || '选择已登记的原始表'
+            if (!rule.tableId) return '选择已登记的原始表'
+            return rule.fields?.length
+                ? '已选 ' + rule.fields.length + ' 列'
+                : '全部字段'
         case 'OUTPUT':
-            return (
-                rule.label ||
-                (rule.inputs.length ? '输出数据集' : '连接上游节点')
-            )
+            return rule.inputs.length ? '输出数据集' : '连接上游节点'
         case 'SELECT':
             return rule.fields?.join('、') || '选择输出字段'
         case 'USE_LLM':
-            return rule.label || rule.llm?.model || '选择模型'
+            return rule.llm?.model || '选择模型'
         case 'TRANSFORM':
-            return (
-                rule.label ||
-                (rule.steps?.length
-                    ? rule.steps.length + ' 个步骤'
-                    : '添加转换步骤')
-            )
+            return rule.steps?.length
+                ? rule.steps.length + ' 个步骤'
+                : '添加转换步骤'
         case 'SPLIT':
-            return (
-                rule.label ||
-                (rule.steps?.length ? 'True / False' : '设置拆分条件')
-            )
+            return rule.steps?.length ? 'True / False' : '设置拆分条件'
         case 'UNION':
-            return rule.label || rule.inputs.length + ' 个输入 · 保留重复行'
+            return rule.inputs.length + ' 个输入 · 保留重复行'
         case 'JOIN':
-            if (rule.label) return rule.label
             if (rule.mapping?.length)
                 return op + ' · ' + rule.mapping.length + ' 个条件'
             return '连接左右两表'
@@ -184,6 +189,31 @@ export function hint(rule: Rule) {
                     .join(' ') || '待配置'
             )
     }
+}
+
+export function freePosition(nodes: Rule[], x: number, y: number) {
+    const columnGap = 240
+    const rowGap = 110
+    for (let column = 0; column < 6; column++) {
+        const offsetX =
+            column === 0
+                ? 0
+                : Math.ceil(column / 2) * columnGap * (column % 2 ? 1 : -1)
+        for (let row = 0; row < 6; row++) {
+            const offsetY =
+                row === 0 ? 0 : Math.ceil(row / 2) * rowGap * (row % 2 ? 1 : -1)
+            const candidate = { x: x + offsetX, y: y + offsetY }
+            if (
+                !nodes.some(
+                    (node) =>
+                        Math.abs(node.x - candidate.x) < 210 &&
+                        Math.abs(node.y - candidate.y) < 90
+                )
+            )
+                return candidate
+        }
+    }
+    return { x, y }
 }
 
 export function createRule(kind: string, nodes: Rule[], selected?: Rule): Rule {
@@ -222,7 +252,7 @@ export function port(rule: Rule, branch = 'true') {
 export function inputOptions(nodes: Rule[], rule: Rule) {
     return nodes.flatMap((item, i) => {
         if (!canInput(nodes, rule, item)) return []
-        const label = i + 1 + ' · ' + (item.label || meta(item.kind).name)
+        const label = i + 1 + ' · ' + nodeTitle(item)
         return item.kind === 'SPLIT'
             ? [
                   { label: label + ' · True', value: port(item) },

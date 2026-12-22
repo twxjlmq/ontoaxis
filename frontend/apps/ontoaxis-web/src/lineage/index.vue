@@ -18,7 +18,8 @@
                             : {},
                     }"
                     target="_blank"
-                    rel="noopener">
+                    rel="noopener"
+                    @click.prevent="openWorkflow">
                     工作流血缘
                 </router-link>
                 <el-segmented
@@ -179,7 +180,7 @@ import {
     onMounted,
 } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
     ElButton,
     ElSegmented,
@@ -192,7 +193,7 @@ import {
     ElPagination,
 } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
-import { failureMessage } from '@ontoaxis/web'
+import { failureMessage, openInternalRouteInNewTab } from '@ontoaxis/web'
 import { fetchGraph } from './api'
 import {
     indexGraph,
@@ -208,6 +209,7 @@ import ResourceDetails from './resource-details.vue'
 import EvalPanel from './eval-panel.vue'
 const colorMode = ref('资源类型')
 const route = useRoute()
+const router = useRouter()
 const graph = shallowRef<Index>(new Map())
 const selected = ref(''),
     root = ref(''),
@@ -243,6 +245,15 @@ const pageRows = computed(() =>
 const matches = computed(
     () => new Set(filtered.value ? results.value.map((item) => item.key) : [])
 )
+function openWorkflow() {
+    const { href } = router.resolve({
+        path: '/workflow-lineage',
+        query: vertex.value
+            ? { kind: vertex.value.resource.kind, id: vertex.value.resource.id }
+            : {},
+    })
+    openInternalRouteInNewTab(href)
+}
 function locate() {
     if (results.value[0]) focus(results.value[0].key)
 }

@@ -68,8 +68,8 @@ class FlowStorageTest {
 					new ResourceAuditService(event -> events.add((ChangeAuditLogDTO) event)));
 			var actor = new AuthenticatedIdentity("issuer", "owner", "负责人");
 			var other = new AuthenticatedIdentity("other", "owner", "另一用户");
-			var node = new FlowNodeDTO("source", "SOURCE", 10, 20, List.of(), "erp", "orders", List.of("id"), null,
-					null, null, null, null, null, null, "订单", null, null, null, null);
+			var node = new FlowNodeDTO("source", "SOURCE", 10, 20, List.of(), "erp", "orders", "ERP / public.orders",
+					List.of("id"), null, null, null, null, null, null, null, "订单", null, null, null, null);
 			var draft = new SaveFlowDTO("订单管道", "历史快照", 0, List.of(node));
 			var id = repository.insert(actor, draft);
 			var initial = repository.draft(actor, id).audit();

@@ -111,7 +111,8 @@ class ObjectSetReaderTest {
 	 * @return 指定可见性的对象类型
 	 */
 	private ObjectTypeSummaryDTO type(String visibility) {
-		return new ObjectTypeSummaryDTO("order", "order", "订单", "", "owner", 1, 1, "ACTIVE", visibility, "", "", null);
+		return new ObjectTypeSummaryDTO("order", "order", "订单", "", "owner", 1, 1, "ACTIVE", visibility, "", "", null,
+				false);
 	}
 
 }

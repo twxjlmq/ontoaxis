@@ -103,6 +103,12 @@ sequenceDiagram
 
 后端保持固定成功地址。前端确认新会话后一次性取出并删除记录，只在首页通过 Vue Router 按已注册路由名替换当前历史项。新打开的明确页面优先。目标过期、无效或浏览器拒绝存储时按普通登录处理。工作台重新加载权限和菜单，无权访问时显示原有拒绝提示。该记录不包含完整 URL、OAuth 参数、表单内容或待重放的请求。
 
+### 新标签页会话交接
+
+Pipeline、Logic、自动化、Workshop 设计器及血缘、知识等站内新标签页入口，先向当前已认证会话申请一次性交接令牌，再在地址查询参数 `token` 中携带打开目标页面。令牌为高熵随机值，仅保存在后端当前进程内存的摘要索引中，有效期 60 秒且只能消费一次，不自成登录凭据，不包含 OAuth token、会话标识或用户信息。
+
+目标页面启动时统一读取并立即从地址移除 `token`（保留目标路径、其他查询参数和片段），再调用 `POST /api/session/handoff/exchange` 核验。核验通过后，必要时为当前标签页建立同一可信认证的会话（已有会话时轮换会话标识），页面正常进入目标路由；令牌缺失、无效、过期、已使用或认证已失效时，按原目标记录登录返回页并转到统一登录入口，登录后回到目标页面。令牌不写入 `localStorage`、`sessionStorage` 或日志，Nginx 访问日志不记录查询参数。服务重启或多实例未共享令牌存储时按无效令牌处理并进入重新登录流程。
+
 ### 外部身份引用的用途及登录日志边界
 
 本枢通过ont_identity保存已验证外部账号的issuer、subject和最近用户名，主要用于解释其他表中的身份标识：角色成员列表需要展示“这个用户ID是谁”，审计查询需要解释“谁操作、对谁授权”。关联必须使用issuer+subject，不能只用用户名，也不另建一套账号ID取代Keycloak身份。
@@ -121,7 +127,7 @@ sequenceDiagram
 对外接口由拥有模块提供薄协议适配，与浏览器 API 共用服务和生成契约，不复制业务规则。
 外部链仅在确认不接受 Cookie 认证后按路径关闭 CSRF；JWT 和 PAT 不能在 Cookie 中充当隐式凭据。
 外部链按明确的 PAT 前缀/格式选择认证器，其余走 JWT 验证；识别为某类后失败即拒绝，不轮流尝试降低要求的认证器。
-凭据只从 Authorization 等已批准请求头解析，不从 URL、查询参数或 Cookie 自动提取；细节在生成契约中固定。
+凭据只从 Authorization 等已批准请求头解析，不从 URL、查询参数或 Cookie 自动提取；细节在生成契约中固定。唯一例外是新标签页交接令牌 `token`：仅在站内新标签页打开时通过查询参数传递，启动时立即移除并一次性核验，不用于一般 API 认证或外部凭据链。
 会话链不接受任意 Bearer 作为额外登录方式；外部链收到无效 Bearer 不回退浏览器会话。
 最后兜底安全规则拒绝未知受保护端点；精确放行授权入口、回调、登录错误页、CSRF 初始化和必要静态资源，不放行全部 /api/**。
 
@@ -131,12 +137,14 @@ sequenceDiagram
 | GET /login/oauth2/code/keycloak | Spring OAuth2 Login 过滤器 | 消费 code/state，完成校验后站内重定向，失败到固定错误页 |
 | GET /api/session/current | access HTTP 适配 | 已认证返回最小用户视图；未登录 401，明确停用按门禁拒绝 |
 | GET /api/session/csrf | platform HTTP 适配 | 返回 token、headerName/parameterName，触发实际生成；允许匿名，Cache-Control: no-store |
+| POST /api/session/handoff | access HTTP 适配 | 仅已认证会话可签发 60 秒一次性新标签页交接令牌；未登录 401，未准入 403 |
+| POST /api/session/handoff/exchange | access HTTP 适配 | 允许匿名携带令牌与 CSRF 头核验；通过后确认或建立同身份会话并返回最小当前用户，无效 401 |
 | POST /logout | Spring LogoutFilter | 需要 CSRF，清理本地会话及其 authorized client 后发起 RP-Initiated Logout |
 | 登录失败/禁止访问页面 | packages/access，app 注册 | 展示稳定原因码和 traceId，不回显上游错误原文或秘密 |
 
 路径是本设计拟定的契约，生成 OpenAPI 时区分过滤器协议端点与业务 Controller；所有业务 GET 不产生业务写入。
 OAuth 协议 GET 回调可建立认证会话，是安全协议特例；不能把它推广成 GET 变更业务数据的许可。
-/api/session/current、csrf、登录错误响应及认证回调禁止缓存；敏感 code 参数在应用/代理访问日志中脱敏。
+/api/session/current、csrf、handoff、登录错误响应及认证回调禁止缓存；敏感 code 参数在应用/代理访问日志中脱敏。
 
 ## 6. 会话与 CSRF
 

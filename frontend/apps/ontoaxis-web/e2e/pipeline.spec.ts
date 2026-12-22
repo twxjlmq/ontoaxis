@@ -135,7 +135,9 @@ async function workspace(page: Page, readOnly = false, noSourceRead = false) {
             expect(body.nodes[0]).toMatchObject({
                 sourceId: 'db',
                 tableId: 'raw',
+                tableLabel: '订单库 / public.orders',
             })
+            expect(body.nodes[0].label).toBeUndefined()
             expect(body.nodes[1]).toMatchObject({
                 field: 'amount',
                 operator: 'EQ',
@@ -315,6 +317,90 @@ test('节点字段加载失败可重试，重试成功后清除旧错误', async
     await expect(sidebar.getByRole('alert')).toHaveCount(0)
     await sidebar.getByText('默认使用已登记字段').click()
     await expect(page.getByRole('option', { name: /amount/ })).toBeVisible()
+})
+
+test('节点显示名称可编辑，默认展示原始表完整标识', async ({ page }) => {
+    const button = await openGraph(page, [source])
+    const node = page.locator('.ont-step[data-kind="SOURCE"]')
+    const sidebar = page.locator('.ont-workbench aside')
+    await expect(node.locator('b')).toHaveText('订单库 / public.orders')
+    await expect(node.locator('button')).toHaveAttribute(
+        'title',
+        /订单库 \/ public\.orders/
+    )
+    await node.click()
+    const tableSelect = sidebar
+        .locator('.el-form-item')
+        .filter({ has: page.getByRole('combobox', { name: '原始表' }) })
+    const selectedTable = tableSelect.locator('.el-select__placeholder')
+    await expect(selectedTable).toHaveText('订单库 / public.orders')
+    await expect(tableSelect.locator('.el-select__caret')).toBeVisible()
+    await expect(
+        sidebar.getByRole('textbox', { name: '显示名称' })
+    ).toHaveValue('')
+    await sidebar.getByRole('textbox', { name: '显示名称' }).fill('订单主表')
+    await expect(node.locator('b')).toHaveText('订单主表')
+    await expect(selectedTable).toHaveText('订单库 / public.orders')
+    await page.getByRole('combobox', { name: '原始表' }).click()
+    await page.getByRole('option', { name: /订单库/ }).click()
+    await expect(
+        sidebar.getByRole('textbox', { name: '显示名称' })
+    ).toHaveValue('订单主表')
+    await expect(node.locator('b')).toHaveText('订单主表')
+    await expect(selectedTable).toHaveText('订单库 / public.orders')
+    const req = page.waitForRequest('**/api/pipeline/flow/orders/update')
+    await button('保存').click()
+    const body = (await req).postDataJSON()
+    expect(body.nodes[0].label).toBe('订单主表')
+    expect(body.nodes[0].tableLabel).toBe('订单库 / public.orders')
+})
+
+test('添加数据在当前可视区域出现且不改变画布位置', async ({ page }) => {
+    const button = await openGraph(page, [source])
+    const canvas = page.locator('.ont-flow-canvas')
+    const viewport = page.locator('.vue-flow__viewport')
+    const bounds = await canvas.boundingBox()
+    if (!bounds) throw new Error('未找到画布')
+    const transform = () => viewport.evaluate((el) => el.style.transform)
+    const before = await transform()
+    await page.mouse.move(bounds.x + bounds.width - 120, bounds.y + 100)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + 200, bounds.y + 160, { steps: 10 })
+    await page.mouse.up()
+    await expect.poll(transform).not.toBe(before)
+    const panned = await transform()
+    await button('添加数据').click()
+    const added = page.locator('.ont-step.active[data-kind="SOURCE"]')
+    await expect(added).toBeVisible()
+    expect(await transform()).toBe(panned)
+    const nodeBox = await added.boundingBox()
+    const canvasBox = await canvas.boundingBox()
+    if (!nodeBox || !canvasBox) throw new Error('未找到新增节点')
+    expect(nodeBox.x).toBeGreaterThanOrEqual(canvasBox.x)
+    expect(nodeBox.x + nodeBox.width).toBeLessThanOrEqual(
+        canvasBox.x + canvasBox.width
+    )
+    expect(nodeBox.y).toBeGreaterThanOrEqual(canvasBox.y)
+    expect(nodeBox.y + nodeBox.height).toBeLessThanOrEqual(
+        canvasBox.y + canvasBox.height
+    )
+})
+
+test('已有四个来源和输出时仍可继续添加关联表', async ({ page }) => {
+    const button = await openGraph(page, [
+        source,
+        secondSource,
+        thirdSource,
+        fourthSource,
+        output,
+    ])
+    const add = button('添加数据')
+    await expect(add).toBeEnabled()
+    await add.click()
+    await expect(page.locator('.ont-step')).toHaveCount(6)
+    await page.getByRole('combobox', { name: '原始表' }).click()
+    await page.getByRole('option', { name: /订单库/ }).click()
+    await expect(page.locator('.ont-step[data-kind="SOURCE"]')).toHaveCount(5)
 })
 
 test('结构校验能定位失效节点，再次校验清除旧错误', async ({ page }) => {
@@ -620,6 +706,13 @@ const thirdSource = {
     x: 20,
     y: 340,
     label: '财务库 / public.ledger',
+}
+const fourthSource = {
+    ...source,
+    id: 'n5',
+    x: 20,
+    y: 500,
+    label: '库存库 / public.stock',
 }
 async function openGraph(page: Page, nodes: object[]) {
     await workspace(page)
@@ -1159,6 +1252,31 @@ test('关联面板交换左右输入并配置投影，取消不写图，应用�
     await button('添加条件').click()
     await choose('左表字段 2', /customer/)
     await choose('右表字段 2', /customer/)
+    const pairBoxes = await page
+        .locator('.ont-pair')
+        .first()
+        .evaluate((row) =>
+            Array.from(row.children, (el) => {
+                const rect = el.getBoundingClientRect()
+                return {
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                }
+            })
+        )
+    expect(pairBoxes).toHaveLength(4)
+    const [leftBox, , rightBox, removeBox] = pairBoxes
+    expect(
+        Math.abs(
+            removeBox.y +
+                removeBox.height / 2 -
+                (rightBox.y + rightBox.height / 2)
+        )
+    ).toBeLessThan(8)
+    expect(removeBox.x).toBeGreaterThanOrEqual(rightBox.x + rightBox.width)
+    expect(Math.abs(leftBox.y - rightBox.y)).toBeLessThan(2)
     await button('添加条件').click()
     await button('移除条件 3').click()
     await button('交换左右表').click()
@@ -1216,6 +1334,28 @@ test('关联面板交换左右输入并配置投影，取消不写图，应用�
         target: 'orders_',
     })
 })
+test('清空关联右表字段前缀后保存为空，不再回退默认前缀', async ({ page }) => {
+    const button = await openGraph(page, [source, secondSource])
+    await page.locator('.ont-step').first().click()
+    await button('执行关联').click()
+    const choose = selectField(page)
+    await choose('右表输入', /销售库/)
+    await choose('左表字段 1', /order_id/)
+    await choose('右表字段 1', /order_id/)
+    await page.getByText('高级选项').click()
+    const prefix = page.getByRole('textbox', { name: '右表字段前缀' })
+    await expect(prefix).toHaveValue('r_')
+    await prefix.fill('')
+    await expect(prefix).toHaveValue('')
+    await button('应用').click()
+    const req = page.waitForRequest('**/api/pipeline/flow/orders/update')
+    await button('保存').click()
+    const join = (await req)
+        .postDataJSON()
+        .nodes.find((node: { kind: string }) => node.kind === 'JOIN')
+    expect(join.target).toBe('')
+})
+
 test('合并配置复用输入结构，切换输出取消等待并清除样例', async ({ page }) => {
     const button = await openGraph(page, [source, secondSource])
     await button('全选').click()
@@ -1453,6 +1593,34 @@ test('复制含参数的转换与复用节点时，参数名和引用同步重�
     expect(nodes[5].steps[0].field).toBe(nodes[4].id)
     expect(nodes[5].steps[1].expression.value).toBe(nodes[4].id + ':price')
     expect(await errors.jsonValue()).toEqual([])
+})
+
+test('选中节点或连线按 Delete 删除，工具栏说明双击删除连线', async ({
+    page,
+}) => {
+    await openGraph(page, [source, output])
+    await expect(
+        page.getByText('选中节点或连线按 Delete 删除 · 双击连线可删除')
+    ).toBeVisible()
+    const line = page.locator('.vue-flow__edge-interaction')
+    await expect(line).toHaveCount(1)
+    const middle = await line.evaluate((path) => {
+        if (!(path instanceof SVGPathElement)) throw Error('未找到连线')
+        const point = path
+            .getPointAtLength(path.getTotalLength() / 2)
+            .matrixTransform(path.getScreenCTM() ?? undefined)
+        return { x: point.x, y: point.y }
+    })
+    await page.mouse.click(middle.x, middle.y)
+    await expect(page.locator('.vue-flow__edge.selected')).toHaveCount(1)
+    await page.keyboard.press('Delete')
+    await expect(page.locator('.vue-flow__edge')).toHaveCount(0)
+    const sourceNode = page.locator('.ont-step[data-kind="SOURCE"]')
+    await sourceNode.click()
+    await expect(sourceNode).toHaveClass(/active/)
+    await page.keyboard.press('Delete')
+    await expect(sourceNode).toHaveCount(0)
+    await expect(page.locator('.ont-step[data-kind="OUTPUT"]')).toHaveCount(1)
 })
 
 test('双击断开指定连线后可以撤销并恢复原输入', async ({ page }) => {

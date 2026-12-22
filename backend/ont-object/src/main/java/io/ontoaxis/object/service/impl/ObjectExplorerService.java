@@ -339,7 +339,7 @@ public class ObjectExplorerService
 	/** 跨负责人只公开浏览标签，不返回负责人、审计身份及描述。 */
 	private ObjectTypeSummaryDTO summary(ObjectTypeSummaryDTO t) {
 		return new ObjectTypeSummaryDTO(t.id(), t.code(), t.name(), "", "", t.version(), t.publishedVersion(),
-				t.status(), t.visibility(), t.icon(), t.color(), new RecordAuditDTO(null, null, null));
+				t.status(), t.visibility(), t.icon(), t.color(), new RecordAuditDTO(null, null, null), t.syncing());
 	}
 
 	/** 不携带明文默认值、历史映射、引用目标或敏感主键。 */

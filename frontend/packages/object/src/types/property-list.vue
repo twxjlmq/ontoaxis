@@ -14,10 +14,10 @@
         </el-button>
     </div>
     <ont-data-table
+        class="ont-property-table"
         row-key="code"
         :data="rows"
-        empty-text="暂无匹配属性"
-        max-height="540">
+        empty-text="暂无匹配属性">
         <column
             label="属性"
             min-width="150">

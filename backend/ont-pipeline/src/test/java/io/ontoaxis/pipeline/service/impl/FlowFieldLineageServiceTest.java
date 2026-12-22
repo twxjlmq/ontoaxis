@@ -122,6 +122,25 @@ class FlowFieldLineageServiceTest {
 	}
 
 	/**
+	 * 右表前缀留空时按原名追踪输出字段。
+	 */
+	@Test
+	void tracesUnprefixedJoinFieldsWhenPrefixBlank() {
+		var plan = plan("""
+				[{"id":"a","kind":"SOURCE","inputs":[],"sourceId":"db","tableId":"orders"},
+				 {"id":"b","kind":"SOURCE","inputs":[],"sourceId":"db","tableId":"clients"},
+				 {"id":"j","kind":"JOIN","inputs":["a","b"],"fields":["price"],"rightFields":["status"],
+				  "mapping":[{"from":"id","to":"id"}],"operator":"LEFT","target":""},
+				 {"id":"pick","kind":"SELECT","inputs":["j"],"fields":["r_status"]},
+				 {"id":"out","kind":"OUTPUT","inputs":["pick"]}]
+				""");
+		when(data.resolve(actor, "db", "orders", false)).thenReturn(raw("orders"));
+		when(data.resolve(actor, "db", "clients", false)).thenReturn(raw("clients"));
+		assertThat(service.trace(actor, plan)).containsExactly(
+				new FlowFieldLineageDTO("status", List.of("clients.status"), List.of("b", "j", "pick", "out"), true));
+	}
+
+	/**
 	 * 真、假两个端口在值依赖中共享相同的源列，结构指纹变化后不沿用旧结果。
 	 */
 	@Test

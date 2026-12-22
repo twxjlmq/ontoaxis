@@ -12,6 +12,8 @@ access 通过 OAuth2 ClientRegistrationRepository 的可信 issuer 与稳定 sub
 
 登录验证完成后登记最小身份显示映射，用于管理员选择授权；未分配有效角色仍拒绝准入。角色/菜单管理及登录工作台已实现，使用流程见[管理功能实现说明](access-menu-implementation.md)。个人令牌和机器 JWT 仅适用于明确开放的[外部只读接口](foundation-identity.md#外部访问凭据)，均不能建立浏览器会话。
 
+站内新标签页使用一次性会话交接令牌：当前页面通过 `POST /api/session/handoff` 签发，目标页启动时从地址移除 `token` 并调用 `POST /api/session/handoff/exchange` 核验，成功则确认或建立同身份会话，无效则记录目标并进入统一登录入口。令牌 60 秒有效、单次消费，详见[身份设计](foundation-identity.md#新标签页会话交接)。
+
 登录、首次初始化及角色/菜单管理统一使用业务 PostgreSQL，参考 [PostgreSQL 与首次初始化配置](../../backend/config/application-initialization.properties.example)。不再提供免数据库启动配置。
 初始会话空闲超时30分钟、距 ID Token 签发的本地认证最长1800秒，后者可用 ontoaxis.identity.max-authentication-age-seconds 配置。
 过期返回401并清理本地会话；准入拒绝返回403并清理会话。Keycloak 侧停用与上游权限变化仍按身份新鲜度契约生效，不承诺天然即时同步。

@@ -202,6 +202,15 @@ export async function mockWorkspace(page: Page | BrowserContext) {
                     displayName: 'OntoAxis Admin',
                     administrator: true,
                 }
+            else if (path === '/api/session/handoff')
+                data = { token: 'mock-handoff-token', expiresInSeconds: 60 }
+            else if (path === '/api/session/handoff/exchange')
+                data = {
+                    subject: 'operator',
+                    username: 'operator',
+                    displayName: 'OntoAxis Admin',
+                    administrator: true,
+                }
             else if (path === '/api/access/current-permission/list')
                 data = state.allowed ? managementPermissions : []
             else if (path === '/api/system/notification/unread-count') data = 0

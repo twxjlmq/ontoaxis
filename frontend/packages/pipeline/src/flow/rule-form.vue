@@ -8,6 +8,22 @@
             type="info"
             :closable="false" />
         <el-form-item
+            v-if="rule.kind !== 'OUTPUT'"
+            label="显示名称">
+            <el-input
+                :model-value="rule.label ?? ''"
+                maxlength="512"
+                aria-label="显示名称"
+                :placeholder="
+                    rule.kind === 'SOURCE'
+                        ? '留空时显示所选原始表'
+                        : '默认显示节点类型'
+                "
+                @update:model-value="
+                    updateRule({ label: $event || undefined })
+                " />
+        </el-form-item>
+        <el-form-item
             v-if="rule.kind === 'SOURCE'"
             label="原始表"
             required>

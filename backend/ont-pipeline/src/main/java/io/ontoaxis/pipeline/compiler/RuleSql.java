@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -113,7 +114,20 @@ final class RuleSql {
 		return this.fields.stream()
 			.filter(f -> f.name().equals(name))
 			.findFirst()
+			.or(() -> legacy(name))
 			.orElseThrow(() -> invalid("字段不存在，请检查上游选择或结构变化"));
+	}
+
+	/**
+	 * 兼容旧版默认右表前缀清空后仍保存的下游引用，仅在精确字段缺失时回退。
+	 * @param name 请求的字段名
+	 * @return 移除旧默认前缀后可匹配的字段
+	 */
+	private Optional<FlowFieldDTO> legacy(String name) {
+		if (name == null || !name.startsWith("r_") || name.length() == 2)
+			return Optional.empty();
+		String fallback = name.substring(2);
+		return this.fields.stream().filter(f -> f.name().equals(fallback)).findFirst();
 	}
 
 	/**

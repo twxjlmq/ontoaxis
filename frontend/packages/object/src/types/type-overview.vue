@@ -11,25 +11,24 @@
                     <el-input
                         v-model.trim="form.name"
                         maxlength="100"
-                        placeholder="如订单" />
+                        placeholder="英文名称，如 Order" />
                 </el-form-item>
-                <el-form-item label="复数名称">
+                <el-form-item label="显示名称">
                     <el-input
                         v-model.trim="form.pluralName"
                         maxlength="100"
                         placeholder="如订单" />
                 </el-form-item>
             </div>
-            <el-form-item
-                label="API 名称"
-                required>
+            <el-form-item label="API 名称">
                 <el-input
                     v-model.trim="form.code"
                     maxlength="64"
                     :disabled="
                         !editable || detail?.definition.status === 'ACTIVE'
                     "
-                    :placeholder="codeHint" />
+                    :placeholder="'默认同名称 · ' + codeHint"
+                    @input="codeEdited = true" />
             </el-form-item>
             <el-form-item label="说明">
                 <el-input
@@ -159,13 +158,37 @@ import {
 } from 'element-plus'
 import { OntRecordDetails, OntIconPicker } from '@ontoaxis/ui'
 import { fetchDetail, type Dataset, type Detail, type Definition } from './api'
-import { statuses, visibilities, codeHint } from './rules'
+import {
+    statuses,
+    visibilities,
+    codeHint,
+    deriveCode,
+    displayName,
+} from './rules'
 import ResourcePicker from './resource-picker.vue'
 const form = defineModel<Definition>({ required: true })
-defineProps<{ editable: boolean; detail?: Detail; dataset?: Dataset }>()
+const props = defineProps<{
+    editable: boolean
+    detail?: Detail
+    dataset?: Dataset
+}>()
 const emit = defineEmits<{ mapping: [] }>()
 const picker = ref(false),
-    target = ref('')
+    target = ref(''),
+    codeEdited = ref(false)
+watch(
+    () => form.value.name,
+    (name, previous) => {
+        if (props.detail) return
+        const old = previous ?? ''
+        if (
+            !codeEdited.value ||
+            !form.value.code ||
+            form.value.code === deriveCode(old)
+        )
+            form.value.code = deriveCode(name)
+    }
+)
 function setColor(event: Event) {
     if (event.target instanceof HTMLInputElement)
         form.value.color = event.target.value
@@ -196,7 +219,8 @@ watch(
         cleanup(() => controller.abort())
         try {
             const result = await fetchDetail(id, 0, controller.signal)
-            if (!controller.signal.aborted) target.value = result.summary.name
+            if (!controller.signal.aborted)
+                target.value = displayName(result.definition)
         } catch {
             if (!controller.signal.aborted) target.value = '替代类型不可用'
         }
