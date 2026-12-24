@@ -9,7 +9,7 @@ import io.ontoaxis.basic.vo.NotificationPreferencesVO;
 import io.ontoaxis.basic.vo.NotificationVO;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -37,20 +37,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/notification")
 @PreAuthorize("isAuthenticated()")
-public class NotificationController {
+public class NotificationController extends AbstractApiController {
 
 	private final NotificationService notificationService;
 
-	private final CurrentIdentityProvider currentIdentityProvider;
-
 	/**
 	 * @param notificationService 站内消息服务
-	 * @param currentIdentityProvider 当前可信身份
 	 */
-	public NotificationController(NotificationService notificationService,
-			CurrentIdentityProvider currentIdentityProvider) {
+	public NotificationController(NotificationService notificationService) {
 		this.notificationService = notificationService;
-		this.currentIdentityProvider = currentIdentityProvider;
 	}
 
 	/**
@@ -63,9 +58,8 @@ public class NotificationController {
 	public PageResponse<NotificationVO> list(
 			@Parameter(description = "只显示未读消息") @RequestParam(defaultValue = "false") boolean unreadOnly,
 			@Valid @ModelAttribute PageRequest pageRequest) {
-		AccessPage<NotificationDTO> page = this.notificationService.findNotifications(
-				this.currentIdentityProvider.getCurrentIdentity(), unreadOnly, pageRequest.getPage(),
-				pageRequest.getPageSize());
+		AccessPage<NotificationDTO> page = this.notificationService.findNotifications(currentIdentity(), unreadOnly,
+				pageRequest.getPage(), pageRequest.getPageSize());
 		return PageResponse.success(page.items().stream().map(item -> NotificationVO.fromDTO(item, false)).toList(),
 				page.total(), pageRequest);
 	}
@@ -76,7 +70,7 @@ public class NotificationController {
 	@GetMapping("/unread-count")
 	@Operation(operationId = "countUnreadNotifications", summary = "查询本人未读消息数量")
 	public DataResponse<Long> unreadCount() {
-		long unread = this.notificationService.countUnread(this.currentIdentityProvider.getCurrentIdentity());
+		long unread = this.notificationService.countUnread(currentIdentity());
 		return DataResponse.success(unread);
 	}
 
@@ -88,8 +82,7 @@ public class NotificationController {
 	@Operation(operationId = "readNotification", summary = "打开本人消息并标为已读")
 	public DataResponse<NotificationVO> read(
 			@Parameter(description = "消息标识", required = true) @PathVariable("id") String id) {
-		NotificationDTO notification = this.notificationService
-			.readNotification(this.currentIdentityProvider.getCurrentIdentity(), id);
+		NotificationDTO notification = this.notificationService.readNotification(currentIdentity(), id);
 		NotificationVO response = NotificationVO.fromDTO(notification, true);
 		return DataResponse.success(response);
 	}
@@ -100,7 +93,7 @@ public class NotificationController {
 	@PostMapping("/read-all")
 	@Operation(operationId = "readAllNotifications", summary = "将本人可见消息全部标为已读")
 	public BaseResponse readAll() {
-		this.notificationService.readAll(this.currentIdentityProvider.getCurrentIdentity());
+		this.notificationService.readAll(currentIdentity());
 		return BaseResponse.success();
 	}
 
@@ -110,8 +103,7 @@ public class NotificationController {
 	@GetMapping("/preferences")
 	@Operation(operationId = "notificationPreferences", summary = "读取本人站内消息偏好")
 	public DataResponse<NotificationPreferencesVO> preferences() {
-		NotificationPreferencesDTO value = this.notificationService
-			.preferences(this.currentIdentityProvider.getCurrentIdentity());
+		NotificationPreferencesDTO value = this.notificationService.preferences(currentIdentity());
 		return DataResponse.success(new NotificationPreferencesVO(value.roles(), value.tokens(), value.automation()));
 	}
 
@@ -122,7 +114,7 @@ public class NotificationController {
 	@PostMapping("/preferences")
 	@Operation(operationId = "saveNotificationPreferences", summary = "更新本人站内消息偏好")
 	public BaseResponse updatePreferences(@Valid @RequestBody NotificationPreferencesVO request) {
-		this.notificationService.updatePreferences(this.currentIdentityProvider.getCurrentIdentity(),
+		this.notificationService.updatePreferences(currentIdentity(),
 				new NotificationPreferencesDTO(request.roles(), request.tokens(), request.automation()));
 		return BaseResponse.success();
 	}

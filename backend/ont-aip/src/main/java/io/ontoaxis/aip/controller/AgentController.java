@@ -10,9 +10,9 @@ import io.ontoaxis.aip.vo.AgentDetailVO;
 import io.ontoaxis.aip.vo.AgentSummaryVO;
 import io.ontoaxis.aip.vo.ChatVersionVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -38,18 +38,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/agent")
 @Tag(name = "Agent", description = "Chatbot Studio 助手")
-public class AgentController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class AgentController extends AbstractApiController {
 
 	private final AgentService agentService;
 
 	/**
-	 * @param currentIdentityProvider 当前可信身份
 	 * @param agentService 助手管理
 	 */
-	public AgentController(CurrentIdentityProvider currentIdentityProvider, AgentService agentService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public AgentController(AgentService agentService) {
 		this.agentService = agentService;
 	}
 
@@ -68,7 +64,7 @@ public class AgentController {
 			@Parameter(description = "仅最近打开") @RequestParam(defaultValue = "false") boolean recent,
 			@Parameter(description = "仅读取最新发布版") @RequestParam(defaultValue = "false") boolean published,
 			@Valid @ModelAttribute PageRequest page) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		var result = this.agentService.list(actor, q, recent, published, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(AgentSummaryVO::from).toList(), result.total(), page);
 	}
@@ -83,7 +79,7 @@ public class AgentController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public PageResponse<AgentSummaryVO> versions(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @ModelAttribute PageRequest page) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		var result = this.agentService.versions(actor, id, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(AgentSummaryVO::from).toList(), result.total(), page);
 	}
@@ -100,7 +96,7 @@ public class AgentController {
 	public DataResponse<AgentDetailVO> detail(@Parameter(description = "助手标识") @PathVariable String id,
 			@Parameter(description = "发布版本，未指定传零") @RequestParam(defaultValue = "0") long release,
 			@Parameter(description = "修订版本，未指定传零") @RequestParam(defaultValue = "0") long version) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		AgentDetailDTO agentDetail = this.agentService.inspect(actor, id, release, version);
 		AgentDetailVO response = AgentDetailVO.from(agentDetail);
 		return DataResponse.success(response);
@@ -114,7 +110,7 @@ public class AgentController {
 	@Operation(operationId = "aipAgentOpen", summary = "记录最近打开")
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public BaseResponse open(@Parameter(description = "助手标识") @PathVariable String id) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		this.agentService.open(actor, id);
 		return BaseResponse.success();
 	}
@@ -128,7 +124,7 @@ public class AgentController {
 	@RequiresPermission(value = "aip:agent:create", label = "新建助手")
 	@PermissionDependencies({ "aip:agent:read" })
 	public DataResponse<AgentDetailVO> create(@Valid @RequestBody AgentSaveVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		AgentDetailDTO agentDetail = this.agentService.save(actor, null, body.version(), body.definition().toDTO(),
 				body.note());
 		AgentDetailVO response = AgentDetailVO.from(agentDetail);
@@ -146,7 +142,7 @@ public class AgentController {
 	@PermissionDependencies({ "aip:agent:read" })
 	public DataResponse<AgentDetailVO> update(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody AgentSaveVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		AgentDetailDTO agentDetail = this.agentService.save(actor, id, body.version(), body.definition().toDTO(),
 				body.note());
 		AgentDetailVO response = AgentDetailVO.from(agentDetail);
@@ -164,7 +160,7 @@ public class AgentController {
 	@PermissionDependencies({ "aip:agent:read", "system:llm-provider:execute" })
 	public DataResponse<AgentDetailVO> publish(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody ChatVersionVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		AgentDetailDTO agentDetail = this.agentService.publish(actor, id, body.version());
 		AgentDetailVO response = AgentDetailVO.from(agentDetail);
 		return DataResponse.success(response);
@@ -181,7 +177,7 @@ public class AgentController {
 	@PermissionDependencies({ "aip:agent:read" })
 	public BaseResponse delete(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody ChatVersionVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		this.agentService.delete(actor, id, body.version());
 		return BaseResponse.success();
 	}

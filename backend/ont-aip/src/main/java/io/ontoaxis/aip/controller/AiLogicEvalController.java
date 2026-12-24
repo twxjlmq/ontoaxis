@@ -7,6 +7,7 @@ import io.ontoaxis.aip.service.impl.EvalHistoryService;
 import io.ontoaxis.aip.service.impl.EvalAnalysisService;
 import io.ontoaxis.aip.vo.EvalAnalysisVO;
 import io.ontoaxis.core.pagination.PageRequest;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.PageResponse;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -18,7 +19,6 @@ import io.ontoaxis.aip.vo.AiLogicEvalSaveVO;
 import io.ontoaxis.aip.vo.AiLogicEvalVO;
 import io.ontoaxis.aip.vo.AiLogicExperimentVO;
 
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.web.web.DataResponse;
@@ -42,25 +42,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/logic/{id}/evals")
 @Tag(name = "AiLogicEval", description = "AI 函数评估")
-public class AiLogicEvalController {
+public class AiLogicEvalController extends AbstractApiController {
 
 	private final EvalHistoryService history;
 
 	private final EvalAnalysisService analysis;
-
-	private final CurrentIdentityProvider currentIdentityProvider;
 
 	private final AiLogicEvalService aiLogicEvalService;
 
 	/**
 	 * @param analysis 失败分析
 	 * @param history 评估历史
-	 * @param currentIdentityProvider 当前主体
 	 * @param aiLogicEvalService 评估集管理和执行
 	 */
 	public AiLogicEvalController(EvalAnalysisService analysis, EvalHistoryService history,
-			CurrentIdentityProvider currentIdentityProvider, AiLogicEvalService aiLogicEvalService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+			AiLogicEvalService aiLogicEvalService) {
 		this.history = history;
 		this.analysis = analysis;
 		this.aiLogicEvalService = aiLogicEvalService;
@@ -75,8 +71,7 @@ public class AiLogicEvalController {
 	@RequiresPermission(value = "aip:logic:read", label = "查看 AI 函数")
 
 	public DataResponse<AiLogicEvalVO> detail(@Parameter(description = "AI 函数标识") @PathVariable String id) {
-		AiLogicEvalDTO aiLogicEval = this.aiLogicEvalService.detail(this.currentIdentityProvider.getCurrentIdentity(),
-				id);
+		AiLogicEvalDTO aiLogicEval = this.aiLogicEvalService.detail(currentIdentity(), id);
 		AiLogicEvalVO response = AiLogicEvalVO.from(aiLogicEval);
 		return DataResponse.success(response);
 	}
@@ -92,9 +87,8 @@ public class AiLogicEvalController {
 	@PermissionDependencies("aip:logic:read")
 	public DataResponse<AiLogicEvalVO> save(@Parameter(description = "AI 函数标识") @PathVariable String id,
 			@Valid @RequestBody AiLogicEvalSaveVO input) {
-		AiLogicEvalDTO aiLogicEval = this.aiLogicEvalService.save(this.currentIdentityProvider.getCurrentIdentity(), id,
-				input.version(), input.release(), input.name().strip(),
-				input.cases().stream().map(AiLogicEvalCaseVO::toDTO).toList());
+		AiLogicEvalDTO aiLogicEval = this.aiLogicEvalService.save(currentIdentity(), id, input.version(),
+				input.release(), input.name().strip(), input.cases().stream().map(AiLogicEvalCaseVO::toDTO).toList());
 		AiLogicEvalVO response = AiLogicEvalVO.from(aiLogicEval);
 		return DataResponse.success(response);
 	}
@@ -110,9 +104,9 @@ public class AiLogicEvalController {
 	@PermissionDependencies("aip:logic:read")
 	public DataResponse<AiLogicEvalVO> runLogicEvaluation(@Parameter(description = "AI 函数标识") @PathVariable String id,
 			@Valid @RequestBody AgentEvalRequestVO input) {
-		AiLogicEvalDTO aiLogicEval = this.aiLogicEvalService.runLogicEvaluation(
-				this.currentIdentityProvider.getCurrentIdentity(), id, input.version(), input.release(),
-				input.confirmed(), input.pricePerCall(), input.caseNumber() == null ? 0 : input.caseNumber(),
+		AiLogicEvalDTO aiLogicEval = this.aiLogicEvalService.runLogicEvaluation(currentIdentity(), id, input.version(),
+				input.release(), input.confirmed(), input.pricePerCall(),
+				input.caseNumber() == null ? 0 : input.caseNumber(),
 				input.iterations() == null ? 1 : input.iterations(), Boolean.TRUE.equals(input.graderConfirmed()));
 		AiLogicEvalVO response = AiLogicEvalVO.from(aiLogicEval);
 		return DataResponse.success(response);
@@ -129,10 +123,9 @@ public class AiLogicEvalController {
 	@PermissionDependencies("aip:logic:read")
 	public DataResponse<AiLogicEvalVO> experiment(@Parameter(description = "AI 函数标识") @PathVariable String id,
 			@Valid @RequestBody AiLogicExperimentVO input) {
-		AiLogicEvalDTO aiLogicEval = this.aiLogicEvalService.experiment(
-				this.currentIdentityProvider.getCurrentIdentity(), id, input.version(), input.release(),
-				input.name().strip(), input.dimensions(), input.pricePerCall(), input.iterations(), input.confirmed(),
-				Boolean.TRUE.equals(input.graderConfirmed()));
+		AiLogicEvalDTO aiLogicEval = this.aiLogicEvalService.experiment(currentIdentity(), id, input.version(),
+				input.release(), input.name().strip(), input.dimensions(), input.pricePerCall(), input.iterations(),
+				input.confirmed(), Boolean.TRUE.equals(input.graderConfirmed()));
 		AiLogicEvalVO response = AiLogicEvalVO.from(aiLogicEval);
 		return DataResponse.success(response);
 	}
@@ -149,8 +142,7 @@ public class AiLogicEvalController {
 	public PageResponse<AgentEvalRunVO> history(@Parameter(description = "目标标识") @PathVariable String id,
 			@Parameter(description = "运行标识") @RequestParam(defaultValue = "") String runId,
 			@Valid @ModelAttribute PageRequest page) {
-		var rows = this.history.list(this.currentIdentityProvider.getCurrentIdentity(), id, true, runId, page.getPage(),
-				page.getPageSize());
+		var rows = this.history.list(currentIdentity(), id, true, runId, page.getPage(), page.getPageSize());
 		return PageResponse.success(rows.items().stream().map(AgentEvalRunVO::from).toList(), rows.total(), page);
 	}
 
@@ -165,8 +157,8 @@ public class AiLogicEvalController {
 	@PermissionDependencies("aip:logic:read")
 	public DataResponse<String> analyze(@Parameter(description = "被测目标标识") @PathVariable String id,
 			@Valid @RequestBody EvalAnalysisVO body) {
-		String analysis = this.analysis.analyze(this.currentIdentityProvider.getCurrentIdentity(), id, true,
-				body.runId(), body.providerId(), body.providerVersion(), body.model(), body.confirmed());
+		String analysis = this.analysis.analyze(currentIdentity(), id, true, body.runId(), body.providerId(),
+				body.providerVersion(), body.model(), body.confirmed());
 		return DataResponse.success(analysis);
 	}
 

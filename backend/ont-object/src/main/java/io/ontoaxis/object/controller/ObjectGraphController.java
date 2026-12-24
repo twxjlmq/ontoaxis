@@ -1,7 +1,6 @@
 package io.ontoaxis.object.controller;
 
 import jakarta.validation.Valid;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.GraphProjectionDTO;
@@ -11,6 +10,7 @@ import io.ontoaxis.object.service.impl.GraphQueryService;
 import io.ontoaxis.object.vo.GraphQueryVO;
 import io.ontoaxis.object.vo.GraphResultVO;
 import io.ontoaxis.object.vo.GraphProjectionVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,22 +29,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/graph")
 @Tag(name = "objectGraph", description = "关系图与图投影")
-public class ObjectGraphController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ObjectGraphController extends AbstractApiController {
 
 	private final GraphProjectionService graphProjectionService;
 
 	private final GraphQueryService graphQueryService;
 
 	/**
-	 * @param currentIdentityProvider 可信会话身份
 	 * @param graphProjectionService 图投影与重建
 	 * @param graphQueryService 路径查询
 	 */
-	public ObjectGraphController(CurrentIdentityProvider currentIdentityProvider,
-			GraphProjectionService graphProjectionService, GraphQueryService graphQueryService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ObjectGraphController(GraphProjectionService graphProjectionService, GraphQueryService graphQueryService) {
 		this.graphProjectionService = graphProjectionService;
 		this.graphQueryService = graphQueryService;
 	}
@@ -57,8 +52,7 @@ public class ObjectGraphController {
 	@RequiresPermission(value = "object:graph:read", label = "查看关系图")
 	@PermissionDependencies({ "object:link:read", "object:type:read", "object:instance:read" })
 	public DataResponse<GraphProjectionVO> status() {
-		GraphProjectionDTO graphProjection = graphProjectionService
-			.status(currentIdentityProvider.getCurrentIdentity());
+		GraphProjectionDTO graphProjection = graphProjectionService.status(currentIdentity());
 		GraphProjectionVO response = GraphProjectionVO.from(graphProjection);
 		return DataResponse.success(response);
 	}
@@ -71,8 +65,7 @@ public class ObjectGraphController {
 	@RequiresPermission(value = "object:graph:execute", label = "重建图投影")
 	@PermissionDependencies({ "object:graph:read", "object:link:read", "object:type:read", "object:instance:read" })
 	public DataResponse<GraphProjectionVO> rebuild() {
-		GraphProjectionDTO graphProjection = graphProjectionService
-			.rebuild(currentIdentityProvider.getCurrentIdentity());
+		GraphProjectionDTO graphProjection = graphProjectionService.rebuild(currentIdentity());
 		GraphProjectionVO response = GraphProjectionVO.from(graphProjection);
 		return DataResponse.success(response);
 	}
@@ -86,8 +79,7 @@ public class ObjectGraphController {
 	@RequiresPermission(value = "object:graph:read", label = "查看关系图")
 	@PermissionDependencies({ "object:link:read", "object:type:read", "object:instance:read" })
 	public DataResponse<GraphResultVO> paths(@Valid @RequestBody GraphQueryVO request) {
-		GraphResultDTO graphResult = graphQueryService.query(currentIdentityProvider.getCurrentIdentity(),
-				request.toDTO());
+		GraphResultDTO graphResult = graphQueryService.query(currentIdentity(), request.toDTO());
 		GraphResultVO response = GraphResultVO.from(graphResult);
 		return DataResponse.success(response);
 	}

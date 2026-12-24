@@ -1,7 +1,6 @@
 package io.ontoaxis.object.controller;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.LinkSyncRunDTO;
@@ -10,6 +9,7 @@ import io.ontoaxis.object.vo.LinkInstanceVO;
 import io.ontoaxis.object.vo.LinkSyncRequestVO;
 import io.ontoaxis.object.vo.LinkSyncRunVO;
 import io.ontoaxis.object.vo.ObjectTypeChangeVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -35,19 +35,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/link")
 @Tag(name = "LinkSync", description = "关联实例同步和浏览")
-public class LinkSyncController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class LinkSyncController extends AbstractApiController {
 
 	private final LinkSyncService linkSyncService;
 
 	/**
 	 * 使用当前可信身份访问关联资源。
-	 * @param currentIdentityProvider 当前身份入口
 	 * @param linkSyncService 关联实例同步和浏览服务
 	 */
-	public LinkSyncController(CurrentIdentityProvider currentIdentityProvider, LinkSyncService linkSyncService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public LinkSyncController(LinkSyncService linkSyncService) {
 		this.linkSyncService = linkSyncService;
 	}
 
@@ -65,8 +61,8 @@ public class LinkSyncController {
 			"dataconnection:data-source:execute" })
 	public DataResponse<LinkSyncRunVO> sync(@Parameter(description = "关联类型标识") @PathVariable String id,
 			@Valid @RequestBody LinkSyncRequestVO body) {
-		LinkSyncRunDTO linkSyncRun = this.linkSyncService.sync(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.version(), body.runId(), body.preview(), body.retryOf(), body.cursorField());
+		LinkSyncRunDTO linkSyncRun = this.linkSyncService.sync(currentIdentity(), id, body.version(), body.runId(),
+				body.preview(), body.retryOf(), body.cursorField());
 		LinkSyncRunVO response = LinkSyncRunVO.from(linkSyncRun);
 		return DataResponse.success(response);
 	}
@@ -83,8 +79,7 @@ public class LinkSyncController {
 	@PermissionDependencies({ "object:type:read", "object:instance:read" })
 	public PageResponse<LinkSyncRunVO> runs(@Parameter(description = "关联类型标识") @PathVariable String id,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.linkSyncService.runs(this.currentIdentityProvider.getCurrentIdentity(), id, page.getPage(),
-				page.getPageSize());
+		var result = this.linkSyncService.runs(currentIdentity(), id, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(LinkSyncRunVO::from).toList(), result.total(), page);
 	}
 
@@ -107,8 +102,8 @@ public class LinkSyncController {
 			@Parameter(description = "仅来源端，须指定来源") @RequestParam(defaultValue = "false") boolean outgoingOnly,
 			@Parameter(description = "仅历史关联") @RequestParam(defaultValue = "false") boolean history,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.linkSyncService.instances(this.currentIdentityProvider.getCurrentIdentity(), typeId, objectId,
-				outgoingOnly, history, page.getPage(), page.getPageSize());
+		var result = this.linkSyncService.instances(currentIdentity(), typeId, objectId, outgoingOnly, history,
+				page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(LinkInstanceVO::from).toList(), result.total(), page);
 	}
 
@@ -124,7 +119,7 @@ public class LinkSyncController {
 	@PermissionDependencies({ "object:link:read", "object:type:read", "object:instance:read" })
 	public BaseResponse unlink(@Parameter(description = "关联实例标识") @PathVariable String id,
 			@Valid @RequestBody ObjectTypeChangeVO body) {
-		this.linkSyncService.unlink(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		this.linkSyncService.unlink(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 

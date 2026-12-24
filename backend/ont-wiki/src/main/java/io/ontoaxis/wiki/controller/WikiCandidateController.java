@@ -2,9 +2,9 @@ package io.ontoaxis.wiki.controller;
 
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.wiki.service.impl.WikiCandidateService;
 import io.ontoaxis.wiki.vo.WikiCandidateResultVO;
@@ -29,19 +29,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/wiki/article")
 @Tag(name = "WikiCandidate", description = "知识沉淀")
-public class WikiCandidateController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class WikiCandidateController extends AbstractApiController {
 
 	private final WikiCandidateService wikiCandidateService;
 
 	/**
-	 * @param currentIdentityProvider 当前请求身份
 	 * @param wikiCandidateService 来源预览与整理
 	 */
-	public WikiCandidateController(CurrentIdentityProvider currentIdentityProvider,
-			WikiCandidateService wikiCandidateService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public WikiCandidateController(WikiCandidateService wikiCandidateService) {
 		this.wikiCandidateService = wikiCandidateService;
 	}
 
@@ -54,8 +49,7 @@ public class WikiCandidateController {
 	@RequiresPermission(value = "wiki:article:create", label = "新建知识")
 	@PermissionDependencies("wiki:article:read")
 	public DataResponse<WikiExcerptVO> source(@Valid @RequestBody WikiSourceVO body) {
-		var source = this.wikiCandidateService.source(this.currentIdentityProvider.getCurrentIdentity(), body.kind(),
-				body.sourceId(), body.text());
+		var source = this.wikiCandidateService.source(currentIdentity(), body.kind(), body.sourceId(), body.text());
 		return DataResponse.success(new WikiExcerptVO(source.excerpt(), source.version()));
 	}
 
@@ -68,8 +62,7 @@ public class WikiCandidateController {
 	@RequiresPermission(value = "wiki:article:create", label = "新建知识")
 	@PermissionDependencies("wiki:article:read")
 	public DataResponse<WikiCandidateResultVO> candidate(@Valid @RequestBody WikiCandidateVO body) {
-		var result = this.wikiCandidateService.candidate(this.currentIdentityProvider.getCurrentIdentity(),
-				body.toDTO());
+		var result = this.wikiCandidateService.candidate(currentIdentity(), body.toDTO());
 		return DataResponse.success(new WikiCandidateResultVO(WikiDetailVO.from(result.article()), result.duplicate()));
 	}
 

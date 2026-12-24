@@ -11,11 +11,11 @@ import io.ontoaxis.aip.service.impl.AgentRunService;
 import io.ontoaxis.aip.vo.AgentAnswerVO;
 import io.ontoaxis.aip.vo.AgentRunVO;
 import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.service.ComponentExecution;
 import io.ontoaxis.core.vo.ComponentOriginVO;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -37,25 +37,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/agent/{id}")
 @Tag(name = "AgentRun", description = "助手执行")
-public class AgentRunController {
+public class AgentRunController extends AbstractApiController {
 
 	private static final JsonMapper JSON = new JsonMapper();
 
 	private final ComponentExecution componentExecution;
 
-	private final CurrentIdentityProvider currentIdentityProvider;
-
 	private final AgentRunService agentRunService;
 
 	/**
-	 * @param currentIdentityProvider 登录主体
 	 * @param agentRunService 助手运行入口
 	 * @param componentExecution 组件来源校验及执行追踪
 	 */
-	public AgentRunController(CurrentIdentityProvider currentIdentityProvider, AgentRunService agentRunService,
-			ComponentExecution componentExecution) {
+	public AgentRunController(AgentRunService agentRunService, ComponentExecution componentExecution) {
 		this.componentExecution = componentExecution;
-		this.currentIdentityProvider = currentIdentityProvider;
 		this.agentRunService = agentRunService;
 	}
 
@@ -70,7 +65,7 @@ public class AgentRunController {
 	@PermissionDependencies({ "aip:agent:read", "system:llm-provider:execute" })
 	public DataResponse<AgentAnswerVO> runAgent(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody AgentRunVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		var answer = this.componentExecution.call(actor, ComponentOriginVO.from(body.origin()), "AGENT", id,
 				body.release(), () -> this.agentRunService.runAgent(actor, id, body.toDTO()));
 		return DataResponse.success(AgentAnswerVO.from(answer));
@@ -90,7 +85,7 @@ public class AgentRunController {
 			HttpServletResponse response) {
 		response.setHeader("X-Accel-Buffering", "no");
 		try {
-			var actor = this.currentIdentityProvider.getCurrentIdentity();
+			var actor = currentIdentity();
 			var answer = this.componentExecution.call(actor, ComponentOriginVO.from(body.origin()), "AGENT", id,
 					body.release(), () -> {
 						AgentRunDTO input = body.toDTO();

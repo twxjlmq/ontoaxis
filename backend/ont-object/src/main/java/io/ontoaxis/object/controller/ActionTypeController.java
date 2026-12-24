@@ -1,7 +1,6 @@
 package io.ontoaxis.object.controller;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.ActionTypeDTO;
@@ -9,6 +8,7 @@ import io.ontoaxis.object.service.impl.ActionTypeService;
 import io.ontoaxis.object.vo.ActionTypeVO;
 import io.ontoaxis.object.vo.ActionTypeWriteVO;
 import io.ontoaxis.object.vo.ObjectTypeChangeVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -34,19 +34,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/action")
 @Tag(name = "ActionType", description = "动作类型管理")
-public class ActionTypeController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ActionTypeController extends AbstractApiController {
 
 	private final ActionTypeService actionTypeService;
 
 	/**
 	 * 使用当前可信身份访问动作资源。
-	 * @param currentIdentityProvider 当前身份入口
 	 * @param actionTypeService 动作类型管理服务
 	 */
-	public ActionTypeController(CurrentIdentityProvider currentIdentityProvider, ActionTypeService actionTypeService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ActionTypeController(ActionTypeService actionTypeService) {
 		this.actionTypeService = actionTypeService;
 	}
 
@@ -65,8 +61,7 @@ public class ActionTypeController {
 			@Parameter(description = "名称或 API 名称关键字") @RequestParam(defaultValue = "") String q,
 			@Parameter(description = "限定适用对象类型") @RequestParam(defaultValue = "") String typeId,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.actionTypeService.list(this.currentIdentityProvider.getCurrentIdentity(), q, typeId,
-				page.getPage(), page.getPageSize());
+		var result = this.actionTypeService.list(currentIdentity(), q, typeId, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(ActionTypeVO::from).toList(), result.total(), page);
 	}
 
@@ -82,8 +77,7 @@ public class ActionTypeController {
 	@PermissionDependencies({ "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionTypeVO> detail(@Parameter(description = "动作类型标识") @PathVariable String id,
 			@Parameter(description = "指定版本，零表示当前") @RequestParam(defaultValue = "0") long release) {
-		ActionTypeDTO actionType = this.actionTypeService.detail(this.currentIdentityProvider.getCurrentIdentity(), id,
-				release);
+		ActionTypeDTO actionType = this.actionTypeService.detail(currentIdentity(), id, release);
 		ActionTypeVO response = ActionTypeVO.from(actionType);
 		return DataResponse.success(response);
 	}
@@ -103,8 +97,7 @@ public class ActionTypeController {
 			@Parameter(description = "名称或 API 名称关键字") @RequestParam(defaultValue = "") String q,
 			@Parameter(description = "限定适用对象类型") @RequestParam(defaultValue = "") String typeId,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.actionTypeService.available(this.currentIdentityProvider.getCurrentIdentity(), q, typeId,
-				page.getPage(), page.getPageSize());
+		var result = this.actionTypeService.available(currentIdentity(), q, typeId, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(ActionTypeVO::from).toList(), result.total(), page);
 	}
 
@@ -120,8 +113,7 @@ public class ActionTypeController {
 	@PermissionDependencies({ "object:action:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionTypeVO> availableDetail(@Parameter(description = "动作类型标识") @PathVariable String id,
 			@Parameter(description = "指定版本，零表示当前") @RequestParam(defaultValue = "0") long release) {
-		ActionTypeDTO actionType = this.actionTypeService
-			.availableDetail(this.currentIdentityProvider.getCurrentIdentity(), id, release);
+		ActionTypeDTO actionType = this.actionTypeService.availableDetail(currentIdentity(), id, release);
 		ActionTypeVO response = ActionTypeVO.from(actionType);
 		return DataResponse.success(response);
 	}
@@ -136,8 +128,8 @@ public class ActionTypeController {
 	@RequiresPermission(value = "object:action:create", label = "创建动作类型")
 	@PermissionDependencies({ "object:action:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionTypeVO> create(@Valid @RequestBody ActionTypeWriteVO body) {
-		ActionTypeDTO actionType = this.actionTypeService.save(this.currentIdentityProvider.getCurrentIdentity(), null,
-				body.version(), body.definition().toDTO());
+		ActionTypeDTO actionType = this.actionTypeService.save(currentIdentity(), null, body.version(),
+				body.definition().toDTO());
 		ActionTypeVO response = ActionTypeVO.from(actionType);
 		return DataResponse.success(response);
 	}
@@ -154,8 +146,8 @@ public class ActionTypeController {
 	@PermissionDependencies({ "object:action:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionTypeVO> update(@Parameter(description = "动作类型标识") @PathVariable String id,
 			@Valid @RequestBody ActionTypeWriteVO body) {
-		ActionTypeDTO actionType = this.actionTypeService.save(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.version(), body.definition().toDTO());
+		ActionTypeDTO actionType = this.actionTypeService.save(currentIdentity(), id, body.version(),
+				body.definition().toDTO());
 		ActionTypeVO response = ActionTypeVO.from(actionType);
 		return DataResponse.success(response);
 	}
@@ -172,7 +164,7 @@ public class ActionTypeController {
 	@PermissionDependencies({ "object:action:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public BaseResponse delete(@Parameter(description = "动作类型标识") @PathVariable String id,
 			@Valid @RequestBody ObjectTypeChangeVO body) {
-		this.actionTypeService.delete(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		this.actionTypeService.delete(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 

@@ -4,9 +4,9 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.wiki.service.impl.WikiRetrievalService;
 import io.ontoaxis.wiki.vo.WikiCompareVO;
@@ -32,19 +32,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/wiki/retrieval")
 @Tag(name = "WikiRetrieval", description = "知识检索与对照")
-public class WikiRetrievalController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class WikiRetrievalController extends AbstractApiController {
 
 	private final WikiRetrievalService wikiRetrievalService;
 
 	/**
-	 * @param currentIdentityProvider 当前请求身份
 	 * @param wikiRetrievalService 正式知识检索
 	 */
-	public WikiRetrievalController(CurrentIdentityProvider currentIdentityProvider,
-			WikiRetrievalService wikiRetrievalService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public WikiRetrievalController(WikiRetrievalService wikiRetrievalService) {
 		this.wikiRetrievalService = wikiRetrievalService;
 	}
 
@@ -56,9 +51,8 @@ public class WikiRetrievalController {
 	@Operation(operationId = "wikiRetrievalSearch", summary = "按关键词或混合排名检索知识")
 	@RequiresPermission(value = "wiki:article:read", label = "查看知识")
 	public DataResponse<List<WikiHitVO>> search(@Valid @RequestBody WikiRetrievalVO body) {
-		var matches = this.wikiRetrievalService.search(this.currentIdentityProvider.getCurrentIdentity(), body.query(),
-				body.providerId(), body.version(), body.model(), body.confirmed(),
-				body.topK() == null ? 10 : body.topK());
+		var matches = this.wikiRetrievalService.search(currentIdentity(), body.query(), body.providerId(),
+				body.version(), body.model(), body.confirmed(), body.topK() == null ? 10 : body.topK());
 		return DataResponse.success(matches.stream()
 			.map(hit -> new WikiHitVO(hit.id(), hit.release(), hit.title(), hit.excerpt(), hit.keywordRank(),
 					hit.vectorRank(), hit.chunk(), hit.page(), hit.start(), hit.end()))
@@ -76,9 +70,8 @@ public class WikiRetrievalController {
 	@PermissionDependencies({ "wiki:article:read", "system:llm-provider:execute" })
 	public DataResponse<Boolean> index(@Parameter(description = "词条标识") @PathVariable String id,
 			@Valid @RequestBody WikiIndexVO body) {
-		this.wikiRetrievalService.index(this.currentIdentityProvider.getCurrentIdentity(), id, body.release(),
-				body.providerId(), body.version(), body.model(), body.confirmed(),
-				Boolean.TRUE.equals(body.fullText()));
+		this.wikiRetrievalService.index(currentIdentity(), id, body.release(), body.providerId(), body.version(),
+				body.model(), body.confirmed(), Boolean.TRUE.equals(body.fullText()));
 		return DataResponse.success(true);
 	}
 
@@ -91,9 +84,8 @@ public class WikiRetrievalController {
 	@RequiresPermission(value = "wiki:article:read", label = "查看知识")
 	@PermissionDependencies("system:llm-provider:execute")
 	public DataResponse<String> compare(@Valid @RequestBody WikiCompareVO body) {
-		String comparison = this.wikiRetrievalService.compare(this.currentIdentityProvider.getCurrentIdentity(),
-				body.id(), body.release(), body.otherId(), body.otherRelease(), body.providerId(), body.version(),
-				body.model(), body.confirmed());
+		String comparison = this.wikiRetrievalService.compare(currentIdentity(), body.id(), body.release(),
+				body.otherId(), body.otherRelease(), body.providerId(), body.version(), body.model(), body.confirmed());
 		return DataResponse.success(comparison);
 	}
 

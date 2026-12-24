@@ -8,7 +8,6 @@ import io.ontoaxis.object.enums.ObjectAggregateOperator;
 import io.ontoaxis.object.vo.ObjectAggregateVO;
 import io.ontoaxis.object.vo.ObjectBucketVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.service.impl.ObjectExplorerService;
@@ -17,6 +16,7 @@ import io.ontoaxis.object.vo.ObjectInstanceVO;
 import io.ontoaxis.object.vo.ObjectQueryVO;
 import io.ontoaxis.object.vo.ObjectExplorerSchemaVO;
 import io.ontoaxis.object.vo.ObjectTypeSummaryVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,20 +40,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/instance")
 @Tag(name = "objectInstance", description = "对象浏览器")
-public class ObjectInstanceController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ObjectInstanceController extends AbstractApiController {
 
 	private final ObjectExplorerService objectExplorerService;
 
 	/**
 	 * 身份只能由可信入口提供。
-	 * @param currentIdentityProvider 当前会话身份提供器
 	 * @param objectExplorerService 对象查询服务
 	 */
-	public ObjectInstanceController(CurrentIdentityProvider currentIdentityProvider,
-			ObjectExplorerService objectExplorerService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ObjectInstanceController(ObjectExplorerService objectExplorerService) {
 		this.objectExplorerService = objectExplorerService;
 	}
 
@@ -70,8 +65,7 @@ public class ObjectInstanceController {
 	public PageResponse<ObjectTypeSummaryVO> types(
 			@Parameter(description = "类型名称或 API 名称") @RequestParam(defaultValue = "") String keyword,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = objectExplorerService.types(currentIdentityProvider.getCurrentIdentity(), keyword, page.getPage(),
-				page.getPageSize());
+		var result = objectExplorerService.types(currentIdentity(), keyword, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(ObjectTypeSummaryVO::from).toList(), result.total(),
 				page);
 	}
@@ -87,8 +81,7 @@ public class ObjectInstanceController {
 	@PermissionDependencies({ "object:type:read" })
 	public DataResponse<ObjectExplorerSchemaVO> schema(@Parameter(description = "类型标识") @PathVariable String typeId,
 			@Parameter(description = "类型版本，零为当前版本") @RequestParam(defaultValue = "0") long release) {
-		ObjectExplorerSchemaDTO objectExplorerSchema = objectExplorerService
-			.schema(currentIdentityProvider.getCurrentIdentity(), typeId, release);
+		ObjectExplorerSchemaDTO objectExplorerSchema = objectExplorerService.schema(currentIdentity(), typeId, release);
 		ObjectExplorerSchemaVO response = ObjectExplorerSchemaVO.from(objectExplorerSchema);
 		return DataResponse.success(response);
 	}
@@ -105,7 +98,7 @@ public class ObjectInstanceController {
 	@PermissionDependencies({ "object:type:read" })
 	public PageResponse<ObjectInstanceVO> query(@Parameter(description = "类型标识") @PathVariable String typeId,
 			@Valid @RequestBody ObjectQueryVO request) {
-		var result = objectExplorerService.query(currentIdentityProvider.getCurrentIdentity(), typeId, request.toDTO());
+		var result = objectExplorerService.query(currentIdentity(), typeId, request.toDTO());
 		var page = new PageRequest();
 		page.setPage(request.page());
 		page.setPageSize(request.pageSize());
@@ -123,9 +116,8 @@ public class ObjectInstanceController {
 	@PermissionDependencies({ "object:type:read" })
 	public DataResponse<List<ObjectBucketVO>> aggregate(@Parameter(description = "类型标识") @PathVariable String typeId,
 			@Valid @RequestBody ObjectAggregateVO request) {
-		var result = objectExplorerService.aggregate(currentIdentityProvider.getCurrentIdentity(), typeId,
-				request.query().toDTO(), request.dimensions(), ObjectAggregateOperator.valueOf(request.operator()),
-				request.measure());
+		var result = objectExplorerService.aggregate(currentIdentity(), typeId, request.query().toDTO(),
+				request.dimensions(), ObjectAggregateOperator.valueOf(request.operator()), request.measure());
 		return DataResponse.success(result.stream().map(ObjectBucketVO::from).toList());
 	}
 
@@ -141,8 +133,7 @@ public class ObjectInstanceController {
 	@PermissionDependencies({ "object:type:read" })
 	public DataResponse<ObjectDetailVO> detail(@Parameter(description = "类型标识") @PathVariable String typeId,
 			@Parameter(description = "实例标识") @PathVariable String id) {
-		ObjectDetailDTO objectDetail = objectExplorerService.detail(currentIdentityProvider.getCurrentIdentity(),
-				typeId, id);
+		ObjectDetailDTO objectDetail = objectExplorerService.detail(currentIdentity(), typeId, id);
 		ObjectDetailVO response = ObjectDetailVO.from(objectDetail);
 		return DataResponse.success(response);
 	}

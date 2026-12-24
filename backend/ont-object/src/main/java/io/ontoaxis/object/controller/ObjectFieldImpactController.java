@@ -1,10 +1,10 @@
 package io.ontoaxis.object.controller;
 
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.service.impl.ObjectLineageProvider;
 import io.ontoaxis.object.vo.ObjectFieldImpactVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.ListResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -23,20 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/type")
 @Tag(name = "objectType", description = "对象类型和逻辑数据集映射")
-public class ObjectFieldImpactController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ObjectFieldImpactController extends AbstractApiController {
 
 	private final ObjectLineageProvider objectLineageProvider;
 
 	/**
 	 * 使用当前会话身份查询已授权的类型映射。
-	 * @param currentIdentityProvider 可信身份来源
 	 * @param objectLineageProvider 对象类型的可见依赖
 	 */
-	public ObjectFieldImpactController(CurrentIdentityProvider currentIdentityProvider,
-			ObjectLineageProvider objectLineageProvider) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ObjectFieldImpactController(ObjectLineageProvider objectLineageProvider) {
 		this.objectLineageProvider = objectLineageProvider;
 	}
 
@@ -54,8 +49,7 @@ public class ObjectFieldImpactController {
 	public ListResponse<ObjectFieldImpactVO> fieldImpact(
 			@Parameter(description = "数据集标识") @RequestParam String datasetId,
 			@Parameter(description = "固定发布版本") @RequestParam long revision) {
-		return ListResponse.success(this.objectLineageProvider
-			.fieldImpacts(this.currentIdentityProvider.getCurrentIdentity(), datasetId, revision)
+		return ListResponse.success(this.objectLineageProvider.fieldImpacts(currentIdentity(), datasetId, revision)
 			.stream()
 			.map(ObjectFieldImpactVO::from)
 			.toList());

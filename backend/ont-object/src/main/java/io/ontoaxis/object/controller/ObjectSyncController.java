@@ -4,13 +4,13 @@ import jakarta.validation.Valid;
 
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.ObjectSyncRunDTO;
 import io.ontoaxis.object.service.impl.ObjectSyncService;
 import io.ontoaxis.object.vo.ObjectSyncRequestVO;
 import io.ontoaxis.object.vo.ObjectSyncRunVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,19 +34,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/sync/{typeId}")
 @Tag(name = "objectSync", description = "对象实例同步")
-public class ObjectSyncController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ObjectSyncController extends AbstractApiController {
 
 	private final ObjectSyncService objectSyncService;
 
 	/**
 	 * 从受信会话解析负责人。
-	 * @param currentIdentityProvider 当前会话身份来源
 	 * @param objectSyncService 同步业务入口
 	 */
-	public ObjectSyncController(CurrentIdentityProvider currentIdentityProvider, ObjectSyncService objectSyncService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ObjectSyncController(ObjectSyncService objectSyncService) {
 		this.objectSyncService = objectSyncService;
 	}
 
@@ -62,8 +58,8 @@ public class ObjectSyncController {
 	@PermissionDependencies({ "object:type:read" })
 	public PageResponse<ObjectSyncRunVO> list(@Parameter(description = "对象类型标识") @PathVariable String typeId,
 			@Valid @ModelAttribute PageRequest page) {
-		AccessPage<ObjectSyncRunDTO> result = this.objectSyncService
-			.list(this.currentIdentityProvider.getCurrentIdentity(), typeId, page.getPage(), page.getPageSize());
+		AccessPage<ObjectSyncRunDTO> result = this.objectSyncService.list(currentIdentity(), typeId, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(result.items().stream().map(ObjectSyncRunVO::from).toList(), result.total(), page);
 	}
 
@@ -81,9 +77,8 @@ public class ObjectSyncController {
 			"dataconnection:data-source:execute" })
 	public DataResponse<ObjectSyncRunVO> syncObjects(@Parameter(description = "对象类型标识") @PathVariable String typeId,
 			@Valid @RequestBody ObjectSyncRequestVO body) {
-		ObjectSyncRunDTO objectSyncRunResult = this.objectSyncService.syncObjects(
-				this.currentIdentityProvider.getCurrentIdentity(), typeId, body.release(), body.runId(), body.preview(),
-				body.retryOf(), body.cursorField());
+		ObjectSyncRunDTO objectSyncRunResult = this.objectSyncService.syncObjects(currentIdentity(), typeId,
+				body.release(), body.runId(), body.preview(), body.retryOf(), body.cursorField());
 		ObjectSyncRunVO response = ObjectSyncRunVO.from(objectSyncRunResult);
 		return DataResponse.success(response);
 	}
@@ -102,8 +97,7 @@ public class ObjectSyncController {
 			"dataconnection:data-source:execute" })
 	public DataResponse<ObjectSyncRunVO> cancel(@Parameter(description = "对象类型标识") @PathVariable String typeId,
 			@Parameter(description = "同步运行标识") @PathVariable String runId) {
-		ObjectSyncRunDTO objectSyncRun = this.objectSyncService
-			.cancel(this.currentIdentityProvider.getCurrentIdentity(), typeId, runId);
+		ObjectSyncRunDTO objectSyncRun = this.objectSyncService.cancel(currentIdentity(), typeId, runId);
 		ObjectSyncRunVO response = ObjectSyncRunVO.from(objectSyncRun);
 		return DataResponse.success(response);
 	}

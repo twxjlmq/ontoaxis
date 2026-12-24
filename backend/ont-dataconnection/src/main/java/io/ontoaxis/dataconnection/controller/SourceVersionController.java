@@ -2,7 +2,6 @@ package io.ontoaxis.dataconnection.controller;
 
 import jakarta.validation.Valid;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataconnection.dto.OnlineDocumentContentDTO;
 import io.ontoaxis.dataconnection.dto.SourceVersionDTO;
@@ -10,6 +9,7 @@ import io.ontoaxis.dataconnection.service.impl.SourceVersionService;
 import io.ontoaxis.dataconnection.vo.OnlineDocumentContentVO;
 import io.ontoaxis.dataconnection.vo.RestoreSourceVersionVO;
 import io.ontoaxis.dataconnection.vo.SourceVersionVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,19 +33,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "sourceVersion", description = "来源内容版本")
 @RequestMapping("/api/dataconnection/data-source/{sourceId}/versions")
-public class SourceVersionController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class SourceVersionController extends AbstractApiController {
 
 	private final SourceVersionService sourceVersionService;
 
 	/**
-	 * @param currentIdentityProvider 登录身份
 	 * @param sourceVersionService 内容版本管理
 	 */
-	public SourceVersionController(CurrentIdentityProvider currentIdentityProvider,
-			SourceVersionService sourceVersionService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public SourceVersionController(SourceVersionService sourceVersionService) {
 		this.sourceVersionService = sourceVersionService;
 	}
 
@@ -66,8 +61,8 @@ public class SourceVersionController {
 			@Parameter(description = "接口配置版本") @RequestParam(defaultValue = "0") long endpointVersion,
 			@Valid @ModelAttribute PageRequest page) {
 		PageRequest.validateSearch("", page.getPage(), page.getPageSize());
-		var result = sourceVersionService.list(currentIdentityProvider.getCurrentIdentity(), sourceId, sourceVersion,
-				endpointId, endpointVersion, page.getPage(), page.getPageSize());
+		var result = sourceVersionService.list(currentIdentity(), sourceId, sourceVersion, endpointId, endpointVersion,
+				page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(SourceVersionVO::fromDTO).toList(), result.total(),
 				page);
 	}
@@ -88,9 +83,8 @@ public class SourceVersionController {
 			@Parameter(description = "接口标识") @RequestParam(required = false) String endpointId,
 			@Parameter(description = "接口配置版本") @RequestParam(defaultValue = "0") long endpointVersion,
 			@Parameter(description = "内容版本标识") @PathVariable String versionId) {
-		OnlineDocumentContentDTO onlineDocumentContent = sourceVersionService.detail(
-				currentIdentityProvider.getCurrentIdentity(), sourceId, sourceVersion, endpointId, endpointVersion,
-				versionId);
+		OnlineDocumentContentDTO onlineDocumentContent = sourceVersionService.detail(currentIdentity(), sourceId,
+				sourceVersion, endpointId, endpointVersion, versionId);
 		OnlineDocumentContentVO response = OnlineDocumentContentVO.fromDTO(onlineDocumentContent);
 		return DataResponse.success(response);
 	}
@@ -107,9 +101,8 @@ public class SourceVersionController {
 	public DataResponse<SourceVersionVO> restore(@Parameter(description = "来源标识") @PathVariable String sourceId,
 			@Parameter(description = "内容版本标识") @PathVariable String versionId,
 			@Valid @RequestBody RestoreSourceVersionVO body) {
-		SourceVersionDTO sourceVersionResult = sourceVersionService.restore(
-				currentIdentityProvider.getCurrentIdentity(), sourceId, body.sourceVersion(), body.endpointId(),
-				body.endpointVersion(), versionId, body.currentId());
+		SourceVersionDTO sourceVersionResult = sourceVersionService.restore(currentIdentity(), sourceId,
+				body.sourceVersion(), body.endpointId(), body.endpointVersion(), versionId, body.currentId());
 		SourceVersionVO response = SourceVersionVO.fromDTO(sourceVersionResult);
 		return DataResponse.success(response);
 	}

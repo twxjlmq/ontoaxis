@@ -2,8 +2,8 @@ package io.ontoaxis.basic.controller;
 
 import io.ontoaxis.basic.vo.TaskVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.dto.TaskDTO;
 import io.ontoaxis.web.service.TaskManagementService;
 import io.ontoaxis.web.task.TaskState;
@@ -28,15 +28,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "task", description = "任务管理")
 @RequestMapping("/api/system/task")
-public class TaskController {
+public class TaskController extends AbstractApiController {
 
 	private final TaskManagementService tasks;
 
-	private final CurrentIdentityProvider identities;
-
-	public TaskController(TaskManagementService tasks, CurrentIdentityProvider identities) {
+	public TaskController(TaskManagementService tasks) {
 		this.tasks = tasks;
-		this.identities = identities;
 	}
 
 	/** 查看本人任务。 */
@@ -45,7 +42,7 @@ public class TaskController {
 	@RequiresPermission(value = "system:task:read", label = "查看任务")
 	public PageResponse<TaskVO> list(@Parameter(description = "任务状态") @RequestParam(required = false) TaskState state,
 			@Valid @ModelAttribute PageRequest page) {
-		var data = this.tasks.list(this.identities.getCurrentIdentity(), state, page.getPage(), page.getPageSize());
+		var data = this.tasks.list(currentIdentity(), state, page.getPage(), page.getPageSize());
 		return PageResponse.success(data.items().stream().map(TaskVO::fromDTO).toList(), data.total(), page);
 	}
 
@@ -54,7 +51,7 @@ public class TaskController {
 	@Operation(operationId = "taskDetail", summary = "查看本人任务详情")
 	@RequiresPermission(value = "system:task:read", label = "查看任务")
 	public DataResponse<TaskVO> detail(@Parameter(description = "任务标识") @PathVariable String id) {
-		TaskDTO taskResult = this.tasks.detail(this.identities.getCurrentIdentity(), id);
+		TaskDTO taskResult = this.tasks.detail(currentIdentity(), id);
 		TaskVO response = TaskVO.fromDTO(taskResult);
 		return DataResponse.success(response);
 	}
@@ -64,8 +61,7 @@ public class TaskController {
 	@Operation(operationId = "taskDirectoryCheck", summary = "检查本人目录连接")
 	@RequiresPermission(value = "system:task:create", label = "检查目录连接")
 	public DataResponse<TaskVO> check(@RequestBody @Valid TaskSubmissionVO request) {
-		TaskDTO taskResult = this.tasks.submit(this.identities.getCurrentIdentity(), "access.directory-check",
-				request.requestKey());
+		TaskDTO taskResult = this.tasks.submit(currentIdentity(), "access.directory-check", request.requestKey());
 		TaskVO response = TaskVO.fromDTO(taskResult);
 		return DataResponse.success(response);
 	}
@@ -76,7 +72,7 @@ public class TaskController {
 	@RequiresPermission(value = "system:task:update", label = "重试或终止任务")
 	public DataResponse<TaskVO> retry(@Parameter(description = "任务标识") @PathVariable String id,
 			@Valid @RequestBody TaskVersionVO request) {
-		TaskDTO taskResult = this.tasks.change(this.identities.getCurrentIdentity(), id, request.version(), true);
+		TaskDTO taskResult = this.tasks.change(currentIdentity(), id, request.version(), true);
 		TaskVO response = TaskVO.fromDTO(taskResult);
 		return DataResponse.success(response);
 	}
@@ -87,7 +83,7 @@ public class TaskController {
 	@RequiresPermission(value = "system:task:update", label = "重试或终止任务")
 	public DataResponse<TaskVO> cancel(@Parameter(description = "任务标识") @PathVariable String id,
 			@Valid @RequestBody TaskVersionVO request) {
-		TaskDTO taskResult = this.tasks.change(this.identities.getCurrentIdentity(), id, request.version(), false);
+		TaskDTO taskResult = this.tasks.change(currentIdentity(), id, request.version(), false);
 		TaskVO response = TaskVO.fromDTO(taskResult);
 		return DataResponse.success(response);
 	}

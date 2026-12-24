@@ -18,11 +18,11 @@ import io.ontoaxis.aip.vo.EvalSuiteSaveVO;
 import io.ontoaxis.aip.vo.EvalSuiteSummaryVO;
 import io.ontoaxis.aip.vo.EvalSuiteVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.logic.dto.LogicDefinitionDTO;
 import io.ontoaxis.logic.vo.LogicDefinitionVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,9 +47,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/evals/suites")
 @Tag(name = "EvalSuite", description = "多目标评估套件")
-public class EvalSuiteController {
-
-	private final CurrentIdentityProvider identity;
+public class EvalSuiteController extends AbstractApiController {
 
 	private final EvalSuiteStorageService storage;
 
@@ -60,17 +58,14 @@ public class EvalSuiteController {
 	private final EvalFunctionSuggestionService evalFunctionSuggestionService;
 
 	/**
-	 * @param identity 当前身份
 	 * @param storage 套件目录及历史
 	 * @param service 套件校验及执行
 	 * @param evalSuggestionService 生成待审核建议
 	 * @param evalFunctionSuggestionService 生成受限的自定义函数定义
 	 */
-	public EvalSuiteController(CurrentIdentityProvider identity, EvalSuiteStorageService storage,
-			EvalSuiteService service, EvalSuggestionService evalSuggestionService,
-			EvalFunctionSuggestionService evalFunctionSuggestionService) {
+	public EvalSuiteController(EvalSuiteStorageService storage, EvalSuiteService service,
+			EvalSuggestionService evalSuggestionService, EvalFunctionSuggestionService evalFunctionSuggestionService) {
 		this.evalFunctionSuggestionService = evalFunctionSuggestionService;
-		this.identity = identity;
 		this.storage = storage;
 		this.service = service;
 		this.evalSuggestionService = evalSuggestionService;
@@ -85,9 +80,8 @@ public class EvalSuiteController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	@PermissionDependencies({ "system:llm-provider:execute", "logic:function:read", "logic:function:create" })
 	public DataResponse<LogicDefinitionVO> suggestFunction(@Valid @RequestBody EvalFunctionRequestVO body) {
-		LogicDefinitionDTO logicDefinition = this.evalFunctionSuggestionService.suggest(
-				this.identity.getCurrentIdentity(), body.model().toDTO(), body.instructions(), body.inputType(),
-				body.outputType(), body.confirmed());
+		LogicDefinitionDTO logicDefinition = this.evalFunctionSuggestionService.suggest(currentIdentity(),
+				body.model().toDTO(), body.instructions(), body.inputType(), body.outputType(), body.confirmed());
 		LogicDefinitionVO response = LogicDefinitionVO.from(logicDefinition);
 		return DataResponse.success(response);
 	}
@@ -105,9 +99,8 @@ public class EvalSuiteController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	@PermissionDependencies("system:llm-provider:execute")
 	public DataResponse<EvalSuggestionsVO> suggest(@Valid @RequestBody EvalSuggestionRequestVO body) {
-		var result = this.evalSuggestionService.suggest(this.identity.getCurrentIdentity(), body.model().toDTO(),
-				body.columns(), body.expectedColumns(), body.instructions(), body.caseCount(), body.metricCount(),
-				body.confirmed());
+		var result = this.evalSuggestionService.suggest(currentIdentity(), body.model().toDTO(), body.columns(),
+				body.expectedColumns(), body.instructions(), body.caseCount(), body.metricCount(), body.confirmed());
 		return DataResponse.success(new EvalSuggestionsVO(result.cases(), result.metrics()));
 	}
 
@@ -122,7 +115,7 @@ public class EvalSuiteController {
 	public PageResponse<EvalSuiteSummaryVO> list(
 			@Parameter(description = "名称关键字") @RequestParam(defaultValue = "") String keyword,
 			@Valid @ModelAttribute PageRequest page) {
-		var actor = this.identity.getCurrentIdentity();
+		var actor = currentIdentity();
 		var rows = this.storage.list(actor, keyword, page.getPage(), page.getPageSize());
 		return PageResponse.success(rows.items()
 			.stream()
@@ -139,7 +132,7 @@ public class EvalSuiteController {
 	@Operation(operationId = "aipEvalSuiteDetail", summary = "查看评估套件")
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public DataResponse<EvalSuiteVO> detail(@Parameter(description = "套件标识") @PathVariable String id) {
-		var actor = this.identity.getCurrentIdentity();
+		var actor = currentIdentity();
 		return response(this.storage.loadEvaluationSuite(actor, id));
 	}
 
@@ -151,7 +144,7 @@ public class EvalSuiteController {
 	@Operation(operationId = "aipEvalSuiteCreate", summary = "创建评估套件")
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public DataResponse<EvalSuiteVO> create(@Valid @RequestBody EvalSuiteSaveVO body) {
-		var actor = this.identity.getCurrentIdentity();
+		var actor = currentIdentity();
 		return response(this.service.save(actor, null, body.version(), body.definition().toDTO()));
 	}
 
@@ -165,7 +158,7 @@ public class EvalSuiteController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public DataResponse<EvalSuiteVO> update(@Parameter(description = "套件标识") @PathVariable String id,
 			@Valid @RequestBody EvalSuiteSaveVO body) {
-		var actor = this.identity.getCurrentIdentity();
+		var actor = currentIdentity();
 		return response(this.service.save(actor, id, body.version(), body.definition().toDTO()));
 	}
 
@@ -179,7 +172,7 @@ public class EvalSuiteController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public DataResponse<Boolean> delete(@Parameter(description = "套件标识") @PathVariable String id,
 			@Valid @RequestBody EvalSuiteDeleteVO body) {
-		var actor = this.identity.getCurrentIdentity();
+		var actor = currentIdentity();
 		this.storage.delete(actor, id, body.version());
 		return DataResponse.success(true);
 	}
@@ -194,7 +187,7 @@ public class EvalSuiteController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public DataResponse<EvalSuiteExecutionVO> runEvaluationSuite(
 			@Parameter(description = "套件标识") @PathVariable String id, @Valid @RequestBody EvalSuiteRunVO body) {
-		var actor = this.identity.getCurrentIdentity();
+		var actor = currentIdentity();
 		EvalSuiteRunDTO evalSuiteRun = this.service.runEvaluationSuite(actor, id, body.version(), body.confirmed(),
 				body.graderConfirmed(), body.caseNumber(), body.iterations(), body.targets());
 		EvalSuiteExecutionVO response = EvalSuiteExecutionVO.from(evalSuiteRun);
@@ -213,7 +206,7 @@ public class EvalSuiteController {
 	public PageResponse<EvalSuiteExecutionVO> history(@Parameter(description = "套件标识") @PathVariable String id,
 			@Parameter(description = "特定运行标识") @RequestParam(defaultValue = "") String runId,
 			@Valid @ModelAttribute PageRequest page) {
-		var actor = this.identity.getCurrentIdentity();
+		var actor = currentIdentity();
 		var rows = this.storage.history(actor, id, page.getPage(), page.getPageSize(), runId);
 		return PageResponse.success(rows.items().stream().map(EvalSuiteExecutionVO::from).toList(), rows.total(), page);
 	}

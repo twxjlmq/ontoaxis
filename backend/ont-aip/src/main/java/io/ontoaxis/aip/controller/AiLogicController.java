@@ -10,9 +10,9 @@ import io.ontoaxis.aip.vo.AiLogicDetailVO;
 import io.ontoaxis.aip.vo.AiLogicSummaryVO;
 import io.ontoaxis.aip.vo.AiLogicVersionVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -38,18 +38,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/logic")
 @Tag(name = "AiLogic", description = "AIP Logic")
-public class AiLogicController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class AiLogicController extends AbstractApiController {
 
 	private final AiLogicService aiLogicService;
 
 	/**
-	 * @param currentIdentityProvider 当前可信身份
 	 * @param aiLogicService AI 函数管理
 	 */
-	public AiLogicController(CurrentIdentityProvider currentIdentityProvider, AiLogicService aiLogicService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public AiLogicController(AiLogicService aiLogicService) {
 		this.aiLogicService = aiLogicService;
 	}
 
@@ -66,7 +62,7 @@ public class AiLogicController {
 			@Parameter(description = "搜索关键字") @RequestParam(defaultValue = "") String keyword,
 			@Parameter(description = "仅查询发布版") @RequestParam(defaultValue = "false") boolean publishedOnly,
 			@Valid @ModelAttribute PageRequest page) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		var result = this.aiLogicService.list(actor, keyword, page.getPage(), page.getPageSize(), publishedOnly);
 		return PageResponse.success(result.items().stream().map(AiLogicSummaryVO::from).toList(), result.total(), page);
 	}
@@ -83,7 +79,7 @@ public class AiLogicController {
 	public PageResponse<AiLogicSummaryVO> versions(@Parameter(description = "AI 函数标识") @PathVariable String id,
 			@Parameter(description = "仅查询发布版") @RequestParam(defaultValue = "false") boolean publishedOnly,
 			@Valid @ModelAttribute PageRequest page) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		var result = this.aiLogicService.versions(actor, id, page.getPage(), page.getPageSize(), publishedOnly);
 		return PageResponse.success(result.items().stream().map(AiLogicSummaryVO::from).toList(), result.total(), page);
 	}
@@ -98,7 +94,7 @@ public class AiLogicController {
 	@RequiresPermission(value = "aip:logic:read", label = "查看 AI 函数")
 	public DataResponse<AiLogicDetailVO> detail(@Parameter(description = "AI 函数标识") @PathVariable String id,
 			@Parameter(description = "修订版本，未指定传零") @RequestParam(defaultValue = "0") long version) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		AiLogicDetailDTO aiLogicDetail = this.aiLogicService.detail(actor, id, version);
 		AiLogicDetailVO response = AiLogicDetailVO.from(aiLogicDetail);
 		return DataResponse.success(response);
@@ -113,7 +109,7 @@ public class AiLogicController {
 	@RequiresPermission(value = "aip:logic:create", label = "新建 AI 函数")
 	@PermissionDependencies({ "aip:logic:read" })
 	public DataResponse<AiLogicDetailVO> create(@Valid @RequestBody AiLogicCreateVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		AiLogicDetailDTO aiLogicDetail = this.aiLogicService.save(actor, null, 0, body.definition().toDTO(),
 				body.note());
 		AiLogicDetailVO response = AiLogicDetailVO.from(aiLogicDetail);
@@ -131,7 +127,7 @@ public class AiLogicController {
 	@PermissionDependencies({ "aip:logic:read" })
 	public DataResponse<AiLogicDetailVO> update(@Parameter(description = "AI 函数标识") @PathVariable String id,
 			@Valid @RequestBody AiLogicUpdateVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		AiLogicDetailDTO aiLogicDetail = this.aiLogicService.save(actor, id, body.version(), body.definition().toDTO(),
 				body.note());
 		AiLogicDetailVO response = AiLogicDetailVO.from(aiLogicDetail);
@@ -149,7 +145,7 @@ public class AiLogicController {
 	@PermissionDependencies({ "aip:logic:read" })
 	public DataResponse<AiLogicDetailVO> publish(@Parameter(description = "AI 函数标识") @PathVariable String id,
 			@Valid @RequestBody AiLogicVersionVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		AiLogicDetailDTO aiLogicDetail = this.aiLogicService.publish(actor, id, body.version());
 		AiLogicDetailVO response = AiLogicDetailVO.from(aiLogicDetail);
 		return DataResponse.success(response);
@@ -166,7 +162,7 @@ public class AiLogicController {
 	@PermissionDependencies({ "aip:logic:read" })
 	public BaseResponse delete(@Parameter(description = "AI 函数标识") @PathVariable String id,
 			@Valid @RequestBody AiLogicVersionVO body) {
-		var actor = this.currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		this.aiLogicService.delete(actor, id, body.version());
 		return BaseResponse.success();
 	}

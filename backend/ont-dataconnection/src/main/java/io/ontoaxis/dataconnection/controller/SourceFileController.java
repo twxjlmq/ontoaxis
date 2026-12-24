@@ -7,7 +7,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataconnection.config.SourceFilePolicy;
 import io.ontoaxis.dataconnection.service.impl.SourceFileMetadataService;
@@ -19,6 +18,7 @@ import io.ontoaxis.dataconnection.vo.RenameSourceFileVO;
 import io.ontoaxis.dataconnection.vo.SourceFileQuotaVO;
 import io.ontoaxis.dataconnection.vo.SourceFileVO;
 import io.ontoaxis.dataconnection.vo.SourceFileVersionVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -49,9 +49,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "sourceFile", description = "文件管理")
 @RequestMapping("/api/dataconnection/file")
-public class SourceFileController {
-
-	private final CurrentIdentityProvider identities;
+public class SourceFileController extends AbstractApiController {
 
 	private final SourceFilePolicy policy;
 
@@ -59,9 +57,7 @@ public class SourceFileController {
 
 	private final SourceFileService files;
 
-	public SourceFileController(CurrentIdentityProvider identities, SourceFilePolicy policy,
-			SourceFileMetadataService metadata, SourceFileService files) {
-		this.identities = identities;
+	public SourceFileController(SourceFilePolicy policy, SourceFileMetadataService metadata, SourceFileService files) {
 		this.policy = policy;
 		this.metadata = metadata;
 		this.files = files;
@@ -78,8 +74,8 @@ public class SourceFileController {
 			@Parameter(description = "仅列出可读取的 PDF 原件") @RequestParam(defaultValue = "false") boolean pdfOnly,
 			@Valid @ModelAttribute PageRequest page) {
 		PageRequest.validateSearch(query, page.getPage(), page.getPageSize());
-		var data = this.metadata.list(this.identities.getCurrentIdentity(), query, folderId, allFolders, pdfOnly,
-				page.getPage(), page.getPageSize());
+		var data = this.metadata.list(currentIdentity(), query, folderId, allFolders, pdfOnly, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(data.items().stream().map(SourceFileVO::fromDTO).toList(), data.total(), page);
 	}
 
@@ -89,7 +85,7 @@ public class SourceFileController {
 	@RequiresPermission(value = "dataconnection:file:read", label = "查看接入文件")
 	public DataResponse<SourceFileQuotaVO> quota() {
 		return DataResponse.success(new SourceFileQuotaVO(this.policy.available(), this.policy.limit(),
-				this.policy.quota(), this.metadata.occupied(this.identities.getCurrentIdentity())));
+				this.policy.quota(), this.metadata.occupied(currentIdentity())));
 	}
 
 	/** 流式接收有明确长度的原件，避免未授权请求进入 multipart 临时区。 */
@@ -104,8 +100,8 @@ public class SourceFileController {
 			@Parameter(description = "使用已有文档来源的默认目录") @RequestParam(required = false) String documentSourceId,
 			@Parameter(description = "新建文档来源时的同名默认目录") @RequestParam(required = false) String documentSourceName,
 			HttpServletRequest request) throws IOException {
-		var data = this.files.upload(this.identities.getCurrentIdentity(), name, folderId,
-				request.getContentLengthLong(), request.getInputStream(), documentSourceId, documentSourceName);
+		var data = this.files.upload(currentIdentity(), name, folderId, request.getContentLengthLong(),
+				request.getInputStream(), documentSourceId, documentSourceName);
 		return DataResponse.success(SourceFileVO.fromDTO(data));
 	}
 
@@ -118,7 +114,7 @@ public class SourceFileController {
 	@RequiresPermission(value = "dataconnection:file:export", label = "下载接入文件")
 	public void download(@Parameter(description = "文件标识") @PathVariable String id, HttpServletResponse response)
 			throws IOException {
-		try (var stream = this.files.download(this.identities.getCurrentIdentity(), id)) {
+		try (var stream = this.files.download(currentIdentity(), id)) {
 			response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
 			response.setHeader("Content-Disposition", "attachment; filename=source");
 			response.setHeader("X-Content-Type-Options", "nosniff");
@@ -133,7 +129,7 @@ public class SourceFileController {
 	@RequiresPermission(value = "dataconnection:file:delete", label = "删除文件或空目录")
 	public BaseResponse delete(@Parameter(description = "文件标识") @PathVariable String id,
 			@Valid @RequestBody DeleteSourceFileVO body) {
-		this.files.delete(this.identities.getCurrentIdentity(), id, body.version());
+		this.files.delete(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 
@@ -143,7 +139,7 @@ public class SourceFileController {
 	@RequiresPermission(value = "dataconnection:file:update", label = "重命名或移动文件及目录")
 	public BaseResponse rename(@Parameter(description = "文件标识") @PathVariable String id,
 			@Valid @RequestBody RenameSourceFileVO body) {
-		this.metadata.rename(this.identities.getCurrentIdentity(), id, body.version(), body.name());
+		this.metadata.rename(currentIdentity(), id, body.version(), body.name());
 		return BaseResponse.success();
 	}
 
@@ -152,8 +148,8 @@ public class SourceFileController {
 	@Operation(operationId = "sourceFileMove", summary = "移动文件")
 	@RequiresPermission(value = "dataconnection:file:update", label = "重命名或移动文件及目录")
 	public BaseResponse move(@Valid @RequestBody MoveSourceFilesVO body) {
-		this.metadata.move(this.identities.getCurrentIdentity(),
-				body.files().stream().map(SourceFileVersionVO::toDTO).toList(), body.folderId());
+		this.metadata.move(currentIdentity(), body.files().stream().map(SourceFileVersionVO::toDTO).toList(),
+				body.folderId());
 		return BaseResponse.success();
 	}
 
@@ -162,8 +158,7 @@ public class SourceFileController {
 	@Operation(operationId = "sourceFileBatchDelete", summary = "批量删除未绑定文件")
 	@RequiresPermission(value = "dataconnection:file:delete", label = "删除文件或空目录")
 	public BaseResponse deleteBatch(@Valid @RequestBody DeleteSourceFilesVO body) {
-		this.files.deleteBatch(this.identities.getCurrentIdentity(),
-				body.files().stream().map(SourceFileVersionVO::toDTO).toList());
+		this.files.deleteBatch(currentIdentity(), body.files().stream().map(SourceFileVersionVO::toDTO).toList());
 		return BaseResponse.success();
 	}
 

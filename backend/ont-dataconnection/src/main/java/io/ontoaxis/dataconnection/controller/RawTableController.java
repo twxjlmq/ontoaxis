@@ -1,7 +1,6 @@
 package io.ontoaxis.dataconnection.controller;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataconnection.dto.RawTableDTO;
 import io.ontoaxis.dataconnection.service.impl.RawTableService;
@@ -10,6 +9,7 @@ import io.ontoaxis.dataconnection.vo.DeleteRawTableVO;
 import io.ontoaxis.dataconnection.vo.RawTablePullVO;
 import io.ontoaxis.dataconnection.vo.RawTableVO;
 import io.ontoaxis.dataconnection.vo.SourceMetadataVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.ListResponse;
@@ -37,16 +37,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "rawTable", description = "原始表管理")
 @RequestMapping("/api/dataconnection/data-source/{sourceId}/raw-tables")
-public class RawTableController {
-
-	private final CurrentIdentityProvider identities;
+public class RawTableController extends AbstractApiController {
 
 	private final RawTableService tables;
 
 	private final RawTableSyncService sync;
 
-	public RawTableController(CurrentIdentityProvider identities, RawTableService tables, RawTableSyncService sync) {
-		this.identities = identities;
+	public RawTableController(RawTableService tables, RawTableSyncService sync) {
 		this.tables = tables;
 		this.sync = sync;
 	}
@@ -59,8 +56,7 @@ public class RawTableController {
 			@Parameter(description = "库或表名") @RequestParam(defaultValue = "") String query,
 			@Valid @ModelAttribute PageRequest page) {
 		PageRequest.validateSearch(query, page.getPage(), page.getPageSize());
-		var result = this.tables.list(this.identities.getCurrentIdentity(), sourceId, query, page.getPage(),
-				page.getPageSize());
+		var result = this.tables.list(currentIdentity(), sourceId, query, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(RawTableVO::fromDTO).toList(), result.total(), page);
 	}
 
@@ -70,7 +66,7 @@ public class RawTableController {
 	@RequiresPermission(value = "dataconnection:data-source:read", label = "查看数据源")
 	public ListResponse<String> names(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "库或模式") @RequestParam String schema) {
-		return ListResponse.success(tables.names(identities.getCurrentIdentity(), sourceId, schema));
+		return ListResponse.success(tables.names(currentIdentity(), sourceId, schema));
 	}
 
 	/** 仅返回上次同步的字段结构。 */
@@ -79,7 +75,7 @@ public class RawTableController {
 	@RequiresPermission(value = "dataconnection:data-source:read", label = "查看数据源")
 	public ListResponse<SourceMetadataVO> fields(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "原始表标识") @PathVariable String id) {
-		return ListResponse.success(this.tables.fields(this.identities.getCurrentIdentity(), sourceId, id)
+		return ListResponse.success(this.tables.fields(currentIdentity(), sourceId, id)
 			.stream()
 			.map(row -> new SourceMetadataVO(row.name(), row.type()))
 			.toList());
@@ -91,7 +87,7 @@ public class RawTableController {
 	@RequiresPermission(value = "dataconnection:data-source:update", label = "修改或启停数据源")
 	public DataResponse<RawTableVO> pull(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Valid @RequestBody RawTablePullVO body) {
-		RawTableDTO rawTable = this.sync.pull(this.identities.getCurrentIdentity(), sourceId, body.toDTO());
+		RawTableDTO rawTable = this.sync.pull(currentIdentity(), sourceId, body.toDTO());
 		RawTableVO response = RawTableVO.fromDTO(rawTable);
 		return DataResponse.success(response);
 	}
@@ -102,7 +98,7 @@ public class RawTableController {
 	@RequiresPermission(value = "dataconnection:data-source:delete", label = "删除接口或原始表登记")
 	public BaseResponse delete(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "原始表标识") @PathVariable String id, @Valid @RequestBody DeleteRawTableVO body) {
-		this.tables.delete(this.identities.getCurrentIdentity(), sourceId, id, body.version());
+		this.tables.delete(currentIdentity(), sourceId, id, body.version());
 		return BaseResponse.success();
 	}
 

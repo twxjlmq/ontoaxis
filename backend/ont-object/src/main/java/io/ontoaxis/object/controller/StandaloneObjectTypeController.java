@@ -3,7 +3,6 @@ package io.ontoaxis.object.controller;
 import jakarta.validation.Valid;
 
 import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.ObjectMappingPreviewDTO;
 import io.ontoaxis.object.dto.ObjectTypeDefinitionDTO;
@@ -12,6 +11,7 @@ import io.ontoaxis.object.service.impl.ObjectTypeService;
 import io.ontoaxis.object.vo.ObjectMappingPreviewVO;
 import io.ontoaxis.object.vo.ObjectTypeDetailVO;
 import io.ontoaxis.object.vo.ObjectTypeWriteVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -32,14 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/type/standalone")
 @Tag(name = "objectType", description = "对象类型和逻辑数据集映射")
-public class StandaloneObjectTypeController {
-
-	private final CurrentIdentityProvider identities;
+public class StandaloneObjectTypeController extends AbstractApiController {
 
 	private final ObjectTypeService types;
 
-	public StandaloneObjectTypeController(CurrentIdentityProvider identities, ObjectTypeService types) {
-		this.identities = identities;
+	public StandaloneObjectTypeController(ObjectTypeService types) {
 		this.types = types;
 	}
 
@@ -56,8 +53,7 @@ public class StandaloneObjectTypeController {
 	@Operation(operationId = "standaloneTypeCreate", summary = "创建无数据来源的对象类型")
 	@RequiresPermission(value = "object:type:create", label = "创建对象类型")
 	public DataResponse<ObjectTypeDetailVO> create(@Valid @RequestBody ObjectTypeWriteVO body) {
-		ObjectTypeDetailDTO objectTypeDetail = this.types.create(this.identities.getCurrentIdentity(), body.version(),
-				unbound(body));
+		ObjectTypeDetailDTO objectTypeDetail = this.types.create(currentIdentity(), body.version(), unbound(body));
 		ObjectTypeDetailVO response = ObjectTypeDetailVO.from(objectTypeDetail);
 		return DataResponse.success(response);
 	}
@@ -68,8 +64,8 @@ public class StandaloneObjectTypeController {
 	@RequiresPermission(value = "object:type:update", label = "修改对象类型")
 	public DataResponse<ObjectTypeDetailVO> update(@Parameter(description = "对象类型标识") @PathVariable String id,
 			@Valid @RequestBody ObjectTypeWriteVO body) {
-		ObjectTypeDetailDTO objectTypeDetail = this.types.updateStandalone(this.identities.getCurrentIdentity(), id,
-				body.version(), unbound(body));
+		ObjectTypeDetailDTO objectTypeDetail = this.types.updateStandalone(currentIdentity(), id, body.version(),
+				unbound(body));
 		ObjectTypeDetailVO response = ObjectTypeDetailVO.from(objectTypeDetail);
 		return DataResponse.success(response);
 	}
@@ -79,8 +75,7 @@ public class StandaloneObjectTypeController {
 	@Operation(operationId = "standaloneTypePreview", summary = "预览无数据来源的对象类型")
 	@RequiresPermission(value = "object:type:execute", label = "预览对象映射")
 	public DataResponse<ObjectMappingPreviewVO> preview(@Valid @RequestBody ObjectTypeWriteVO body) {
-		ObjectMappingPreviewDTO objectMappingPreview = this.types.preview(this.identities.getCurrentIdentity(),
-				unbound(body));
+		ObjectMappingPreviewDTO objectMappingPreview = this.types.preview(currentIdentity(), unbound(body));
 		ObjectMappingPreviewVO response = ObjectMappingPreviewVO.from(objectMappingPreview);
 		return DataResponse.success(response);
 	}

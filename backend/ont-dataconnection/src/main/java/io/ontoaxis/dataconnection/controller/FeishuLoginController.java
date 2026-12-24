@@ -1,12 +1,12 @@
 package io.ontoaxis.dataconnection.controller;
 
 import io.ontoaxis.core.exception.BusinessException;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.core.util.SafeLogger;
 import io.ontoaxis.dataconnection.service.impl.DataSourceService;
 import io.ontoaxis.dataconnection.vo.FeishuLoginVO;
 import io.ontoaxis.dataconnection.vo.StartFeishuLoginVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -31,25 +31,20 @@ import org.springframework.web.bind.annotation.RequestBody;
 @RestController
 @RequestMapping("/api/dataconnection/data-source")
 @Tag(name = "feishuLogin", description = "飞书云文档授权")
-public class FeishuLoginController {
+public class FeishuLoginController extends AbstractApiController {
 
 	private static final SafeLogger LOG = SafeLogger.getLogger(FeishuLoginController.class);
 
 	private final FeishuLoginSession feishuLoginSession;
 
-	private final CurrentIdentityProvider currentIdentityProvider;
-
 	private final DataSourceService dataSourceService;
 
 	/**
 	 * @param feishuLoginSession 当前登录尝试的生命周期
-	 * @param currentIdentityProvider 当前身份
 	 * @param dataSourceService 归属与来源版本复核
 	 */
-	public FeishuLoginController(FeishuLoginSession feishuLoginSession, CurrentIdentityProvider currentIdentityProvider,
-			DataSourceService dataSourceService) {
+	public FeishuLoginController(FeishuLoginSession feishuLoginSession, DataSourceService dataSourceService) {
 		this.feishuLoginSession = feishuLoginSession;
-		this.currentIdentityProvider = currentIdentityProvider;
 		this.dataSourceService = dataSourceService;
 	}
 
@@ -64,8 +59,7 @@ public class FeishuLoginController {
 	public DataResponse<FeishuLoginVO> start(HttpSession session, @Valid @RequestBody StartFeishuLoginVO input) {
 		if (input.version() != 0)
 			throw new BusinessException(400, "INVALID_VERSION", "新建来源的版本必须为零");
-		FeishuLoginVO login = this.feishuLoginSession.start(this.currentIdentityProvider.getCurrentIdentity(), session,
-				null, input);
+		FeishuLoginVO login = this.feishuLoginSession.start(currentIdentity(), session, null, input);
 		return DataResponse.success(login);
 	}
 
@@ -80,7 +74,7 @@ public class FeishuLoginController {
 	@Operation(operationId = "editFeishuLogin", summary = "为在线文档重新登录飞书")
 	public DataResponse<FeishuLoginVO> edit(HttpSession session,
 			@Parameter(description = "来源标识") @PathVariable String id, @Valid @RequestBody StartFeishuLoginVO input) {
-		var actor = currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		if (!"online-document".equals(dataSourceService.resource(actor, id, input.version()).connector()))
 			throw new BusinessException(400, "INVALID_SOURCE_TYPE", "仅在线文档支持飞书授权");
 		return DataResponse.success(feishuLoginSession.start(actor, session, id, input));
@@ -96,8 +90,7 @@ public class FeishuLoginController {
 	@Operation(operationId = "feishuLoginStatus", summary = "查询飞书授权状态")
 	public DataResponse<Boolean> status(HttpSession session,
 			@Parameter(description = "当前登录标识") @RequestParam String loginId) {
-		boolean ready = this.feishuLoginSession.ready(this.currentIdentityProvider.getCurrentIdentity(), session,
-				loginId);
+		boolean ready = this.feishuLoginSession.ready(currentIdentity(), session, loginId);
 		return DataResponse.success(ready);
 	}
 
@@ -116,7 +109,7 @@ public class FeishuLoginController {
 			@Parameter(description = "授权码") @RequestParam(required = false) String code) {
 		boolean ok = false;
 		try {
-			ok = feishuLoginSession.complete(currentIdentityProvider.getCurrentIdentity(), session, state, code);
+			ok = feishuLoginSession.complete(currentIdentity(), session, state, code);
 		}
 		catch (BusinessException ex) {
 			LOG.warn("飞书回调未完成 stage=callback code={}", ex.code(), ex);

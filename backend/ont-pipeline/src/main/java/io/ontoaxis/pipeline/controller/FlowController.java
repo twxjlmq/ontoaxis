@@ -2,7 +2,6 @@ package io.ontoaxis.pipeline.controller;
 
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.pipeline.dto.FlowDetailDTO;
@@ -21,6 +20,7 @@ import io.ontoaxis.pipeline.vo.FlowPreviewVO;
 import io.ontoaxis.pipeline.vo.FlowSummaryVO;
 import io.ontoaxis.pipeline.vo.FlowVersionVO;
 import io.ontoaxis.pipeline.vo.SaveFlowVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.ListResponse;
@@ -48,22 +48,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/pipeline/flow")
 @Tag(name = "pipelineFlow", description = "数据管道清洗")
-public class FlowController {
+public class FlowController extends AbstractApiController {
 
 	private static final String READ = "dataconnection:data-source:read";
 
 	private static final String EXECUTE = "dataconnection:data-source:execute";
-
-	private final CurrentIdentityProvider currentIdentityProvider;
 
 	private final FlowCatalogService flowCatalogService;
 
 	private final DefaultPipelineService pipelineService;
 
 	/** 以当前认证身份绑定管道负责人。 */
-	public FlowController(CurrentIdentityProvider currentIdentityProvider, FlowCatalogService flowCatalogService,
-			DefaultPipelineService pipelineService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public FlowController(FlowCatalogService flowCatalogService, DefaultPipelineService pipelineService) {
 		this.flowCatalogService = flowCatalogService;
 		this.pipelineService = pipelineService;
 	}
@@ -75,8 +71,8 @@ public class FlowController {
 	public PageResponse<FlowSummaryVO> list(
 			@Parameter(description = "名称或说明关键字") @RequestParam(defaultValue = "") String query,
 			@Valid @ModelAttribute PageRequest page) {
-		AccessPage<FlowSummaryDTO> result = this.flowCatalogService
-			.list(this.currentIdentityProvider.getCurrentIdentity(), query, page.getPage(), page.getPageSize());
+		AccessPage<FlowSummaryDTO> result = this.flowCatalogService.list(currentIdentity(), query, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(result.items().stream().map(FlowSummaryVO::fromDTO).toList(), result.total(), page);
 	}
 
@@ -86,8 +82,7 @@ public class FlowController {
 	@RequiresPermission(value = "pipeline:flow:read", label = "查看数据管道")
 	public DataResponse<FlowDetailVO> detail(@Parameter(description = "管道标识") @PathVariable String id,
 			@Parameter(description = "历史部署版本") @RequestParam(required = false) Long release) {
-		FlowDetailDTO flowDetail = this.flowCatalogService.detail(this.currentIdentityProvider.getCurrentIdentity(), id,
-				release);
+		FlowDetailDTO flowDetail = this.flowCatalogService.detail(currentIdentity(), id, release);
 		FlowDetailVO response = FlowDetailVO.fromDTO(flowDetail);
 		return DataResponse.success(response);
 	}
@@ -97,8 +92,7 @@ public class FlowController {
 	@Operation(operationId = "pipelineFlowCreate", summary = "创建管道")
 	@RequiresPermission(value = "pipeline:flow:create", label = "创建数据管道")
 	public DataResponse<FlowDetailVO> create(@Valid @RequestBody SaveFlowVO body) {
-		FlowDetailDTO flowDetail = this.flowCatalogService.save(this.currentIdentityProvider.getCurrentIdentity(), null,
-				body.toDTO());
+		FlowDetailDTO flowDetail = this.flowCatalogService.save(currentIdentity(), null, body.toDTO());
 		FlowDetailVO response = FlowDetailVO.fromDTO(flowDetail);
 		return DataResponse.success(response);
 	}
@@ -109,8 +103,7 @@ public class FlowController {
 	@RequiresPermission(value = "pipeline:flow:update", label = "修改数据管道")
 	public DataResponse<FlowDetailVO> update(@Parameter(description = "管道标识") @PathVariable String id,
 			@Valid @RequestBody SaveFlowVO body) {
-		FlowDetailDTO flowDetail = this.flowCatalogService.save(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.toDTO());
+		FlowDetailDTO flowDetail = this.flowCatalogService.save(currentIdentity(), id, body.toDTO());
 		FlowDetailVO response = FlowDetailVO.fromDTO(flowDetail);
 		return DataResponse.success(response);
 	}
@@ -134,7 +127,7 @@ public class FlowController {
 	}
 
 	private DataResponse<FlowPreviewVO> preview(FlowPreviewRequestVO body, boolean execute) {
-		FlowPreviewDTO flowPreview = this.pipelineService.preview(this.currentIdentityProvider.getCurrentIdentity(),
+		FlowPreviewDTO flowPreview = this.pipelineService.preview(currentIdentity(),
 				body.nodes().stream().map(FlowNodeVO::toDTO).toList(), body.nodeId(), execute);
 		FlowPreviewVO response = FlowPreviewVO.fromDTO(flowPreview);
 		return DataResponse.success(response);
@@ -153,8 +146,7 @@ public class FlowController {
 	public DataResponse<FlowPreviewVO> previewRelease(@Parameter(description = "管道标识") @PathVariable String id,
 			@Parameter(description = "已部署版本") @RequestParam long release,
 			@Parameter(description = "输出节点标识") @RequestParam String outputId) {
-		FlowPreviewDTO flowPreview = this.pipelineService
-			.previewPublished(this.currentIdentityProvider.getCurrentIdentity(), id, release, outputId);
+		FlowPreviewDTO flowPreview = this.pipelineService.previewPublished(currentIdentity(), id, release, outputId);
 		FlowPreviewVO response = FlowPreviewVO.fromDTO(flowPreview);
 		return DataResponse.success(response);
 	}
@@ -171,8 +163,7 @@ public class FlowController {
 	@PermissionDependencies({ READ, "pipeline:flow:read" })
 	public ListResponse<FlowOutputVO> validateDeployment(@Parameter(description = "管道标识") @PathVariable String id,
 			@Valid @RequestBody FlowVersionVO body) {
-		var deployment = this.pipelineService.prepare(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.version());
+		var deployment = this.pipelineService.prepare(currentIdentity(), id, body.version());
 		var outputs = deployment.outputs()
 			.stream()
 			.map(item -> new FlowOutputVO(item.plan().outputId(), item.name(),
@@ -187,7 +178,7 @@ public class FlowController {
 	@RequiresPermission(value = "pipeline:flow:delete", label = "删除数据管道")
 	public BaseResponse delete(@Parameter(description = "管道标识") @PathVariable String id,
 			@Valid @RequestBody FlowVersionVO body) {
-		this.flowCatalogService.remove(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		this.flowCatalogService.remove(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 
@@ -197,8 +188,8 @@ public class FlowController {
 	@RequiresPermission(value = "pipeline:flow:read", label = "查看数据管道")
 	public PageResponse<FlowIssueVO> issues(@Parameter(description = "管道标识") @PathVariable String id,
 			@Valid @ModelAttribute PageRequest page) {
-		AccessPage<FlowIssueDTO> result = this.flowCatalogService
-			.issues(this.currentIdentityProvider.getCurrentIdentity(), id, page.getPage(), page.getPageSize());
+		AccessPage<FlowIssueDTO> result = this.flowCatalogService.issues(currentIdentity(), id, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(result.items().stream().map(FlowIssueVO::fromDTO).toList(), result.total(), page);
 	}
 

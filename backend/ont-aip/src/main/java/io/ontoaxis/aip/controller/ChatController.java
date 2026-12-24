@@ -10,9 +10,9 @@ import io.ontoaxis.aip.vo.ChatDetailVO;
 import io.ontoaxis.aip.vo.ChatSummaryVO;
 import io.ontoaxis.aip.vo.ChatVersionVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -38,18 +38,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/chat")
 @Tag(name = "Chat", description = "智能助手会话")
-public class ChatController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ChatController extends AbstractApiController {
 
 	private final ChatService chatService;
 
 	/**
-	 * @param currentIdentityProvider 当前受信主体
 	 * @param chatService 会话编排
 	 */
-	public ChatController(CurrentIdentityProvider currentIdentityProvider, ChatService chatService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ChatController(ChatService chatService) {
 		this.chatService = chatService;
 	}
 
@@ -63,8 +59,7 @@ public class ChatController {
 	@RequiresPermission(value = "aip:chat:read", label = "查看会话")
 	public PageResponse<ChatSummaryVO> list(@Parameter(description = "标题关键字") @RequestParam(defaultValue = "") String q,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.chatService.list(this.currentIdentityProvider.getCurrentIdentity(), q, page.getPage(),
-				page.getPageSize());
+		var result = this.chatService.list(currentIdentity(), q, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(ChatSummaryVO::from).toList(), result.total(), page);
 	}
 
@@ -76,7 +71,7 @@ public class ChatController {
 	@Operation(operationId = "aipChatDetail", summary = "查看会话")
 	@RequiresPermission(value = "aip:chat:read", label = "查看会话")
 	public DataResponse<ChatDetailVO> detail(@Parameter(description = "会话标识") @PathVariable String id) {
-		ChatDetailDTO chatDetail = this.chatService.detail(this.currentIdentityProvider.getCurrentIdentity(), id);
+		ChatDetailDTO chatDetail = this.chatService.detail(currentIdentity(), id);
 		ChatDetailVO response = ChatDetailVO.from(chatDetail);
 		return DataResponse.success(response);
 	}
@@ -90,8 +85,7 @@ public class ChatController {
 	@RequiresPermission(value = "aip:chat:create", label = "新建会话")
 	@PermissionDependencies({ "aip:chat:read" })
 	public DataResponse<ChatDetailVO> create(@Valid @RequestBody ChatCreateVO body) {
-		ChatDetailDTO chatDetail = this.chatService.create(this.currentIdentityProvider.getCurrentIdentity(),
-				body.title());
+		ChatDetailDTO chatDetail = this.chatService.create(currentIdentity(), body.title());
 		ChatDetailVO response = ChatDetailVO.from(chatDetail);
 		return DataResponse.success(response);
 	}
@@ -107,8 +101,7 @@ public class ChatController {
 	@PermissionDependencies({ "aip:chat:read" })
 	public DataResponse<ChatDetailVO> ask(@Parameter(description = "会话标识") @PathVariable String id,
 			@Valid @RequestBody ChatAskVO body) {
-		ChatDetailDTO chatDetail = this.chatService.ask(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.toDTO());
+		ChatDetailDTO chatDetail = this.chatService.ask(currentIdentity(), id, body.toDTO());
 		ChatDetailVO response = ChatDetailVO.from(chatDetail);
 		return DataResponse.success(response);
 	}
@@ -124,7 +117,7 @@ public class ChatController {
 	@PermissionDependencies({ "aip:chat:read" })
 	public BaseResponse delete(@Parameter(description = "会话标识") @PathVariable String id,
 			@Valid @RequestBody ChatVersionVO body) {
-		this.chatService.delete(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		this.chatService.delete(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 

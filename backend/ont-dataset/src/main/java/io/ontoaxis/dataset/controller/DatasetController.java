@@ -1,7 +1,6 @@
 package io.ontoaxis.dataset.controller;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataset.dto.DatasetPreviewDTO;
@@ -20,6 +19,7 @@ import io.ontoaxis.dataset.vo.DatasetReleaseVO;
 import io.ontoaxis.dataset.vo.DatasetRunVO;
 import io.ontoaxis.dataset.vo.DatasetSummaryVO;
 import io.ontoaxis.dataset.vo.DatasetVersionVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.ListResponse;
@@ -46,17 +46,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/dataset/definition")
 @Tag(name = "dataset", description = "数据集")
-public class DatasetController {
-
-	private final CurrentIdentityProvider identities;
+public class DatasetController extends AbstractApiController {
 
 	private final DatasetCatalogService catalog;
 
 	private final DefaultDatasetService queries;
 
-	public DatasetController(CurrentIdentityProvider identities, DatasetCatalogService catalog,
-			DefaultDatasetService queries) {
-		this.identities = identities;
+	public DatasetController(DatasetCatalogService catalog, DefaultDatasetService queries) {
 		this.catalog = catalog;
 		this.queries = queries;
 	}
@@ -68,7 +64,7 @@ public class DatasetController {
 	public PageResponse<DatasetSummaryVO> list(
 			@Parameter(description = "名称或说明") @RequestParam(defaultValue = "") String query,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.catalog.list(this.identities.getCurrentIdentity(), query, page.getPage(), page.getPageSize());
+		var result = this.catalog.list(currentIdentity(), query, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(DatasetSummaryVO::from).toList(), result.total(), page);
 	}
 
@@ -92,7 +88,7 @@ public class DatasetController {
 	}
 
 	private DataResponse<DatasetDetailVO> describe(String id, long revision, boolean upstream) {
-		var result = this.catalog.detail(this.identities.getCurrentIdentity(), id, revision);
+		var result = this.catalog.detail(currentIdentity(), id, revision);
 		var d = result.definition();
 		return DataResponse.success(new DatasetDetailVO(DatasetSummaryVO.from(result.summary()), result.revision(),
 				d.name(), d.category(), d.grain(), d.description(), DatasetPlanVO.from(d.plan(), upstream),
@@ -107,11 +103,10 @@ public class DatasetController {
 			"dataset:definition:publish", "dataset:definition:read" })
 	@PostMapping("/deploy")
 	public ListResponse<DatasetSummaryVO> deploy(@Valid @RequestBody DatasetDeployVO request) {
-		return ListResponse
-			.success(this.catalog.deploy(this.identities.getCurrentIdentity(), request.flowId(), request.version())
-				.stream()
-				.map(DatasetSummaryVO::fromOutput)
-				.toList());
+		return ListResponse.success(this.catalog.deploy(currentIdentity(), request.flowId(), request.version())
+			.stream()
+			.map(DatasetSummaryVO::fromOutput)
+			.toList());
 	}
 
 	/** 按管道查找当前负责人的输出。 */
@@ -120,10 +115,8 @@ public class DatasetController {
 	@PermissionDependencies("pipeline:flow:read")
 	@GetMapping("/outputs")
 	public ListResponse<DatasetSummaryVO> outputs(@Parameter(description = "管道标识") @RequestParam String flowId) {
-		return ListResponse.success(this.catalog.outputs(this.identities.getCurrentIdentity(), flowId)
-			.stream()
-			.map(DatasetSummaryVO::fromOutput)
-			.toList());
+		return ListResponse.success(
+				this.catalog.outputs(currentIdentity(), flowId).stream().map(DatasetSummaryVO::fromOutput).toList());
 	}
 
 	private DatasetPublishDTO input(DatasetReleaseVO request) {
@@ -139,8 +132,7 @@ public class DatasetController {
 	@PostMapping("/{id}/update")
 	public DataResponse<DatasetSummaryVO> update(@Parameter(description = "数据集标识") @PathVariable String id,
 			@RequestBody DatasetReleaseVO request) {
-		DatasetSummaryDTO datasetSummary = this.catalog.update(this.identities.getCurrentIdentity(), id,
-				input(request));
+		DatasetSummaryDTO datasetSummary = this.catalog.update(currentIdentity(), id, input(request));
 		DatasetSummaryVO response = DatasetSummaryVO.from(datasetSummary);
 		return DataResponse.success(response);
 	}
@@ -151,7 +143,7 @@ public class DatasetController {
 	@PostMapping("/{id}/delete")
 	public BaseResponse delete(@Parameter(description = "数据集标识") @PathVariable String id,
 			@Valid @RequestBody DatasetChangeVO request) {
-		this.catalog.delete(this.identities.getCurrentIdentity(), id, request.version());
+		this.catalog.delete(currentIdentity(), id, request.version());
 		return BaseResponse.success();
 	}
 
@@ -163,8 +155,7 @@ public class DatasetController {
 	@PostMapping("/{id}/preview")
 	public DataResponse<DatasetPreviewVO> preview(@Parameter(description = "数据集标识") @PathVariable String id,
 			@RequestBody DatasetQueryVO request) {
-		DatasetPreviewDTO datasetPreviewResult = this.queries.read(this.identities.getCurrentIdentity(), id,
-				request.toDTO());
+		DatasetPreviewDTO datasetPreviewResult = this.queries.read(currentIdentity(), id, request.toDTO());
 		DatasetPreviewVO response = DatasetPreviewVO.from(datasetPreviewResult);
 		return DataResponse.success(response);
 	}
@@ -177,8 +168,7 @@ public class DatasetController {
 	@PostMapping("/{id}/export")
 	public DataResponse<DatasetPreviewVO> export(@Parameter(description = "数据集标识") @PathVariable String id,
 			@RequestBody DatasetQueryVO request) {
-		DatasetPreviewDTO datasetPreview = this.queries.export(this.identities.getCurrentIdentity(), id,
-				request.toDTO());
+		DatasetPreviewDTO datasetPreview = this.queries.export(currentIdentity(), id, request.toDTO());
 		DatasetPreviewVO response = DatasetPreviewVO.from(datasetPreview);
 		return DataResponse.success(response);
 	}
@@ -189,7 +179,7 @@ public class DatasetController {
 	@PostMapping("/{id}/cancel/{requestId}")
 	public DataResponse<Boolean> cancel(@Parameter(description = "数据集标识") @PathVariable String id,
 			@Parameter(description = "读取标识") @PathVariable String requestId) {
-		return DataResponse.success(this.queries.cancel(this.identities.getCurrentIdentity(), id, requestId));
+		return DataResponse.success(this.queries.cancel(currentIdentity(), id, requestId));
 	}
 
 	/** 查看整个目录的下游生效映射，包含固定的定义版本。 */
@@ -198,7 +188,7 @@ public class DatasetController {
 	@PermissionDependencies("object:type:read")
 	@GetMapping("/{id}/mappings")
 	public ListResponse<String> mappings(@Parameter(description = "数据集标识") @PathVariable String id) {
-		return ListResponse.success(this.catalog.mappings(this.identities.getCurrentIdentity(), id));
+		return ListResponse.success(this.catalog.mappings(currentIdentity(), id));
 	}
 
 	/** 查询最近五十次数据集读取记录。 */
@@ -206,8 +196,7 @@ public class DatasetController {
 	@RequiresPermission(value = "dataset:definition:read", label = "查看数据集")
 	@GetMapping("/{id}/runs")
 	public ListResponse<DatasetRunVO> runs(@Parameter(description = "数据集标识") @PathVariable String id) {
-		return ListResponse.success(
-				this.catalog.runs(this.identities.getCurrentIdentity(), id).stream().map(DatasetRunVO::from).toList());
+		return ListResponse.success(this.catalog.runs(currentIdentity(), id).stream().map(DatasetRunVO::from).toList());
 	}
 
 }

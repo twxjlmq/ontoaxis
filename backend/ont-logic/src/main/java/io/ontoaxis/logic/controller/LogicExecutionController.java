@@ -2,7 +2,6 @@ package io.ontoaxis.logic.controller;
 
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.logic.dto.LogicResultDTO;
@@ -15,6 +14,7 @@ import io.ontoaxis.logic.vo.LogicPreviewVO;
 import io.ontoaxis.logic.vo.LogicResultVO;
 import io.ontoaxis.logic.vo.LogicRunVO;
 import io.ontoaxis.logic.vo.LogicTestRequestVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,22 +38,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/logic/function")
 @Tag(name = "LogicExecution", description = "函数执行与调试")
-public class LogicExecutionController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class LogicExecutionController extends AbstractApiController {
 
 	private final DefaultFunctionRegistry defaultFunctionRegistry;
 
 	private final LogicRunService logicRunService;
 
 	/**
-	 * @param currentIdentityProvider 当前身份
 	 * @param defaultFunctionRegistry 函数执行入口
 	 * @param logicRunService 运行历史
 	 */
-	public LogicExecutionController(CurrentIdentityProvider currentIdentityProvider,
-			DefaultFunctionRegistry defaultFunctionRegistry, LogicRunService logicRunService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public LogicExecutionController(DefaultFunctionRegistry defaultFunctionRegistry, LogicRunService logicRunService) {
 		this.defaultFunctionRegistry = defaultFunctionRegistry;
 		this.logicRunService = logicRunService;
 	}
@@ -69,9 +64,8 @@ public class LogicExecutionController {
 	@PermissionDependencies("logic:function:read")
 	public DataResponse<LogicResultVO> preview(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody LogicPreviewVO body) {
-		LogicResultDTO logicResult = this.defaultFunctionRegistry.preview(
-				this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO(),
-				body.inputs());
+		LogicResultDTO logicResult = this.defaultFunctionRegistry.preview(currentIdentity(), id, body.version(),
+				body.definition().toDTO(), body.inputs());
 		LogicResultVO response = LogicResultVO.from(logicResult);
 		return DataResponse.success(response);
 	}
@@ -87,8 +81,8 @@ public class LogicExecutionController {
 	@PermissionDependencies("logic:function:read")
 	public DataResponse<LogicResultVO> test(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody LogicTestRequestVO body) {
-		LogicResultDTO logicResult = this.defaultFunctionRegistry
-			.test(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO());
+		LogicResultDTO logicResult = this.defaultFunctionRegistry.test(currentIdentity(), id, body.version(),
+				body.definition().toDTO());
 		LogicResultVO response = LogicResultVO.from(logicResult);
 		return DataResponse.success(response);
 	}
@@ -104,9 +98,8 @@ public class LogicExecutionController {
 	@PermissionDependencies("logic:function:read")
 	public DataResponse<LogicResultVO> execute(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody LogicExecuteVO body) {
-		LogicResultDTO logicResult = this.defaultFunctionRegistry.execute(
-				this.currentIdentityProvider.getCurrentIdentity(), id, body.release(), body.inputs(),
-				LogicCaller.LOGIC);
+		LogicResultDTO logicResult = this.defaultFunctionRegistry.execute(currentIdentity(), id, body.release(),
+				body.inputs(), LogicCaller.LOGIC);
 		LogicResultVO response = LogicResultVO.from(logicResult);
 		return DataResponse.success(response);
 	}
@@ -121,8 +114,8 @@ public class LogicExecutionController {
 	@RequiresPermission(value = "logic:function:read", label = "查看函数")
 	public PageResponse<LogicRunVO> runs(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @ModelAttribute PageRequest page) {
-		AccessPage<LogicRunDTO> result = this.logicRunService.list(this.currentIdentityProvider.getCurrentIdentity(),
-				id, page.getPage(), page.getPageSize());
+		AccessPage<LogicRunDTO> result = this.logicRunService.list(currentIdentity(), id, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(result.items().stream().map(LogicRunVO::from).toList(), result.total(), page);
 	}
 

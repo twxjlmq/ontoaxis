@@ -1,13 +1,13 @@
 package io.ontoaxis.object.controller;
 
 import jakarta.validation.Valid;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.ObjectScheduleDTO;
 import io.ontoaxis.object.service.impl.ObjectScheduleService;
 import io.ontoaxis.object.vo.ObjectScheduleVO;
 import io.ontoaxis.object.vo.ObjectScheduleWriteVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -28,20 +28,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/instance/{typeId}/schedule")
 @Tag(name = "objectSchedule", description = "定时对象同步")
-public class ObjectScheduleController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ObjectScheduleController extends AbstractApiController {
 
 	private final ObjectScheduleService objectScheduleService;
 
 	/**
 	 * 从可信入口确定计划所有者。
-	 * @param currentIdentityProvider 当前会话身份提供器
 	 * @param objectScheduleService 定时计划管理
 	 */
-	public ObjectScheduleController(CurrentIdentityProvider currentIdentityProvider,
-			ObjectScheduleService objectScheduleService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ObjectScheduleController(ObjectScheduleService objectScheduleService) {
 		this.objectScheduleService = objectScheduleService;
 	}
 
@@ -56,8 +51,7 @@ public class ObjectScheduleController {
 	@PermissionDependencies({ "object:type:read" })
 	public DataResponse<ObjectScheduleVO> getObjectSchedule(
 			@Parameter(description = "类型标识") @PathVariable String typeId) {
-		ObjectScheduleDTO objectSchedule = objectScheduleService
-			.getObjectSchedule(currentIdentityProvider.getCurrentIdentity(), typeId);
+		ObjectScheduleDTO objectSchedule = objectScheduleService.getObjectSchedule(currentIdentity(), typeId);
 		ObjectScheduleVO response = ObjectScheduleVO.from(objectSchedule);
 		return DataResponse.success(response);
 	}
@@ -76,8 +70,8 @@ public class ObjectScheduleController {
 			"dataconnection:data-source:execute" })
 	public DataResponse<ObjectScheduleVO> update(@Parameter(description = "类型标识") @PathVariable String typeId,
 			@Valid @RequestBody ObjectScheduleWriteVO request) {
-		ObjectScheduleDTO objectSchedule = objectScheduleService.save(currentIdentityProvider.getCurrentIdentity(),
-				typeId, request.release(), request.version(), request.intervalMinutes());
+		ObjectScheduleDTO objectSchedule = objectScheduleService.save(currentIdentity(), typeId, request.release(),
+				request.version(), request.intervalMinutes());
 		ObjectScheduleVO response = ObjectScheduleVO.from(objectSchedule);
 		return DataResponse.success(response);
 	}

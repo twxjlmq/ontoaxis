@@ -16,9 +16,9 @@ import io.ontoaxis.aip.vo.AgentForgetVO;
 import io.ontoaxis.aip.vo.AgentTraceVO;
 import io.ontoaxis.aip.vo.ChatDetailVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -44,19 +44,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/agent/{id}")
 @Tag(name = "AgentMetrics", description = "助手监控与答复反馈")
-public class AgentMetricsController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class AgentMetricsController extends AbstractApiController {
 
 	private final AgentRunStorageService agentRunStorageService;
 
 	/**
-	 * @param currentIdentityProvider 请求身份
 	 * @param agentRunStorageService 本人助手运行与反馈
 	 */
-	public AgentMetricsController(CurrentIdentityProvider currentIdentityProvider,
-			AgentRunStorageService agentRunStorageService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public AgentMetricsController(AgentRunStorageService agentRunStorageService) {
 		this.agentRunStorageService = agentRunStorageService;
 	}
 
@@ -68,8 +63,7 @@ public class AgentMetricsController {
 	@Operation(operationId = "aipAgentMetrics", summary = "查看发布助手的调用和反馈统计")
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public DataResponse<AgentMetricsVO> metrics(@Parameter(description = "助手标识") @PathVariable String id) {
-		AgentMetricsDTO agentMetrics = this.agentRunStorageService
-			.metrics(this.currentIdentityProvider.getCurrentIdentity(), id);
+		AgentMetricsDTO agentMetrics = this.agentRunStorageService.metrics(currentIdentity(), id);
 		AgentMetricsVO response = AgentMetricsVO.from(agentMetrics);
 		return DataResponse.success(response);
 	}
@@ -84,8 +78,7 @@ public class AgentMetricsController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public PageResponse<AgentRunSummaryVO> list(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.agentRunStorageService.list(this.currentIdentityProvider.getCurrentIdentity(), id,
-				page.getPage(), page.getPageSize());
+		var result = this.agentRunStorageService.list(currentIdentity(), id, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(AgentRunSummaryVO::from).toList(), result.total(),
 				page);
 	}
@@ -101,8 +94,7 @@ public class AgentMetricsController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public DataResponse<AgentTraceVO> trace(@Parameter(description = "助手标识") @PathVariable String id,
 			@Parameter(description = "运行请求标识") @PathVariable String requestId) {
-		AgentTraceDTO agentTrace = this.agentRunStorageService.trace(this.currentIdentityProvider.getCurrentIdentity(),
-				id, requestId);
+		AgentTraceDTO agentTrace = this.agentRunStorageService.trace(currentIdentity(), id, requestId);
 		AgentTraceVO response = AgentTraceVO.from(agentTrace);
 		return DataResponse.success(response);
 	}
@@ -118,8 +110,8 @@ public class AgentMetricsController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public PageResponse<AgentSessionVO> sessions(@Parameter(description = "助手标识") @PathVariable String id,
 			@Parameter(description = "正式发布版本") @RequestParam long release, @Valid @ModelAttribute PageRequest page) {
-		var result = this.agentRunStorageService.sessions(this.currentIdentityProvider.getCurrentIdentity(), id,
-				release, page.getPage(), page.getPageSize());
+		var result = this.agentRunStorageService.sessions(currentIdentity(), id, release, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(result.items().stream().map(AgentSessionVO::from).toList(), result.total(), page);
 	}
 
@@ -137,8 +129,8 @@ public class AgentMetricsController {
 	public PageResponse<AgentSessionTurnVO> turns(@Parameter(description = "助手标识") @PathVariable String id,
 			@Parameter(description = "会话标识") @PathVariable String sessionId,
 			@Parameter(description = "正式发布版本") @RequestParam long release, @Valid @ModelAttribute PageRequest page) {
-		var result = this.agentRunStorageService.turns(this.currentIdentityProvider.getCurrentIdentity(), id, release,
-				sessionId, page.getPage(), page.getPageSize());
+		var result = this.agentRunStorageService.turns(currentIdentity(), id, release, sessionId, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(result.items().stream().map(AgentSessionTurnVO::from).toList(), result.total(),
 				page);
 	}
@@ -154,8 +146,7 @@ public class AgentMetricsController {
 	@PermissionDependencies({ "aip:agent:read" })
 	public BaseResponse forget(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody AgentForgetVO body) {
-		this.agentRunStorageService.forget(this.currentIdentityProvider.getCurrentIdentity(), id, body.release(),
-				body.sessionId());
+		this.agentRunStorageService.forget(currentIdentity(), id, body.release(), body.sessionId());
 		return BaseResponse.success();
 	}
 
@@ -170,8 +161,7 @@ public class AgentMetricsController {
 	@PermissionDependencies({ "aip:agent:read", "system:llm-provider:execute" })
 	public BaseResponse feedback(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody AgentFeedbackVO body) {
-		this.agentRunStorageService.feedback(this.currentIdentityProvider.getCurrentIdentity(), id, body.requestId(),
-				body.helpful());
+		this.agentRunStorageService.feedback(currentIdentity(), id, body.requestId(), body.helpful());
 		return BaseResponse.success();
 	}
 
@@ -188,8 +178,7 @@ public class AgentMetricsController {
 			"object:instance:read", "object:link:read" })
 	public DataResponse<ChatDetailVO> handoff(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody AgentHandoffVO body) {
-		ChatDetailDTO chatDetail = this.agentRunStorageService
-			.handoff(this.currentIdentityProvider.getCurrentIdentity(), id, body.requestId());
+		ChatDetailDTO chatDetail = this.agentRunStorageService.handoff(currentIdentity(), id, body.requestId());
 		ChatDetailVO response = ChatDetailVO.from(chatDetail);
 		return DataResponse.success(response);
 	}

@@ -4,7 +4,6 @@ import jakarta.validation.Valid;
 
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataconnection.dto.OnlineDocumentContentDTO;
 import io.ontoaxis.dataconnection.dto.OnlineDocumentRecordDTO;
@@ -12,6 +11,7 @@ import io.ontoaxis.dataconnection.service.impl.OnlineDocumentService;
 import io.ontoaxis.dataconnection.service.impl.OnlineDocumentSyncService;
 import io.ontoaxis.dataconnection.vo.OnlineDocumentContentVO;
 import io.ontoaxis.dataconnection.vo.OnlineDocumentRecordVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,9 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "onlineDocument", description = "在线文档预览与同步")
 @RequestMapping("/api/dataconnection/data-source/{sourceId}/online-document")
-public class OnlineDocumentController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class OnlineDocumentController extends AbstractApiController {
 
 	private final OnlineDocumentService onlineDocumentService;
 
@@ -45,13 +43,11 @@ public class OnlineDocumentController {
 
 	/**
 	 * 组合当前登录身份和文档读写服务。
-	 * @param currentIdentityProvider 当前登录身份
 	 * @param onlineDocumentService 快照及记录服务
 	 * @param onlineDocumentSyncService 在线读取与同步服务
 	 */
-	public OnlineDocumentController(CurrentIdentityProvider currentIdentityProvider,
-			OnlineDocumentService onlineDocumentService, OnlineDocumentSyncService onlineDocumentSyncService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public OnlineDocumentController(OnlineDocumentService onlineDocumentService,
+			OnlineDocumentSyncService onlineDocumentSyncService) {
 		this.onlineDocumentService = onlineDocumentService;
 		this.onlineDocumentSyncService = onlineDocumentSyncService;
 	}
@@ -68,8 +64,7 @@ public class OnlineDocumentController {
 	public DataResponse<OnlineDocumentContentVO> preview(
 			@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "来源配置版本") @RequestParam long version) {
-		OnlineDocumentContentDTO result = this.onlineDocumentSyncService
-			.preview(this.currentIdentityProvider.getCurrentIdentity(), sourceId, version);
+		OnlineDocumentContentDTO result = this.onlineDocumentSyncService.preview(currentIdentity(), sourceId, version);
 		return DataResponse.success(OnlineDocumentContentVO.fromDTO(result));
 	}
 
@@ -85,8 +80,7 @@ public class OnlineDocumentController {
 	public DataResponse<OnlineDocumentContentVO> snapshot(
 			@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "来源配置版本") @RequestParam long version) {
-		OnlineDocumentContentDTO result = this.onlineDocumentService
-			.snapshot(this.currentIdentityProvider.getCurrentIdentity(), sourceId, version);
+		OnlineDocumentContentDTO result = this.onlineDocumentService.snapshot(currentIdentity(), sourceId, version);
 		return DataResponse.success(OnlineDocumentContentVO.fromDTO(result));
 	}
 
@@ -101,8 +95,8 @@ public class OnlineDocumentController {
 	@RequiresPermission(value = "dataconnection:data-source:execute", label = "预览与同步来源数据")
 	public DataResponse<OnlineDocumentRecordVO> sync(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "来源配置版本") @RequestParam long version) {
-		OnlineDocumentRecordDTO result = this.onlineDocumentSyncService
-			.sync(this.currentIdentityProvider.getCurrentIdentity(), sourceId, version, false);
+		OnlineDocumentRecordDTO result = this.onlineDocumentSyncService.sync(currentIdentity(), sourceId, version,
+				false);
 		return DataResponse.success(OnlineDocumentRecordVO.fromDTO(result));
 	}
 
@@ -118,8 +112,8 @@ public class OnlineDocumentController {
 	public PageResponse<OnlineDocumentRecordVO> history(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Valid @ModelAttribute PageRequest page) {
 		PageRequest.validateSearch("", page.getPage(), page.getPageSize());
-		AccessPage<OnlineDocumentRecordDTO> result = this.onlineDocumentService
-			.history(this.currentIdentityProvider.getCurrentIdentity(), sourceId, page.getPage(), page.getPageSize());
+		AccessPage<OnlineDocumentRecordDTO> result = this.onlineDocumentService.history(currentIdentity(), sourceId,
+				page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(OnlineDocumentRecordVO::fromDTO).toList(),
 				result.total(), page);
 	}

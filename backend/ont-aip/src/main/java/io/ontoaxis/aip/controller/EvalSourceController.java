@@ -7,9 +7,9 @@ import jakarta.validation.Valid;
 import io.ontoaxis.aip.service.impl.EvalSourceService;
 import io.ontoaxis.aip.vo.EvalSourcePreviewVO;
 import io.ontoaxis.aip.vo.EvalSourceVO;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,18 +28,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/evals/source")
 @Tag(name = "EvalSource", description = "评估用例对象集合来源")
-public class EvalSourceController {
-
-	private final CurrentIdentityProvider identity;
+public class EvalSourceController extends AbstractApiController {
 
 	private final EvalSourceService service;
 
 	/**
-	 * @param identity 当前登录身份
 	 * @param service 样本预览
 	 */
-	public EvalSourceController(CurrentIdentityProvider identity, EvalSourceService service) {
-		this.identity = identity;
+	public EvalSourceController(EvalSourceService service) {
 		this.service = service;
 	}
 
@@ -54,7 +50,7 @@ public class EvalSourceController {
 	public DataResponse<List<EvalSourceVO>> preview(@Valid @RequestBody EvalSourcePreviewVO body) {
 		return DataResponse.success(
 				this.service
-					.preview(this.identity.getCurrentIdentity(), body.setId(), body.setVersion(), body.bindings(),
+					.preview(currentIdentity(), body.setId(), body.setVersion(), body.bindings(),
 							body.expectedProperty(), body.limit())
 					.stream()
 					.map(EvalSourceVO::from)

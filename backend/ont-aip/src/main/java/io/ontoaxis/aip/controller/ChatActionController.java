@@ -7,11 +7,11 @@ import io.ontoaxis.aip.service.impl.ChatActionService;
 import io.ontoaxis.aip.vo.ChatActionVO;
 import io.ontoaxis.aip.vo.ChatConfirmVO;
 import io.ontoaxis.aip.vo.ChatPreviewVO;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.ActionRunDTO;
 import io.ontoaxis.object.vo.ActionRunVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -32,18 +32,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/chat/{id}/action/{actionId}")
 @Tag(name = "ChatAction", description = "智能助手动作建议")
-public class ChatActionController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ChatActionController extends AbstractApiController {
 
 	private final ChatActionService chatActionService;
 
 	/**
-	 * @param currentIdentityProvider 当前请求身份
 	 * @param chatActionService 会话动作
 	 */
-	public ChatActionController(CurrentIdentityProvider currentIdentityProvider, ChatActionService chatActionService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ChatActionController(ChatActionService chatActionService) {
 		this.chatActionService = chatActionService;
 	}
 
@@ -60,8 +56,7 @@ public class ChatActionController {
 			"object:instance:read", "object:link:read" })
 	public DataResponse<ChatPreviewVO> preview(@Parameter(description = "会话标识") @PathVariable String id,
 			@Parameter(description = "动作标识") @PathVariable String actionId, @Valid @RequestBody ChatActionVO body) {
-		ChatPreviewDTO chatPreview = this.chatActionService.preview(this.currentIdentityProvider.getCurrentIdentity(),
-				id, actionId, body.toDTO());
+		ChatPreviewDTO chatPreview = this.chatActionService.preview(currentIdentity(), id, actionId, body.toDTO());
 		ChatPreviewVO response = ChatPreviewVO.from(chatPreview);
 		return DataResponse.success(response);
 	}
@@ -79,8 +74,8 @@ public class ChatActionController {
 			"object:instance:read", "object:link:read" })
 	public DataResponse<ActionRunVO> confirm(@Parameter(description = "会话标识") @PathVariable String id,
 			@Parameter(description = "动作标识") @PathVariable String actionId, @Valid @RequestBody ChatConfirmVO body) {
-		ActionRunDTO actionRun = this.chatActionService.confirm(this.currentIdentityProvider.getCurrentIdentity(), id,
-				actionId, body.proposal().toDTO(), body.token(), body.confirmed());
+		ActionRunDTO actionRun = this.chatActionService.confirm(currentIdentity(), id, actionId,
+				body.proposal().toDTO(), body.token(), body.confirmed());
 		ActionRunVO response = ActionRunVO.from(actionRun);
 		return DataResponse.success(response);
 	}

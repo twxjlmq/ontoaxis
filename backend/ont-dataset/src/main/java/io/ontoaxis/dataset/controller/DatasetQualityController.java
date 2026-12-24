@@ -1,12 +1,12 @@
 package io.ontoaxis.dataset.controller;
 
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataset.dto.DatasetQualityDTO;
 import io.ontoaxis.dataset.service.impl.DatasetQualityService;
 import io.ontoaxis.dataset.vo.DatasetQualityRuleVO;
 import io.ontoaxis.dataset.vo.DatasetQualityVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -29,14 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/dataset/definition")
 @Tag(name = "dataset", description = "数据集")
-public class DatasetQualityController {
-
-	private final CurrentIdentityProvider identities;
+public class DatasetQualityController extends AbstractApiController {
 
 	private final DatasetQualityService quality;
 
-	public DatasetQualityController(CurrentIdentityProvider identities, DatasetQualityService quality) {
-		this.identities = identities;
+	public DatasetQualityController(DatasetQualityService quality) {
 		this.quality = quality;
 	}
 
@@ -46,8 +43,7 @@ public class DatasetQualityController {
 	@GetMapping("/{id}/quality")
 	public DataResponse<DatasetQualityVO> detail(@Parameter(description = "数据集标识") @PathVariable String id,
 			@Parameter(description = "发布版本") @RequestParam long revision) {
-		DatasetQualityDTO datasetQualityResult = this.quality.detail(this.identities.getCurrentIdentity(), id,
-				revision);
+		DatasetQualityDTO datasetQualityResult = this.quality.detail(currentIdentity(), id, revision);
 		DatasetQualityVO response = DatasetQualityVO.from(datasetQualityResult);
 		return DataResponse.success(response);
 	}
@@ -59,7 +55,7 @@ public class DatasetQualityController {
 	@PostMapping("/{id}/quality")
 	public DataResponse<DatasetQualityVO> save(@Parameter(description = "数据集标识") @PathVariable String id,
 			@Valid @RequestBody DatasetQualityRuleVO rule) {
-		DatasetQualityDTO datasetQuality = this.quality.save(this.identities.getCurrentIdentity(), id, rule.toDTO());
+		DatasetQualityDTO datasetQuality = this.quality.save(currentIdentity(), id, rule.toDTO());
 		DatasetQualityVO response = DatasetQualityVO.from(datasetQuality);
 		return DataResponse.success(response);
 	}

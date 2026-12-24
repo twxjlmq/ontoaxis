@@ -1,7 +1,6 @@
 package io.ontoaxis.dataconnection.controller;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataconnection.dto.ApiEndpointDTO;
 import io.ontoaxis.dataconnection.dto.ApiEndpointResultDTO;
@@ -11,6 +10,7 @@ import io.ontoaxis.dataconnection.vo.ApiEndpointActionVO;
 import io.ontoaxis.dataconnection.vo.ApiEndpointResultVO;
 import io.ontoaxis.dataconnection.vo.ApiEndpointVO;
 import io.ontoaxis.dataconnection.vo.SaveApiEndpointVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -36,9 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "apiEndpoint", description = "接口管理")
 @RequestMapping("/api/dataconnection/data-source/{sourceId}/endpoints")
-public class ApiEndpointController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ApiEndpointController extends AbstractApiController {
 
 	private final ApiEndpointService apiEndpointService;
 
@@ -46,13 +44,11 @@ public class ApiEndpointController {
 
 	/**
 	 * 注入当前身份和接口服务。
-	 * @param currentIdentityProvider 可信登录身份
 	 * @param apiEndpointService 接口与存储服务
 	 * @param apiEndpointFetchService 调用服务
 	 */
-	public ApiEndpointController(CurrentIdentityProvider currentIdentityProvider, ApiEndpointService apiEndpointService,
+	public ApiEndpointController(ApiEndpointService apiEndpointService,
 			ApiEndpointFetchService apiEndpointFetchService) {
-		this.currentIdentityProvider = currentIdentityProvider;
 		this.apiEndpointService = apiEndpointService;
 		this.apiEndpointFetchService = apiEndpointFetchService;
 	}
@@ -71,8 +67,7 @@ public class ApiEndpointController {
 			@Parameter(description = "名称或路径") @RequestParam(defaultValue = "") String query,
 			@Valid @ModelAttribute PageRequest page) {
 		PageRequest.validateSearch(query, page.getPage(), page.getPageSize());
-		var result = apiEndpointService.list(currentIdentityProvider.getCurrentIdentity(), sourceId, query,
-				page.getPage(), page.getPageSize());
+		var result = apiEndpointService.list(currentIdentity(), sourceId, query, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(ApiEndpointVO::fromDTO).toList(), result.total(), page);
 	}
 
@@ -87,8 +82,7 @@ public class ApiEndpointController {
 	@RequiresPermission(value = "dataconnection:data-source:update", label = "修改或启停数据源")
 	public DataResponse<ApiEndpointVO> create(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Valid @RequestBody SaveApiEndpointVO body) {
-		ApiEndpointDTO apiEndpoint = apiEndpointService.save(currentIdentityProvider.getCurrentIdentity(), sourceId,
-				null, body.toDTO());
+		ApiEndpointDTO apiEndpoint = apiEndpointService.save(currentIdentity(), sourceId, null, body.toDTO());
 		ApiEndpointVO response = ApiEndpointVO.fromDTO(apiEndpoint);
 		return DataResponse.success(response);
 	}
@@ -105,8 +99,7 @@ public class ApiEndpointController {
 	@RequiresPermission(value = "dataconnection:data-source:update", label = "修改或启停数据源")
 	public DataResponse<ApiEndpointVO> update(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "接口标识") @PathVariable String id, @Valid @RequestBody SaveApiEndpointVO body) {
-		ApiEndpointDTO apiEndpoint = apiEndpointService.save(currentIdentityProvider.getCurrentIdentity(), sourceId, id,
-				body.toDTO());
+		ApiEndpointDTO apiEndpoint = apiEndpointService.save(currentIdentity(), sourceId, id, body.toDTO());
 		ApiEndpointVO response = ApiEndpointVO.fromDTO(apiEndpoint);
 		return DataResponse.success(response);
 	}
@@ -123,8 +116,8 @@ public class ApiEndpointController {
 	@RequiresPermission(value = "dataconnection:data-source:update", label = "修改或启停数据源")
 	public DataResponse<ApiEndpointVO> toggle(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "接口标识") @PathVariable String id, @Valid @RequestBody ApiEndpointActionVO body) {
-		ApiEndpointDTO apiEndpoint = apiEndpointService.toggle(currentIdentityProvider.getCurrentIdentity(), sourceId,
-				body.sourceVersion(), id, body.version());
+		ApiEndpointDTO apiEndpoint = apiEndpointService.toggle(currentIdentity(), sourceId, body.sourceVersion(), id,
+				body.version());
 		ApiEndpointVO response = ApiEndpointVO.fromDTO(apiEndpoint);
 		return DataResponse.success(response);
 	}
@@ -141,8 +134,7 @@ public class ApiEndpointController {
 	@RequiresPermission(value = "dataconnection:data-source:delete", label = "删除接口或原始表登记")
 	public BaseResponse delete(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "接口标识") @PathVariable String id, @Valid @RequestBody ApiEndpointActionVO body) {
-		apiEndpointService.delete(currentIdentityProvider.getCurrentIdentity(), sourceId, body.sourceVersion(), id,
-				body.version());
+		apiEndpointService.delete(currentIdentity(), sourceId, body.sourceVersion(), id, body.version());
 		return BaseResponse.success();
 	}
 
@@ -158,9 +150,8 @@ public class ApiEndpointController {
 	@RequiresPermission(value = "dataconnection:data-source:execute", label = "预览与同步来源数据")
 	public DataResponse<ApiEndpointResultVO> preview(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "接口标识") @PathVariable String id, @Valid @RequestBody ApiEndpointActionVO body) {
-		ApiEndpointResultDTO apiEndpointResult = apiEndpointFetchService.execute(
-				currentIdentityProvider.getCurrentIdentity(), sourceId, body.sourceVersion(), id, body.version(),
-				body.confirmPost(), false);
+		ApiEndpointResultDTO apiEndpointResult = apiEndpointFetchService.execute(currentIdentity(), sourceId,
+				body.sourceVersion(), id, body.version(), body.confirmPost(), false);
 		ApiEndpointResultVO response = ApiEndpointResultVO.fromDTO(apiEndpointResult);
 		return DataResponse.success(response);
 	}
@@ -177,9 +168,8 @@ public class ApiEndpointController {
 	@RequiresPermission(value = "dataconnection:data-source:execute", label = "预览与同步来源数据")
 	public DataResponse<ApiEndpointResultVO> sync(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "接口标识") @PathVariable String id, @Valid @RequestBody ApiEndpointActionVO body) {
-		ApiEndpointResultDTO apiEndpointResult = apiEndpointFetchService.execute(
-				currentIdentityProvider.getCurrentIdentity(), sourceId, body.sourceVersion(), id, body.version(),
-				body.confirmPost(), true);
+		ApiEndpointResultDTO apiEndpointResult = apiEndpointFetchService.execute(currentIdentity(), sourceId,
+				body.sourceVersion(), id, body.version(), body.confirmPost(), true);
 		ApiEndpointResultVO response = ApiEndpointResultVO.fromDTO(apiEndpointResult);
 		return DataResponse.success(response);
 	}
@@ -195,8 +185,7 @@ public class ApiEndpointController {
 	@RequiresPermission(value = "dataconnection:data-source:execute", label = "预览与同步来源数据")
 	public DataResponse<ApiEndpointResultVO> snapshot(@Parameter(description = "数据源标识") @PathVariable String sourceId,
 			@Parameter(description = "接口标识") @PathVariable String id) {
-		ApiEndpointResultDTO apiEndpointResult = apiEndpointService
-			.snapshot(currentIdentityProvider.getCurrentIdentity(), sourceId, id);
+		ApiEndpointResultDTO apiEndpointResult = apiEndpointService.snapshot(currentIdentity(), sourceId, id);
 		ApiEndpointResultVO response = ApiEndpointResultVO.fromDTO(apiEndpointResult);
 		return DataResponse.success(response);
 	}

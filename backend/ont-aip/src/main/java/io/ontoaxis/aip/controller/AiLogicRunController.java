@@ -15,9 +15,9 @@ import io.ontoaxis.aip.vo.AiLogicResultVO;
 import io.ontoaxis.aip.vo.AiLogicRunSummaryVO;
 import io.ontoaxis.aip.vo.AiLogicRunVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,23 +41,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/logic")
 @Tag(name = "AiLogicRun", description = "AI 函数执行")
-public class AiLogicRunController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class AiLogicRunController extends AbstractApiController {
 
 	private final AiLogicRunService aiLogicRunService;
 
 	private final AiLogicTraceService aiLogicTraceService;
 
 	/**
-	 * @param currentIdentityProvider 登录主体
 	 * @param aiLogicRunService AI 函数执行
 	 * @param aiLogicTraceService 运行与调试历史
 	 */
-	public AiLogicRunController(CurrentIdentityProvider currentIdentityProvider, AiLogicRunService aiLogicRunService,
-			AiLogicTraceService aiLogicTraceService) {
+	public AiLogicRunController(AiLogicRunService aiLogicRunService, AiLogicTraceService aiLogicTraceService) {
 		this.aiLogicTraceService = aiLogicTraceService;
-		this.currentIdentityProvider = currentIdentityProvider;
 		this.aiLogicRunService = aiLogicRunService;
 	}
 
@@ -75,15 +70,14 @@ public class AiLogicRunController {
 		if (Boolean.TRUE.equals(body.prepareCommit())) {
 			if (body.definition() != null)
 				throw new BusinessException(422, "AI_LOGIC_CONFIRM", "提交预览不能包含临时配置");
-			AiLogicResultDTO aiLogicResult = this.aiLogicRunService.prepare(
-					this.currentIdentityProvider.getCurrentIdentity(), id, body.release(), body.inputs(),
-					body.confirmed(), body.requestId());
+			AiLogicResultDTO aiLogicResult = this.aiLogicRunService.prepare(currentIdentity(), id, body.release(),
+					body.inputs(), body.confirmed(), body.requestId());
 			AiLogicResultVO response = AiLogicResultVO.from(aiLogicResult);
 			return DataResponse.success(response);
 		}
-		var result = this.aiLogicRunService.runLogicFunction(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.release(), body.definition() == null ? null : body.definition().toDTO(), body.inputs(),
-				body.confirmed(), body.requestId());
+		var result = this.aiLogicRunService.runLogicFunction(currentIdentity(), id, body.release(),
+				body.definition() == null ? null : body.definition().toDTO(), body.inputs(), body.confirmed(),
+				body.requestId());
 		return DataResponse.success(AiLogicResultVO.from(result));
 	}
 
@@ -98,13 +92,11 @@ public class AiLogicRunController {
 	@PermissionDependencies("aip:logic:read")
 	public DataResponse<List<AiLogicEditVO>> commit(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @RequestBody AiLogicCommitVO body) {
-		return DataResponse.success(
-				this.aiLogicRunService
-					.commit(this.currentIdentityProvider.getCurrentIdentity(), id, body.release(), body.requestId(),
-							body.commitToken(), body.confirmed())
-					.stream()
-					.map(AiLogicEditVO::from)
-					.toList());
+		return DataResponse.success(this.aiLogicRunService
+			.commit(currentIdentity(), id, body.release(), body.requestId(), body.commitToken(), body.confirmed())
+			.stream()
+			.map(AiLogicEditVO::from)
+			.toList());
 	}
 
 	/**
@@ -117,8 +109,7 @@ public class AiLogicRunController {
 	@RequiresPermission(value = "aip:logic:read", label = "查看 AI 函数")
 	public PageResponse<AiLogicRunSummaryVO> list(@Parameter(description = "函数标识") @PathVariable String id,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.aiLogicTraceService.list(this.currentIdentityProvider.getCurrentIdentity(), id,
-				page.getPage(), page.getPageSize());
+		var result = this.aiLogicTraceService.list(currentIdentity(), id, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(AiLogicRunSummaryVO::from).toList(), result.total(),
 				page);
 	}
@@ -133,8 +124,7 @@ public class AiLogicRunController {
 	@RequiresPermission(value = "aip:logic:read", label = "查看 AI 函数")
 	public DataResponse<AgentTraceVO> trace(@Parameter(description = "函数标识") @PathVariable String id,
 			@Parameter(description = "请求标识") @PathVariable String requestId) {
-		AgentTraceDTO agentTrace = this.aiLogicTraceService.trace(this.currentIdentityProvider.getCurrentIdentity(), id,
-				requestId);
+		AgentTraceDTO agentTrace = this.aiLogicTraceService.trace(currentIdentity(), id, requestId);
 		AgentTraceVO response = AgentTraceVO.from(agentTrace);
 		return DataResponse.success(response);
 	}

@@ -2,7 +2,6 @@ package io.ontoaxis.dataconnection.controller;
 
 import jakarta.validation.Valid;
 
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataconnection.dto.SourceFolderDTO;
 import io.ontoaxis.dataconnection.service.impl.SourceFolderService;
@@ -10,6 +9,7 @@ import io.ontoaxis.dataconnection.vo.CreateSourceFolderVO;
 import io.ontoaxis.dataconnection.vo.DeleteSourceFolderVO;
 import io.ontoaxis.dataconnection.vo.SourceFolderVO;
 import io.ontoaxis.dataconnection.vo.UpdateSourceFolderVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.ListResponse;
@@ -34,14 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "sourceFolder", description = "文件目录")
 @RequestMapping("/api/dataconnection/file-folder")
-public class SourceFolderController {
-
-	private final CurrentIdentityProvider identities;
+public class SourceFolderController extends AbstractApiController {
 
 	private final SourceFolderService folders;
 
-	public SourceFolderController(CurrentIdentityProvider identities, SourceFolderService folders) {
-		this.identities = identities;
+	public SourceFolderController(SourceFolderService folders) {
 		this.folders = folders;
 	}
 
@@ -50,8 +47,8 @@ public class SourceFolderController {
 	@Operation(operationId = "sourceFolderList", summary = "查询本人文件目录")
 	@RequiresPermission(value = "dataconnection:file:read", label = "查看接入文件")
 	public ListResponse<SourceFolderVO> list() {
-		return ListResponse.success(
-				this.folders.list(this.identities.getCurrentIdentity()).stream().map(SourceFolderVO::fromDTO).toList());
+		return ListResponse
+			.success(this.folders.list(currentIdentity()).stream().map(SourceFolderVO::fromDTO).toList());
 	}
 
 	/** 新建文件目录。 */
@@ -59,8 +56,7 @@ public class SourceFolderController {
 	@Operation(operationId = "sourceFolderCreate", summary = "新建文件目录")
 	@RequiresPermission(value = "dataconnection:file:create", label = "上传文件或新建目录")
 	public DataResponse<SourceFolderVO> create(@Valid @RequestBody CreateSourceFolderVO body) {
-		SourceFolderDTO sourceFolder = this.folders.create(this.identities.getCurrentIdentity(), body.parentId(),
-				body.name());
+		SourceFolderDTO sourceFolder = this.folders.create(currentIdentity(), body.parentId(), body.name());
 		SourceFolderVO response = SourceFolderVO.fromDTO(sourceFolder);
 		return DataResponse.success(response);
 	}
@@ -71,8 +67,8 @@ public class SourceFolderController {
 	@RequiresPermission(value = "dataconnection:file:update", label = "重命名或移动文件及目录")
 	public DataResponse<SourceFolderVO> update(@Parameter(description = "目录标识") @PathVariable String id,
 			@Valid @RequestBody UpdateSourceFolderVO body) {
-		SourceFolderDTO sourceFolder = this.folders.update(this.identities.getCurrentIdentity(), id, body.version(),
-				body.parentId(), body.name());
+		SourceFolderDTO sourceFolder = this.folders.update(currentIdentity(), id, body.version(), body.parentId(),
+				body.name());
 		SourceFolderVO response = SourceFolderVO.fromDTO(sourceFolder);
 		return DataResponse.success(response);
 	}
@@ -83,7 +79,7 @@ public class SourceFolderController {
 	@RequiresPermission(value = "dataconnection:file:delete", label = "删除文件或空目录")
 	public BaseResponse delete(@Parameter(description = "目录标识") @PathVariable String id,
 			@Valid @RequestBody DeleteSourceFolderVO body) {
-		this.folders.delete(this.identities.getCurrentIdentity(), id, body.version());
+		this.folders.delete(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 

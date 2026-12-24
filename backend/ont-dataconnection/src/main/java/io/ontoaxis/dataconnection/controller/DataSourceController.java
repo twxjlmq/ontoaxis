@@ -7,8 +7,8 @@ import io.ontoaxis.dataconnection.service.impl.SourceInspectionService;
 import io.ontoaxis.dataconnection.vo.SourceActivityVO;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.PageResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,9 +47,7 @@ import io.ontoaxis.web.web.ListResponse;
 @RestController
 @Tag(name = "dataSource", description = "数据源管理")
 @RequestMapping("/api/dataconnection/data-source")
-public class DataSourceController {
-
-	private final CurrentIdentityProvider identities;
+public class DataSourceController extends AbstractApiController {
 
 	private final DataSourceService sources;
 
@@ -65,15 +63,13 @@ public class DataSourceController {
 
 	private final FeishuLoginSession feishuLoginSession;
 
-	public DataSourceController(CurrentIdentityProvider identities, DataSourceService sources,
-			TrinoProperties properties, DynamicCatalogService dynamicCatalogService,
-			ResourceConnectionService resources, SourceActivityService history, SourceInspectionService inspections,
-			FeishuLoginSession feishuLoginSession) {
+	public DataSourceController(DataSourceService sources, TrinoProperties properties,
+			DynamicCatalogService dynamicCatalogService, ResourceConnectionService resources,
+			SourceActivityService history, SourceInspectionService inspections, FeishuLoginSession feishuLoginSession) {
 		this.feishuLoginSession = feishuLoginSession;
 		this.history = history;
 		this.inspections = inspections;
 		this.resources = resources;
-		this.identities = identities;
 		this.sources = sources;
 		this.properties = properties;
 		this.dynamicCatalogService = dynamicCatalogService;
@@ -126,8 +122,8 @@ public class DataSourceController {
 	@Operation(operationId = "testResourceConnection", summary = "新增前测试文档或接口")
 	@RequiresPermission(value = "dataconnection:data-source:create", label = "新增数据源")
 	public DataResponse<Boolean> testResource(HttpSession session, @Valid @RequestBody ResourceConnectionVO resource) {
-		resources.test(identities.getCurrentIdentity(), resource.connector(), resource.target().strip(),
-				feishuLoginSession.credentials(identities.getCurrentIdentity(), session, null, 0, resource, false));
+		resources.test(currentIdentity(), resource.connector(), resource.target().strip(),
+				feishuLoginSession.credentials(currentIdentity(), session, null, 0, resource, false));
 		return DataResponse.success(true);
 	}
 
@@ -138,9 +134,8 @@ public class DataSourceController {
 			@Parameter(description = "数据源标识") @PathVariable String id,
 			@Parameter(description = "当前版本") @RequestParam long version,
 			@Valid @RequestBody ResourceConnectionVO resource) {
-		resources.testEdit(identities.getCurrentIdentity(), id, version, resource.connector(),
-				resource.target().strip(),
-				feishuLoginSession.credentials(identities.getCurrentIdentity(), session, id, version, resource, false));
+		resources.testEdit(currentIdentity(), id, version, resource.connector(), resource.target().strip(),
+				feishuLoginSession.credentials(currentIdentity(), session, id, version, resource, false));
 		return DataResponse.success(true);
 	}
 
@@ -148,7 +143,7 @@ public class DataSourceController {
 	@Operation(operationId = "checkSavedResource", summary = "测试已保存文档或接口")
 	@RequiresPermission(value = "dataconnection:data-source:read", label = "查看数据源")
 	public DataResponse<Boolean> checkResource(@Parameter(description = "数据源标识") @PathVariable String id) {
-		inspections.check(identities.getCurrentIdentity(), id, false);
+		inspections.check(currentIdentity(), id, false);
 		return DataResponse.success(true);
 	}
 
@@ -169,7 +164,7 @@ public class DataSourceController {
 	@Operation(operationId = "sourceDetail", summary = "查询数据源详情")
 	@RequiresPermission(value = "dataconnection:data-source:read", label = "查看数据源")
 	public DataResponse<DataSourceVO> detail(@Parameter(description = "数据源标识") @PathVariable String id) {
-		DataSourceDTO dataSource = sources.detail(identities.getCurrentIdentity(), id);
+		DataSourceDTO dataSource = sources.detail(currentIdentity(), id);
 		DataSourceVO response = DataSourceVO.fromDTO(dataSource);
 		return DataResponse.success(response);
 	}
@@ -179,7 +174,7 @@ public class DataSourceController {
 	@Operation(operationId = "checkSavedDatabase", summary = "检查已保存数据库连接")
 	@RequiresPermission(value = "dataconnection:data-source:read", label = "查看数据源")
 	public DataResponse<Integer> check(@Parameter(description = "数据源标识") @PathVariable String id) {
-		return DataResponse.success(inspections.check(identities.getCurrentIdentity(), id, true));
+		return DataResponse.success(inspections.check(currentIdentity(), id, true));
 	}
 
 	/** 按类型读取已持久化的活动记录。 */
@@ -190,7 +185,7 @@ public class DataSourceController {
 			@Parameter(description = "日志类别 CHANGE、HEALTH、TABLE") @RequestParam String category,
 			@Valid @ModelAttribute PageRequest page) {
 		PageRequest.validateSearch("", page.getPage(), page.getPageSize());
-		var result = history.list(identities.getCurrentIdentity(), id, category, page.getPage(), page.getPageSize());
+		var result = history.list(currentIdentity(), id, category, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(SourceActivityVO::fromDTO).toList(), result.total(),
 				page);
 	}
@@ -210,8 +205,8 @@ public class DataSourceController {
 			@Parameter(description = "仅查询数据库来源") @RequestParam(defaultValue = "false") boolean databaseOnly,
 			@Valid @ModelAttribute PageRequest page) {
 
-		AccessPage<DataSourceDTO> data = this.sources.list(this.identities.getCurrentIdentity(), query, databaseOnly,
-				page.getPage(), page.getPageSize());
+		AccessPage<DataSourceDTO> data = this.sources.list(currentIdentity(), query, databaseOnly, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(data.items().stream().map(DataSourceVO::fromDTO).toList(), data.total(), page);
 	}
 
@@ -222,8 +217,7 @@ public class DataSourceController {
 	public DataResponse<String> editUsername(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Parameter(description = "预期版本") @RequestParam long version,
 			@Parameter(description = "数据库类型") @RequestParam String connector) {
-		String username = this.dynamicCatalogService.editUsername(this.identities.getCurrentIdentity(), id, version,
-				connector);
+		String username = this.dynamicCatalogService.editUsername(currentIdentity(), id, version, connector);
 		return DataResponse.success(username);
 	}
 
@@ -234,7 +228,7 @@ public class DataSourceController {
 	public ListResponse<SourceMetadataVO> metadata(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Parameter(description = "库或模式") @RequestParam(defaultValue = "") String schema,
 			@Parameter(description = "表名") @RequestParam(defaultValue = "") String table) {
-		var rows = dynamicCatalogService.metadata(identities.getCurrentIdentity(), id, schema, table);
+		var rows = dynamicCatalogService.metadata(currentIdentity(), id, schema, table);
 		return ListResponse.success(rows.stream().map(row -> new SourceMetadataVO(row.name(), row.type())).toList());
 	}
 
@@ -245,7 +239,7 @@ public class DataSourceController {
 	public DataResponse<SourceSampleVO> sample(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Parameter(description = "库或模式") @RequestParam String schema,
 			@Parameter(description = "表名") @RequestParam String table) {
-		var result = dynamicCatalogService.sample(identities.getCurrentIdentity(), id, schema, table);
+		var result = dynamicCatalogService.sample(currentIdentity(), id, schema, table);
 		return DataResponse
 			.success(new SourceSampleVO(result.columns(), result.rows(), result.nullCounts(), result.keyCandidates()));
 	}
@@ -260,8 +254,8 @@ public class DataSourceController {
 		if (request.resource() != null) {
 			return saveResource(session, null, 0, request.name(), request.purpose(), request.resource());
 		}
-		DataSourceDTO dataSource = dynamicCatalogService.create(identities.getCurrentIdentity(), request.name(),
-				request.purpose(), request.connection().toDTO());
+		DataSourceDTO dataSource = dynamicCatalogService.create(currentIdentity(), request.name(), request.purpose(),
+				request.connection().toDTO());
 		DataSourceVO response = DataSourceVO.fromDTO(dataSource);
 		return DataResponse.success(response);
 	}
@@ -279,8 +273,7 @@ public class DataSourceController {
 	public DataResponse<Integer> testUpdate(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Parameter(description = "预期版本") @RequestParam long version,
 			@Valid @RequestBody DatabaseConnectionVO request) {
-		int schemaCount = this.dynamicCatalogService.testUpdate(this.identities.getCurrentIdentity(), id, version,
-				request.toDTO());
+		int schemaCount = this.dynamicCatalogService.testUpdate(currentIdentity(), id, version, request.toDTO());
 		return DataResponse.success(schemaCount);
 	}
 
@@ -295,7 +288,7 @@ public class DataSourceController {
 				throw invalidConnection();
 			return saveResource(session, id, request.version(), request.name(), request.purpose(), request.resource());
 		}
-		DataSourceDTO dataSource = dynamicCatalogService.update(identities.getCurrentIdentity(), id, request.name(),
+		DataSourceDTO dataSource = dynamicCatalogService.update(currentIdentity(), id, request.name(),
 				request.purpose(), request.version(),
 				request.connection() == null ? null : request.connection().toDTO());
 		DataSourceVO response = DataSourceVO.fromDTO(dataSource);
@@ -314,7 +307,7 @@ public class DataSourceController {
 	 */
 	private DataResponse<DataSourceVO> saveResource(HttpSession session, String id, long version, String name,
 			String purpose, ResourceConnectionVO resource) {
-		var actor = identities.getCurrentIdentity();
+		var actor = currentIdentity();
 		var auth = feishuLoginSession.credentials(actor, session, id, version, resource, true);
 		boolean saved = false;
 		try {
@@ -339,8 +332,8 @@ public class DataSourceController {
 	@RequiresPermission(value = "dataconnection:data-source:update", label = "修改或启停数据源")
 	public DataResponse<DataSourceVO> switchEnabled(@Parameter(description = "数据源标识") @PathVariable String id,
 			@Valid @RequestBody SwitchDataSourceVO request) {
-		DataSourceDTO dataSource = this.sources.switchEnabled(this.identities.getCurrentIdentity(), id,
-				request.enabled(), request.version());
+		DataSourceDTO dataSource = this.sources.switchEnabled(currentIdentity(), id, request.enabled(),
+				request.version());
 		DataSourceVO response = DataSourceVO.fromDTO(dataSource);
 		return DataResponse.success(response);
 	}

@@ -6,7 +6,7 @@ import io.ontoaxis.basic.service.IdentityAccessService;
 import io.ontoaxis.basic.vo.ProfileVO;
 import io.ontoaxis.basic.vo.SaveTimeZoneVO;
 import io.ontoaxis.core.security.identity.AuthenticatedIdentity;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,21 +29,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/profile")
 @PreAuthorize("isAuthenticated()")
-public class ProfileController {
+public class ProfileController extends AbstractApiController {
 
 	private final IdentityAccessService identityAccessService;
-
-	private final CurrentIdentityProvider currentIdentityProvider;
 
 	/**
 	 * 注入个人资料与偏好的依赖。
 	 * @param identityAccessService 个人偏好
-	 * @param currentIdentityProvider 当前已验证身份
 	 */
-	public ProfileController(IdentityAccessService identityAccessService,
-			CurrentIdentityProvider currentIdentityProvider) {
+	public ProfileController(IdentityAccessService identityAccessService) {
 		this.identityAccessService = identityAccessService;
-		this.currentIdentityProvider = currentIdentityProvider;
 	}
 
 	/**
@@ -53,7 +48,7 @@ public class ProfileController {
 	@GetMapping
 	@Operation(operationId = "currentProfile", summary = "读取本人资料与偏好")
 	public DataResponse<ProfileVO> profile() {
-		AuthenticatedIdentity identity = this.currentIdentityProvider.getCurrentIdentity();
+		AuthenticatedIdentity identity = currentIdentity();
 		return DataResponse.success(
 				new ProfileVO(identity.issuer(), identity.subject(), this.identityAccessService.timeZone(identity)));
 	}
@@ -66,7 +61,7 @@ public class ProfileController {
 	@PostMapping("/time-zone")
 	@Operation(operationId = "saveProfileTimeZone", summary = "保存本人时区")
 	public BaseResponse saveTimeZone(@Valid @RequestBody SaveTimeZoneVO request) {
-		this.identityAccessService.saveTimeZone(this.currentIdentityProvider.getCurrentIdentity(), request.timeZone());
+		this.identityAccessService.saveTimeZone(currentIdentity(), request.timeZone());
 		return BaseResponse.success();
 	}
 

@@ -1,7 +1,6 @@
 package io.ontoaxis.object.controller;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.service.ComponentExecution;
 import io.ontoaxis.core.vo.ComponentOriginVO;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
@@ -13,6 +12,7 @@ import io.ontoaxis.object.service.impl.DefaultActionExecutionService;
 import io.ontoaxis.object.vo.ActionRequestVO;
 import io.ontoaxis.object.vo.ActionResultVO;
 import io.ontoaxis.object.vo.ActionRunVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,26 +37,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/action")
 @Tag(name = "ActionExecution", description = "动作预检、提交与历史")
-public class ActionExecutionController {
+public class ActionExecutionController extends AbstractApiController {
 
 	private final ComponentExecution componentExecution;
-
-	private final CurrentIdentityProvider identity;
 
 	private final ActionTransactionService transactions;
 
 	private final DefaultActionExecutionService execution;
 
 	/**
-	 * @param identity 当前可信身份
 	 * @param transactions 只读预览及历史
 	 * @param execution 命令及执行结果
 	 * @param componentExecution 组件来源校验及执行追踪
 	 */
-	public ActionExecutionController(CurrentIdentityProvider identity, ActionTransactionService transactions,
-			DefaultActionExecutionService execution, ComponentExecution componentExecution) {
+	public ActionExecutionController(ActionTransactionService transactions, DefaultActionExecutionService execution,
+			ComponentExecution componentExecution) {
 		this.componentExecution = componentExecution;
-		this.identity = identity;
 		this.transactions = transactions;
 		this.execution = execution;
 	}
@@ -72,7 +68,7 @@ public class ActionExecutionController {
 	@PermissionDependencies({ "object:action:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionResultVO> preview(@Parameter(description = "动作标识") @PathVariable String id,
 			@Valid @RequestBody ActionRequestVO body) {
-		ActionResultDTO actionResult = transactions.preview(identity.getCurrentIdentity(), id, body.toDTO());
+		ActionResultDTO actionResult = transactions.preview(currentIdentity(), id, body.toDTO());
 		ActionResultVO response = ActionResultVO.from(actionResult);
 		return DataResponse.success(response);
 	}
@@ -89,7 +85,7 @@ public class ActionExecutionController {
 	@PermissionDependencies({ "object:action:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionRunVO> execute(@Parameter(description = "动作标识") @PathVariable String id,
 			@Valid @RequestBody ActionRequestVO body) {
-		var actor = this.identity.getCurrentIdentity();
+		var actor = currentIdentity();
 		var result = this.componentExecution.call(actor, ComponentOriginVO.from(body.origin()), "ACTION", id,
 				body.version(), () -> this.execution.execute(actor, id, body.toDTO()));
 		return DataResponse.success(ActionRunVO.from(result));
@@ -109,8 +105,7 @@ public class ActionExecutionController {
 			@Parameter(description = "动作标识") @RequestParam(defaultValue = "") String actionId,
 			@Parameter(description = "对象标识") @RequestParam(defaultValue = "") String objectId,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = transactions.history(identity.getCurrentIdentity(), actionId, objectId, page.getPage(),
-				page.getPageSize());
+		var result = transactions.history(currentIdentity(), actionId, objectId, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(ActionRunVO::from).toList(), result.total(), page);
 	}
 
@@ -124,7 +119,7 @@ public class ActionExecutionController {
 	@PermissionDependencies({ "object:type:read", "object:instance:read", "object:link:read" })
 	public DataResponse<ActionRunVO> getActionResult(
 			@Parameter(description = "动作请求标识") @PathVariable String requestId) {
-		ActionRunDTO actionRun = execution.detail(identity.getCurrentIdentity(), requestId);
+		ActionRunDTO actionRun = execution.detail(currentIdentity(), requestId);
 		ActionRunVO response = ActionRunVO.from(actionRun);
 		return DataResponse.success(response);
 	}

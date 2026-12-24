@@ -4,11 +4,11 @@ import jakarta.validation.Valid;
 
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataconnection.dto.RawTableSummaryDTO;
 import io.ontoaxis.dataconnection.service.impl.RawTableService;
 import io.ontoaxis.dataconnection.vo.RawTableSummaryVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -29,19 +29,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "rawTable", description = "原始表管理")
 @RequestMapping("/api/dataconnection/raw-table")
-public class RawTableManagementController {
-
-	private final CurrentIdentityProvider identities;
+public class RawTableManagementController extends AbstractApiController {
 
 	private final RawTableService tables;
 
 	/**
 	 * 使用当前登录身份限制可查询的数据源。
-	 * @param identities 当前身份提供方
 	 * @param tables 原始表服务
 	 */
-	public RawTableManagementController(CurrentIdentityProvider identities, RawTableService tables) {
-		this.identities = identities;
+	public RawTableManagementController(RawTableService tables) {
 		this.tables = tables;
 	}
 
@@ -60,8 +56,8 @@ public class RawTableManagementController {
 			@Parameter(description = "数据源名称、库名或表名") @RequestParam(defaultValue = "") String query,
 			@Valid @ModelAttribute PageRequest page) {
 
-		AccessPage<RawTableSummaryDTO> result = this.tables.listOwned(this.identities.getCurrentIdentity(), sourceId,
-				query, page.getPage(), page.getPageSize());
+		AccessPage<RawTableSummaryDTO> result = this.tables.listOwned(currentIdentity(), sourceId, query,
+				page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(RawTableSummaryVO::fromDTO).toList(), result.total(),
 				page);
 	}

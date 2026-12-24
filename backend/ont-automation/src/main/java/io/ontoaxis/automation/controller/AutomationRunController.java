@@ -7,9 +7,9 @@ import io.ontoaxis.automation.vo.AutomationRunVO;
 import io.ontoaxis.automation.vo.AutomationPreviewVO;
 import io.ontoaxis.automation.vo.AutomationVersionVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,19 +34,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/automation/rule")
 @Tag(name = "AutomationRun", description = "自动化测试与运行")
-public class AutomationRunController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class AutomationRunController extends AbstractApiController {
 
 	private final AutomationRunService automationRunService;
 
 	/**
-	 * @param currentIdentityProvider 当前可信身份
 	 * @param automationRunService 执行管理
 	 */
-	public AutomationRunController(CurrentIdentityProvider currentIdentityProvider,
-			AutomationRunService automationRunService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public AutomationRunController(AutomationRunService automationRunService) {
 		this.automationRunService = automationRunService;
 	}
 
@@ -61,8 +56,8 @@ public class AutomationRunController {
 	@PermissionDependencies("automation:rule:read")
 	public DataResponse<AutomationPreviewVO> preview(@Parameter(description = "规则标识") @PathVariable String id,
 			@Valid @RequestBody AutomationVersionVO body) {
-		AutomationPreviewDTO automationPreview = this.automationRunService
-			.preview(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		AutomationPreviewDTO automationPreview = this.automationRunService.preview(currentIdentity(), id,
+				body.version());
 		AutomationPreviewVO response = AutomationPreviewVO.from(automationPreview);
 		return DataResponse.success(response);
 	}
@@ -79,8 +74,7 @@ public class AutomationRunController {
 	public PageResponse<AutomationRunVO> list(@Parameter(description = "规则标识") @PathVariable String id,
 			@Parameter(description = "留空查询全部，DEAD 仅查死信") @RequestParam(defaultValue = "") String status,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.automationRunService.list(this.currentIdentityProvider.getCurrentIdentity(), id, status,
-				page.getPage(), page.getPageSize());
+		var result = this.automationRunService.list(currentIdentity(), id, status, page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(AutomationRunVO::from).toList(), result.total(), page);
 	}
 
@@ -95,8 +89,7 @@ public class AutomationRunController {
 	@PermissionDependencies("automation:rule:read")
 	public DataResponse<AutomationRunVO> retry(@Parameter(description = "规则标识") @PathVariable String id,
 			@Parameter(description = "运行标识") @PathVariable String runId) {
-		AutomationRunDTO automationRun = this.automationRunService
-			.retry(this.currentIdentityProvider.getCurrentIdentity(), id, runId);
+		AutomationRunDTO automationRun = this.automationRunService.retry(currentIdentity(), id, runId);
 		AutomationRunVO response = AutomationRunVO.from(automationRun);
 		return DataResponse.success(response);
 	}

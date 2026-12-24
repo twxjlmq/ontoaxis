@@ -9,9 +9,9 @@ import io.ontoaxis.aip.vo.AgentAnswerVO;
 import io.ontoaxis.aip.vo.AgentFunctionConfigVO;
 import io.ontoaxis.aip.vo.AgentFunctionVO;
 import io.ontoaxis.aip.vo.AgentRunVO;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -34,19 +34,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/agent/{id}/function")
 @Tag(name = "AgentFunction", description = "助手函数")
-public class AgentFunctionController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class AgentFunctionController extends AbstractApiController {
 
 	private final AgentFunctionService agentFunctionService;
 
 	/**
-	 * @param currentIdentityProvider 当前主体
 	 * @param agentFunctionService 函数发布与执行
 	 */
-	public AgentFunctionController(CurrentIdentityProvider currentIdentityProvider,
-			AgentFunctionService agentFunctionService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public AgentFunctionController(AgentFunctionService agentFunctionService) {
 		this.agentFunctionService = agentFunctionService;
 	}
 
@@ -60,8 +55,7 @@ public class AgentFunctionController {
 	@RequiresPermission(value = "aip:agent:read", label = "查看助手")
 	public DataResponse<AgentFunctionVO> describe(@Parameter(description = "助手标识") @PathVariable String id,
 			@Parameter(description = "发布版本") @RequestParam long release) {
-		AgentFunctionDTO agentFunction = this.agentFunctionService
-			.describe(this.currentIdentityProvider.getCurrentIdentity(), id, release);
+		AgentFunctionDTO agentFunction = this.agentFunctionService.describe(currentIdentity(), id, release);
 		AgentFunctionVO response = AgentFunctionVO.from(agentFunction);
 		return DataResponse.success(response);
 	}
@@ -77,8 +71,8 @@ public class AgentFunctionController {
 	@PermissionDependencies("aip:agent:read")
 	public DataResponse<AgentFunctionVO> configure(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody AgentFunctionConfigVO body) {
-		AgentFunctionDTO agentFunction = this.agentFunctionService
-			.configure(this.currentIdentityProvider.getCurrentIdentity(), id, body.release(), body.enabled());
+		AgentFunctionDTO agentFunction = this.agentFunctionService.configure(currentIdentity(), id, body.release(),
+				body.enabled());
 		AgentFunctionVO response = AgentFunctionVO.from(agentFunction);
 		return DataResponse.success(response);
 	}
@@ -94,8 +88,7 @@ public class AgentFunctionController {
 	@PermissionDependencies({ "aip:agent:read", "system:llm-provider:execute" })
 	public DataResponse<AgentAnswerVO> call(@Parameter(description = "助手标识") @PathVariable String id,
 			@Valid @RequestBody AgentRunVO body) {
-		AgentAnswerDTO agentAnswer = this.agentFunctionService.invoke(this.currentIdentityProvider.getCurrentIdentity(),
-				id, body.toDTO());
+		AgentAnswerDTO agentAnswer = this.agentFunctionService.invoke(currentIdentity(), id, body.toDTO());
 		AgentAnswerVO response = AgentAnswerVO.from(agentAnswer);
 		return DataResponse.success(response);
 	}

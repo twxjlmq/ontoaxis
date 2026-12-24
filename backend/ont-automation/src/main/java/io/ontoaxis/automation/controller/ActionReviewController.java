@@ -7,9 +7,9 @@ import io.ontoaxis.automation.vo.ActionReviewVO;
 import io.ontoaxis.automation.vo.ReviewDecisionVO;
 import io.ontoaxis.automation.vo.ReviewerVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.ListResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -35,9 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/automation/action-review")
 @Tag(name = "ActionReview", description = "动作审核")
-public class ActionReviewController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ActionReviewController extends AbstractApiController {
 
 	private final ActionReviewerService actionReviewerService;
 
@@ -46,15 +44,12 @@ public class ActionReviewController {
 	private final ActionReviewCallbackService actionReviewCallbackService;
 
 	/**
-	 * @param currentIdentityProvider 当前登录主体
 	 * @param actionReviewerService 可选处理人
 	 * @param actionReviewService 审核列表
 	 * @param actionReviewCallbackService 处理决定及回调
 	 */
-	public ActionReviewController(CurrentIdentityProvider currentIdentityProvider,
-			ActionReviewerService actionReviewerService, ActionReviewService actionReviewService,
+	public ActionReviewController(ActionReviewerService actionReviewerService, ActionReviewService actionReviewService,
 			ActionReviewCallbackService actionReviewCallbackService) {
-		this.currentIdentityProvider = currentIdentityProvider;
 		this.actionReviewerService = actionReviewerService;
 		this.actionReviewService = actionReviewService;
 		this.actionReviewCallbackService = actionReviewCallbackService;
@@ -70,7 +65,7 @@ public class ActionReviewController {
 	@PermissionDependencies({ "object:type:read", "object:instance:read", "object:link:read" })
 	public ListResponse<ReviewerVO> reviewers(
 			@Parameter(description = "用户搜索条件") @RequestParam(defaultValue = "") String q) {
-		var actor = currentIdentityProvider.getCurrentIdentity();
+		var actor = currentIdentity();
 		return ListResponse.success(actionReviewerService.candidates(actor, q)
 			.stream()
 			.map(user -> new ReviewerVO(user.subject(),
@@ -87,8 +82,7 @@ public class ActionReviewController {
 	@Operation(operationId = "actionReviewList", summary = "查询参与的动作审核")
 	@RequiresPermission(value = "object:action:review", label = "审核动作")
 	public PageResponse<ActionReviewVO> list(@Valid @ModelAttribute PageRequest page) {
-		var rows = actionReviewService.list(currentIdentityProvider.getCurrentIdentity(), page.getPage(),
-				page.getPageSize());
+		var rows = actionReviewService.list(currentIdentity(), page.getPage(), page.getPageSize());
 		return PageResponse.success(rows.items().stream().map(ActionReviewVO::from).toList(), rows.total(), page);
 	}
 
@@ -102,8 +96,7 @@ public class ActionReviewController {
 	@RequiresPermission(value = "object:action:review", label = "审核动作")
 	public BaseResponse decide(@Parameter(description = "申请标识") @PathVariable String id,
 			@Valid @RequestBody ReviewDecisionVO decision) {
-		actionReviewCallbackService.applyReviewDecision(currentIdentityProvider.getCurrentIdentity(), id,
-				decision.approve(), decision.comment());
+		actionReviewCallbackService.applyReviewDecision(currentIdentity(), id, decision.approve(), decision.comment());
 		return BaseResponse.success();
 	}
 

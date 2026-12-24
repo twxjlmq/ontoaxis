@@ -6,11 +6,11 @@ import io.ontoaxis.aip.vo.McpConfirmationVO;
 import io.ontoaxis.aip.vo.McpConfirmationDetailVO;
 import io.ontoaxis.aip.vo.McpConfirmationStatusVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.vo.ActionRequestVO;
 import io.ontoaxis.object.vo.ActionResultVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,15 +33,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/mcp/confirmations")
 @Tag(name = "McpConfirmation", description = "本人确认 MCP 动作")
-public class McpConfirmationController {
-
-	private final CurrentIdentityProvider identities;
+public class McpConfirmationController extends AbstractApiController {
 
 	private final McpConfirmationService confirmations;
 
 	/** 注入登录人身份和确认服务。 */
-	public McpConfirmationController(CurrentIdentityProvider identities, McpConfirmationService confirmations) {
-		this.identities = identities;
+	public McpConfirmationController(McpConfirmationService confirmations) {
 		this.confirmations = confirmations;
 	}
 
@@ -54,7 +51,7 @@ public class McpConfirmationController {
 	@PermissionDependencies({ "object:action:execute", "object:action:read", "object:type:read", "object:instance:read",
 			"object:link:read" })
 	public PageResponse<McpConfirmationVO> list(@Valid @ModelAttribute PageRequest page) {
-		var items = confirmations.list(identities.getCurrentIdentity(), page.getPage(), page.getPageSize());
+		var items = confirmations.list(currentIdentity(), page.getPage(), page.getPageSize());
 		return PageResponse.success(items.items().stream().map(McpConfirmationVO::from).toList(), items.total(), page);
 	}
 
@@ -67,7 +64,7 @@ public class McpConfirmationController {
 	@PermissionDependencies({ "object:action:execute", "object:action:read", "object:type:read", "object:instance:read",
 			"object:link:read" })
 	public DataResponse<McpConfirmationDetailVO> detail(@Parameter(description = "确认标识") @PathVariable String id) {
-		var result = confirmations.detail(identities.getCurrentIdentity(), id);
+		var result = confirmations.detail(currentIdentity(), id);
 		var command = result.request();
 		var request = new ActionRequestVO(command.requestId(), command.version(), command.objectId(),
 				command.objectVersion(), command.targetId(), command.targetVersion(), command.linkId(),
@@ -85,7 +82,7 @@ public class McpConfirmationController {
 	@PermissionDependencies({ "object:action:execute", "object:action:read", "object:type:read", "object:instance:read",
 			"object:link:read" })
 	public DataResponse<McpConfirmationStatusVO> confirm(@Parameter(description = "确认标识") @PathVariable String id) {
-		McpConfirmationStatusDTO mcpConfirmationStatus = confirmations.confirm(identities.getCurrentIdentity(), id);
+		McpConfirmationStatusDTO mcpConfirmationStatus = confirmations.confirm(currentIdentity(), id);
 		McpConfirmationStatusVO response = McpConfirmationStatusVO.from(mcpConfirmationStatus);
 		return DataResponse.success(response);
 	}
@@ -99,7 +96,7 @@ public class McpConfirmationController {
 	@PermissionDependencies({ "object:action:execute", "object:action:read", "object:type:read", "object:instance:read",
 			"object:link:read" })
 	public DataResponse<McpConfirmationStatusVO> reject(@Parameter(description = "确认标识") @PathVariable String id) {
-		McpConfirmationStatusDTO mcpConfirmationStatus = confirmations.reject(identities.getCurrentIdentity(), id);
+		McpConfirmationStatusDTO mcpConfirmationStatus = confirmations.reject(currentIdentity(), id);
 		McpConfirmationStatusVO response = McpConfirmationStatusVO.from(mcpConfirmationStatus);
 		return DataResponse.success(response);
 	}

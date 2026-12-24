@@ -6,7 +6,6 @@ import io.ontoaxis.aip.service.impl.ChatToolService;
 import io.ontoaxis.aip.vo.ChatFunctionVO;
 import io.ontoaxis.aip.vo.ChatLinksVO;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.logic.dto.LogicResultDTO;
@@ -14,6 +13,7 @@ import io.ontoaxis.logic.vo.LogicResultVO;
 import io.ontoaxis.object.vo.LinkInstanceVO;
 import io.ontoaxis.object.vo.ObjectInstanceVO;
 import io.ontoaxis.object.vo.ObjectQueryVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,18 +35,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/aip/chat/{id}")
 @Tag(name = "ChatTool", description = "智能助手只读工具")
-public class ChatToolController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class ChatToolController extends AbstractApiController {
 
 	private final ChatToolService chatToolService;
 
 	/**
-	 * @param currentIdentityProvider 请求身份
 	 * @param chatToolService 会话工具
 	 */
-	public ChatToolController(CurrentIdentityProvider currentIdentityProvider, ChatToolService chatToolService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public ChatToolController(ChatToolService chatToolService) {
 		this.chatToolService = chatToolService;
 	}
 
@@ -62,8 +58,7 @@ public class ChatToolController {
 	@PermissionDependencies({ "aip:chat:read", "object:type:read", "object:instance:read" })
 	public PageResponse<ObjectInstanceVO> objects(@Parameter(description = "会话标识") @PathVariable String id,
 			@Parameter(description = "对象类型标识") @PathVariable String typeId, @Valid @RequestBody ObjectQueryVO body) {
-		var rows = this.chatToolService.objects(this.currentIdentityProvider.getCurrentIdentity(), id, typeId,
-				body.toDTO());
+		var rows = this.chatToolService.objects(currentIdentity(), id, typeId, body.toDTO());
 		return PageResponse.success(rows.items().stream().map(ObjectInstanceVO::from).toList(), rows.total(),
 				createPageRequest(body.page(), body.pageSize()));
 	}
@@ -80,8 +75,8 @@ public class ChatToolController {
 	@PermissionDependencies({ "aip:chat:read", "object:type:read", "object:instance:read", "object:link:read" })
 	public PageResponse<LinkInstanceVO> links(@Parameter(description = "会话标识") @PathVariable String id,
 			@Parameter(description = "关联类型标识") @PathVariable String typeId, @Valid @RequestBody ChatLinksVO body) {
-		var rows = this.chatToolService.links(this.currentIdentityProvider.getCurrentIdentity(), id, typeId,
-				body.objectId(), body.page(), body.pageSize());
+		var rows = this.chatToolService.links(currentIdentity(), id, typeId, body.objectId(), body.page(),
+				body.pageSize());
 		return PageResponse.success(rows.items().stream().map(LinkInstanceVO::from).toList(), rows.total(),
 				createPageRequest(body.page(), body.pageSize()));
 	}
@@ -98,8 +93,8 @@ public class ChatToolController {
 	@PermissionDependencies({ "aip:chat:read", "logic:function:read", "logic:function:execute" })
 	public DataResponse<LogicResultVO> function(@Parameter(description = "会话标识") @PathVariable String id,
 			@Parameter(description = "函数标识") @PathVariable String functionId, @Valid @RequestBody ChatFunctionVO body) {
-		LogicResultDTO logicResult = this.chatToolService.function(this.currentIdentityProvider.getCurrentIdentity(),
-				id, functionId, body.release(), body.inputs(), body.queries());
+		LogicResultDTO logicResult = this.chatToolService.function(currentIdentity(), id, functionId, body.release(),
+				body.inputs(), body.queries());
 		LogicResultVO response = LogicResultVO.from(logicResult);
 		return DataResponse.success(response);
 	}

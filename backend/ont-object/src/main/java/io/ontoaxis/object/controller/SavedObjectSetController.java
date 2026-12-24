@@ -3,7 +3,6 @@ package io.ontoaxis.object.controller;
 import jakarta.validation.Valid;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.SavedObjectSetDTO;
@@ -12,6 +11,7 @@ import io.ontoaxis.object.vo.ObjectSetSummaryVO;
 import io.ontoaxis.object.vo.ObjectTypeChangeVO;
 import io.ontoaxis.object.vo.SavedObjectSetVO;
 import io.ontoaxis.object.vo.SaveObjectSetVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -37,19 +37,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/set")
 @Tag(name = "objectSet", description = "已保存对象集合")
-public class SavedObjectSetController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class SavedObjectSetController extends AbstractApiController {
 
 	private final SavedObjectSetService savedObjectSetService;
 
 	/**
-	 * @param currentIdentityProvider 当前身份
 	 * @param savedObjectSetService 对象集合服务
 	 */
-	public SavedObjectSetController(CurrentIdentityProvider currentIdentityProvider,
-			SavedObjectSetService savedObjectSetService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public SavedObjectSetController(SavedObjectSetService savedObjectSetService) {
 		this.savedObjectSetService = savedObjectSetService;
 	}
 
@@ -66,8 +61,7 @@ public class SavedObjectSetController {
 	public PageResponse<ObjectSetSummaryVO> list(@Parameter(description = "对象类型标识") @RequestParam String typeId,
 			@Parameter(description = "名称或说明检索") @RequestParam(defaultValue = "") String q,
 			@Valid @ModelAttribute PageRequest page) {
-		var rows = this.savedObjectSetService.list(this.currentIdentityProvider.getCurrentIdentity(), typeId, q,
-				page.getPage(), page.getPageSize());
+		var rows = this.savedObjectSetService.list(currentIdentity(), typeId, q, page.getPage(), page.getPageSize());
 		return PageResponse.success(rows.items().stream().map(ObjectSetSummaryVO::from).toList(), rows.total(), page);
 	}
 
@@ -82,8 +76,7 @@ public class SavedObjectSetController {
 	@PermissionDependencies({ "object:type:read", "object:instance:read" })
 	public DataResponse<SavedObjectSetVO> detail(@Parameter(description = "集合标识") @PathVariable String id,
 			@Parameter(description = "版本，零表示最新版") @RequestParam(defaultValue = "0") long version) {
-		SavedObjectSetDTO savedObjectSet = this.savedObjectSetService
-			.detail(this.currentIdentityProvider.getCurrentIdentity(), id, version);
+		SavedObjectSetDTO savedObjectSet = this.savedObjectSetService.detail(currentIdentity(), id, version);
 		SavedObjectSetVO response = SavedObjectSetVO.from(savedObjectSet);
 		return DataResponse.success(response);
 	}
@@ -99,8 +92,7 @@ public class SavedObjectSetController {
 	@PermissionDependencies({ "object:type:read", "object:instance:read" })
 	public PageResponse<ObjectSetSummaryVO> history(@Parameter(description = "集合标识") @PathVariable String id,
 			@Valid @ModelAttribute PageRequest page) {
-		var rows = this.savedObjectSetService.history(this.currentIdentityProvider.getCurrentIdentity(), id,
-				page.getPage(), page.getPageSize());
+		var rows = this.savedObjectSetService.history(currentIdentity(), id, page.getPage(), page.getPageSize());
 		return PageResponse.success(rows.items().stream().map(ObjectSetSummaryVO::from).toList(), rows.total(), page);
 	}
 
@@ -113,8 +105,7 @@ public class SavedObjectSetController {
 	@RequiresPermission(value = "object:set:create", label = "新建对象集合")
 	@PermissionDependencies({ "object:set:read", "object:type:read", "object:instance:read" })
 	public DataResponse<SavedObjectSetVO> create(@Valid @RequestBody SaveObjectSetVO body) {
-		SavedObjectSetDTO savedObjectSet = this.savedObjectSetService
-			.save(this.currentIdentityProvider.getCurrentIdentity(), body.toDTO(""));
+		SavedObjectSetDTO savedObjectSet = this.savedObjectSetService.save(currentIdentity(), body.toDTO(""));
 		SavedObjectSetVO response = SavedObjectSetVO.from(savedObjectSet);
 		return DataResponse.success(response);
 	}
@@ -130,8 +121,7 @@ public class SavedObjectSetController {
 	@PermissionDependencies({ "object:set:read", "object:type:read", "object:instance:read" })
 	public DataResponse<SavedObjectSetVO> update(@Parameter(description = "集合标识") @PathVariable String id,
 			@Valid @RequestBody SaveObjectSetVO body) {
-		SavedObjectSetDTO savedObjectSet = this.savedObjectSetService
-			.save(this.currentIdentityProvider.getCurrentIdentity(), body.toDTO(id));
+		SavedObjectSetDTO savedObjectSet = this.savedObjectSetService.save(currentIdentity(), body.toDTO(id));
 		SavedObjectSetVO response = SavedObjectSetVO.from(savedObjectSet);
 		return DataResponse.success(response);
 	}
@@ -147,7 +137,7 @@ public class SavedObjectSetController {
 	@PermissionDependencies({ "object:set:read", "object:type:read", "object:instance:read" })
 	public BaseResponse delete(@Parameter(description = "集合标识") @PathVariable String id,
 			@Valid @RequestBody ObjectTypeChangeVO body) {
-		this.savedObjectSetService.delete(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		this.savedObjectSetService.delete(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 

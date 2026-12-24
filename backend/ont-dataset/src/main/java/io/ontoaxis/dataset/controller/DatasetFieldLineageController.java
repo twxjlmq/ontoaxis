@@ -1,10 +1,10 @@
 package io.ontoaxis.dataset.controller;
 
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.dataset.service.impl.DatasetFieldLineageService;
 import io.ontoaxis.dataset.vo.DatasetFieldLineageVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.ListResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -24,20 +24,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/dataset/definition")
 @Tag(name = "DatasetFieldLineage", description = "数据集字段血缘")
-public class DatasetFieldLineageController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class DatasetFieldLineageController extends AbstractApiController {
 
 	private final DatasetFieldLineageService datasetFieldLineageService;
 
 	/**
 	 * 使用可信身份追溯当前负责人有权读取的发布版本。
-	 * @param currentIdentityProvider 当前负责人
 	 * @param datasetFieldLineageService 字段依赖
 	 */
-	public DatasetFieldLineageController(CurrentIdentityProvider currentIdentityProvider,
-			DatasetFieldLineageService datasetFieldLineageService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public DatasetFieldLineageController(DatasetFieldLineageService datasetFieldLineageService) {
 		this.datasetFieldLineageService = datasetFieldLineageService;
 	}
 
@@ -54,11 +49,10 @@ public class DatasetFieldLineageController {
 	@PermissionDependencies({ "pipeline:flow:read", "dataconnection:data-source:read" })
 	public ListResponse<DatasetFieldLineageVO> trace(@Parameter(description = "数据集标识") @PathVariable String id,
 			@Parameter(description = "数据集固定修订") @RequestParam long revision) {
-		return ListResponse.success(
-				this.datasetFieldLineageService.trace(this.currentIdentityProvider.getCurrentIdentity(), id, revision)
-					.stream()
-					.map(DatasetFieldLineageVO::from)
-					.toList());
+		return ListResponse.success(this.datasetFieldLineageService.trace(currentIdentity(), id, revision)
+			.stream()
+			.map(DatasetFieldLineageVO::from)
+			.toList());
 	}
 
 }

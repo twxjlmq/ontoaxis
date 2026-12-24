@@ -2283,10 +2283,9 @@ class AccessManagementTest {
 
 		/** 将真实模型能力声明纳入测试权限目录，不访问提供商配置或网络。 */
 		@Bean
-		io.ontoaxis.llm.controller.LlmProviderController llmProviderController(
-				io.ontoaxis.core.security.identity.CurrentIdentityProvider currentIdentityProvider) {
+		io.ontoaxis.llm.controller.LlmProviderController llmProviderController() {
 			return new io.ontoaxis.llm.controller.LlmProviderController(
-					org.mockito.Mockito.mock(io.ontoaxis.llm.service.impl.ModelRegistry.class), currentIdentityProvider,
+					org.mockito.Mockito.mock(io.ontoaxis.llm.service.impl.ModelRegistry.class),
 					org.mockito.Mockito.mock(io.ontoaxis.llm.integration.ChatCompletionsClient.class),
 					org.mockito.Mockito.mock(io.ontoaxis.llm.config.ModelPresetProperties.class));
 		}

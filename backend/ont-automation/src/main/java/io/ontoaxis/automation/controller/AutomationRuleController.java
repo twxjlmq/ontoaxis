@@ -12,9 +12,9 @@ import io.ontoaxis.automation.vo.AutomationVersionVO;
 import io.ontoaxis.automation.vo.AutomationWriteVO;
 import io.ontoaxis.core.pagination.AccessPage;
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -40,19 +40,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/automation/rule")
 @Tag(name = "AutomationRule", description = "自动化规则管理")
-public class AutomationRuleController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class AutomationRuleController extends AbstractApiController {
 
 	private final AutomationCatalogService automationCatalogService;
 
 	/**
-	 * @param currentIdentityProvider 当前可信身份
 	 * @param automationCatalogService 规则目录
 	 */
-	public AutomationRuleController(CurrentIdentityProvider currentIdentityProvider,
-			AutomationCatalogService automationCatalogService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public AutomationRuleController(AutomationCatalogService automationCatalogService) {
 		this.automationCatalogService = automationCatalogService;
 	}
 
@@ -69,8 +64,8 @@ public class AutomationRuleController {
 			@Parameter(description = "名称或说明关键字") @RequestParam(defaultValue = "") String query,
 			@Parameter(description = "按状态筛选，空值不限") @RequestParam(required = false) AutomationStatus status,
 			@Valid @ModelAttribute PageRequest page) {
-		AccessPage<AutomationSummaryDTO> result = this.automationCatalogService
-			.list(this.currentIdentityProvider.getCurrentIdentity(), query, status, page.getPage(), page.getPageSize());
+		AccessPage<AutomationSummaryDTO> result = this.automationCatalogService.list(currentIdentity(), query, status,
+				page.getPage(), page.getPageSize());
 		return PageResponse.success(result.items().stream().map(AutomationSummaryVO::from).toList(), result.total(),
 				page);
 	}
@@ -85,8 +80,7 @@ public class AutomationRuleController {
 	@RequiresPermission(value = "automation:rule:read", label = "查看自动化")
 	public DataResponse<AutomationDetailVO> detail(@Parameter(description = "规则标识") @PathVariable String id,
 			@Parameter(description = "发布序号，零为当前工作定义") @RequestParam(defaultValue = "0") long release) {
-		AutomationDetailDTO automationDetail = this.automationCatalogService
-			.detail(this.currentIdentityProvider.getCurrentIdentity(), id, release);
+		AutomationDetailDTO automationDetail = this.automationCatalogService.detail(currentIdentity(), id, release);
 		AutomationDetailVO response = AutomationDetailVO.from(automationDetail);
 		return DataResponse.success(response);
 	}
@@ -100,8 +94,8 @@ public class AutomationRuleController {
 	@RequiresPermission(value = "automation:rule:create", label = "创建自动化")
 	@PermissionDependencies({ "automation:rule:read" })
 	public DataResponse<AutomationDetailVO> create(@Valid @RequestBody AutomationWriteVO body) {
-		AutomationDetailDTO automationDetail = this.automationCatalogService
-			.save(this.currentIdentityProvider.getCurrentIdentity(), null, body.version(), body.definition().toDTO());
+		AutomationDetailDTO automationDetail = this.automationCatalogService.save(currentIdentity(), null,
+				body.version(), body.definition().toDTO());
 		AutomationDetailVO response = AutomationDetailVO.from(automationDetail);
 		return DataResponse.success(response);
 	}
@@ -117,8 +111,8 @@ public class AutomationRuleController {
 	@PermissionDependencies({ "automation:rule:read" })
 	public DataResponse<AutomationDetailVO> update(@Parameter(description = "规则标识") @PathVariable String id,
 			@Valid @RequestBody AutomationWriteVO body) {
-		AutomationDetailDTO automationDetail = this.automationCatalogService
-			.save(this.currentIdentityProvider.getCurrentIdentity(), id, body.version(), body.definition().toDTO());
+		AutomationDetailDTO automationDetail = this.automationCatalogService.save(currentIdentity(), id, body.version(),
+				body.definition().toDTO());
 		AutomationDetailVO response = AutomationDetailVO.from(automationDetail);
 		return DataResponse.success(response);
 	}
@@ -134,8 +128,8 @@ public class AutomationRuleController {
 	@PermissionDependencies({ "automation:rule:read", "automation:rule:execute" })
 	public DataResponse<AutomationDetailVO> publish(@Parameter(description = "规则标识") @PathVariable String id,
 			@Valid @RequestBody AutomationVersionVO body) {
-		AutomationDetailDTO automationDetail = this.automationCatalogService
-			.publish(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		AutomationDetailDTO automationDetail = this.automationCatalogService.publish(currentIdentity(), id,
+				body.version());
 		AutomationDetailVO response = AutomationDetailVO.from(automationDetail);
 		return DataResponse.success(response);
 	}
@@ -151,8 +145,8 @@ public class AutomationRuleController {
 	@PermissionDependencies({ "automation:rule:read" })
 	public DataResponse<AutomationDetailVO> disable(@Parameter(description = "规则标识") @PathVariable String id,
 			@Valid @RequestBody AutomationVersionVO body) {
-		AutomationDetailDTO automationDetail = this.automationCatalogService
-			.disable(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		AutomationDetailDTO automationDetail = this.automationCatalogService.disable(currentIdentity(), id,
+				body.version());
 		AutomationDetailVO response = AutomationDetailVO.from(automationDetail);
 		return DataResponse.success(response);
 	}
@@ -168,7 +162,7 @@ public class AutomationRuleController {
 	@PermissionDependencies({ "automation:rule:read" })
 	public BaseResponse delete(@Parameter(description = "规则标识") @PathVariable String id,
 			@Valid @RequestBody AutomationVersionVO body) {
-		this.automationCatalogService.delete(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		this.automationCatalogService.delete(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 

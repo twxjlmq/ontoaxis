@@ -1,7 +1,6 @@
 package io.ontoaxis.object.controller;
 
 import io.ontoaxis.core.pagination.PageRequest;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.PermissionDependencies;
 import io.ontoaxis.core.security.permission.RequiresPermission;
 import io.ontoaxis.object.dto.LinkTypeDTO;
@@ -9,6 +8,7 @@ import io.ontoaxis.object.service.impl.LinkTypeService;
 import io.ontoaxis.object.vo.LinkTypeVO;
 import io.ontoaxis.object.vo.LinkTypeWriteVO;
 import io.ontoaxis.object.vo.ObjectTypeChangeVO;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.web.web.PageResponse;
@@ -34,19 +34,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/object/link")
 @Tag(name = "LinkType", description = "关联类型管理")
-public class LinkTypeController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class LinkTypeController extends AbstractApiController {
 
 	private final LinkTypeService linkTypeService;
 
 	/**
 	 * 使用当前可信身份访问关联资源。
-	 * @param currentIdentityProvider 当前身份入口
 	 * @param linkTypeService 关联类型管理服务
 	 */
-	public LinkTypeController(CurrentIdentityProvider currentIdentityProvider, LinkTypeService linkTypeService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public LinkTypeController(LinkTypeService linkTypeService) {
 		this.linkTypeService = linkTypeService;
 	}
 
@@ -67,8 +63,8 @@ public class LinkTypeController {
 			@Parameter(description = "限定任一端对象类型") @RequestParam(defaultValue = "") String objectTypeId,
 			@Parameter(description = "仅来源端，须指定来源") @RequestParam(defaultValue = "false") boolean outgoingOnly,
 			@Valid @ModelAttribute PageRequest page) {
-		var result = this.linkTypeService.list(this.currentIdentityProvider.getCurrentIdentity(), query, objectTypeId,
-				outgoingOnly, page.getPage(), page.getPageSize());
+		var result = this.linkTypeService.list(currentIdentity(), query, objectTypeId, outgoingOnly, page.getPage(),
+				page.getPageSize());
 		return PageResponse.success(result.items().stream().map(LinkTypeVO::from).toList(), result.total(), page);
 	}
 
@@ -84,8 +80,7 @@ public class LinkTypeController {
 	@PermissionDependencies({ "object:type:read", "object:instance:read" })
 	public DataResponse<LinkTypeVO> detail(@Parameter(description = "关联类型标识") @PathVariable String id,
 			@Parameter(description = "指定版本，零表示当前") @RequestParam(defaultValue = "0") long release) {
-		LinkTypeDTO linkType = this.linkTypeService.detail(this.currentIdentityProvider.getCurrentIdentity(), id,
-				release);
+		LinkTypeDTO linkType = this.linkTypeService.detail(currentIdentity(), id, release);
 		LinkTypeVO response = LinkTypeVO.from(linkType);
 		return DataResponse.success(response);
 	}
@@ -101,8 +96,8 @@ public class LinkTypeController {
 	@PermissionDependencies({ "object:link:read", "object:type:read", "object:instance:read",
 			"dataset:definition:read" })
 	public DataResponse<LinkTypeVO> create(@Valid @RequestBody LinkTypeWriteVO body) {
-		LinkTypeDTO linkType = this.linkTypeService.save(this.currentIdentityProvider.getCurrentIdentity(), null,
-				body.version(), body.definition().toDTO());
+		LinkTypeDTO linkType = this.linkTypeService.save(currentIdentity(), null, body.version(),
+				body.definition().toDTO());
 		LinkTypeVO response = LinkTypeVO.from(linkType);
 		return DataResponse.success(response);
 	}
@@ -120,8 +115,8 @@ public class LinkTypeController {
 			"dataset:definition:read" })
 	public DataResponse<LinkTypeVO> update(@Parameter(description = "关联类型标识") @PathVariable String id,
 			@Valid @RequestBody LinkTypeWriteVO body) {
-		LinkTypeDTO linkType = this.linkTypeService.save(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.version(), body.definition().toDTO());
+		LinkTypeDTO linkType = this.linkTypeService.save(currentIdentity(), id, body.version(),
+				body.definition().toDTO());
 		LinkTypeVO response = LinkTypeVO.from(linkType);
 		return DataResponse.success(response);
 	}
@@ -138,7 +133,7 @@ public class LinkTypeController {
 	@PermissionDependencies({ "object:link:read", "object:type:read", "object:instance:read" })
 	public BaseResponse delete(@Parameter(description = "关联类型标识") @PathVariable String id,
 			@Valid @RequestBody ObjectTypeChangeVO body) {
-		this.linkTypeService.delete(this.currentIdentityProvider.getCurrentIdentity(), id, body.version());
+		this.linkTypeService.delete(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 

@@ -16,8 +16,8 @@ import io.ontoaxis.llm.vo.ModelLookupVO;
 import io.ontoaxis.llm.vo.ModelPresetVO;
 import io.ontoaxis.llm.vo.ModelVersionVO;
 import io.ontoaxis.llm.vo.SaveLlmProviderVO;
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.BaseResponse;
 import io.ontoaxis.web.web.DataResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,27 +40,23 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/system/llm-provider")
 @Tag(name = "llmProvider", description = "LLM 提供商")
-public class LlmProviderController {
+public class LlmProviderController extends AbstractApiController {
 
 	private final ModelRegistry registry;
 
 	private final ModelPresetProperties templates;
-
-	private final CurrentIdentityProvider identity;
 
 	private final ChatCompletionsClient client;
 
 	/**
 	 * @param registry 提供商管理
 	 * @param templates 预设服务商
-	 * @param identity 当前操作人
 	 * @param client 测试连接使用的模型客户端
 	 */
-	public LlmProviderController(ModelRegistry registry, CurrentIdentityProvider identity, ChatCompletionsClient client,
+	public LlmProviderController(ModelRegistry registry, ChatCompletionsClient client,
 			ModelPresetProperties templates) {
 		this.templates = templates;
 		this.registry = registry;
-		this.identity = identity;
 		this.client = client;
 	}
 
@@ -129,7 +125,7 @@ public class LlmProviderController {
 	}
 
 	private DataResponse<LlmProviderVO> saveProvider(String id, SaveLlmProviderVO body) {
-		LlmProviderDTO saved = this.registry.save(this.identity.getCurrentIdentity(), id, body.toDTO());
+		LlmProviderDTO saved = this.registry.save(currentIdentity(), id, body.toDTO());
 		return DataResponse.success(LlmProviderVO.from(saved));
 	}
 
@@ -138,7 +134,7 @@ public class LlmProviderController {
 	@RequiresPermission(value = "system:llm-provider:delete", label = "删除 LLM 提供商")
 	public BaseResponse delete(@Parameter(description = "提供商标识") @PathVariable String id,
 			@Valid @RequestBody ModelVersionVO body) {
-		this.registry.remove(this.identity.getCurrentIdentity(), id, body.version());
+		this.registry.remove(currentIdentity(), id, body.version());
 		return BaseResponse.success();
 	}
 

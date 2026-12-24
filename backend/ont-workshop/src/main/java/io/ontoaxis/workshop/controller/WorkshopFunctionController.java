@@ -1,7 +1,7 @@
 package io.ontoaxis.workshop.controller;
 
-import io.ontoaxis.core.security.identity.CurrentIdentityProvider;
 import io.ontoaxis.core.security.permission.RequiresPermission;
+import io.ontoaxis.web.controller.AbstractApiController;
 import io.ontoaxis.web.web.DataResponse;
 import io.ontoaxis.workshop.service.impl.WorkshopFunctionService;
 import io.ontoaxis.workshop.vo.WorkshopFunctionRequestVO;
@@ -25,19 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/workshop/app")
 @Tag(name = "WorkshopFunction", description = "Workshop 函数组件")
-public class WorkshopFunctionController {
-
-	private final CurrentIdentityProvider currentIdentityProvider;
+public class WorkshopFunctionController extends AbstractApiController {
 
 	private final WorkshopFunctionService workshopFunctionService;
 
 	/**
-	 * @param currentIdentityProvider 当前可信身份
 	 * @param workshopFunctionService 组件运行服务
 	 */
-	public WorkshopFunctionController(CurrentIdentityProvider currentIdentityProvider,
-			WorkshopFunctionService workshopFunctionService) {
-		this.currentIdentityProvider = currentIdentityProvider;
+	public WorkshopFunctionController(WorkshopFunctionService workshopFunctionService) {
 		this.workshopFunctionService = workshopFunctionService;
 	}
 
@@ -51,8 +46,8 @@ public class WorkshopFunctionController {
 	@Operation(operationId = "workshopFunctionExecute", summary = "运行应用的函数组件")
 	public DataResponse<WorkshopFunctionResultVO> execute(@Parameter(description = "应用标识") @PathVariable String id,
 			@Valid @RequestBody WorkshopFunctionRequestVO body) {
-		var result = this.workshopFunctionService.execute(this.currentIdentityProvider.getCurrentIdentity(), id,
-				body.release(), body.version(), body.widgetId(), body.objectId(), body.layer(), body.queries());
+		var result = this.workshopFunctionService.execute(currentIdentity(), id, body.release(), body.version(),
+				body.widgetId(), body.objectId(), body.layer(), body.queries());
 		return DataResponse.success(new WorkshopFunctionResultVO(result.value(), result.type()));
 	}
 
