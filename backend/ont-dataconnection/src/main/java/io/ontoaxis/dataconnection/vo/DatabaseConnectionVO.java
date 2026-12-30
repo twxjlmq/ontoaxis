@@ -25,9 +25,9 @@ public record DatabaseConnectionVO(
 		@Min(1) @Max(65535) @Schema(description = "数据库端口", requiredMode = Schema.RequiredMode.REQUIRED) int port,
 		@NotNull @Size(max = 100) @Schema(description = "数据库或服务名，MySQL 可留空，填写时仅浏览指定库",
 				requiredMode = Schema.RequiredMode.REQUIRED) String database,
-		@NotNull @Size(max = 128) @Schema(description = "数据库账号，同一目标轮换密码或修改参数时可留空",
+		@NotNull @Size(max = 128) @Schema(description = "数据库账号，编辑沿用原账号时可留空",
 				requiredMode = Schema.RequiredMode.REQUIRED) String username,
-		@NotNull @Size(max = 512) @Schema(description = "数据库密码，仅同一目标修改参数时可留空", format = "password",
+		@NotNull @Size(max = 512) @Schema(description = "数据库密码，编辑沿用原账号时可留空", format = "password",
 				accessMode = Schema.AccessMode.WRITE_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) String password,
 		@Size(max = 16) @Schema(description = "常用或自定义的非敏感驱动参数，编辑省略时保留原参数，传空对象清除") Map<@NotBlank @Size(
 				max = 64) String, @NotBlank @Size(max = 100) String> parameters) {

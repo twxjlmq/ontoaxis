@@ -86,6 +86,11 @@ dd {
 .ont-fields small {
     width: 100%;
 }
+.ont-field-name,
+.ont-column-name {
+    display: inline;
+    min-width: 0;
+}
 .ont-grid {
     display: flex;
     flex-direction: column;
@@ -109,7 +114,6 @@ dd {
     color: var(--el-text-color-primary);
 }
 .ont-column span,
-.ont-column small,
 .ont-cell {
     overflow: hidden;
     text-overflow: ellipsis;

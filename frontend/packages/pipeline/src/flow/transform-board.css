@@ -13,11 +13,11 @@
 .ont-path {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
 }
 .ont-branch {
-    flex: 0 0 165px;
+    flex: 0 0 150px;
 }
 .ont-command {
     margin-left: auto;
@@ -27,7 +27,7 @@
     margin: 0;
 }
 .ont-heading button {
-    padding-inline: 6px;
+    padding-inline: 4px;
 }
 .ont-heading span {
     color: var(--el-text-color-secondary);
@@ -42,14 +42,14 @@
     background: var(--el-fill-color-light);
 }
 .ont-browse {
-    grid-template-columns: 238px minmax(0, 1fr);
+    grid-template-columns: 214px minmax(0, 1fr);
 }
 main {
-    padding: 16px;
+    padding: 10px;
     overflow: auto;
 }
 .ont-path {
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 }
 .ont-parameters {
     max-width: 800px;
@@ -57,9 +57,9 @@ main {
 @container (max-width: 750px) {
     .ont-browse {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(95px, 30%) minmax(0, 1fr);
+        grid-template-rows: minmax(90px, 30%) minmax(0, 1fr);
     }
     main {
-        padding: 8px;
+        padding: 6px;
     }
 }

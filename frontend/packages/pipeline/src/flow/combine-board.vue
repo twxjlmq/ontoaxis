@@ -13,24 +13,32 @@
             @apply="handleCombineAction('apply')" />
         <div class="ont-config">
             <el-form
+                class="ont-config-form"
                 label-position="top"
                 :disabled="blocked">
-                <h4>输入</h4>
-                <div
-                    v-if="join"
-                    class="ont-sides">
-                    <template
-                        v-for="(side, index) in sides"
-                        :key="side.key">
+                <section class="ont-section">
+                    <div class="ont-section-head">
+                        <h4>输入</h4>
                         <el-button
-                            v-if="index"
+                            v-if="join"
+                            class="ont-swap"
                             text
+                            type="primary"
                             aria-label="交换左右表"
                             :disabled="draft.inputs.length !== 2"
                             @click="swap">
-                            <ont-icon name="lucide:arrow-left-right" />
+                            <template #icon>
+                                <ont-icon name="lucide:arrow-left-right" />
+                            </template>
+                            交换左右表
                         </el-button>
+                    </div>
+                    <div
+                        v-if="join"
+                        class="ont-sides">
                         <el-form-item
+                            v-for="(side, index) in sides"
+                            :key="side.key"
                             :label="side.label + '输入'"
                             required>
                             <el-select
@@ -42,116 +50,144 @@
                                 :disabled="index === 1 && !draft.inputs[0]"
                                 @change="setSide(index, $event)" />
                         </el-form-item>
-                    </template>
-                </div>
-                <el-form-item
-                    v-else
-                    label="选择 2 至 4 个输入"
-                    required>
-                    <el-select
-                        :options="choices"
-                        :model-value="draft.inputs"
-                        aria-label="合并输入"
-                        multiple
-                        :multiple-limit="4"
-                        filterable
-                        placeholder="选择上游节点"
-                        @change="patch({ inputs: $event })" />
-                </el-form-item>
-                <p v-if="!join">
-                    按第一个输入的列顺序合并所有行，保留重复行。所有输入的列名和类型必须一致。
-                </p>
-                <template v-else>
-                    <el-form-item
-                        label="关联方式"
-                        required>
-                        <el-select
-                            :model-value="draft.operator"
-                            aria-label="关联方式"
-                            @change="patch({ operator: $event })">
-                            <el-option
-                                v-for="(label, op) in operators.JOIN"
-                                :key="op"
-                                :label="label"
-                                :value="op" />
-                        </el-select>
-                    </el-form-item>
-                    <h4>匹配条件</h4>
-                    <div
-                        v-for="(pair, index) in pairs"
-                        :key="pairIds[index]"
-                        class="ont-pair">
-                        <template
-                            v-for="(side, i) in sides"
-                            :key="side.key">
-                            <span v-if="i">=</span>
+                    </div>
+                    <template v-else>
+                        <el-form-item
+                            label="选择 2 至 4 个输入"
+                            required>
                             <el-select
-                                :model-value="pair[side.key] || undefined"
-                                :placeholder="side.label + '字段'"
+                                :options="choices"
+                                :model-value="draft.inputs"
+                                aria-label="合并输入"
+                                multiple
+                                :multiple-limit="4"
                                 filterable
-                                :aria-label="side.label + '字段 ' + (index + 1)"
-                                @change="setPair(index, side.key, $event)">
-                                <field-options :fields="schemas[i] ?? []" />
+                                placeholder="选择上游节点"
+                                @change="patch({ inputs: $event })" />
+                        </el-form-item>
+                        <p class="ont-note">
+                            按第一个输入的列顺序合并所有行，保留重复行。所有输入的列名和类型必须一致。
+                        </p>
+                    </template>
+                </section>
+                <template v-if="join">
+                    <section class="ont-section">
+                        <div class="ont-section-head">
+                            <h4>关联条件</h4>
+                        </div>
+                        <el-form-item
+                            label="关联方式"
+                            required>
+                            <el-select
+                                :model-value="draft.operator"
+                                aria-label="关联方式"
+                                @change="patch({ operator: $event })">
+                                <el-option
+                                    v-for="(label, op) in operators.JOIN"
+                                    :key="op"
+                                    :label="label"
+                                    :value="op" />
                             </el-select>
-                        </template>
+                        </el-form-item>
+                        <div class="ont-subhead">匹配条件</div>
+                        <div
+                            :class="{ 'is-readonly': !editable }"
+                            class="ont-pairs">
+                            <div
+                                class="ont-pair-head"
+                                aria-hidden="true">
+                                <span>左表字段</span>
+                                <span></span>
+                                <span>右表字段</span>
+                                <span></span>
+                            </div>
+                            <div
+                                v-for="(pair, index) in pairs"
+                                :key="pairIds[index]"
+                                class="ont-pair">
+                                <template
+                                    v-for="(side, i) in sides"
+                                    :key="side.key">
+                                    <span v-if="i">=</span>
+                                    <field-select
+                                        :model-value="
+                                            pair[side.key] || undefined
+                                        "
+                                        :fields="schemas[i] ?? []"
+                                        :placeholder="side.label + '字段'"
+                                        filterable
+                                        :aria-label="
+                                            side.label + '字段 ' + (index + 1)
+                                        "
+                                        @change="
+                                            setPair(index, side.key, $event)
+                                        " />
+                                </template>
+                                <el-button
+                                    v-if="editable"
+                                    text
+                                    :aria-label="'移除条件 ' + (index + 1)"
+                                    :disabled="pairs.length === 1"
+                                    @click="removePair(index)">
+                                    <ont-icon name="lucide:x" />
+                                </el-button>
+                            </div>
+                        </div>
                         <el-button
                             v-if="editable"
-                            text
-                            :aria-label="'移除条件 ' + (index + 1)"
-                            :disabled="pairs.length === 1"
-                            @click="removePair(index)">
-                            <ont-icon name="lucide:x" />
+                            class="ont-add"
+                            link
+                            type="primary"
+                            :disabled="pairs.length >= 10"
+                            @click="addPair">
+                            <template #icon>
+                                <ont-icon name="lucide:plus" />
+                            </template>
+                            添加条件
                         </el-button>
-                    </div>
-                    <el-button
-                        v-if="editable"
-                        link
-                        type="primary"
-                        :disabled="pairs.length >= 10"
-                        @click="addPair">
-                        <template #icon>
-                            <ont-icon name="lucide:plus" />
-                        </template>
-                        添加条件
-                    </el-button>
-                    <el-collapse>
-                        <el-collapse-item
-                            title="高级选项"
-                            name="advanced">
-                            <el-form-item label="右表字段前缀">
-                                <el-input
-                                    :model-value="draft.target"
-                                    aria-label="右表字段前缀"
-                                    maxlength="128"
-                                    clearable
-                                    placeholder="留空时不添加前缀"
-                                    @update:model-value="
-                                        patch({ target: $event })
-                                    " />
-                                <p class="ont-prefix-hint">
-                                    留空时右表字段保持原名；若与左表同名列冲突，请填写前缀或调整输出列。
-                                </p>
-                            </el-form-item>
-                            <el-form-item
-                                v-for="(side, i) in sides"
-                                :key="side.key"
-                                :label="side.label + '输出列'">
-                                <el-select
-                                    :model-value="draft[side.columns] ?? []"
-                                    :aria-label="side.label + '输出列'"
-                                    multiple
-                                    clearable
-                                    filterable
-                                    placeholder="默认全部列"
-                                    @change="patch({ [side.columns]: $event })">
-                                    <el-option
-                                        v-for="column in schemas[i]"
-                                        :key="column.name"
-                                        :value="column.name" />
-                                </el-select>
-                            </el-form-item>
-                        </el-collapse-item>
-                    </el-collapse>
+                    </section>
+                    <section class="ont-section ont-advanced">
+                        <el-collapse>
+                            <el-collapse-item
+                                title="高级选项"
+                                name="advanced">
+                                <el-form-item label="右表字段前缀">
+                                    <el-input
+                                        :model-value="draft.target"
+                                        aria-label="右表字段前缀"
+                                        maxlength="128"
+                                        clearable
+                                        placeholder="留空时不添加前缀"
+                                        @update:model-value="
+                                            patch({ target: $event })
+                                        " />
+                                    <p class="ont-prefix-hint">
+                                        留空时右表字段保持原名；若与左表同名列冲突，请填写前缀或调整输出列。
+                                    </p>
+                                </el-form-item>
+                                <el-form-item
+                                    v-for="(side, i) in sides"
+                                    :key="side.key"
+                                    :label="side.label + '输出列'">
+                                    <field-select
+                                        :model-value="draft[side.columns] ?? []"
+                                        :fields="schemas[i] ?? []"
+                                        :aria-label="side.label + '输出列'"
+                                        multiple
+                                        clearable
+                                        filterable
+                                        collapse-tags
+                                        collapse-tags-tooltip
+                                        placeholder="默认全部列"
+                                        @change="
+                                            patch({
+                                                [side.columns]: $event,
+                                            })
+                                        " />
+                                </el-form-item>
+                            </el-collapse-item>
+                        </el-collapse>
+                    </section>
                 </template>
             </el-form>
             <section class="ont-sample">
@@ -219,11 +255,20 @@
                         <ont-data-table
                             :data="columns"
                             row-key="name"
-                            max-height="350">
+                            size="small"
+                            max-height="300">
                             <el-table-column
                                 label="输出列"
                                 prop="name"
-                                min-width="120" />
+                                min-width="120">
+                                <template #default="{ row }">
+                                    <ont-field-type-icon
+                                        v-if="row.types[0]"
+                                        :type="row.types[0]"
+                                        decorative />
+                                    {{ row.name }}
+                                </template>
+                            </el-table-column>
                             <el-table-column
                                 v-for="(input, i) in draft.inputs"
                                 :key="input + ':' + i"
@@ -237,6 +282,10 @@
                                                 row.types[i].toLowerCase() !==
                                                     row.types[0]?.toLowerCase(),
                                         }">
+                                        <ont-field-type-icon
+                                            v-if="row.types[i]"
+                                            :type="row.types[i]"
+                                            decorative />
                                         {{ row.types[i] || '缺少列' }}
                                     </span>
                                 </template>
@@ -262,12 +311,12 @@ import {
     ElCollapseItem,
     ElAlert,
 } from 'element-plus'
-import { OntIcon, OntDataTable } from '@ontoaxis/ui'
+import { OntIcon, OntDataTable, OntFieldTypeIcon } from '@ontoaxis/ui'
 import { previewRules, type Rule, type Preview } from './api'
 import { inputOptions, joinKeys, operators, problem } from './rules'
 import { useFlowRequest } from './use-flow-request'
 import FlowLoadError from './flow-load-error.vue'
-import FieldOptions from './field-options.vue'
+import FieldSelect from './field-select.vue'
 import type { PreviewAction } from './use-node-preview'
 import {
     useNodeBoard,
@@ -439,10 +488,10 @@ watch([() => props.canReadSource, () => draft.value.inputs.join('/')], load, {
 nav {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
     flex-wrap: wrap;
-    padding: 0 0 10px;
-    margin-bottom: 14px;
+    padding: 0 0 6px;
+    margin-bottom: 8px;
     border-bottom: 1px solid var(--el-border-color-lighter);
 }
 nav button {
@@ -455,76 +504,205 @@ nav button:last-child {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(370px, 37%) minmax(0, 1fr);
+    grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
 }
-.el-form,
-.ont-sample {
-    padding: 16px;
+.ont-config-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 10px 12px;
     overflow: auto;
+    border-right: 1px solid var(--el-border-color-lighter);
+}
+.ont-section {
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 6px;
+    background: var(--el-fill-color-lighter);
+}
+.ont-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
 }
 .ont-sample {
     display: flex;
     flex-direction: column;
+    padding: 12px;
+    overflow: auto;
 }
 .ont-sample > .ont-node-preview {
-    flex: 1 0 220px;
+    flex: 1 0 200px;
     height: auto;
 }
 .ont-sample > .ont-collapsed {
-    flex: 0 0 48px;
+    flex: 0 0 40px;
 }
 .ont-sample > :not(.ont-node-preview) {
     flex-shrink: 0;
 }
-.el-form {
-    border-right: 1px solid var(--el-border-color-lighter);
-}
-.ont-sides,
-.ont-pair {
-    display: grid;
+h4 {
+    display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    color: var(--el-text-color-primary);
+}
+h4::before {
+    content: '';
+    flex: none;
+    width: 3px;
+    height: 11px;
+    border-radius: 2px;
+    background: var(--el-color-primary);
+}
+.ont-swap {
+    height: 22px;
+    margin: 0;
+    padding: 0 4px;
+    font-size: 12px;
+}
+.ont-config :deep(.el-form-item) {
+    margin-bottom: 8px;
+}
+.ont-config :deep(.el-form-item:last-child) {
+    margin-bottom: 0;
+}
+.ont-config :deep(.el-form-item__label) {
+    margin-bottom: 4px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--el-text-color-regular);
 }
 .ont-sides {
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: grid;
+    gap: 8px;
 }
-.ont-sides button {
-    grid-area: 1/2/3/3;
+.ont-sides :deep(.el-form-item) {
+    margin-bottom: 0;
 }
+.ont-subhead {
+    margin: 2px 0 4px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 18px;
+    color: var(--el-text-color-regular);
+}
+.ont-pairs {
+    display: grid;
+    gap: 6px;
+}
+.ont-pair-head,
 .ont-pair {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
-    margin-bottom: 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr) 24px;
+    align-items: center;
+    gap: 6px;
+}
+.ont-pair-head {
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--el-text-color-secondary);
+}
+.ont-pairs.is-readonly .ont-pair-head,
+.ont-pairs.is-readonly .ont-pair {
+    grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
+}
+.ont-pairs.is-readonly .ont-pair-head > span:nth-child(4) {
+    display: none;
+}
+.ont-pair > span {
+    font-size: 12px;
+    text-align: center;
+    color: var(--el-text-color-secondary);
 }
 .ont-pair .el-button {
+    width: 24px;
+    height: 24px;
     margin: 0;
-    padding: 4px;
+    padding: 0;
+    justify-content: center;
+}
+.ont-add {
+    height: 22px;
+    margin: 2px 0 0;
+    padding-inline: 0;
+    font-size: 12px;
 }
 .ont-union {
-    margin-top: 18px;
+    margin-top: 12px;
 }
 .ont-mismatch {
     color: var(--el-color-danger);
 }
+.ont-mismatch .ont-field-type-icon {
+    color: inherit;
+}
 .ont-prefix-hint {
+    width: 100%;
     margin: 4px 0 0;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--el-text-color-secondary);
+}
+.ont-advanced {
+    padding: 0;
+    overflow: hidden;
+}
+.ont-advanced :deep(.el-collapse) {
+    border: 0;
+}
+.ont-advanced :deep(.el-collapse-item__header) {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 34px;
+    color: var(--el-text-color-primary);
+    background: transparent;
+    border-bottom: 0;
+}
+.ont-advanced :deep(.el-collapse-item__header::before) {
+    content: '';
+    flex: none;
+    width: 3px;
+    height: 11px;
+    margin-right: 6px;
+    border-radius: 2px;
+    background: var(--el-color-primary);
+}
+.ont-advanced :deep(.el-collapse-item__wrap) {
+    background: transparent;
+    border-bottom: 0;
+}
+.ont-advanced :deep(.el-collapse-item__content) {
+    padding: 8px 12px 10px;
+    border-top: 1px solid var(--el-border-color-lighter);
+}
+p {
     font-size: 12px;
     line-height: 1.5;
     color: var(--el-text-color-secondary);
 }
-.el-collapse {
-    margin-top: 14px;
-}
-p {
-    color: var(--el-text-color-secondary);
-}
-h4 {
-    margin: 0 0 12px;
+.ont-note {
+    margin: 0;
 }
 @media (max-width: 1050px) {
     .ont-config {
-        grid-template-columns: minmax(0, 1fr);
         display: block;
         overflow: auto;
+    }
+    .ont-config-form {
+        overflow: visible;
+        border-right: 0;
+        border-bottom: 1px solid var(--el-border-color-lighter);
     }
 }
 </style>

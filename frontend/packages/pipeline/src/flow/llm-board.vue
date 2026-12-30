@@ -69,16 +69,15 @@
                         <el-form-item
                             label="输入字段"
                             required>
-                            <el-select
+                            <field-select
                                 v-model="fields"
+                                :fields="columns"
                                 aria-label="输入字段"
                                 multiple
                                 filterable
                                 :multiple-limit="10"
                                 :loading="columnLoading"
-                                placeholder="选择发送给模型的列">
-                                <field-options :fields="columns" />
-                            </el-select>
+                                placeholder="选择发送给模型的列" />
                         </el-form-item>
                         <flow-load-error
                             v-if="columnError"
@@ -108,7 +107,7 @@
                             <el-input
                                 v-model="prompt"
                                 type="textarea"
-                                :rows="6"
+                                :rows="4"
                                 aria-label="提示词"
                                 :maxlength="4000"
                                 show-word-limit
@@ -164,7 +163,7 @@ import type { PreviewAction } from './use-node-preview'
 import NodeBoardHeader from './node-board-header.vue'
 import NodePreview from './node-preview.vue'
 import PreviewSplitter from './preview-splitter.vue'
-import FieldOptions from './field-options.vue'
+import FieldSelect from './field-select.vue'
 import FlowLoadError from './flow-load-error.vue'
 
 const props = defineProps<NodeBoardProps>()
@@ -320,23 +319,24 @@ main {
     height: 100%;
     box-sizing: border-box;
     overflow: auto;
-    padding: 16px 24px;
+    padding: 12px 16px;
     container-type: inline-size;
 }
 .el-form {
     display: grid;
-    grid-template-columns: minmax(240px, 2fr) minmax(280px, 3fr);
-    gap: 28px;
-    max-width: 1120px;
+    grid-template-columns: minmax(220px, 2fr) minmax(260px, 3fr);
+    gap: 18px;
+    max-width: 1000px;
     margin: 0 auto;
 }
 .el-alert {
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 }
 p {
-    font-size: 13px;
+    margin: 6px 0;
+    font-size: 12px;
     color: var(--el-text-color-secondary);
-    line-height: 1.6;
+    line-height: 1.5;
 }
 @container (max-width:620px) {
     .el-form {

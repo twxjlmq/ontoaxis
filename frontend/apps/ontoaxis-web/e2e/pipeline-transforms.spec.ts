@@ -102,14 +102,20 @@ test('搜索表达式、嵌套函数、预览并应用，保存后可继续编�
     await page.getByRole('button', { name: /转大写/ }).click()
     await page.getByPlaceholder('输入列名').fill('customer_code')
     await select(page, '文本运算', '去除首尾空格 · TRIM')
-    await select(page, '文本取值', 'customer · varchar')
+    await select(page, '文本取值', 'customer')
     await page.getByRole('textbox', { name: '节点名称' }).fill('规范客户编码')
     await page.getByRole('button', { name: '运行预览' }).click()
     await expect(page.getByText('ABC', { exact: true })).toBeVisible()
+    const header = page
+        .getByRole('tabpanel', { name: '预览节点' })
+        .getByRole('columnheader', { name: 'customer', exact: true })
+    await expect(
+        header.locator('.ont-field-type-icon[title="varchar"]')
+    ).toBeVisible()
     await page.getByPlaceholder('搜索转换或函数').clear()
     await expect(page.getByText('分组聚合', { exact: false })).toBeVisible()
     await expect(
-        page.getByRole('option', { name: 'customer · varchar' })
+        page.getByRole('option', { name: 'customer', exact: true })
     ).toHaveCount(0)
     if (process.env.ONT_PREVIEW_DIR)
         await page.screenshot({
@@ -154,7 +160,7 @@ test('转换页预览显示等待状态，复用结构，停止刷新后保留�
     const button = pipelineButton(page)
     const panel = page.getByRole('tabpanel', { name: '预览节点' })
     await page.getByRole('button', { name: /重命名列/ }).click()
-    await select(page, '*原列', 'customer · varchar')
+    await select(page, '*原列', 'customer')
     await page.getByPlaceholder('输入列名').fill('customer_code')
     const pending = await holdPreviews(page)
     await button('运行预览').click()
@@ -190,7 +196,7 @@ test('拆分按端口预览，参数引用后切换分支，取消不会新增�
     await page.getByPlaceholder('参数名称').fill('客户')
     await page.getByPlaceholder('参数值').fill('abc')
     await page.getByRole('button', { name: '参数 1' }).click()
-    await select(page, '左值取值', 'customer · varchar')
+    await select(page, '左值取值', 'customer')
     await select(page, '右值运算', '参数 · PARAMETER')
     await select(page, '右值取值', '客户 · STRING')
     await page.getByRole('button', { name: '运行预览' }).click()
@@ -208,7 +214,7 @@ test('拆分按端口预览，参数引用后切换分支，取消不会新增�
 test('转换配置校验失败不写入画布，修正后可以重试', async ({ page }) => {
     await openBoard(page)
     await page.getByRole('button', { name: /重命名列/ }).click()
-    await select(page, '*原列', 'customer · varchar')
+    await select(page, '*原列', 'customer')
     await page.getByPlaceholder('输入列名').fill('customer')
     await page.route(
         '**/api/pipeline/flow/compile',
@@ -251,7 +257,7 @@ test('引用其他节点的转换路径与计算列，追加窗口计算后保�
     await select(page, '表达式取值', '2 · 规范客户编码 / customer_code')
     await page.getByPlaceholder('输入列名').fill('code_copy')
     await page.getByRole('button', { name: /窗口计算/ }).click()
-    await select(page, '*排序列（升序）', 'customer · varchar')
+    await select(page, '*排序列（升序）', 'customer')
     await page.getByPlaceholder('输入列名').fill('rank')
     await page.getByRole('button', { name: '伪代码' }).click()
     const code = page.getByRole('list', { name: '转换路径伪代码' })
@@ -291,4 +297,41 @@ test('多条件分支保留默认值并能按英文检索数组函数', async ({
     await search.fill('array_concat')
     await page.getByRole('button', { name: /合并数组/ }).click()
     await expect(page.getByText('第二个数组', { exact: true })).toBeVisible()
+})
+
+test('字段选项和分组标签显示类型图标，不拼接类型文本', async ({ page }) => {
+    await page.setViewportSize({ width: 1450, height: 1050 })
+    await openBoard(page)
+    await page.getByPlaceholder('搜索转换或函数').fill('aggregate')
+    await page.getByRole('button', { name: /分组聚合/ }).click()
+    await page
+        .locator('.el-select')
+        .filter({
+            has: page.getByRole('combobox', {
+                name: '分组列',
+                exact: true,
+            }),
+        })
+        .click()
+    const option = page.getByRole('option', {
+        name: 'customer',
+        exact: true,
+    })
+    await expect(
+        option.locator('.ont-field-type-icon[title="varchar"]')
+    ).toBeVisible()
+    await option.click()
+    await page.keyboard.press('Escape')
+    const tag = page
+        .locator('.ont-step-form .el-select__selected-item')
+        .filter({ hasText: 'customer' })
+    await expect(
+        tag.locator('.ont-field-type-icon[title="varchar"]')
+    ).toBeVisible()
+    await expect(tag).not.toContainText('varchar')
+    if (process.env.ONT_PREVIEW_DIR)
+        await page.screenshot({
+            path:
+                process.env.ONT_PREVIEW_DIR + '/pipeline-transform-fields.png',
+        })
 })

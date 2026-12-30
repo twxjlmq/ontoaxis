@@ -422,8 +422,9 @@ async function loadColumns() {
                 .map((issue) => formatIssue(props.nodes, issue))
                 .join(' · ') || '请检查上游节点与之前步骤。'
     columns.value = data.fields.map((f) => ({
-        label: f.name + ' · ' + f.type,
+        label: f.name,
         value: f.name,
+        type: f.type,
     }))
 }
 watch(

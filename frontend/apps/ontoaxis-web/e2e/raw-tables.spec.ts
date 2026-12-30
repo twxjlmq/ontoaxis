@@ -169,6 +169,11 @@ test('从原始表管理拉取、预览、同步并删除指定来源的登记',
     const current = page.getByRole('row').filter({ hasText: source.name })
     await current.getByText('数据预览').click()
     await expect(dialog.getByText('SO-001')).toBeVisible()
+    await expect(
+        dialog
+            .getByRole('columnheader', { name: /order_id/ })
+            .locator('.ont-field-type-icon[title="bigint"]')
+    ).toBeVisible()
     await expect(dialog.getByText('候选键', { exact: true })).toBeVisible()
     await expect(dialog.getByText('空值 1', { exact: true })).toBeVisible()
     await close.click()

@@ -39,17 +39,16 @@
             ref="fieldRows"
             :key="index"
             class="columns">
-            <el-select
+            <field-select
                 :disabled="!editable"
                 :model-value="row.from"
+                :fields="fields"
                 :aria-label="'上游字段 ' + (index + 1)"
                 :title="row.from"
                 placeholder="选择字段"
                 filterable
                 :persistent="false"
-                @change="setSource(index, $event)">
-                <field-options :fields="fields" />
-            </el-select>
+                @change="setSource(index, $event)" />
             <el-input
                 :disabled="!editable"
                 :model-value="row.to"
@@ -75,19 +74,19 @@
                 <ont-icon name="lucide:trash" />
             </el-button>
             <small
-                v-if="row.from && fields.length"
-                :class="{ missing: !types.has(row.from) }">
-                {{ types.get(row.from) ?? '上游字段已失效，请重新选择' }}
+                v-if="row.from && fields.length && !types.has(row.from)"
+                class="missing">
+                上游字段已失效，请重新选择
             </small>
         </div>
     </section>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from 'vue'
-import { ElSelect, ElButton, ElInput } from 'element-plus'
+import { ElButton, ElInput } from 'element-plus'
 import { OntIcon } from '@ontoaxis/ui'
 import type { Rule, Field } from './api'
-import FieldOptions from './field-options.vue'
+import FieldSelect from './field-select.vue'
 
 type Mapping = NonNullable<Rule['mapping']>
 const { fields, mapping, editable } = defineProps<{
@@ -128,8 +127,8 @@ async function add() {
 <style scoped>
 .ont-output-fields {
     display: grid;
-    gap: 10px;
-    font-size: 14px;
+    gap: 6px;
+    font-size: 12px;
 }
 .heading {
     display: flex;

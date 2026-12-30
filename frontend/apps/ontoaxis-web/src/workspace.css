@@ -28,6 +28,14 @@ select {
     font-family: inherit;
 }
 
+/* 内容区的行内图标统一按中文文字视觉中心对齐；左侧菜单为 flex 布局，不受影响。 */
+.el-icon {
+    vertical-align: -0.125em;
+}
+.ont-application-sidebar .el-icon {
+    vertical-align: middle;
+}
+
 /* 仅用于品牌图标与应用入口，图标和文字不依赖外部字体。 */
 .ont-app-mark {
     display: inline-grid;

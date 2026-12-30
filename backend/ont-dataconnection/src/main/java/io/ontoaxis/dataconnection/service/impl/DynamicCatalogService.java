@@ -140,7 +140,7 @@ public class DynamicCatalogService {
 		return updated;
 	}
 
-	/** 旧调用方未传参数时保留已有值。仅允许在原动态目标上复用凭据。 */
+	/** 旧调用方未传参数时保留已有值。仅允许在原动态目标上复用凭据，更换目标时按新地址重新封装。 */
 	private DatabaseConnectionDTO resolveAccount(CatalogDTO previous, DatabaseConnectionDTO input) {
 		if (input.parameters() == null) {
 			input = new DatabaseConnectionDTO(input.connector(), input.host(), input.port(), input.database(),
@@ -148,13 +148,8 @@ public class DynamicCatalogService {
 		}
 		if (!input.username().isBlank())
 			return input;
-		// MySQL 的凭据绑定到实例。仅改变浏览范围时仍须用原地址解密，部署时再绑定新地址。
-		String endpoint = input.host() + ":" + input.port();
-		boolean sameTarget = DatabaseConnector.MYSQL.code().equals(previous.connector())
-				? endpoint.equals(previous.address()) || previous.address().startsWith(endpoint + "/")
-				: (endpoint + "/" + input.database()).equals(previous.address());
-		if (previous.connector() == null || !previous.connector().equals(input.connector()) || !sameTarget)
-			throw new BusinessException(400, "ACCOUNT_REQUIRED", "连接目标变更时请重新输入账号和密码");
+		if (previous.connector() == null || !previous.connector().equals(input.connector()))
+			throw new BusinessException(400, "ACCOUNT_REQUIRED", "请填写数据库账号和密码");
 		return sourceCredentials.reuse(previous, input);
 	}
 

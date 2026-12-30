@@ -171,22 +171,22 @@ const transforms = computed(() => [
 .ont-graph-tools {
     display: flex;
     align-items: center;
-    padding: 5px 10px;
-    gap: 4px;
+    padding: 3px 8px;
+    gap: 2px;
     overflow: auto;
     border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .ont-graph-tools button {
     margin: 0;
-    padding-inline: 9px;
+    padding-inline: 6px;
 }
 .ont-end {
     margin-left: auto;
 }
 .ont-graph-hint {
-    margin-inline-start: 6px;
+    margin-inline-start: 4px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: 11px;
     white-space: nowrap;
 }
 </style>

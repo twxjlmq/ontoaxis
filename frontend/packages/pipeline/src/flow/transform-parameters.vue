@@ -113,15 +113,18 @@ header {
     align-items: center;
 }
 p {
+    margin: 6px 0;
     color: var(--el-text-color-secondary);
+    font-size: 12px;
+    line-height: 1.5;
 }
 .ont-parameter {
     display: grid;
     grid-template-columns:
         minmax(90px, 1fr) minmax(80px, 105px) minmax(100px, 1fr)
         auto;
-    gap: 10px;
-    margin-top: 12px;
+    gap: 8px;
+    margin-top: 8px;
 }
 @media (max-width: 740px) {
     .ont-parameter {

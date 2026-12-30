@@ -9436,7 +9436,7 @@ export interface components {
             };
             /**
              * Format: password
-             * @description 数据库密码，仅同一目标修改参数时可留空
+             * @description 数据库密码，编辑沿用原账号时可留空
              */
             password: string;
             /**
@@ -9444,7 +9444,7 @@ export interface components {
              * @description 数据库端口
              */
             port: number;
-            /** @description 数据库账号，同一目标轮换密码或修改参数时可留空 */
+            /** @description 数据库账号，编辑沿用原账号时可留空 */
             username: string;
         };
         /** @description 目录变更条件 */

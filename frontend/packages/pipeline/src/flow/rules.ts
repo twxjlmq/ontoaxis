@@ -192,8 +192,8 @@ export function hint(rule: Rule) {
 }
 
 export function freePosition(nodes: Rule[], x: number, y: number) {
-    const columnGap = 240
-    const rowGap = 110
+    const columnGap = 216
+    const rowGap = 88
     for (let column = 0; column < 6; column++) {
         const offsetX =
             column === 0
@@ -206,8 +206,8 @@ export function freePosition(nodes: Rule[], x: number, y: number) {
             if (
                 !nodes.some(
                     (node) =>
-                        Math.abs(node.x - candidate.x) < 210 &&
-                        Math.abs(node.y - candidate.y) < 90
+                        Math.abs(node.x - candidate.x) < 180 &&
+                        Math.abs(node.y - candidate.y) < 72
                 )
             )
                 return candidate
@@ -219,10 +219,10 @@ export function freePosition(nodes: Rule[], x: number, y: number) {
 export function createRule(kind: string, nodes: Rule[], selected?: Rule): Rule {
     const parent =
         kind !== 'SOURCE' && selected?.kind !== 'OUTPUT' ? selected : undefined
-    const x = parent ? parent.x + 266 : 40
+    const x = parent ? parent.x + 222 : 40
     let y = parent?.y ?? 80
-    while (nodes.some((n) => Math.abs(n.x - x) < 210 && Math.abs(n.y - y) < 90))
-        y += 130
+    while (nodes.some((n) => Math.abs(n.x - x) < 180 && Math.abs(n.y - y) < 72))
+        y += 104
     return {
         id: 'n_' + crypto.getRandomValues(new Uint32Array(4)).join('_'),
         kind,
@@ -401,8 +401,8 @@ export function layoutRules(nodes: Rule[]) {
         const ids = groups.get(layer) ?? []
         return {
             ...node,
-            x: 40 + layer * 260,
-            y: 40 + (max - ids.length) * 60 + ids.indexOf(node.id) * 120,
+            x: 40 + layer * 222,
+            y: 40 + (max - ids.length) * 44 + ids.indexOf(node.id) * 88,
         }
     })
 }

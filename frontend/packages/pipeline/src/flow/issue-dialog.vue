@@ -13,6 +13,7 @@
         <ont-data-table
             :data="rows"
             row-key="id"
+            size="small"
             empty-text="暂无质量问题">
             <issue-column
                 label="部署"

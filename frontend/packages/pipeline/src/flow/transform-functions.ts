@@ -5,7 +5,7 @@ type Schemas = components['schemas']
 export type Expression = Schemas['FlowExpressionVO']
 export type Step = Schemas['FlowStepVO']
 export type Parameter = Schemas['FlowParameterVO']
-export type Option = { label: string; value: string }
+export type Option = { label: string; value: string; type?: string }
 
 // 同一份函数签名用于搜索、创建初始参数、替换函数和展示参数名称。
 function fn(op: string, name: string, ...args: string[]) {

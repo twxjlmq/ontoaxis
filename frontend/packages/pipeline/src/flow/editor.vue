@@ -419,7 +419,7 @@
                             aria-label="选择预览输出"
                             placeholder="选择预览输出"
                             :disabled="busy"
-                            style="width: 190px"
+                            style="width: 170px"
                             @change="select">
                             <el-option
                                 v-for="(output, index) in outputs"
@@ -489,11 +489,18 @@
                     <ont-data-table
                         :data="item.fields"
                         row-key="name"
-                        max-height="260">
+                        size="small"
+                        max-height="220">
                         <el-table-column
-                            prop="name"
                             label="列名"
-                            min-width="120" />
+                            min-width="120">
+                            <template #default="{ row }">
+                                <ont-field-type-icon
+                                    :type="row.type"
+                                    decorative />
+                                {{ row.name }}
+                            </template>
+                        </el-table-column>
                         <el-table-column
                             prop="type"
                             label="类型"
@@ -567,6 +574,7 @@ import {
     OntRecordDetails,
     OntConfirmDialog,
     OntDataTable,
+    OntFieldTypeIcon,
     OntManagementDialog,
     OntIcon,
     useUnsavedChanges,
@@ -881,7 +889,7 @@ function add(kind: string, position?: { x: number; y: number }) {
     }
     const parent = inputs.length === 1 || isBoard(kind) ? inputs[0] : undefined
     const preferred =
-        position ?? (parent ? { x: parent.x + 266, y: parent.y } : undefined)
+        position ?? (parent ? { x: parent.x + 222, y: parent.y } : undefined)
     const anchor = position
         ? undefined
         : (canvas.value?.visiblePosition(preferred) ?? preferred)

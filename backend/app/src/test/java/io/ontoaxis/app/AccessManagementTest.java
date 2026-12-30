@@ -2723,7 +2723,7 @@ class AccessManagementTest {
 				http(context, path + "/test?version=0", json.writeValueAsString(rotation), 200);
 				assertThat(service.activeCatalog(actor, id)).isEqualTo(binding);
 				rotation.put("database", "oa_missing_db");
-				http(context, path + "/test?version=0", json.writeValueAsString(rotation), 400);
+				http(context, path + "/test?version=0", json.writeValueAsString(rotation), 503);
 				rotation.put("username", "ontoaxis");
 				http(context, path + "/update", json.writeValueAsString(
 						java.util.Map.of("name", "不应提交", "purpose", "失败", "connection", rotation, "version", 0)), 503);

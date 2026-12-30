@@ -22,6 +22,9 @@
             label="属性"
             min-width="150">
             <template #default="{ row }">
+                <ont-field-type-icon
+                    :type="row.type"
+                    decorative />
                 {{ row.name }}
                 <el-button
                     v-if="
@@ -150,6 +153,7 @@ import { computed, ref } from 'vue'
 import { ElButton, ElTableColumn, ElInput, ElTag } from 'element-plus'
 import {
     OntDataTable,
+    OntFieldTypeIcon,
     OntRowActions,
     OntConfirmDialog,
     usePermissions,

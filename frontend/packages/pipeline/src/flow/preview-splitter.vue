@@ -32,11 +32,11 @@ const { expanded, visible } = defineProps<{
     visible: boolean
 }>()
 const container = useTemplateRef('container')
-const minCanvas = 204
-const minPreview = 180
-const collapsed = 48
+const minCanvas = 180
+const minPreview = 160
+const collapsed = 40
 const height = ref(0)
-const preferred = ref(240)
+const preferred = ref(200)
 const minHeight = computed(() =>
     !visible ? 0 : expanded ? minPreview : collapsed
 )

@@ -42,6 +42,15 @@
                 min-width="128"
                 sortable="custom"
                 show-overflow-tooltip>
+                <template #header>
+                    <span class="ont-collection-header">
+                        <ont-field-type-icon
+                            v-if="field.type"
+                            :type="field.type"
+                            decorative />
+                        <span>{{ field.name }}</span>
+                    </span>
+                </template>
                 <template #default="{ row }">
                     <button
                         v-if="index === 0"
@@ -81,7 +90,7 @@ import {
     ElPopover,
     ElTableColumn,
 } from 'element-plus'
-import { OntDataTable, OntIcon } from '@ontoaxis/ui'
+import { OntDataTable, OntFieldTypeIcon, OntIcon } from '@ontoaxis/ui'
 import type { components } from '@ontoaxis/contract/management'
 import OntObjectValue from './object-value.vue'
 
@@ -133,6 +142,10 @@ function emitSortChange({
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+}
+.ont-collection-header {
+    display: inline;
+    max-width: 100%;
 }
 .ont-summary {
     display: flex;

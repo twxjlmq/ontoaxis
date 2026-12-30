@@ -64,7 +64,8 @@
             v-if="rule.kind === 'SOURCE' || rule.kind === 'SELECT'"
             label="读取字段"
             :required="rule.kind === 'SELECT'">
-            <el-select
+            <field-select
+                :fields="left"
                 :model-value="rule.fields"
                 aria-label="读取字段"
                 multiple
@@ -78,15 +79,14 @@
                         ? '默认使用已登记字段'
                         : '按顺序选择字段'
                 "
-                @change="updateRule({ fields: $event })">
-                <field-options :fields="left" />
-            </el-select>
+                @change="updateRule({ fields: $event })" />
         </el-form-item>
         <el-form-item
             v-if="rule.kind === 'DEDUP' || rule.kind === 'AGGREGATE'"
             :label="rule.kind === 'DEDUP' ? '去重键' : '分组字段'"
             :required="rule.kind === 'DEDUP'">
-            <el-select
+            <field-select
+                :fields="left"
                 :model-value="rule.keys"
                 multiple
                 filterable
@@ -95,25 +95,19 @@
                 :placeholder="
                     rule.kind === 'DEDUP' ? '选择去重键' : '留空时整体聚合'
                 "
-                @change="updateRule({ keys: $event })">
-                <el-option
-                    v-for="f in left"
-                    :key="f.name"
-                    :value="f.name" />
-            </el-select>
+                @change="updateRule({ keys: $event })" />
         </el-form-item>
         <el-form-item
             v-if="!['SELECT', 'OUTPUT', 'SOURCE'].includes(rule.kind)"
             :label="fieldLabel"
             required>
-            <el-select
+            <field-select
+                :fields="left"
                 filterable
                 :model-value="rule.field"
                 :aria-label="fieldLabel"
                 placeholder="选择上游字段"
-                @change="updateRule({ field: $event })">
-                <field-options :fields="left" />
-            </el-select>
+                @change="updateRule({ field: $event })" />
         </el-form-item>
         <el-form-item
             v-if="operators[rule.kind]"
@@ -133,14 +127,13 @@
         <el-form-item
             v-if="rule.kind === 'CALCULATE'"
             label="参与计算的另一列">
-            <el-select
+            <field-select
+                :fields="left"
                 filterable
                 clearable
                 :model-value="rule.other"
                 placeholder="留空时使用固定值"
-                @change="changeOther">
-                <field-options :fields="left" />
-            </el-select>
+                @change="changeOther" />
         </el-form-item>
         <el-form-item
             v-if="valueLabel"
@@ -283,7 +276,7 @@ import { inputCount, operators, problem, inputOptions } from './rules'
 import TableSelect from './table-select.vue'
 import { useFlowRequest } from './use-flow-request'
 import FlowLoadError from './flow-load-error.vue'
-import FieldOptions from './field-options.vue'
+import FieldSelect from './field-select.vue'
 import OutputFields from './output-fields.vue'
 
 const { nodes, rule, editable, canReadSource } = defineProps<{
@@ -379,14 +372,15 @@ watch(
 <style scoped>
 .ont-map-row {
     display: flex;
-    gap: 6px;
+    gap: 4px;
     align-items: center;
     width: 100%;
-    margin-bottom: 8px;
+    margin-bottom: 4px;
 }
 p {
-    font-size: 13px;
+    margin: 6px 0;
+    font-size: 12px;
     color: var(--el-text-color-secondary);
-    line-height: 1.6;
+    line-height: 1.5;
 }
 </style>

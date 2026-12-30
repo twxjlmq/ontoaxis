@@ -15,7 +15,7 @@
             v-if="multiLabel"
             :label="multiLabel"
             :required="multiRequired">
-            <el-select
+            <field-select
                 :options="columns"
                 :model-value="step.fields"
                 filterable
@@ -28,7 +28,7 @@
             v-if="fieldLabel"
             :label="fieldLabel"
             required>
-            <el-select
+            <field-select
                 :options="columns"
                 :model-value="step.field"
                 filterable
@@ -65,7 +65,7 @@
             v-if="needsColumn"
             label="取值列"
             required>
-            <el-select
+            <field-select
                 :options="columns"
                 :model-value="step.expression?.value"
                 filterable
@@ -107,6 +107,7 @@
 import { computed } from 'vue'
 import { ElFormItem, ElInput, ElSelect, ElOption, ElText } from 'element-plus'
 import ExpressionEditor from './expression-editor.vue'
+import FieldSelect from './field-select.vue'
 import { type Option, type Step } from './transform-functions'
 
 const { columns, parameters, paths, references, continuation } = defineProps<{
@@ -206,8 +207,8 @@ function setOperator(operator: string) {
 <style scoped>
 .ont-step-form {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
-    column-gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    column-gap: 12px;
     align-items: start;
 }
 .ont-step-form > :not(.el-form-item) {

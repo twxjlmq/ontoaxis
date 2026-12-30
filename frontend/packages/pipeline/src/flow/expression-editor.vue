@@ -14,7 +14,7 @@
                 沿用参数
             </el-checkbox>
         </div>
-        <el-select
+        <field-select
             v-if="values"
             :options="values"
             :model-value="expression.value"
@@ -68,14 +68,8 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
 import { OntIcon } from '@ontoaxis/ui'
-import {
-    ElButton,
-    ElSelectV2,
-    ElCheckbox,
-    ElInput,
-    ElSelect,
-    ElText,
-} from 'element-plus'
+import { ElButton, ElSelectV2, ElCheckbox, ElInput, ElText } from 'element-plus'
+import FieldSelect from './field-select.vue'
 import {
     functions,
     makeExpression,
@@ -157,18 +151,18 @@ function replaceArgument(index: number, value: Expression) {
 <style scoped>
 .ont-expression {
     display: grid;
-    gap: 6px;
+    gap: 4px;
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
 }
 .ont-expression .ont-expression {
-    padding-left: clamp(5px, 1.2vw, 16px);
+    padding-left: clamp(5px, 1.2vw, 12px);
     border-left: 2px solid var(--el-color-primary-light-7);
-    margin-block: 3px;
+    margin-block: 2px;
 }
 .ont-expression-row {
     display: flex;
-    gap: 10px;
+    gap: 6px;
     align-items: center;
     flex-wrap: wrap;
 }
@@ -177,6 +171,7 @@ function replaceArgument(index: number, value: Expression) {
     min-width: 0;
 }
 label {
+    font-size: 12px;
     font-weight: 500;
     color: var(--el-text-color-regular);
 }

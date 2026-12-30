@@ -29,7 +29,7 @@
             @edge-double-click="disconnect($event.edge)"
             @connect="connect($event)">
             <background
-                :gap="20"
+                :gap="16"
                 color="var(--el-border-color-dark)" />
             <template #node-rule="{ data }">
                 <el-popover
@@ -217,7 +217,7 @@ const visual = shallowRef<Visual[]>([])
 const edges = shallowRef<Edge[]>([])
 const instance = shallowRef<VueFlowInstance<Visual>>()
 const root = useTemplateRef<HTMLDivElement>('root')
-const fitOptions = { padding: 24, maxZoom: 1 }
+const fitOptions = { padding: 16, maxZoom: 1 }
 function fit() {
     void instance.value?.fitView(fitOptions)
 }
@@ -232,8 +232,8 @@ function visiblePosition(preferred?: { x: number; y: number }) {
         if (
             point.x >= bounds.left &&
             point.y >= bounds.top &&
-            point.x + 220 * zoom <= bounds.right &&
-            point.y + 80 * zoom <= bounds.bottom
+            point.x + 196 * zoom <= bounds.right &&
+            point.y + 64 * zoom <= bounds.bottom
         )
             return preferred
     }
@@ -242,8 +242,8 @@ function visiblePosition(preferred?: { x: number; y: number }) {
         y: bounds.top + bounds.height / 2,
     })
     return {
-        x: Math.round(center.x - 110),
-        y: Math.round(center.y - 40),
+        x: Math.round(center.x - 94),
+        y: Math.round(center.y - 27),
     }
 }
 defineExpose({ fit, visiblePosition, deleteSelectedEdges })
@@ -254,7 +254,7 @@ function drop(event: DragEvent) {
         x: event.clientX,
         y: event.clientY,
     })
-    emit('place', Math.round(point.x - 110), Math.round(point.y - 36))
+    emit('place', Math.round(point.x - 94), Math.round(point.y - 27))
 }
 
 function links() {
@@ -411,14 +411,14 @@ function connect(link: Connection, previous?: Edge) {
 .ont-step {
     display: flex;
     align-items: center;
-    padding: 11px 12px;
-    gap: 10px;
-    width: 220px;
+    padding: 7px 9px;
+    gap: 7px;
+    width: 188px;
     box-sizing: border-box;
     position: relative;
     background: var(--el-bg-color);
     border: 1px solid var(--el-border-color);
-    border-radius: 5px;
+    border-radius: 4px;
     box-shadow: var(--el-box-shadow-lighter);
 }
 .ont-step[data-kind='OUTPUT'] {
@@ -435,12 +435,12 @@ function connect(link: Connection, previous?: Edge) {
     display: grid;
     place-items: center;
     flex: none;
-    width: 34px;
-    height: 34px;
-    font-size: 18px;
+    width: 26px;
+    height: 26px;
+    font-size: 15px;
     color: var(--el-color-primary);
     background: var(--el-color-primary-light-9);
-    border-radius: 4px;
+    border-radius: 3px;
 }
 .ont-step[data-kind='SOURCE'] .ont-chip {
     color: var(--el-color-success);
@@ -452,23 +452,23 @@ function connect(link: Connection, previous?: Edge) {
 }
 .ont-branch {
     position: absolute;
-    right: 10px;
+    right: 7px;
     top: 50%;
     transform: translateY(-50%);
-    font-size: 11px;
+    font-size: 10px;
     color: var(--el-text-color-secondary);
     pointer-events: none;
 }
 .ont-step[data-kind='SPLIT'] {
-    padding-right: 24px;
+    padding-right: 20px;
 }
 .ont-step button {
     display: grid;
     align-content: center;
-    gap: 5px;
+    gap: 2px;
     text-align: left;
     min-width: 0;
-    min-height: 54px;
+    min-height: 38px;
     cursor: inherit;
     border: 0;
     padding: 0;
@@ -482,14 +482,14 @@ function connect(link: Connection, previous?: Edge) {
     -webkit-line-clamp: 2;
     overflow: hidden;
     overflow-wrap: anywhere;
-    line-height: 1.35;
+    line-height: 1.25;
 }
 .ont-step small {
     color: var(--el-text-color-secondary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 12px;
+    font-size: 11px;
 }
 .ont-warning {
     margin-left: auto;
@@ -497,15 +497,15 @@ function connect(link: Connection, previous?: Edge) {
 }
 .ont-zoom {
     display: flex;
-    padding: 3px;
-    gap: 2px;
-    border-radius: 8px;
+    padding: 2px;
+    gap: 0;
+    border-radius: 6px;
     background: var(--el-bg-color);
     box-shadow: var(--el-box-shadow-light);
 }
 .ont-zoom button {
     margin: 0;
-    padding: 8px;
+    padding: 4px;
 }
 .ont-no-input {
     position: absolute;
@@ -513,12 +513,12 @@ function connect(link: Connection, previous?: Edge) {
     display: grid;
     align-content: center;
     justify-items: center;
-    gap: 16px;
+    gap: 10px;
     pointer-events: none;
     color: var(--el-text-color-regular);
 }
 .ont-no-input > i {
-    font-size: 34px;
+    font-size: 28px;
     color: var(--el-color-primary);
 }
 .ont-no-input button {

@@ -6029,7 +6029,7 @@
             "type" : "object"
           },
           "password" : {
-            "description" : "数据库密码，仅同一目标修改参数时可留空",
+            "description" : "数据库密码，编辑沿用原账号时可留空",
             "format" : "password",
             "maxLength" : 512,
             "minLength" : 0,
@@ -6044,7 +6044,7 @@
             "type" : "integer"
           },
           "username" : {
-            "description" : "数据库账号，同一目标轮换密码或修改参数时可留空",
+            "description" : "数据库账号，编辑沿用原账号时可留空",
             "maxLength" : 128,
             "minLength" : 0,
             "type" : "string"

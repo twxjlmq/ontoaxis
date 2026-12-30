@@ -51,9 +51,9 @@ onMounted(load)
 <style scoped>
 .ont-output {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
-    padding: 12px 0;
+    padding: 6px 0;
     border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .ont-output span {
@@ -62,6 +62,6 @@ onMounted(load)
 }
 p {
     color: var(--el-text-color-secondary);
-    font-size: 13px;
+    font-size: 12px;
 }
 </style>

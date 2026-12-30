@@ -171,6 +171,20 @@
                 :sortable="searchable.includes(item.code) ? 'custom' : false"
                 show-overflow-tooltip
                 :min-width="item.code === definition.titleProperty ? 210 : 155">
+                <template #header>
+                    <span class="ont-results-header">
+                        <ont-field-type-icon
+                            v-if="item.type"
+                            :type="item.type"
+                            decorative />
+                        <span>
+                            {{
+                                item.name +
+                                (masked.includes(item.code) ? ' · 受限' : '')
+                            }}
+                        </span>
+                    </span>
+                </template>
                 <template #default="{ row }">
                     <template v-if="item.code === definition.titleProperty">
                         <el-button
@@ -220,6 +234,7 @@ import {
 } from 'element-plus'
 import {
     OntDataTable,
+    OntFieldTypeIcon,
     OntIcon,
     OntRecordColumns,
     usePermissions,
@@ -383,6 +398,10 @@ onBeforeUnmount(() => current?.abort())
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+}
+.ont-results-header {
+    display: inline;
+    max-width: 100%;
 }
 .ont-tools {
     display: flex;

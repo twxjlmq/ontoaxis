@@ -158,7 +158,7 @@
                         loadingUsername
                             ? '正在读取数据库账号…'
                             : keepAccount
-                              ? '密码留空将沿用原密码。更换账号或连接目标后，请重新输入密码。'
+                              ? '密码留空将沿用原密码。修改主机、端口或库名无需重新填写，更换账号时请重新输入密码。'
                               : '请填写新连接的账号和密码。'
                     }}
                 </p>
@@ -326,13 +326,7 @@ const usernameError = ref('')
 const usernameChanged = computed(
     () => connection.username.trim() !== savedUsername.value
 )
-const keepAccount = computed(
-    () =>
-        !!row?.dynamic &&
-        !usernameChanged.value &&
-        !endpointChanged.value &&
-        (isMySql.value || !databaseChanged.value)
-)
+const keepAccount = computed(() => !!row?.dynamic && !usernameChanged.value)
 const savedParameters = row?.parameters ?? {}
 const parameters = ref<Source['parameters'] | null>({ ...savedParameters })
 const parametersChanged = computed(

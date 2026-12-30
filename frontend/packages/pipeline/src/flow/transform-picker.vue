@@ -73,8 +73,8 @@ function choose(title: string, op: string) {
     display: flex;
     flex-direction: column;
     background: var(--el-bg-color);
-    padding: 12px;
-    gap: 10px;
+    padding: 8px;
+    gap: 6px;
     min-height: 0;
 }
 .ont-library-list {
@@ -83,21 +83,21 @@ function choose(title: string, op: string) {
 }
 strong {
     display: block;
-    padding: 10px 6px 6px;
+    padding: 6px 4px 4px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: 11px;
 }
 .ont-library-list button {
     margin: 0;
     width: 100%;
     justify-content: flex-start;
-    padding-inline: 6px;
+    padding-inline: 4px;
 }
 small {
     white-space: normal;
     overflow-wrap: anywhere;
-    margin-inline-start: 8px;
-    font-size: 11px;
+    margin-inline-start: 6px;
+    font-size: 10px;
     color: var(--el-text-color-secondary);
 }
 </style>

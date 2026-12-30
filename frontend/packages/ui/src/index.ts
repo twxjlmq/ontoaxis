@@ -1,4 +1,6 @@
 export { default as OntIcon } from './icon.vue'
+export { default as OntFieldTypeIcon } from './field-type-icon.vue'
+export { fieldTypeMeta } from './field-type'
 export { flowAttribution } from './flow-attribution'
 
 export { default as OntListSearch } from './list/list-search.vue'

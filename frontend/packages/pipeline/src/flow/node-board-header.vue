@@ -53,16 +53,16 @@ header,
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
 }
 header {
-    padding: 10px 16px;
+    padding: 6px 12px;
     border-bottom: 1px solid var(--el-border-color);
 }
 header > .el-input,
 header > :slotted(.el-select) {
-    flex: 1 1 148px;
-    max-width: 280px;
+    flex: 1 1 140px;
+    max-width: 240px;
 }
 .ont-board-actions {
     margin-left: auto;
@@ -73,7 +73,7 @@ header > :slotted(.el-select) {
 }
 @media (max-width: 750px) {
     header {
-        padding: 8px;
+        padding: 6px;
     }
     header > .el-input,
     header > :slotted(.el-select) {

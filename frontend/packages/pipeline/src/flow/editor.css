@@ -1,11 +1,24 @@
 .ont-builder {
-    font-size: 13px;
+    font-size: 12px;
     display: flex;
     flex-direction: column;
-    min-height: 420px;
+    min-height: 360px;
     height: 100%;
     background: var(--el-bg-color);
     overflow: auto;
+}
+.ont-builder :deep(.el-form-item) {
+    margin-bottom: 10px;
+}
+.ont-builder :deep(.el-form-item--label-top .el-form-item__label) {
+    margin-bottom: 4px;
+    line-height: 18px;
+}
+.ont-builder :deep(.el-card__header) {
+    padding: 10px 12px;
+}
+.ont-builder :deep(.el-card__body) {
+    padding: 12px;
 }
 .ont-top,
 .ont-tabs,
@@ -14,11 +27,11 @@ header,
 .ont-busy {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
 }
 .ont-top,
 .ont-busy {
-    padding: 7px 10px;
+    padding: 4px 8px;
     flex: none;
 }
 .ont-top {
@@ -26,27 +39,27 @@ header,
     flex-wrap: wrap;
 }
 .ont-name {
-    min-width: 105px;
+    min-width: 96px;
     flex: 1;
-    max-width: 236px;
+    max-width: 210px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 .ont-tabs {
-    margin-inline-start: 10px;
+    margin-inline-start: 4px;
 }
 .ont-tabs span {
     color: var(--el-text-color-secondary);
-    font-size: 13px;
+    font-size: 12px;
 }
 .ont-comparison {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
-    gap: 14px;
+    gap: 10px;
 }
 .ont-comparison .ont-flow-canvas {
-    height: clamp(210px, 35dvh, 420px);
+    height: clamp(180px, 30dvh, 360px);
     border: 1px solid var(--el-border-color);
 }
 .ont-comparison h4 {
@@ -59,7 +72,7 @@ header,
 .ont-top button,
 header button {
     margin: 0;
-    padding-inline: 10px;
+    padding-inline: 6px;
 }
 .ont-workbench {
     display: flex;
@@ -73,10 +86,10 @@ header button {
     flex: none;
 }
 .ont-builder aside {
-    width: clamp(264px, 22vw, 340px);
+    width: clamp(236px, 19vw, 300px);
     overflow: auto;
     border-left: 1px solid var(--el-border-color);
-    padding: 0 16px 14px;
+    padding: 0 12px 10px;
     box-sizing: border-box;
 }
 .ont-feedback,
@@ -92,7 +105,7 @@ header button {
     box-shadow: var(--el-box-shadow-light);
 }
 .ont-busy {
-    font-size: 13px;
+    font-size: 12px;
     background: var(--el-fill-color-lighter);
 }
 header {
@@ -101,13 +114,13 @@ header {
     top: 0;
     z-index: 2;
     justify-content: space-between;
-    padding-block: 4px;
-    margin-bottom: 10px;
+    padding-block: 3px;
+    margin-bottom: 6px;
     border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .ont-jump {
     display: block;
-    padding: 9px 0;
+    padding: 6px 0;
     color: var(--el-text-color-regular);
     text-align: left;
     border: 0;
@@ -116,13 +129,18 @@ header {
     overflow-wrap: anywhere;
     cursor: pointer;
 }
+.ont-jump .el-icon {
+    font-size: 1.15em;
+    vertical-align: -0.16em;
+}
 .ont-jump:hover {
     color: var(--el-color-primary);
 }
 p {
-    font-size: 13px;
+    margin: 6px 0;
+    font-size: 12px;
     color: var(--el-text-color-secondary);
-    line-height: 1.6;
+    line-height: 1.5;
     overflow-wrap: anywhere;
 }
 @media (max-width: 930px) {
@@ -151,13 +169,13 @@ p {
 
 .ont-context {
     display: grid;
-    gap: 2px;
+    gap: 1px;
 }
 .ont-context .el-button {
     justify-content: flex-start;
     margin: 0;
-    height: 30px;
-    padding: 5px 9px;
+    height: 24px;
+    padding: 3px 7px;
 }
 .ont-context .el-button :deep(.el-icon + span) {
     margin-left: 8px;

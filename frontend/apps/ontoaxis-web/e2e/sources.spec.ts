@@ -445,6 +445,11 @@ test('全屏数据源详情可拉取、查看、同步和删除原始表', async
     await expect(explore.getByText('order_id')).toBeVisible()
     await explore.getByText('数据预览').click()
     await expect(explore.getByText('OA-41028')).toBeVisible()
+    await expect(
+        explore
+            .getByRole('columnheader', { name: /order_id/ })
+            .locator('.ont-field-type-icon[title="bigint"]')
+    ).toBeVisible()
     await explore.getByRole('button', { name: 'customers' }).click()
     await expect(explore.getByText('OA-41028')).toHaveCount(0)
     await expect(explore.getByText('customer_id')).toBeVisible()
@@ -922,7 +927,11 @@ test('MySQL 可指定、修改及清空浏览的数据库，不必重复填写�
     await edit.click()
     await expect(database).toHaveValue('')
     await dialog.getByPlaceholder('主机名或 IPv4 地址').fill('other-host')
-    await expect(save).toBeDisabled()
+    await expect(save).toBeEnabled()
+    await expect(dialog.getByPlaceholder('请输入账号')).toHaveValue(
+        connection.username
+    )
+    await expect(dialog.locator('input[type=password]')).toHaveValue('')
 })
 
 test('编辑连接可单独换密或更换地址与账号，失败不覆盖原记录', async ({
@@ -1022,10 +1031,11 @@ test('编辑连接可单独换密或更换地址与账号，失败不覆盖原�
     await edit.click()
     await expect(password).toHaveValue('')
     await dialog.getByPlaceholder('主机名或 IPv4 地址').fill(relocated.host)
-    await expect(save).toBeDisabled()
+    await expect(save).toBeEnabled()
     await dialog.getByRole('spinbutton').fill(String(relocated.port))
     await dialog.getByPlaceholder('请输入数据库名').fill(relocated.database)
     await expect(username).toHaveValue(connection.username)
+    await expect(save).toBeEnabled()
     await username.fill(relocated.username)
     await expect(save).toBeDisabled()
     await password.fill(relocated.password)

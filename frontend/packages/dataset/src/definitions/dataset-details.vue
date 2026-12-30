@@ -37,7 +37,14 @@
                     label="名称"
                     prop="name"
                     min-width="160"
-                    show-overflow-tooltip />
+                    show-overflow-tooltip>
+                    <template #default="{ row, $index }">
+                        <ont-field-type-icon
+                            :type="detail.plan.fields[$index]?.type"
+                            decorative />
+                        {{ row.name }}
+                    </template>
+                </column>
                 <column
                     label="类型"
                     min-width="122">
@@ -158,7 +165,7 @@ import {
     ElAlert,
     ElTableColumn,
 } from 'element-plus'
-import { OntDataTable, usePermissions } from '@ontoaxis/ui'
+import { OntDataTable, OntFieldTypeIcon, usePermissions } from '@ontoaxis/ui'
 import { loadMappings, errorMessage, type Detail } from './api'
 const { detail, upstream, mayEdit } = defineProps<{
     detail: Detail

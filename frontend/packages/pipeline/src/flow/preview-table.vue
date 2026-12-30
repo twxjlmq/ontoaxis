@@ -7,9 +7,15 @@
         size="small"
         height="100%">
         <el-table-column
-            prop="name"
             label="列名"
-            min-width="160" />
+            min-width="160">
+            <template #default="{ row }">
+                <ont-field-type-icon
+                    :type="row.type"
+                    decorative />
+                {{ row.name }}
+            </template>
+        </el-table-column>
         <el-table-column
             prop="type"
             label="类型"
@@ -34,6 +40,17 @@
             :label="column.name"
             min-width="150"
             show-overflow-tooltip>
+            <template #header>
+                <span
+                    class="ont-preview-column"
+                    :title="column.name">
+                    <ont-field-type-icon
+                        v-if="column.type"
+                        :type="column.type"
+                        decorative />
+                    <span>{{ column.name }}</span>
+                </span>
+            </template>
             <template #default="{ row }">
                 <i
                     v-if="row.values[column.position] === null"
@@ -50,7 +67,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { ElTableColumn } from 'element-plus'
-import { OntDataTable } from '@ontoaxis/ui'
+import { OntDataTable, OntFieldTypeIcon } from '@ontoaxis/ui'
 import type { Preview } from './api'
 const { result, tab, search } = defineProps<{
     result: Preview
@@ -78,5 +95,9 @@ p {
 }
 p {
     text-align: center;
+}
+.ont-preview-column {
+    display: inline;
+    max-width: 100%;
 }
 </style>

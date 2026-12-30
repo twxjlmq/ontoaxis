@@ -90,7 +90,14 @@
                     prop="name"
                     label="字段名"
                     min-width="120"
-                    show-overflow-tooltip />
+                    show-overflow-tooltip>
+                    <template #default="{ row }">
+                        <ont-field-type-icon
+                            :type="row.type"
+                            decorative />
+                        {{ row.name }}
+                    </template>
+                </el-table-column>
                 <el-table-column
                     prop="type"
                     label="字段类型"
@@ -148,6 +155,7 @@ import {
 import {
     OntManagementDialog,
     OntDataTable,
+    OntFieldTypeIcon,
     OntListSearch,
     OntIcon,
 } from '@ontoaxis/ui'

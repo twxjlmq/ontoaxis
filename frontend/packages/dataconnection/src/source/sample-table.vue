@@ -36,7 +36,11 @@
                         <div
                             class="sample-field"
                             :title="name">
-                            {{ name }}
+                            <ont-field-type-icon
+                                v-if="typeOf(name)"
+                                :type="typeOf(name)"
+                                decorative />
+                            <span>{{ name }}</span>
                         </div>
                         <div class="sample-stats">
                             <span>空值 {{ sample?.nullCounts[i] }}</span>
@@ -58,22 +62,36 @@
 <script lang="ts" setup>
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { ElAlert, ElButton, ElTableColumn } from 'element-plus'
-import { OntDataTable } from '@ontoaxis/ui'
+import { OntDataTable, OntFieldTypeIcon } from '@ontoaxis/ui'
 import {
     sampleData,
+    fetchMetadata,
     connectionError,
     type Sample,
+    type Metadata,
     type TableSource,
 } from './api'
 
-const { source, schema, table } = defineProps<{
+const { source, schema, table, fields } = defineProps<{
     source: TableSource
     schema: string
     table: string
+    fields?: Metadata[]
 }>()
 const SampleColumn = ElTableColumn<{ index: number; values: string[] }>
 const sample = ref<Sample>()
+const loadedFields = ref<Metadata[]>([])
 const error = ref('')
+const types = computed(
+    () =>
+        new Map(
+            (fields?.length ? fields : loadedFields.value).map((field) => [
+                field.name,
+                field.type,
+            ])
+        )
+)
+const typeOf = (name: string) => types.value.get(name) ?? ''
 const rows = computed(
     () => sample.value?.rows.map((values, index) => ({ index, values })) ?? []
 )
@@ -84,9 +102,19 @@ async function load() {
     const current = (request = new AbortController())
     error.value = ''
     sample.value = undefined
+    loadedFields.value = []
     try {
-        const result = await sampleData(source, schema, table, current.signal)
-        if (!current.signal.aborted) sample.value = result
+        const [result, typed] = await Promise.all([
+            sampleData(source, schema, table, current.signal),
+            fields?.length
+                ? Promise.resolve(fields)
+                : fetchMetadata(source.id, current.signal, schema, table).catch(
+                      () => []
+                  ),
+        ])
+        if (current.signal.aborted) return
+        sample.value = result
+        loadedFields.value = typed
     } catch (reason) {
         if (!current.signal.aborted) error.value = connectionError(reason)
     }
@@ -108,6 +136,7 @@ onBeforeUnmount(() => request?.abort())
     min-height: 0;
 }
 .sample-field {
+    display: block;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

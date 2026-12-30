@@ -37,10 +37,10 @@
                 min-width="148"
                 show-overflow-tooltip>
                 <template #default="{ row, $index }">
+                    <ont-field-type-icon
+                        :type="detail.plan.fields[$index]?.type"
+                        decorative />
                     {{ row.name }}
-                    <div class="type">
-                        {{ detail.plan.fields[$index]?.type }}
-                    </div>
                 </template>
             </field-column>
             <field-column
@@ -108,7 +108,11 @@ import {
     ElAlert,
     ElCheckbox,
 } from 'element-plus'
-import { OntManagementDialog, OntDataTable } from '@ontoaxis/ui'
+import {
+    OntManagementDialog,
+    OntDataTable,
+    OntFieldTypeIcon,
+} from '@ontoaxis/ui'
 import { update, errorMessage, type Detail, type Release } from './api'
 const { detail } = defineProps<{ detail: Detail }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
@@ -145,9 +149,3 @@ async function save() {
     }
 }
 </script>
-<style scoped>
-.type {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-}
-</style>

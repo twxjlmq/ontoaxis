@@ -62,7 +62,12 @@
                     :class="{ selected: stats === i }"
                     type="button"
                     @click="inspect(i)">
-                    <b>{{ field.name }}</b>
+                    <span class="ont-field-name">
+                        <ont-field-type-icon
+                            :type="detail.plan.fields[i]?.type"
+                            decorative />
+                        <b>{{ field.name }}</b>
+                    </span>
                     <span>{{ detail.plan.fields[i]?.type }}</span>
                     <small>{{ field.meaning }} {{ field.unit }}</small>
                     <small v-if="result">
@@ -190,9 +195,13 @@
                                 :disabled="busy"
                                 :aria-label="col.name + ' 列菜单'"
                                 @click="showMenu($event, col.index)">
-                                <span>{{ col.name }}</span>
+                                <span class="ont-column-name">
+                                    <ont-field-type-icon
+                                        :type="col.type"
+                                        decorative />
+                                    <span>{{ col.name }}</span>
+                                </span>
                                 <ont-icon name="lucide:chevron-down" />
-                                <small>{{ col.type }}</small>
                             </button>
                         </template>
                         <template #default="{ row }">
@@ -376,6 +385,7 @@ import {
     OntRecordDetails,
     OntIcon,
     OntDataTable,
+    OntFieldTypeIcon,
     OntConfirmDialog,
     OntManagementDialog,
 } from '@ontoaxis/ui'

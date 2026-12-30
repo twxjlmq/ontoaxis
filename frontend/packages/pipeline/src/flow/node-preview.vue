@@ -247,25 +247,25 @@ function focusOther(event: KeyboardEvent) {
 .ont-filters {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
     white-space: nowrap;
 }
 .ont-preview-bar {
-    flex: 0 0 48px;
+    flex: 0 0 40px;
     box-sizing: border-box;
-    padding: 0 12px;
+    padding: 0 8px;
     overflow: auto;
     border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .ont-preview-bar > button,
 .ont-filters button {
-    padding: 6px;
+    padding: 4px;
     margin: 0;
 }
 .ont-view-tabs {
     height: 100%;
-    gap: 18px;
-    margin-right: 8px;
+    gap: 12px;
+    margin-right: 4px;
 }
 .ont-view-tabs button {
     display: inline-flex;
@@ -322,7 +322,7 @@ strong {
     max-height: 40%;
 }
 .ont-sql {
-    padding: 6px 14px;
+    padding: 4px 10px;
 }
 summary {
     cursor: pointer;
@@ -336,17 +336,17 @@ pre {
     margin: auto;
     display: grid;
     justify-items: center;
-    gap: 8px;
-    padding-inline: 12px;
+    gap: 6px;
+    padding-inline: 10px;
     text-align: center;
 }
 @container (max-width: 760px) {
     .ont-preview-bar {
-        gap: 6px;
-        padding: 0 6px;
+        gap: 4px;
+        padding: 0 4px;
     }
     .ont-view-tabs {
-        gap: 10px;
+        gap: 8px;
         margin-right: 0;
     }
     strong,

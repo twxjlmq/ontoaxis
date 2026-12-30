@@ -43,6 +43,15 @@
                     :label="col.label"
                     min-width="156"
                     show-overflow-tooltip>
+                    <template #header>
+                        <span class="preview-header">
+                            <ont-field-type-icon
+                                v-if="col.kind"
+                                :type="col.kind"
+                                decorative />
+                            <span>{{ col.label }}</span>
+                        </span>
+                    </template>
                     <template #default="{ row }">
                         <el-button
                             v-if="col.code === titleProperty"
@@ -122,7 +131,7 @@ import {
     ElTableColumn,
     ElTag,
 } from 'element-plus'
-import { OntDataTable } from '@ontoaxis/ui'
+import { OntDataTable, OntFieldTypeIcon } from '@ontoaxis/ui'
 import { previewColumns } from './preview-columns'
 const { schema, fields, rows, titleProperty } = defineProps<{
     schema: string
@@ -162,6 +171,10 @@ watch(
 <style scoped>
 .preview {
     min-width: 0;
+}
+.preview-header {
+    display: inline;
+    max-width: 100%;
 }
 .toolbar {
     display: flex;

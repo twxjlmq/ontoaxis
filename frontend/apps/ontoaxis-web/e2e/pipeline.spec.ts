@@ -1194,6 +1194,13 @@ test('输出字段默认跟随上游，可删改、添加、预览、保存回�
     await node.click()
     expect((await compile).postDataJSON().nodeId).toBe(source.id)
     await expect(name(4)).toHaveValue('created_at')
+    await expect(list.locator('.ont-field-type-icon')).toHaveCount(4)
+    await expect(
+        list.locator('.ont-field-type-icon[title="varchar"]')
+    ).toHaveCount(2)
+    await expect(
+        list.locator('.ont-field-type-icon[title="bigint"]')
+    ).toHaveCount(1)
     if (process.env.ONT_PREVIEW_DIR)
         await page.screenshot({
             path: process.env.ONT_PREVIEW_DIR + '/pipeline-output-fields.png',
@@ -1284,6 +1291,10 @@ test('关联面板交换左右输入并配置投影，取消不写图，应用�
     await page.getByRole('textbox', { name: '右表字段前缀' }).fill('orders_')
     await choose('右表输出列', /amount/)
     await page.keyboard.press('Escape')
+    if (process.env.ONT_PREVIEW_DIR)
+        await page.screenshot({
+            path: process.env.ONT_PREVIEW_DIR + '/pipeline-join-board.png',
+        })
     await page.route('**/api/pipeline/flow/preview', (route) =>
         route.fulfill({
             json: {
@@ -1780,27 +1791,27 @@ test('预览页签复用同次结果，拖动限高且选择节点不改变画�
         .locator('.ont-split-view')
         .evaluate((el) => el.clientHeight)
     await drag(-space)
-    const max = Math.min(space - 204, Math.floor(space * 0.65))
+    const max = Math.min(space - 180, Math.floor(space * 0.65))
     await expect.poll(height).toBeCloseTo(max, 0)
     await fields.click()
     expect(await height()).toBeCloseTo(max, 0)
     await drag(space)
-    await expect.poll(height).toBe(180)
+    await expect.poll(height).toBe(160)
     await drag(-50)
-    await expect.poll(height).toBe(230)
+    await expect.poll(height).toBe(210)
     await button('收起预览').click()
-    await expect.poll(height).toBe(48)
+    await expect.poll(height).toBe(40)
     await button('展开预览').click()
-    await expect.poll(height).toBe(230)
+    await expect.poll(height).toBe(210)
     await button('取消选择').click()
     await expect(page.getByPlaceholder('添加管道说明')).toBeVisible()
     expect(await position()).toEqual(initial)
-    expect(await height()).toBe(230)
+    expect(await height()).toBe(210)
     await page.setViewportSize({ width: 1050, height: 565 })
-    await expect.poll(height).toBe(230)
-    await page.setViewportSize({ width: 1050, height: 460 })
-    await expect.poll(height).toBeLessThan(230)
+    await expect.poll(height).toBe(210)
+    await page.setViewportSize({ width: 1050, height: 430 })
+    await expect.poll(height).toBeLessThan(210)
     await page.setViewportSize({ width: 1440, height: 900 })
-    await expect.poll(height).toBe(230)
+    await expect.poll(height).toBe(210)
     expect(requests).toEqual(['compile', 'preview', 'preview'])
 })

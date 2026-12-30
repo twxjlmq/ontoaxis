@@ -94,7 +94,7 @@ function select(value: string) {
 </script>
 <style scoped>
 .ont-options-empty {
-    padding: 12px;
+    padding: 8px;
     color: var(--el-text-color-regular);
 }
 </style>

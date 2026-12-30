@@ -160,7 +160,14 @@
                             label="字段名"
                             prop="name"
                             min-width="150"
-                            show-overflow-tooltip />
+                            show-overflow-tooltip>
+                            <template #default="{ row }">
+                                <ont-field-type-icon
+                                    :type="row.type"
+                                    decorative />
+                                {{ row.name }}
+                            </template>
+                        </el-table-column>
                         <el-table-column
                             label="字段类型"
                             prop="type"
@@ -174,7 +181,8 @@
                     <sample-table
                         :source="source"
                         :schema="schema"
-                        :table="table" />
+                        :table="table"
+                        :fields="fields" />
                 </div>
                 <el-pagination
                     v-if="mode === 'fields' && filtered.length > 50"
@@ -198,7 +206,7 @@ import {
     ElRadioButton,
     ElTableColumn,
 } from 'element-plus'
-import { OntIcon, OntDataTable } from '@ontoaxis/ui'
+import { OntIcon, OntDataTable, OntFieldTypeIcon } from '@ontoaxis/ui'
 import {
     fetchMetadata,
     registeredNames,

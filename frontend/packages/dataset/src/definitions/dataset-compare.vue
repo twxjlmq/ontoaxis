@@ -41,7 +41,15 @@
                 <column
                     label="列名"
                     prop="name"
-                    min-width="140" />
+                    min-width="140">
+                    <template #default="{ row }">
+                        <ont-field-type-icon
+                            v-if="row.type"
+                            :type="row.type"
+                            decorative />
+                        {{ row.name }}
+                    </template>
+                </column>
                 <column
                     :label="'V' + detail.revision"
                     prop="left"
@@ -68,7 +76,7 @@ import {
     ElEmpty,
     ElTableColumn,
 } from 'element-plus'
-import { OntDataTable } from '@ontoaxis/ui'
+import { OntDataTable, OntFieldTypeIcon } from '@ontoaxis/ui'
 import { loadDetail, errorMessage, type Detail } from './api'
 const { detail } = defineProps<{ detail: Detail }>()
 const options = detail.versions.filter((v) => v.revision !== detail.revision)
@@ -98,11 +106,18 @@ function columns(value: Detail) {
 const rows = computed(() => {
     if (!other.value) return []
     const a = columns(detail),
-        b = columns(other.value)
+        b = columns(other.value),
+        types = new Map(
+            detail.fields.map((field, i) => [
+                field.name,
+                detail.plan.fields[i]?.type,
+            ])
+        )
     return [...new Set([...a.keys(), ...b.keys()])]
         .filter((name) => !changes.value || a.get(name) !== b.get(name))
         .map((name) => ({
             name,
+            type: types.get(name),
             left: a.get(name) ?? '—',
             right: b.get(name) ?? '—',
         }))
